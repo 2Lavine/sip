@@ -35,11 +35,13 @@ git push origin main
 
 ## CLI：`sip`
 
-- 入口：`~/.local/bin/sip`
-- 随 Sip.app 自带：`/Applications/Sip.app/Contents/MacOS/sip-cli`（headless 直连三库，不占 41937 端口）
-- 源码：`ext/sip-cli/`，构建：
+- 入口：`~/.local/bin/sip` → `ext/sip-cli/target/release/sip-cli`（本 fork 源码编译出来的版本）
+- 官方 app 自带那份在 `/Applications/Sip.app/Contents/MacOS/sip-cli`（同一份 0.5.3 源码，可随时切回）
+- 两者都是 headless 直连三库，不占 41937 端口
+- 源码：`ext/sip-cli/`；首次构建要先 `bash scripts/prepare.sh`（生成示例 `hackerbooks.bin`），并需要 cmake：
 
 ```bash
+bash scripts/prepare.sh
 cargo build --release --manifest-path ext/sip-cli/Cargo.toml --target-dir ext/sip-cli/target
 ```
 
