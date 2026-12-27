@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 使用 linkedom 构造最小 DOM 与模拟 ShadowRoot，驱动各类浮层控制器。
- * [OUTPUT]: 验证知识检索、译图卡片、悬浮球菜单、划线批注与选区触发胶囊的点击外部、捕获阶段注册与 Esc 关闭行为。
+ * [OUTPUT]: 验证词典搭配按需加载和缓存。验证知识检索、译图卡片、悬浮球菜单、划线批注与选区触发胶囊的点击外部、捕获阶段注册与 Esc 关闭行为。
  * [POS]: 扩展浮层关闭逻辑回归测试，无需启动浏览器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -533,10 +533,19 @@ test("SelectionPopover 客户端缓存使二次查词零 IPC，手动重试传 f
   await pop.open(opts);
   const firstLookupCount = calls.filter((c) => c.type === "SIP_LOOKUP").length;
   assert.equal(firstLookupCount, 1);
+  const expand = async () => {
+    document.getElementById("sip-ext-popover-host")?.shadowRoot
+      ?.querySelector<HTMLButtonElement>("[data-act='usage']")?.click();
+    await new Promise((r) => setImmediate(r));
+  };
+  assert.equal(calls.filter(c => c.type === "SIP_ATLAS_LOOKUP").length, 0);
+  await expand();
+  assert.equal(calls.filter(c => c.type === "SIP_ATLAS_LOOKUP").length, 1);
   pop.hide();
 
   // 第二次打开相同单词：命中客户端 LRU 缓存，不发 SIP_LOOKUP 也不再发 SIP_ATLAS_LOOKUP
   await pop.open({ ...opts, sentence: "Another anchor sentence." });
+  await expand();
   assert.equal(calls.filter((c) => c.type === "SIP_LOOKUP").length, 1);
   assert.equal(calls.filter((c) => c.type === "SIP_ATLAS_LOOKUP").length, 1);
 

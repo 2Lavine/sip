@@ -1,11 +1,12 @@
 /**
- * [INPUT]: selectionPopoverModel / selectionPopoverView / selectionEngineChoice 与 linkedom。
- * [OUTPUT]: 校验选区卡几何定位、稳定划线 ID、短词识别、对比译文交换条件与精简模板结构。
+ * [INPUT]: selectionAnswer / selectionPopoverModel / selectionPopoverView / selectionEngineChoice 与 linkedom。
+ * [OUTPUT]: 校验短答字数、字号选择、折叠和选区卡几何定位、稳定划线 ID、短词识别、对比译文交换条件与精简模板结构。
  * [POS]: 毫秒级 Node 单测，无需启动 Chromium。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { shortAnswer, selectionQuestion } from "../src/lib/selectionAnswer.ts";
 import { parseHTML } from "linkedom";
 import { SelectionEngineChoice } from "../src/lib/selectionEngineChoice.ts";
 import {
@@ -218,6 +219,7 @@ test("单词卡展示美英声波按钮、单体系折叠复习条、简化引�
     biliData,
     {
       loading: false,
+      usageOpen: true,
       audioPlaying: "us",
       atlas: {
         ok: true,
@@ -298,14 +300,12 @@ test("单词卡展示美英声波按钮、单体系折叠复习条、简化引�
   assert.equal(dueDoc.querySelectorAll("[data-rate]").length, 4);
 });
 
-test("word card uses wider 432px layout and minimalist 3-step Aa font toggle without native title", () => {
+test("word card uses wider 432px layout and explicit 3-option Aa font selector without native title", () => {
   assert.equal(normalizePopoverFontSize(undefined), "md");
   assert.equal(normalizePopoverFontSize("bogus"), "md");
   assert.equal(normalizePopoverFontSize("lg"), "lg");
   assert.equal(normalizePopoverFontSize("xl"), "xl");
-  assert.equal(POPOVER_FONT_SCALES.md.next, "lg");
-  assert.equal(POPOVER_FONT_SCALES.lg.next, "xl");
-  assert.equal(POPOVER_FONT_SCALES.xl.next, "md");
+  assert.deepEqual(Object.values(POPOVER_FONT_SCALES).map(o => o.label), ["标准", "偏大", "大字"]);
   assert.match(SELECTION_POPOVER_CSS, /\.card\.card-term\s*\{\s*width:\s*432px;/);
 
   const choice = makeChoice("microsoft");
@@ -319,10 +319,22 @@ test("word card uses wider 432px layout and minimalist 3-step Aa font toggle wit
   };
   const view = lookupCardView(opts, { ok: true, mode: "lookup" }, { loading: false, fontSize: "lg" }, choice);
   const { document } = parseHTML(`<div>${view.html}</div>`);
-  const btn = document.querySelector("[data-act='cycle-font']");
-  assert.ok(btn);
-  assert.equal(btn.textContent?.trim(), "Aa");
+  const btn = document.querySelector("button[data-act='select-font']")!;
+  assert.equal(btn.getAttribute("aria-haspopup"), "menu");
+  assert.equal(document.querySelector("select"), null);
+  assert.equal(document.querySelector("[data-act=usage]")?.getAttribute("aria-expanded"), "false");
+  assert.equal(document.querySelector("[data-act=word-tips]")?.getAttribute("aria-expanded"), "false");
+  assert.match(btn.textContent ?? "", /Aa/);
   assert.equal(btn.getAttribute("title"), null);
   assert.match(btn.getAttribute("data-tip") || "", /偏大/);
   assert.ok(btn.classList.contains("active"));
+});
+
+test("选文短答保留完整句子和 Unicode 字符，提示词明确限长", () => {
+  assert.equal(shortAnswer("  标题  "), "标题");
+  assert.equal(shortAnswer("𠮷".repeat(200)), "𠮷".repeat(200));
+  assert.equal(shortAnswer("𠮷".repeat(201)), "𠮷".repeat(199) + "…");
+  const first = "好".repeat(128) + "。";
+  assert.equal(shortAnswer(first + "长".repeat(100)), first);
+  assert.match(selectionQuestion("拟标题"), /拟标题[\s\S]*200/);
 });

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 浏览器真实 Range，原文文字节点和前后文。
- * [OUTPUT]: 采集准确选区与相邻原文。译文选区回查同一整段原文。
+ * [OUTPUT]: 导出摘录长度上限。按入口限制采集选区与相邻原文。译文选区回查同一整段原文。
  * [POS]: 划词、悬停、右键与重访共用同一套原文坐标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -57,14 +57,14 @@ function around(node: Node, offset: number, before: boolean, scope?: Element): s
   return value.replace(/\s+/g, " ");
 }
 
-export function readSelectionAnchor(range: Range) {
+export function readSelectionAnchor(range: Range, maxLength = 600) {
   if (range.collapsed || elementOf(range.startContainer)?.closest(ignore) ||
       elementOf(range.endContainer)?.closest(ignore)) return null;
   const fragment = range.cloneContents();
   fragment.querySelectorAll(ignore).forEach((el) => el.remove());
   const raw = (fragment.textContent ?? "").replace(/\s+/g, " ");
   const text = raw.trim();
-  if (!text || text.length > 600) return null;
+  if (!text || text.length > maxLength) return null;
   const left = (around(range.startContainer, range.startOffset, true) + (raw.startsWith(" ") ? " " : "")).replace(/\s+$/, " ");
   const right = ((raw.endsWith(" ") ? " " : "") + around(range.endContainer, range.endOffset, false)).replace(/^\s+/, " ");
   return {
@@ -73,7 +73,7 @@ export function readSelectionAnchor(range: Range) {
   };
 }
 
-const MAX_ANCHORED_QUOTE = 8192;
+export const MAX_ANCHORED_QUOTE = 8192;
 
 export type TranslatedSelection =
   | { kind: "unavailable"; selected: string; message: string }

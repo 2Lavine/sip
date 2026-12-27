@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Chrome 安装事件、浏览器命令、右键菜单和扩展页消息。
- * [OUTPUT]: 翻译或剪藏成功后标记一次性固定提醒。校验朗读消息来源。仅按已选配置合成。校验 YouTube 视频来源后导入单集，不启动听写。仅扩展弹窗可请求下载模型。划线译文和批注分开更新。剪藏和伴读抽屉跟随来源标签。Chrome 侧栏在浏览器手势内打开。单独广播划词引擎补丁。按来源窗口复用 Safari 独立伴读窗。管理侧栏麦克风授权弹窗与设置跳转。
+ * [OUTPUT]: 选文加工菜单仅打开来源页卡片。翻译或剪藏成功后标记一次性固定提醒。校验朗读消息来源。仅按已选配置合成。校验 YouTube 视频来源后导入单集，不启动听写。仅扩展弹窗可请求下载模型。划线译文和批注分开更新。剪藏和伴读抽屉跟随来源标签。Chrome 侧栏在浏览器手势内打开。单独广播划词引擎补丁。按来源窗口复用 Safari 独立伴读窗。管理侧栏麦克风授权弹窗与设置跳转。
  * [POS]: 分派内容脚本和扩展弹窗请求，复用本机桥接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -605,6 +605,11 @@ function registerMenusAndCommands(): void {
         contexts: ["selection"],
       });
       api.contextMenus?.create({
+        id: "sip-process",
+        title: "用 Sip 总结、解释或加工选文",
+        contexts: ["selection"],
+      });
+      api.contextMenus?.create({
         id: "sip-ask-selection",
         title: "用 Sip AI 问答选中文本",
         contexts: ["selection"],
@@ -637,6 +642,8 @@ function registerMenusAndCommands(): void {
           type: "OPEN_SELECTION_LOOKUP",
           text: info.selectionText ?? "",
         });
+      } else if (info.menuItemId === "sip-process") {
+        void api.tabs?.sendMessage(tab.id, { type: "OPEN_SELECTION_PROCESS", text: info.selectionText ?? "" });
       } else if (info.menuItemId === "sip-ask-selection") {
         const pageUrl = (info as { pageUrl?: string }).pageUrl || tab.url || "";
         void openCompanionAskSelection(tab, String(info.selectionText ?? "").trim(), pageUrl);
@@ -755,8 +762,9 @@ async function handleMessage(
     case "SIP_OPEN_MIC_SETTINGS":
       if (!safariExtension()) return await openChromeMicSettings();
       // Safari 的站点权限需从网站设置调整。
+    case "SIP_OPEN_OPTIONS_PROMPTS":
     case "SIP_OPEN_OPTIONS_MEDIA": {
-      const url = getExtPageUrl("options.html#media");
+      const url = getExtPageUrl(type === "SIP_OPEN_OPTIONS_PROMPTS" ? "options.html#prompts" : "options.html#media");
       const createTab = getChromeExtApi().chrome?.tabs?.create ?? getChromeExtApi().browser?.tabs?.create;
       if (typeof createTab === "function") {
         await createTab({ url, active: true });

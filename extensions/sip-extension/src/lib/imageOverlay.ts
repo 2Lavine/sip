@@ -1,9 +1,10 @@
 /**
- * [INPUT]: floatingCard 提供视口定位和手势。storage.ts 转发图片地址。types.ts 定义视觉解读响应。
+ * [INPUT]: cardControls 提供共享控件样式。floatingCard 提供视口定位和手势。storage.ts 转发图片地址。types.ts 定义视觉解读响应。
  * [OUTPUT]: ImageOverlay 保留固定位置、复制与保存笔记。新请求替换旧结果。
  * [POS]: 悬停入口默认隐藏。右键译图独立可用。视觉模型请求交给后台。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { CARD_CONTROLS_CSS } from "./cardControls.ts";
 import { bindFloatingCard, cardControls, CARD_GRIP, FLOATING_CARD_CSS, placeCard, type CardPosition } from "./floatingCard.ts";
 import { sendBgMessage } from "./storage.ts";
 import type { VisionExplainResponse } from "./types.ts";
@@ -277,7 +278,7 @@ const IMAGE_CARD_CSS = `
   :host { all:initial }
   * { box-sizing:border-box }
   button { font:inherit; cursor:pointer; border:0; color:inherit; }
-  :focus-visible { outline:2px solid #e96f1a; outline-offset:1px; }
+  ${CARD_CONTROLS_CSS}
   .card {
     position:fixed; pointer-events:auto; width:380px; max-width:calc(100vw - 20px);
     max-height:min(620px, calc(100vh - 20px)); display:flex; flex-direction:column;

@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome 生产包。可选 --changed / --only / --evidence / --workers / --all。
-[OUTPUT]: 多进程并行运行 11 项隔离 Chromium E2E 回归，默认仅失败截屏，输出耗时汇总表。
+[OUTPUT]: 多进程并行运行隔离 Chromium E2E 回归，默认仅失败截屏，输出耗时汇总表。
 [POS]: 全量 Chrome E2E 回归调度器，把串行冷启压缩到 1 轮并行时间。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -25,6 +25,7 @@ ALL_SUITES = [
     "companion_voice",
     "companion_stream",
     "reading",
+    "selection_answer",
     "selection_keyboard",
     "selection_recovery",
     "selection_engine",
@@ -39,6 +40,7 @@ SUITE_ARGS = {
     "companion_voice": ("tests/companion_voice_e2e.py", "cli_ext_ev"),
     "companion_stream": ("tests/companion_stream_e2e.py", "cli_ext_ev"),
     "reading": ("tests/reading_e2e.py", "cli_ext_ev"),
+    "selection_answer": ("tests/selection_answer_e2e.py", "cli_ext_ev"),
     "selection_keyboard": ("tests/selection_keyboard_e2e.py", "cli_ext_ev"),
     "selection_recovery": ("tests/selection_recovery_e2e.py", "cli_ext_ev"),
     "selection_engine": ("tests/selection_engine_e2e.py", "cli_ext_ev"),
@@ -92,7 +94,7 @@ def detect_changed_suites() -> tuple[list[str], str]:
             selected.add("toolbar_pin")
             reasons.append(f)
         if "selection" in f or "Selection" in f:
-            selected.update(["selection_keyboard", "selection_recovery", "selection_engine"])
+            selected.update(["selection_answer", "selection_keyboard", "selection_recovery", "selection_engine"])
             reasons.append(f)
         elif "floatingPill" in f or "sipMark" in f or "popup" in f:
             selected.add("icons")

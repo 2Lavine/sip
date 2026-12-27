@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 网页正文、浏览器选区、键鼠事件和本地偏好。
- * [OUTPUT]: Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
+ * [OUTPUT]: 轻按 Shift 优先翻译选文。右键加工不预取译文。Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
  * [POS]: 页面入口。停用的网站不向伴读窗交付正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -43,7 +43,7 @@ import type {
   SelectionAskPayload,
   VocabIndexResponse,
 } from "../lib/types";
-import { readSelectionAnchor, readTranslatedSelection } from "../lib/selectionAnchor";
+import { MAX_ANCHORED_QUOTE, readSelectionAnchor, readTranslatedSelection } from "../lib/selectionAnchor";
 import { VocabHighlighter, wordAtPoint } from "../lib/vocabHighlighter";
 import { WebHighlighter } from "../lib/webHighlighter";
 import {readLocal} from "../lib/voicePanel";
@@ -418,7 +418,7 @@ export default defineContentScript({
       }).catch(() => {});
     };
 
-    function buildSelectionOptions(): PopoverOpenOptions | null {
+    function buildSelectionOptions(maxLength?: number): PopoverOpenOptions | null {
       if (isDisabledOnHost()) return null;
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
@@ -431,7 +431,7 @@ export default defineContentScript({
       if (ancestorEl?.closest?.(".sip-ext-root")) return null;
 
       const translatedSelection = readTranslatedSelection(range);
-      const anchor = translatedSelection ? null : readSelectionAnchor(range);
+      const anchor = translatedSelection ? null : readSelectionAnchor(range, maxLength);
       if (!translatedSelection && (!anchor || anchor.text.length < 2)) return null;
       const text = translatedSelection?.selected ?? anchor?.text ?? "";
       const rect = range.getBoundingClientRect();
@@ -489,8 +489,8 @@ export default defineContentScript({
       };
     }
 
-    function openFromSelection(): boolean {
-      const opts = buildSelectionOptions();
+    function openFromSelection(maxLength?: number): boolean {
+      const opts = buildSelectionOptions(maxLength);
       if (!opts) return false;
       void popover.open(opts);
       return true;
@@ -506,7 +506,7 @@ export default defineContentScript({
     }
 
     function openSelectionToolbar(): boolean {
-      const opts = buildSelectionOptions();
+      const opts = buildSelectionOptions(MAX_ANCHORED_QUOTE);
       if (!opts) return false;
       popover.showTriggerPill(opts);
       return true;
@@ -643,13 +643,14 @@ export default defineContentScript({
       }, 90);
     });
 
-    // Shift 翻译鼠标所在段落。Option/Alt 悬停查词。
+    // 轻按 Shift 优先翻译选文，否则翻译鼠标所在段落。Option/Alt 悬停查词。
     let hoverWordTimer: number | null = null;
     let lastHoverWord = "";
     let lastPointer: { x: number; y: number } | null = null;
     let shiftHoverTimer: number | null = null;
     let shiftPressTimer: number | null = null;
     let shiftForReading = false;
+    let shiftSelection: {range: Range; at: number; url: string} | null = null;
     let lastShiftBlock: HTMLElement | null = null;
     const translatingShiftBlocks = new WeakSet<HTMLElement>();
 
@@ -737,12 +738,20 @@ export default defineContentScript({
 
     document.addEventListener("keydown", (ev) => {
       if (ev.key !== "Shift") {
+        shiftSelection = null;
         shiftForReading = false;
         cancelShiftTimers();
         return;
       }
       if (ev.repeat || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
       if (!settings.shiftHoverParagraph || isDisabledOnHost()) return;
+      const sel = window.getSelection();
+      if (sel?.rangeCount && !sel.isCollapsed) {
+        const active = document.activeElement;
+        if (active?.closest(".sip-ext-root,input,textarea,select,[contenteditable],[role=textbox]")) return;
+        shiftSelection = { range: sel.getRangeAt(0).cloneRange(), at: performance.now(), url: location.href };
+        return;
+      }
       shiftForReading = true;
       // 短暂等待组合键的下一个按键。单独轻按会在松开时立即翻译。
       shiftPressTimer = window.setTimeout(() => {
@@ -753,13 +762,27 @@ export default defineContentScript({
 
     document.addEventListener("keyup", (ev) => {
       if (ev.key !== "Shift") return;
+      const snapshot = shiftSelection;
+      shiftSelection = null;
+      if (snapshot && !ev.defaultPrevented && !ev.isComposing && !ev.ctrlKey && !ev.altKey && !ev.metaKey &&
+          settings.shiftHoverParagraph && snapshot.url === location.href && performance.now() - snapshot.at < 500) {
+        const sel = window.getSelection();
+        const current = sel?.rangeCount ? sel.getRangeAt(0) : null;
+        if (current && !current.collapsed && current.compareBoundaryPoints(Range.START_TO_START, snapshot.range) === 0 &&
+            current.compareBoundaryPoints(Range.END_TO_END, snapshot.range) === 0) {
+          cancelSelectionTimer();
+          openFromSelection(MAX_ANCHORED_QUOTE);
+        }
+      }
       if (shiftPressTimer !== null) translateHoveredParagraph();
       shiftForReading = false;
       cancelShiftTimers();
       lastShiftBlock = null;
     });
 
+    document.addEventListener("pointerdown", () => { shiftSelection = null; }, true);
     const resetReadingPointer = () => {
+      shiftSelection = null;
       lastPointer = null;
       shiftForReading = false;
       cancelShiftTimers();
@@ -922,6 +945,14 @@ export default defineContentScript({
           if (usesPromiseApi) return promise;
           void promise.then((res) => sendResponse(res));
           return true;
+        }
+        case "OPEN_SELECTION_PROCESS": {
+          cancelSelectionTimer();
+          const opts = buildSelectionOptions(MAX_ANCHORED_QUOTE);
+          const selected = String(msg.text ?? "");
+          if (!opts || opts.translatedSelection || selected.replace(/\s/g, "") !== opts.text.replace(/\s/g, "")) return reply(sendResponse, {ok:false});
+          void popover.open(opts, true);
+          return reply(sendResponse, {ok:true});
         }
         case "OPEN_SELECTION_LOOKUP": {
           const sel = window.getSelection();

@@ -1,6 +1,6 @@
 """
 [INPUT]: 构建后的 Chrome MV3、Playwright 和翻译失败回环夹具。
-[OUTPUT]: 验证选区卡无蓝框、单行可折叠原文、Bob 式多引擎勾选并行对照与持久化、选用结果不重查、卡片内联朗读不弹新悬浮窗，以及快速追问交接。
+[OUTPUT]: 验证选区卡无蓝框、单行可折叠原文、Bob 式多引擎勾选并行对照与持久化、选用结果不重查、卡片内联朗读不弹新悬浮窗，以及展开快速追问后的交接。
 [POS]: 从扩展界面操作实际浏览器存储。隔离用户配置、桌面端和外部请求。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -194,6 +194,7 @@ def run(extension, evidence):
 
             # 快速追问：Enter 关闭选区卡并把原文、译文和问题交给伴读
             followup = card.get_by_role("textbox", name="快速追问", exact=True)
+            card.get_by_role("button", name="追问", exact=True).click()
             followup.fill("啥意思")
             followup.press("Enter")
             expect(card).to_have_count(0)

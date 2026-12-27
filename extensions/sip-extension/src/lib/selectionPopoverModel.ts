@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 选区、来源位置和 Sip 词典与标注响应。
- * [OUTPUT]: 统一原句查询和选用的译文。分开跟踪已存译文和批注。计算卡片位置和稳定划线编号。
+ * [OUTPUT]: 保留搭配、记忆和追问展开状态。统一原句查询和选用的译文。分开跟踪已存译文和批注。计算卡片位置和稳定划线编号。
  * [POS]: 网页划线与选区卡复用几何和来源判断。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,11 +20,11 @@ import type {
 
 export const POPOVER_FONT_SCALES: Record<
   PopoverFontSize,
-  { scale: number; label: string; next: PopoverFontSize }
+  { scale: number; label: string }
 > = {
-  md: { scale: 1, label: "标准", next: "lg" },
-  lg: { scale: 1.12, label: "偏大", next: "xl" },
-  xl: { scale: 1.24, label: "大字", next: "md" },
+  md: { scale: 1, label: "标准" },
+  lg: { scale: 1.12, label: "偏大" },
+  xl: { scale: 1.24, label: "大字" },
 };
 
 export interface EngineLookupSlot {
@@ -188,6 +188,9 @@ export interface CardUiState {
   atlasLoading?: boolean;
   instantDict?: { lemma: string; ipa?: string; meaning: string; tagLabel?: string } | null;
   tips?: WordMemoryTipsResponse | null;
+  usageOpen?: boolean;
+  tipsOpen?: boolean;
+  followupOpen?: boolean;
   tipsLoading?: boolean;
   tipsError?: string;
   analysis?: SentenceAnalysisResponse["analysis"];

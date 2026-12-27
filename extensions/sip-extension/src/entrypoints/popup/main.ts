@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 工具栏固定状态、扩展连接状态、当前标签、页面语言探测、本地偏好与多倍率图标。
- * [OUTPUT]: Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
+ * [OUTPUT]: 操作条预览保留末项。Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
  * [POS]: 工具栏弹窗入口。保留打开弹窗时的标签编号供伴读、剪藏与语音使用；低频设置统一去完整设置页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -304,7 +304,7 @@ function renderSelectionDemo(mode: SelectionActionMode): string {
   const activeItems = normalizeSelectionToolbarItems(settings.selectionToolbarItems);
   const labelMap = new Map(SELECTION_TOOLBAR_CATALOG.map((it) => [it.id, it.label]));
   const labels = activeItems.map((id) => labelMap.get(id) ?? id);
-  const shown = labels.length > 4 ? [...labels.slice(0, 3), `+${labels.length - 3}`] : labels;
+  const shown = labels.length > 4 ? [...labels.slice(0, 2), `+${labels.length - 3}`, labels[labels.length - 1]] : labels;
   const kbd = shortcutBadge("toggle-bilingual") || "⌥⇧T";
 
   if (mode === "toolbar") {

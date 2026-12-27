@@ -1,5 +1,5 @@
 """
-[INPUT]: 已构建的 Chrome MV3 扩展和 Playwright 自带的 Chromium。
+[INPUT]: 已构建的 Chrome MV3、Chromium 和可选的配对后测试路由。
 [OUTPUT]: 验证译图升级、开关与右键消息。显式打开悬浮球，核对划线的批注框、译文摘录、逐段翻译、连接重试和剪藏回执。
 [POS]: 使用临时浏览器配置和不转发请求的测试代理，完全隔离真实 Sip 与用户浏览器。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -131,7 +131,7 @@ class Fixture:
 
 
 @contextmanager
-def fixture_server():
+def fixture_server(extra_route=None):
     fixture = Fixture()
 
     class Handler(BaseHTTPRequestHandler):
@@ -195,6 +195,8 @@ def fixture_server():
             length = int(self.headers.get("Content-Length", "0"))
             body = json.loads(self.rfile.read(length)) if length else {}
             count = fixture.capture(self.command, path, body)
+            if extra_route and extra_route(self, path, count, body):
+                return
             if path == "/api/ext/handshake":
                 if fixture.bridge_disconnected.is_set():
                     self.response(503, {"ok": False, "error": "fixture unavailable"})

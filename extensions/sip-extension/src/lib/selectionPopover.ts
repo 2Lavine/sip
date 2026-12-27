@@ -1,9 +1,11 @@
 /**
- * [INPUT]: floatingCard、selectionToolbar、原文和译文选区、卡片模板、多引擎并行勾选与 Sip 学习服务。
- * [OUTPUT]: 选区操作条与固定卡片并存。在同一卡片内联朗读（不再弹出悬浮窗）。支持单行折叠原文点击展开、Bob 式多引擎勾选并行对照与选用，以及快速追问并将原文、译文与问题一并交给侧边栏/抽屉。复制、划线和重试使用选用结果。
+ * [INPUT]: selectionMenu 统一字号与模板菜单。SelectionAnswer 复用伴读流。floatingCard、selectionToolbar、原文和译文选区、卡片模板、多引擎并行勾选与 Sip 学习服务。
+ * [OUTPUT]: 点击加工不触发翻译。搭配和记忆技巧按需查询，同一时间只展开一项。选区操作条与固定卡片并存。在同一卡片内联朗读（不再弹出悬浮窗）。支持单行折叠原文点击展开、Bob 式多引擎勾选并行对照与选用，以及快速追问并将原文、译文与问题一并交给侧边栏/抽屉。复制、划线和重试使用选用结果。
  * [POS]: 网页与字幕共用的选区卡控制器，负责焦点、菜单关闭、并行请求、内联朗读与追问交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { closeSelectionMenu, toggleSelectionMenu } from "./selectionMenu.ts";
+import { SelectionAnswer } from "./selectionAnswer.ts";
 import { speakEnglishWithBestVoice } from "./companionPresentation.ts";
 import { createInlineTtsPlayer } from "./inlineTtsPlayer.ts";
 import { lookupOfflineDict } from "./standalone/dict.ts";
@@ -61,7 +63,6 @@ interface CacheEntry<T> {
 const lookupCache = new Map<string, CacheEntry<LookupResponse>>();
 const atlasCache = new Map<string, CacheEntry<WordAtlasData | null>>();
 const audioUrlCache = new Map<string, string>();
-const prefetchInflight = new Set<string>();
 
 function lruGet<T>(map: Map<string, CacheEntry<T>>, key: string): T | undefined {
   const entry = map.get(key);
@@ -123,7 +124,6 @@ export function clearSelectionPopoverCaches(): void {
   lookupCache.clear();
   atlasCache.clear();
   audioUrlCache.clear();
-  prefetchInflight.clear();
 }
 
 function speakText(text: string, lang = "en-US"): void {
@@ -141,9 +141,10 @@ export class SelectionPopover {
   private activeAudio: HTMLAudioElement | null = null;
   private requestSeq = 0;
   private copiedTimer: number | undefined;
+  private answer?: SelectionAnswer;
   private readonly toolbar = new SelectionToolbar({
     open: opts => void this.open(opts),
-    prefetch: opts => this.prefetchLookup(opts),
+    process: opts => void this.open(opts, true),
     dismiss: () => { if (!this.cardEl) this.hide(); },
   });
   private engineSeqs = new Map<TranslateEngine, number>();
@@ -203,6 +204,7 @@ export class SelectionPopover {
       if (key === "escape") {
         ev.preventDefault();
         ev.stopPropagation();
+        if (closeSelectionMenu(card, true)) return;
         const state = this.cardState;
         if (state.engineMenuOpen) {
           this.cardState = { ...state, engineMenuOpen: false };
@@ -219,6 +221,7 @@ export class SelectionPopover {
         }
         return;
       }
+      if (this.answer?.active || active?.tagName === "TEXTAREA" || active?.closest(".selection-menu")) return;
       if (active instanceof HTMLInputElement) {
         if (key === "enter") {
           ev.preventDefault();
@@ -307,7 +310,9 @@ export class SelectionPopover {
     this.toolbar.show(this.ensureHost(), opts);
   }
 
-  async open(opts: PopoverOpenOptions): Promise<void> {
+  async open(opts: PopoverOpenOptions, processOnly = false): Promise<void> {
+    this.answer?.dispose();
+    this.answer = undefined;
     const keepPinned = this.pinned && Boolean(this.cardEl);
     const keepPos = keepPinned
       ? this.customPos ?? (this.cardEl ? { left: this.cardEl.offsetLeft, top: this.cardEl.offsetTop } : null)
@@ -358,7 +363,7 @@ export class SelectionPopover {
     this.cardState = {
       loading: !opts.translatedSelection && !primaryCached,
       atlas: cachedAtlas ?? null,
-      atlasLoading: isTerm && cachedAtlas === undefined,
+      atlasLoading: false,
       instantDict: instantDict
         ? { lemma: instantDict.lemma, ipa: instantDict.ipa, meaning: instantDict.meaning, tagLabel: instantDict.tagLabel }
         : null,
@@ -382,7 +387,8 @@ export class SelectionPopover {
     // Prevent non-input button clicks from collapsing the user's text selection
     card.addEventListener("mousedown", (ev) => {
       const target = ev.target as HTMLElement | null;
-      if (target && !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+      if (!target?.closest(".selection-menu, .card-menu-trigger")) closeSelectionMenu(card);
+      if (target && !target.closest("input, textarea, .quick-answer")) {
         ev.preventDefault();
       }
     });
@@ -436,49 +442,25 @@ export class SelectionPopover {
     );
     shadow.appendChild(card);
     this.cardEl = card;
-
+    if (!opts.translatedSelection) {
+      this.answer = new SelectionAnswer(opts.text, processOnly, () => {
+        this.renderCard(card);
+        if (processOnly) {
+          processOnly = false;
+          void this.fetchLookup(card, opts);
+        }
+      }, () => {
+        if (this.cardEl === card) this.reposition(card, opts.rect);
+      });
+    }
     this.renderCard(card);
     card.focus({ preventScroll: true });
-    if (!opts.translatedSelection) await this.fetchLookup(card, opts, false);
-  }
-
-  private prefetchLookup(opts: PopoverOpenOptions): void {
-    if (opts.translatedSelection) return;
-    const isTerm = isShortEnglishTerm(opts.text);
-    if (isTerm) {
-      const aKey = opts.text.trim().toLowerCase();
-      if (lruGet(atlasCache, aKey) === undefined && !prefetchInflight.has(`a:${aKey}`)) {
-        prefetchInflight.add(`a:${aKey}`);
-        void sendBgMessage<WordAtlasData>({ type: "SIP_ATLAS_LOOKUP", word: opts.text })
-          .then((atlas) => {
-            if (atlas?.ok && atlas.found) lruSet(atlasCache, aKey, atlas, ATLAS_CACHE_MAX, ATLAS_CACHE_TTL_MS);
-            else if (atlas?.ok) lruSet(atlasCache, aKey, null, ATLAS_CACHE_MAX, ATLAS_MISS_TTL_MS);
-          })
-          .catch(() => {})
-          .finally(() => prefetchInflight.delete(`a:${aKey}`));
-      }
-    }
-    const engines = this.engineChoice.activeEngines.length
-      ? this.engineChoice.activeEngines
-      : [this.engineChoice.current];
-    for (const eng of engines) {
-      const cKey = makeLookupCacheKey(opts, eng);
-      if (lruGet(lookupCache, cKey) || prefetchInflight.has(`l:${cKey}`)) continue;
-      prefetchInflight.add(`l:${cKey}`);
-      const phraseCandidates = isTerm && opts.sentence ? extractPhraseCandidates(opts.sentence, opts.text) : [];
-      void sendBgMessage<LookupResponse>({
-        ...selectionLookup(opts, eng),
-        ...(phraseCandidates.length ? { phraseCandidates } : {}),
-      })
-        .then((res) => {
-          if (res?.ok) lruSet(lookupCache, cKey, res, LOOKUP_CACHE_MAX, LOOKUP_CACHE_TTL_MS);
-        })
-        .catch(() => {})
-        .finally(() => prefetchInflight.delete(`l:${cKey}`));
-    }
+    if (!opts.translatedSelection && !processOnly) await this.fetchLookup(card, opts);
   }
 
   hide(): void {
+    this.answer?.dispose();
+    this.answer = undefined;
     const restore = Boolean(this.shadow?.activeElement);
     this.unbindCard?.();
     this.unbindCard = null;
@@ -628,38 +610,28 @@ export class SelectionPopover {
     this.renderCard(card);
   }
 
+  private async toggleUsage(card: HTMLElement, opts: PopoverOpenOptions): Promise<void> {
+    const usageOpen = !this.cardState.usageOpen;
+    this.cardState = { ...this.cardState, usageOpen, tipsOpen: false };
+    const key = opts.text.trim().toLowerCase();
+    const cached = lruGet(atlasCache, key);
+    if (!usageOpen || this.cardState.atlasLoading || cached !== undefined) {
+      if (cached !== undefined) this.cardState.atlas = cached;
+      this.renderCard(card);
+      return;
+    }
+    this.cardState.atlasLoading = true;
+    this.renderCard(card);
+    const atlas = await sendBgMessage<WordAtlasData>({ type: "SIP_ATLAS_LOOKUP", word: opts.text }).catch(() => null);
+    if (this.cardEl !== card || this.openedUrl !== location.href) return;
+    const result = atlas?.ok && atlas.found ? atlas : null;
+    if (atlas?.ok) lruSet(atlasCache, key, result, ATLAS_CACHE_MAX, result ? ATLAS_CACHE_TTL_MS : ATLAS_MISS_TTL_MS);
+    this.cardState = { ...this.cardState, atlas: result, atlasLoading: false };
+    this.renderCard(card);
+  }
+
   private async fetchLookup(card: HTMLElement, opts: PopoverOpenOptions, force = false): Promise<void> {
     const seq = ++this.requestSeq;
-    const startedUrl = this.openedUrl;
-    const isTerm = isShortEnglishTerm(opts.text);
-
-    if (isTerm) {
-      const aKey = opts.text.trim().toLowerCase();
-      const cachedAtlas = !force ? lruGet(atlasCache, aKey) : undefined;
-      if (cachedAtlas !== undefined) {
-        this.cardState = { ...this.cardState, atlas: cachedAtlas, atlasLoading: false };
-      } else {
-        this.cardState = { ...this.cardState, atlasLoading: true };
-        void sendBgMessage<WordAtlasData>({ type: "SIP_ATLAS_LOOKUP", word: opts.text })
-          .then((atlas) => {
-            if (atlas?.ok && atlas.found) lruSet(atlasCache, aKey, atlas, ATLAS_CACHE_MAX, ATLAS_CACHE_TTL_MS);
-            else if (atlas?.ok) lruSet(atlasCache, aKey, null, ATLAS_CACHE_MAX, ATLAS_MISS_TTL_MS);
-            if (seq !== this.requestSeq || location.href !== startedUrl) return;
-            this.cardState = {
-              ...this.cardState,
-              atlas: atlas?.ok && atlas.found ? atlas : null,
-              atlasLoading: false,
-            };
-            this.renderCard(card);
-          })
-          .catch(() => {
-            if (seq !== this.requestSeq || location.href !== startedUrl) return;
-            this.cardState = { ...this.cardState, atlasLoading: false };
-            this.renderCard(card);
-          });
-      }
-    }
-
     const engines = this.engineChoice.activeEngines.length
       ? [...this.engineChoice.activeEngines]
       : [this.engineChoice.current];
@@ -924,12 +896,29 @@ export class SelectionPopover {
       this.renderTranslatedCard(card, opts, opts.translatedSelection);
       return;
     }
+    if (this.answer?.active && card.querySelector(".quick-tools")) {
+      card.style.setProperty("--pop-fs", String(POPOVER_FONT_SCALES[this.fontSize].scale));
+      const label = card.querySelector<HTMLElement>(".font-btn");
+      if (label) {
+        label.dataset.tip = "字号 · " + POPOVER_FONT_SCALES[this.fontSize].label;
+        label.classList.toggle("active", this.fontSize !== "md");
+      }
+      this.reposition(card, opts.rect);
+      return;
+    }
     const data = this.currentData;
     const { html, atlas, isTerm, title, mainTranslation, vocab } =
       lookupCardView(opts, data, { ...this.cardState, fontSize: this.fontSize }, this.engineChoice);
     card.classList.toggle("card-term", isTerm);
     card.style.setProperty("--pop-fs", String(POPOVER_FONT_SCALES[this.fontSize].scale));
-    replacePopoverCardHtml(card, html);
+    closeSelectionMenu(card, true);
+    replacePopoverCardHtml(card, html, () => this.answer?.mount(card));
+    card.querySelector("[data-act='usage']")?.addEventListener("click", () => void this.toggleUsage(card, opts));
+    card.querySelector("[data-act='show-followup']")?.addEventListener("click", () => {
+      this.cardState.followupOpen = !this.cardState.followupOpen;
+      this.renderCard(card);
+      if (this.cardState.followupOpen) card.querySelector<HTMLInputElement>("[data-role='quick-followup']")?.focus();
+    });
 
     // Reposition immediately after render so edges never clip
     this.reposition(card, opts.rect);
@@ -937,11 +926,20 @@ export class SelectionPopover {
       this.reposition(card, opts.rect);
     });
 
-    card.querySelector("[data-act='cycle-font']")?.addEventListener("click", () => {
-      this.fontSize = POPOVER_FONT_SCALES[this.fontSize].next;
-      this.cardState = { ...this.cardState, fontSize: this.fontSize };
-      this.renderCard(card);
-      void saveSettings({ popoverFontSize: this.fontSize }).catch(() => {});
+    const font = card.querySelector<HTMLButtonElement>("[data-act='select-font']");
+    font?.addEventListener("click", () => {
+      const sizes = Object.keys(POPOVER_FONT_SCALES) as PopoverFontSize[];
+      toggleSelectionMenu(card, font, sizes.map(size => ({
+        ...POPOVER_FONT_SCALES[size],
+        selected: this.fontSize === size,
+        action: () => {
+          if (this.fontSize === size) return;
+          this.fontSize = size;
+          this.cardState = { ...this.cardState, fontSize: size };
+          this.renderCard(card);
+          void saveSettings({ popoverFontSize: size }).catch(() => {});
+        },
+      })));
     });
     card.querySelector("[data-act='toggle-orig']")?.addEventListener("click", () => {
       this.cardState = { ...this.cardState, origExpanded: !this.cardState.origExpanded };
@@ -1213,6 +1211,11 @@ export class SelectionPopover {
       this.renderCard(card);
     });
     card.querySelector("[data-act='word-tips']")?.addEventListener("click", async () => {
+      this.cardState = { ...this.cardState, tipsOpen: !this.cardState.tipsOpen, usageOpen: false };
+      if (!this.cardState.tipsOpen || this.cardState.tips?.ok || this.cardState.tipsLoading) {
+        this.renderCard(card);
+        return;
+      }
       this.cardState = { ...this.cardState, tipsLoading: true, tipsError: undefined };
       this.renderCard(card);
       const res = await sendBgMessage<WordMemoryTipsResponse>({
@@ -1220,6 +1223,7 @@ export class SelectionPopover {
         word: title,
         sentence: opts.sentence ?? "",
       }).catch((e) => ({ ok: false, error: e instanceof Error ? e.message : "生成失败" }));
+      if (this.cardEl !== card || this.openedUrl !== location.href) return;
       if (res?.ok) {
         this.cardState = { ...this.cardState, tipsLoading: false, tips: res };
       } else {

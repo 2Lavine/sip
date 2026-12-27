@@ -24,12 +24,12 @@ scripts/chrome-dev.mjs: 常驻隔离 Chromium + 内置 Mock Sip 桥接/夹具服
 scripts/chrome-ctl.mjs: 零冷启直连常驻 Chromium 的控制 CLI（status / reload / open / eval / screenshot / stop）。
 scripts/workbench.mjs: 启动 Vite HMR UI 工作台（默认 5179 端口），直接挂载真实 UI 模块实现 ~50ms 热更新。
 scripts/run-e2e.mjs: 自动定位 Playwright Python、按需增量快构并调度 run-e2e.py（支持 --unit 并行单测）。
-scripts/run-e2e.py: 多进程并行运行 11 项隔离 Chromium E2E（含 youtube），默认仅失败截屏，支持 --changed / --only / --evidence。
+scripts/run-e2e.py: 多进程并行运行 12 项隔离 Chromium E2E（含 youtube），默认仅失败截屏，支持 --changed / --only / --evidence。
 workbench/: UI HMR 热更新工作台（mockRuntime.ts、index.html、main.ts、popup.html、options.html），不进入扩展产物。
 tests/e2e_harness.py: failure-only 按需截屏补丁与动态代理 Chromium 复用池（PooledBrowser）。
 tests/shortcuts.node.ts: 验证 macOS/Windows 自定义快捷键录制解析（含 Option 死键保护）、匹配、冲突检测、格式化、规范化与恢复默认判定。
 tests/quickPrompts.node.ts: 验证快捷提示词清洗、斜杠模糊匹配展开、离线合并及伴读 `/` 菜单检索/填入/发送/内联新建。
-tests/selectionPopover.node.ts: 毫秒级选区卡几何定位、稳定划线 ID、对比回退与精简模板单测。
+tests/selectionPopover.node.ts: 验证短答上限、折叠和字号。毫秒级选区卡几何定位、稳定划线 ID、对比回退与精简模板单测。
 tests/companionStreaming.node.ts: 验证自适应 CJK 流式节奏器、滚动跟随防误脱、Markdown 实时补全、五协议思考增量与零闪烁块级补丁。
 tests/companionMarkdown.node.ts: 验证 Markdown 转义、链接、表格、思考标签与代码着色。
 tests/companion_stream_e2e.py: 验证输入框伸缩、草稿、字体加载、排版同步和窄栏长文。真实 Chromium 侧栏验证流式思考折叠、实时光标、中途停止/继续、TTFT 耗时与回到底部胶囊。
@@ -60,6 +60,7 @@ tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证侧栏路径、拼图、跳�
 tests/toolbarPin.node.ts: 覆盖升级、已固定、查询失败、提醒条件和 Safari 隔离。
 tests/icons_e2e.py: 从 Chromium 的扩展详情和弹窗检查图源。验证首屏操作、偏好折叠、默认隐藏、三种隐藏范围、站点恢复和写入失败重试。覆盖五档缩放、图标拖动、焦点和小窗边界。
 tests/command_shortcuts_macos.py: 只向临时 Chromium 发送原生组合键 ⌥⇧B 和 ⌥⇧S。核对伴读侧栏、原页回退与剪藏回执。
+tests/selection_answer_e2e.py: 以受控事件流核对短答、复制、取消与模板。验证 Shift、字号和词典按需展开。
 tests/selection_keyboard_e2e.py: 核对双击查词、拖选和禁用站点。核对移动、固定、关闭的顺序。用窄窗核验选文键盘焦点、批注草稿与滚动。
 tests/selection_recovery_e2e.py: 提供翻译夹具。验证翻译断网和重连、补译、过期写入和窄窗草稿。
 tests/selectionEngine.node.ts: 验证对比来源、选用译文、异步偏好写入与恢复。

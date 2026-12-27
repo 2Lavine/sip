@@ -1,6 +1,6 @@
 /**
  * [INPUT]: floatingCard 提供拖动和图钉按钮。选区卡状态、查询响应、多引擎并行槽位与内联朗读状态。
- * [OUTPUT]: 选文与双语摘录共用标题栏操作。原文默认单行可点击展开。提供 Bob 式多引擎勾选并行对照与选用，以及标明本机或云端服务的卡片内联朗读控制条。底部提供「快速追问」输入框直达侧边栏。
+ * [OUTPUT]: 菜单直接选择字号。词条按需展开搭配和记忆。选文与双语摘录共用标题栏操作。原文默认单行可点击展开。提供 Bob 式多引擎勾选并行对照与选用，以及标明本机或云端服务的卡片内联朗读控制条。底部展开追问后可直达侧边栏。恢复焦点前挂载选文操作。
  * [POS]: 展示查词、多引擎并行翻译、内联朗读、追问与笔记状态。快捷键和桥接写入由控制器负责。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ import { SELECTION_ENGINE_LABELS, type SelectionEngineChoice } from "./selection
 import { cleanEngineDisplayLabel, currentTranslation, isAnalyzableSentence, isShortEnglishTerm, lookupTextResult, POPOVER_FONT_SCALES, type CardUiState, type PopoverOpenOptions } from "./selectionPopoverModel.ts";
 import type { LookupResponse, TranslateEngine } from "./types.ts";
 
-export function replacePopoverCardHtml(card: HTMLElement, html: string): void {
+export function replacePopoverCardHtml(card: HTMLElement, html: string, mount?: () => void): void {
   const root = card.getRootNode();
   const active = root instanceof ShadowRoot ? root.activeElement : null;
   const preserveFocus = active && card.contains(active);
@@ -23,6 +23,7 @@ export function replacePopoverCardHtml(card: HTMLElement, html: string): void {
   const scrollTop = card.querySelector(".body")?.scrollTop ?? 0;
 
   card.innerHTML = html;
+  mount?.();
   const body = card.querySelector(".body");
   if (body) body.scrollTop = scrollTop;
   if (!preserveFocus) return;
@@ -142,7 +143,7 @@ export function lookupCardView(
   const isTerm = isShortEnglishTerm(opts.text);
   const fontSize = state.fontSize ?? "md";
   const fontMeta = POPOVER_FONT_SCALES[fontSize] ?? POPOVER_FONT_SCALES.md;
-  const title = data?.dict?.lemma || data?.lemma || atlas?.word || (isTerm ? opts.text : "语境释义");
+  const title = data?.dict?.lemma || data?.lemma || atlas?.word || (isTerm ? opts.text : "选文");
   const ipa = data?.dict?.ipa || data?.phonetic || state.instantDict?.ipa || atlas?.us || atlas?.uk || "";
   const engines = Object.entries(SELECTION_ENGINE_LABELS) as Array<[TranslateEngine, string]>;
   const activeEngines = engineChoice.activeEngines?.length ? engineChoice.activeEngines : [engineChoice.current];
@@ -313,7 +314,8 @@ export function lookupCardView(
           }
         </div>
         <div class="head-actions">
-          <button type="button" class="icon-btn font-btn ${fontSize !== "md" ? "active" : ""}" data-act="cycle-font" data-no-drag data-tip="字号 · ${fontMeta.label}" aria-label="切换字号（当前：${fontMeta.label}）">Aa</button>
+          <button type="button" class="icon-btn font-btn card-menu-trigger ${fontSize !== "md" ? "active" : ""}" data-no-drag
+            data-act="select-font" aria-label="调整字号" aria-expanded="false" aria-haspopup="menu" data-tip="字号 · ${fontMeta.label}">Aa</button>
           ${cardControls(state.pinned)}
         </div>
       </div>
@@ -443,13 +445,19 @@ export function lookupCardView(
           : ""
       }
       ${savedBanner(state, state.savedHighlight?.quoteZh?.trim() ? "已高亮保存" : "原文已保存", currentTranslation(data, state))}
+      ${isTerm ? `<div class="word-tools">
+        <button class="meta-btn" data-act="usage" aria-label="常用搭配" aria-expanded="${!!state.usageOpen}">常用搭配</button>
+        <button class="meta-btn" data-act="word-tips" aria-label="记忆技巧" aria-expanded="${!!state.tipsOpen}">记忆技巧</button>
+      </div>` : ""}
+      ${state.usageOpen && state.atlasLoading ? '<span class="muted" role="status">正在查询搭配…</span>' : ""}
+      ${state.usageOpen && !state.atlasLoading && !atlas?.collocations?.length && !atlas?.family?.length && !atlas?.tip
+        ? '<span class="muted">暂无搭配或词族信息</span>' : ""}
       ${
-        atlas && ((atlas.collocations?.length ?? 0) > 0 || (atlas.family?.length ?? 0) > 0 || atlas.tip)
+        state.usageOpen && atlas && ((atlas.collocations?.length ?? 0) > 0 || (atlas.family?.length ?? 0) > 0 || atlas.tip)
           ? `<div class="atlas-meta">
               ${
                 (atlas.collocations?.length ?? 0) > 0
                   ? `<div class="coll-list">
-                      <span class="atlas-sec-lbl">常用搭配</span>
                       ${atlas.collocations!
                         .slice(0, 4)
                         .map((c) => {
@@ -472,17 +480,15 @@ export function lookupCardView(
             </div>`
           : ""
       }
+      ${state.usageOpen && !vocab && hasLookupOk ? '<button type="button" class="meta-btn known-link" data-act="known">标为已认识</button>' : ""}
       ${
-        state.tipsLoading
+        !state.tipsOpen ? "" : state.tipsLoading
           ? `<div class="box"><div style="display:flex;align-items:center;gap:6px;"><span class="spinner"></span><span class="muted">正在生成记忆技巧…</span></div></div>`
           : state.tipsError
             ? `<div class="box"><span style="color:#c2410c;font-size:11.5px;">${escapeHtml(state.tipsError)}</span></div>`
             : state.tips?.ok
               ? `<div class="box">
-                  <div class="badge-row">
-                    <span class="badge">记忆技巧</span>
-                    ${state.tips.cefr ? `<span class="badge blue">${escapeHtml(state.tips.cefr)}</span>` : ""}
-                  </div>
+                  ${state.tips.cefr && !atlas?.cefr ? `<div class="badge-row"><span class="badge blue">${escapeHtml(state.tips.cefr)}</span></div>` : ""}
                   ${state.tips.contextMeaning ? `<div class="tip-context">本句含义：<b>${escapeHtml(state.tips.contextMeaning)}</b></div>` : ""}
                   ${(state.tips.tips ?? [])
                     .map((tip) => `<div class="tip-item"><div><span class="badge neutral">${escapeHtml(tip.kind)}</span> ${escapeHtml(tip.content)}</div></div>`)
@@ -539,7 +545,7 @@ export function lookupCardView(
     <div class="foot">
       ${
         opts.onAskSelection
-          ? `<div class="followup-bar">
+          ? `<div class="followup-bar" ${state.followupOpen ? "" : "hidden"}>
               <input type="text" class="followup-input" data-role="quick-followup" aria-label="快速追问" placeholder="${isTerm ? "追问这个词，Enter 打开侧栏…" : "快速追问，Enter 打开侧栏…"}" value="${escapeHtml(state.followupDraft ?? "")}" />
               <button type="button" class="followup-send ${(state.followupDraft ?? "").trim() ? "has-text" : ""}" data-act="followup-send" aria-label="打开侧边栏追问"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button>
             </div>`
@@ -564,26 +570,17 @@ export function lookupCardView(
                   .join("")}</div>`
               : ""
           }
-          ${
-            isTerm && !state.tips?.ok && hasLookupOk
-              ? `<button type="button" class="btn-ghost" data-act="word-tips" ${state.tipsLoading ? "disabled" : ""}>${state.tipsLoading ? "生成中…" : "记忆技巧"}</button>`
-              : ""
-          }
+          ${opts.onAskSelection ? `<button type="button" class="btn-ghost" data-act="show-followup" aria-expanded="${!!state.followupOpen}">追问</button>` : ""}
           ${
             isAnalyzableSentence(opts.text) && !state.analysis && hasLookupOk
               ? `<button type="button" class="btn-ghost" data-act="analyze" ${state.analyzing ? "disabled" : ""}>${state.analyzing ? "拆解中…" : "析句"}</button>`
-              : ""
-          }
-          ${
-            isTerm && !vocab && hasLookupOk
-              ? `<button type="button" class="btn-ghost" data-act="known">已认识</button>`
               : ""
           }
         </div>
         <div class="foot-group">
           ${
             state.statusText && !state.savedHighlight
-              ? `<span class="muted" style="color:${state.statusTone === "err" ? "#c2410c" : "#15803d"};font-weight:600;">${escapeHtml(state.statusText)}</span>`
+              ? `<span class="muted" style="color:${state.statusTone === "err" ? "#c2410c" : "var(--action)"};font-weight:600;">${escapeHtml(state.statusText)}</span>`
               : ""
           }
           ${

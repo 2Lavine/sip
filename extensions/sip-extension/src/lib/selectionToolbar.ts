@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 选区快照、宿主影子树和选区卡打开回调。
- * [OUTPUT]: 划词操作条及内联划线、批注、撤销。
+ * [OUTPUT]: 翻译与加工仅在点击后打开。提供内联划线、批注、撤销。
  * [POS]: 独立维护操作条和计时器。关闭操作条保留固定卡片。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,16 +15,16 @@ export class SelectionToolbar {
   private openedUrl = "";
   private pill: HTMLElement | null = null;
   private readonly open: (opts: PopoverOpenOptions) => void;
-  private readonly prefetchLookup: (opts: PopoverOpenOptions) => void;
+  private readonly process: (opts: PopoverOpenOptions) => void;
   private readonly onDismiss: () => void;
 
   constructor(actions: {
     open: (opts: PopoverOpenOptions) => void;
-    prefetch: (opts: PopoverOpenOptions) => void;
+    process: (opts: PopoverOpenOptions) => void;
     dismiss: () => void;
   }) {
     this.open = actions.open;
-    this.prefetchLookup = actions.prefetch;
+    this.process = actions.process;
     this.onDismiss = actions.dismiss;
   }
 
@@ -61,6 +61,7 @@ export class SelectionToolbar {
     const canQuickHighlight = opts.translatedSelection?.kind !== "unavailable";
     const translateLabel = opts.translatedSelection ? "摘录" : "翻译";
     const icons: Record<SelectionToolbarAction, string> = {
+      process: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16M4 12h12M4 19h7"/></svg>`,
       highlight: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>`,
       translate: opts.translatedSelection
         ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`
@@ -71,6 +72,7 @@ export class SelectionToolbar {
       copy: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
     };
     const labels: Record<SelectionToolbarAction, string> = {
+      process: "加工",
       highlight: "划线",
       translate: translateLabel,
       ask: "AI 问答",
@@ -79,7 +81,7 @@ export class SelectionToolbar {
       copy: "复制",
     };
     const requested = normalizeSelectionToolbarItems(opts.toolbarItems);
-    const items = requested.filter((id) => id !== "highlight" || canQuickHighlight);
+    const items = requested.filter((id) => (id !== "highlight" || canQuickHighlight) && (id !== "process" || !opts.translatedSelection));
     const finalItems: SelectionToolbarAction[] = items.length > 0 ? items : ["translate"];
     pill.innerHTML = finalItems
       .map(
@@ -148,15 +150,11 @@ export class SelectionToolbar {
         },
       );
     });
-    // 悬停时预取，显式点击后才替换固定卡片。
-    const trPillBtn = pill.querySelector("[data-pill-act='translate']");
-    let prefetched = false;
-    trPillBtn?.addEventListener("pointerenter", () => {
-      if (prefetched) return;
-      prefetched = true;
-      this.prefetchLookup(opts);
+    pill.querySelector("[data-pill-act='process']")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this.process(opts);
     });
-    trPillBtn?.addEventListener("click", (ev) => {
+    pill.querySelector("[data-pill-act='translate']")?.addEventListener("click", (ev) => {
       ev.stopPropagation();
       void this.open(opts);
     });

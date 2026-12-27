@@ -1,9 +1,10 @@
 /**
- * [INPUT]: Sip 划线、原文节点和选区锚点。selectionSavedEdits 独立写回改译。
+ * [INPUT]: cardControls 提供共享控件样式。Sip 划线、原文节点和选区锚点。selectionSavedEdits 独立写回改译。
  * [OUTPUT]: 双语排版变化后重新定位划线。跳转提示、批注和译文编辑器跟随可见原文。
  * [POS]: 页面内的阅读标注层，复用划词定位。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { CARD_CONTROLS_CSS } from "./cardControls.ts";
 import { findQuoteRangeInText } from "./selectionAnchor.ts";
 export { findQuoteRangeInText } from "./selectionAnchor.ts";
 import { computePopoverPosition } from "./selectionPopover.ts";
@@ -447,7 +448,7 @@ export class WebHighlighter {
     style.textContent = `
       :host { all: initial; }
       * { box-sizing: border-box; font-family: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; }
-      button:focus-visible, textarea:focus-visible { outline: 2px solid #e96f1a; outline-offset: 2px; }
+      ${CARD_CONTROLS_CSS}
       .pop {
         position: fixed; width: 312px; max-width: calc(100vw - 20px);
         background: #fffdf9; color: #241f1a; border-radius: 13px;
@@ -457,7 +458,6 @@ export class WebHighlighter {
       }
       @media (prefers-color-scheme: dark) {
         .pop { background: #1e1c19; color: #f5f2ed; border-color: rgba(255,255,255,0.14); }
-        textarea { background: rgba(255,255,255,0.06) !important; color: #f5f2ed !important; border-color: rgba(255,255,255,0.14) !important; }
         .btn-sec { background: rgba(255,255,255,0.08) !important; color: #f5f2ed !important; }
       }
       .quote { padding: 7px 9px; border-radius: 8px; background: rgba(251, 191, 36, 0.14); font-size: 11.5px; line-height: 1.45; max-height: 80px; overflow-y: auto; }
@@ -474,13 +474,13 @@ export class WebHighlighter {
       .pop .translation-row { flex-wrap:nowrap; align-items:baseline; }
       .pop .status { color:inherit; }
       .zh:empty { display:none; }
-      textarea { width: 100%; min-height: 58px; border-radius: 8px; border: 1px solid rgba(36,31,26,0.14); padding: 6px 8px; font-size: 12px; resize: vertical; background: #fff; color: inherit; }
+      textarea.note-field { width: 100%; min-height: 68px; line-height: 1.6; padding: 9px 11px; font-size: 13px; }
       .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
       .btn-pri, .btn-sec { border-radius: 7px; padding: 4px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
       .btn-pri { background: #e96f1a; color: #fff; }
       .btn-sec { background: #f2ede6; color: #2d2721; }
       .btn-del { background: transparent; color: #c2410c; border: none; font-size: 11px; cursor: pointer; font-weight: 600; }
-      .status { font-size: 11px; color: #15803d; font-weight: 600; }
+      .status { font-size: 11px; color: var(--action); font-weight: 600; }
     `;
     const pop = document.createElement("div");
     pop.className = "pop";
@@ -494,7 +494,7 @@ export class WebHighlighter {
           <div class="zh">${escapeHtml(item.quoteZh ?? "")}</div>
           <button type="button" class="edit-translation" data-act="edit-translation" hidden></button>
         </div>
-        <textarea aria-label="批注" placeholder="写下你的批注或想法…">${escapeHtml(item.note ?? "")}</textarea>
+        <textarea class="note-field" aria-label="批注" placeholder="写下你的批注或想法…">${escapeHtml(item.note ?? "")}</textarea>
         <div class="row">
           <button type="button" class="btn-del" data-act="del">删除划线</button>
           <div class="actions">
@@ -505,7 +505,7 @@ export class WebHighlighter {
       </div>
       <div class="section" data-role="translation-editor" hidden>
         <label for="sip-hl-translation">用自己的话翻译，复习时可作提示</label>
-        <textarea id="sip-hl-translation" aria-label="划线译文"></textarea>
+        <textarea class="note-field" id="sip-hl-translation" aria-label="划线译文"></textarea>
         <div class="row">
           <button type="button" class="btn-sec" data-act="cancel-translation">取消</button>
           <button type="button" class="btn-pri" data-act="save-translation">保存译文</button>
