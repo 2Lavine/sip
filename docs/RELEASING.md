@@ -156,14 +156,18 @@ Release Notes 会直接展示在更新卡片和升级后的右下角「Sip 已�
 
 Mac 整包只放 `Sip` 与轻量 `sip-cli`。两者须同架构。签名后用临时软链接调用本机架构的启动器。核验版本、用法错误、独立书库、MCP 回执与音频解码。交叉编译时先核对另一架构和签名。
 
-需在 Intel Mac 核验时，由所有者从 main 手动派发 `copy-release-assets.yml` 的 `intel` 模式。将本机验过的主干完整提交、Intel 版本镜像的资产编号与本机 SHA-256 依次填入计划 JSON 的 `source`、`asset` 和 `sha256`。只读任务在挂载镜像前比对摘要。它复验签名身份、公证、内置扩展，再运行相同的 CLI 测试。此任务不修改草稿。
+所有者从 main 手动派发 `copy-release-assets.yml`。计划 JSON 使用当前主干完整提交 `source`、Intel 版本镜像的附件编号 `asset` 与本机核验过的 `sha256`。附件和草稿编号都用整数。禁止传令牌或下载地址。
+
+- 公开附件选择 `intel`。只授予读取权限。
+- `sip-ci status` 显示 `ready` 后，未公开的镜像选择 `intel-draft`。从本机 `.nsh/release-drafts/candidate-v<版本>.json` 的 `plan` 补充 `draft_id`（取 `id`）与 `notes_sha`。确认计划的 `source` 与当前主干一致。[GitHub 限制草稿访问](https://docs.github.com/en/rest/releases/releases#list-releases)。只读令牌下载返回 403。此任务授予 `contents: write`，下载步骤只发 GET。它先核对所有者、主干、版本、说明、文件名、编号和摘要。
+- 两种模式都在挂载前比对下载摘要。挂载和运行步骤不接收 Git 凭据或令牌。它复验签名身份、公证、内置扩展和 CLI。失败后保留草稿。
 
 ### macOS 内置 Safari 扩展
 
 - Mac 构建机需安装完整 Xcode、Node.js 和 npm。先确认 `xcodebuild -version` 可用。构建机应能用锁文件安装扩展依赖。
 - 本机安装与正式整包共用 `macos_safari.py` 和 `macos_sign.py`。脚本在临时目录构建 Safari MV2，逐文件核对资源，复制通用扩展到 `Sip.app/Contents/PlugIns/`。只签入扩展，独立调试宿主不随包分发。
 - 用同一身份先签扩展和命令行，再签主程序。核对扩展版本、两种架构、签名与整包公证。扩展源码或构建输入变动须发整包。更新扩展时递增扩展版本或修订号。
-- 装好后从「设置 → 外部连接」打开 Safari 扩展设置。检查用户授权后的状态刷新。若已安装旧独立宿主，先备份再退出旧宿主，核实 Safari 加载的路径属于当前 Sip.app。不要自动勾选或扩大网站授权。
+- 装好后从「设置 → 外部连接」打开 Safari 扩展设置。检查用户授权后的状态刷新。若开发包的签名检查失败，用已公证的正式包核对。系统登记后仍需打开 Safari 查看实际版本。若已安装旧独立宿主，先备份再退出旧宿主，核实 Safari 加载的路径属于当前 Sip.app。不要自动勾选或扩大网站授权。
 
 执行发布前确认以下本机凭据已就绪（切勿把私钥或密码写入仓库）：
 
