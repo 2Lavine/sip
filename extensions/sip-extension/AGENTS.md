@@ -42,7 +42,7 @@ tests/voice.node.ts: 核对采样端序、分段、回环地址与下载权限�
 tests/cloudTts.node.ts: 验证各服务的鉴权、请求、音频与错误边界。
 tests/cloud_tts_e2e.py: 用回环接口验证试听、后台唤醒、正文、双语、选文和密钥隔离。
 tests/local_voice_e2e.py: 通过模拟任务验证无字幕启动、失败重试、取消和时间轴回填。
-tests/core.node.ts: 核对 Chrome 悬停译图的升级和持久化。覆盖新装和升级的悬浮球偏好、连接码、翻译、字幕、划词和域名规则。
+tests/core.node.ts: 核对双击单词翻译默认开启和悬停译图的升级。覆盖新装和升级的悬浮球偏好、连接码、翻译、字幕、划词和域名规则。
 tests/clip-benchmark/: [网页快照与剪藏回放](tests/clip-benchmark/AGENTS.md)。独立安装评测依赖。
 tests/siteAdapters.node.ts: 验证 X 两种帖子结构、元数据来源和连续回复。核对文章排版和外链清理。
 tests/passage.node.ts: 核对署名、正文、公式去重和整页裸代码。验证重复引文定位、路径大小写、保留原文链接和正文清理。
@@ -60,7 +60,7 @@ tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证侧栏路径、拼图、跳�
 tests/toolbarPin.node.ts: 覆盖升级、已固定、查询失败、提醒条件和 Safari 隔离。
 tests/icons_e2e.py: 从 Chromium 的扩展详情和弹窗检查图源。验证首屏操作、偏好折叠、默认隐藏、三种隐藏范围、站点恢复和写入失败重试。覆盖五档缩放、图标拖动、焦点和小窗边界。
 tests/command_shortcuts_macos.py: 只向临时 Chromium 发送原生组合键 ⌥⇧B 和 ⌥⇧S。核对伴读侧栏、原页回退与剪藏回执。
-tests/selection_keyboard_e2e.py: 核对移动、固定、关闭的顺序。用窄窗核验选文键盘焦点、批注草稿与滚动。
+tests/selection_keyboard_e2e.py: 核对双击查词、拖选和禁用站点。核对移动、固定、关闭的顺序。用窄窗核验选文键盘焦点、批注草稿与滚动。
 tests/selection_recovery_e2e.py: 提供翻译夹具。验证翻译断网和重连、补译、过期写入和窄窗草稿。
 tests/selectionEngine.node.ts: 验证对比来源、选用译文、异步偏好写入与恢复。
 tests/selection_engine_e2e.py: 展开翻译设置。验证换译不重查、不改默认，并覆盖设置恢复和写入失败。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Node 测试框架和扩展业务模块。
- * [OUTPUT]: 校验悬停译图升级、悬浮球默认值、配对、翻译、字幕、划词与页面保护。
+ * [OUTPUT]: 校验双击查词、悬停译图升级、悬浮球默认值、配对、翻译、字幕、划词与页面保护。
  * [POS]: 独立执行浏览器扩展单测。文件名避开桌面 NSH 的用例发现规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -214,6 +214,9 @@ test("划词操作条默认关闭，并规范未知取值", async (t) => {
     else Reflect.deleteProperty(globalThis, "chrome");
   });
   assert.equal((await loadSettings()).selectionActionMode, "off");
+  assert.equal((await loadSettings()).doubleClickWordTranslate, true);
+  stored = { sip_ext_settings_v1: { doubleClickWordTranslate: false } };
+  assert.equal((await loadSettings()).doubleClickWordTranslate, false);
   for (const [raw, expected] of [
     ["toolbar", "toolbar"],
     ["instant", "instant"],
@@ -224,6 +227,7 @@ test("划词操作条默认关闭，并规范未知取值", async (t) => {
   ] as const) {
     stored = { sip_ext_settings_v1: { selectionActionMode: raw } };
     assert.equal((await loadSettings()).selectionActionMode, expected);
+    assert.equal((await loadSettings()).doubleClickWordTranslate, true);
   }
 });
 

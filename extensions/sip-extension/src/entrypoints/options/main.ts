@@ -1,6 +1,6 @@
 /**
  * [INPUT]: companionReading 提供与侧栏同步的排版控件。扩展本地设置、Sip 本机桥接状态、AI 模型目录、本机语音清单与云端 ASR、TTS 配置。
- * [OUTPUT]: 区分悬停译图入口与右键操作。Safari 在设置内修改快捷键并分别说明网站与系统授权。区分视频整体缩放和逐行字号。渲染双栏设置页：支持乔木剪藏式可编辑三连击快捷键（默认 t/b/s/h）、Sip 桌面端式 AI 三分页（模型与 CLI + 拉取模型弹窗 / 6 场景分配 / 角色与排版）、ASR 弹窗与云端朗读服务选择。
+ * [OUTPUT]: 双击单词翻译独立于拖选。区分悬停译图入口与右键操作。Safari 在设置内修改快捷键并分别说明网站与系统授权。区分视频整体缩放和逐行字号。渲染双栏设置页：支持乔木剪藏式可编辑三连击快捷键（默认 t/b/s/h）、Sip 桌面端式 AI 三分页（模型与 CLI + 拉取模型弹窗 / 6 场景分配 / 角色与排版）、ASR 弹窗与云端朗读服务选择。
  * [POS]: Sip 浏览器扩展独立设置页入口控制器。严禁原生 alert/confirm/prompt/title、左竖线、悬停抖动或 AI 闪烁星星图标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1432,10 +1432,17 @@ function renderTranslation(): string {
     <div class="group">
       <div class="group-title">快捷交互</div>
       <div class="items">
+        ${safariExtension() ? "" : `<div class="item">
+          <div class="item-info">
+            <span class="item-label">双击单词翻译</span>
+            <span class="item-desc">双击正文中的单词，用划词引擎查询语境释义。拖选文字仍按下方设置操作。</span>
+          </div>
+          <input type="checkbox" class="toggle" aria-label="双击单词翻译" data-toggle="doubleClickWordTranslate" ${settings.doubleClickWordTranslate ? "checked" : ""} />
+        </div>`}
         <div class="item">
           <div class="item-info">
             <span class="item-label">划词操作条</span>
-            <span class="item-desc">默认关闭；开启操作条后选中文本先显示自定义快捷按钮，点击再执行。</span>
+            <span class="item-desc">默认关闭。选择「操作条」后，拖选文字会显示快捷按钮，点击后执行。</span>
           </div>
           <div class="seg">
             <button type="button" class="seg-btn ${settings.selectionActionMode === "off" ? "active" : ""}" data-selmode="off">关闭</button>

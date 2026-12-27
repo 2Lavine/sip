@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 网页正文、浏览器选区、键鼠事件和本地偏好。
- * [OUTPUT]: 悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
+ * [OUTPUT]: Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
  * [POS]: 页面入口。停用的网站不向伴读窗交付正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -400,10 +400,7 @@ export default defineContentScript({
     window.addEventListener("hashchange", handleRouteChange);
     window.setInterval(handleRouteChange, 650);
 
-    // Selection handling respects selectionActionMode:
-    // - "off" (default): zero popup and zero lookup on mouse selection; use Alt+T / Alt+Q / Alt+Enter / context menu.
-    // - "toolbar": show [AI 问答 | 翻译] capsule without firing lookup until clicked.
-    // - "instant": immediately open contextual lookup card on selection.
+    // Chrome 双击单词直接查词。拖选仍按操作条设置执行。
     let selTimer: number | null = null;
     const sendAskSelection = (payload: string | SelectionAskPayload) => {
       const normalized = typeof payload === "string"
@@ -602,31 +599,40 @@ export default defineContentScript({
       ev.stopPropagation();
     }, true);
 
+    function cancelSelectionTimer(): void {
+      if (selTimer !== null) window.clearTimeout(selTimer);
+      selTimer = null;
+    }
+
+    const selectionExcluded = ".sip-ext-root, .sip-ext-gloss, input, textarea, select, pre, code, [contenteditable]:not([contenteditable=false])";
+
+    // 第二次按下时先取消第一次松键的计时，长按选词也只触发一次。
+    document.addEventListener("mousedown", cancelSelectionTimer, true);
     document.addEventListener("dblclick", (ev) => {
-      if (isDisabledOnHost() || settings.selectionActionMode === "off") return;
-      const target = ev.target as HTMLElement | null;
-      if (
-        target?.closest?.(".sip-ext-root, .sip-ext-gloss, input, textarea, select, pre, code, [contenteditable='true']")
-      ) {
+      cancelSelectionTimer();
+      const target = ev.target;
+      if (isDisabledOnHost() || ev.button !== 0 || !(target instanceof Element) || target.closest(selectionExcluded)) return;
+      // Safari 和双语译文沿用原有的选区操作。
+      if (import.meta.env?.SAFARI || target.closest(".sip-ext-tr")) {
+        triggerSelectionByMode();
         return;
       }
-      if (selTimer !== null) {
-        window.clearTimeout(selTimer);
-        selTimer = null;
-      }
-      window.setTimeout(() => triggerSelectionByMode(), 20);
+      if (!settings.doubleClickWordTranslate || !ev.isTrusted || ev.defaultPrevented ||
+          target.closest("a, button, [role='link'], [role='button'], [role='textbox'], [translate='no']")) return;
+      const selection = window.getSelection();
+      if (!selection?.rangeCount || !selection.getRangeAt(0).intersectsNode(target)) return;
+      const opts = buildSelectionOptions();
+      if (!opts || opts.translatedSelection || !/^\p{L}[\p{L}\p{M}]*(?:['’-][\p{L}\p{M}]+)*$/u.test(opts.text)) return;
+      void popover.open(opts);
     });
 
     document.addEventListener("mouseup", (ev) => {
-      if (isDisabledOnHost() || ev.button !== 0 || settings.selectionActionMode === "off") return;
+      if (ev.button !== 0) return;
+      cancelSelectionTimer();
+      // 第二次松键交给 dblclick，避免重复查词或绕过关闭设置。
+      if (ev.detail === 2 || isDisabledOnHost() || settings.selectionActionMode === "off") return;
       const target = ev.target as HTMLElement | null;
-      if (
-        target?.closest?.(".sip-ext-root, .sip-ext-gloss, input, textarea, select, pre, code, [contenteditable='true']")
-      ) {
-        return;
-      }
-      if (selTimer !== null) window.clearTimeout(selTimer);
-      // Pure link click without dragging text should never trigger popover
+      if (target?.closest?.(selectionExcluded)) return;
       const isInteractive = Boolean(target?.closest?.("a, button, [role='link'], [role='button']"));
       selTimer = window.setTimeout(() => {
         selTimer = null;

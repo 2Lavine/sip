@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 浏览器扩展运行时、local 存储和默认设置。
- * [OUTPUT]: watchSettings 监听本地偏好更新。Chrome 忽略旧版自动写入的悬停译图选项。串行合并设置补丁，规范默认关闭的悬浮球与划词操作条。
+ * [OUTPUT]: watchSettings 监听本地偏好更新。Chrome 默认开启双击单词翻译。忽略旧版自动写入的悬停译图选项。串行合并设置补丁，规范默认关闭的悬浮球与划词操作条。
  * [POS]: 统一处理 Chrome 与 Safari 的存储和消息接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,6 +89,7 @@ export async function loadSettings(): Promise<ExtSettings> {
         : [],
       selectionTranslateEngine: normalizeSelectionTranslateEngine(saved.selectionTranslateEngine),
       selectionEngines: normalizeSelectionEngines(saved.selectionEngines),
+      doubleClickWordTranslate: saved.doubleClickWordTranslate !== false,
       selectionActionMode: normalizeSelectionActionMode(saved.selectionActionMode),
       selectionToolbarItems: normalizeSelectionToolbarItems(saved.selectionToolbarItems),
       vocabHighlightStyle: normalizeVocabHighlightStyle(saved.vocabHighlightStyle),

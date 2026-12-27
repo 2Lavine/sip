@@ -1,6 +1,6 @@
 """
 [INPUT]: 已构建的 Chrome MV3、合成网页和回环测试服务。
-[OUTPUT]: 核对移动、固定、关闭的键盘顺序和窄窗选区卡的键盘导航、快捷键和批注草稿。
+[OUTPUT]: 验证双击查词开关与拖选互不干扰。核对移动、固定、关闭的键盘顺序和窄窗选区卡的键盘导航、快捷键和批注草稿。
 [POS]: 复用阅读测试服务和窗口隔离，执行真实扩展的选区流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -188,6 +188,78 @@ def test_selection_action_modes(extension, evidence, shared_context=None, shared
             context.close()
 
 
+def test_double_click_word(context, worker, fixture):
+    set_settings(worker, fixture.origin, selectionActionMode="off")
+    page = context.new_page()
+    page.goto(fixture.origin + "/article")
+    expect(page.get_by_role("button", name="Sip 快捷菜单")).to_be_visible()
+    options = context.new_page()
+    options.goto(worker.url.rsplit("/", 1)[0] + "/options.html#translation")
+    toggle = options.get_by_role("checkbox", name="双击单词翻译")
+    expect(toggle).to_be_checked()
+    dialog = page.get_by_role("dialog", name="Sip 语境查词与高亮")
+    endpoint = "/api/ext/lookup"
+    before = len(fixture.bodies(endpoint))
+
+    def sample():
+        page.evaluate("""() => {
+          const p = document.createElement("p");
+          p.innerHTML = 'Study <span id="word">orchards</span> in spring. ' +
+              '<code>privateCode</code> <span contenteditable="true">editable</span> ' +
+              '<button id="action">action</button> <span id="digits">12345</span>';
+          document.body.prepend(p);
+        }""")
+        return page.locator("#word")
+
+    word = sample()
+    word.dblclick()
+    expect(dialog).to_be_visible()
+    expect(dialog).to_contain_text("orchards")
+    page.wait_for_timeout(150)
+    calls = fixture.bodies(endpoint)[before:]
+    assert len(calls) == 1 and calls[0]["text"] == "orchards", calls
+    page.keyboard.press("Escape")
+    for selector in ("code", "[contenteditable=true]", "#digits", "#action"):
+        page.locator(selector).first.dblclick()
+        expect(dialog).to_have_count(0)
+
+    toggle.uncheck()
+    options.wait_for_function("""async () =>
+        (await chrome.storage.local.get('sip_ext_settings_v1')).sip_ext_settings_v1.doubleClickWordTranslate === false""")
+    word.dblclick()
+    page.wait_for_timeout(150)
+    expect(dialog).to_have_count(0)
+    options.reload()
+    expect(toggle).not_to_be_checked()
+    set_settings(worker, fixture.origin, selectionActionMode="instant", doubleClickWordTranslate=False)
+    page.reload()
+    expect(page.get_by_role("button", name="Sip 快捷菜单")).to_be_visible()
+    word = sample()
+    word.dblclick()
+    page.wait_for_timeout(150)
+    expect(dialog).to_have_count(0)
+    assert len(fixture.bodies(endpoint)) == before + 1
+    select_translated_range(page.locator("#quote-second"), 0, 16)
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    toggle.check()
+    options.wait_for_function("""async () =>
+        (await chrome.storage.local.get('sip_ext_settings_v1')).sip_ext_settings_v1.doubleClickWordTranslate === true""")
+    word.dblclick()
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    set_settings(worker, fixture.origin, selectionActionMode="toolbar", disabledDomains=["127.0.0.1"])
+    page.reload()
+    word = sample()
+    word.dblclick()
+    page.wait_for_timeout(150)
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_role("toolbar", name="选区操作")).to_have_count(0)
+    options.close()
+    page.close()
+    print("PASS double-click opt-out, persistence, protected targets and drag selection")
+
+
 def tab_through_header(page, card):
     for name in ("移动弹窗", "固定弹窗", "关闭 (Esc)"):
         page.keyboard.press("Tab")
@@ -297,6 +369,7 @@ def run(extension, evidence, include_action_modes=False):
                 fixture.calls.clear()
                 context._sip_fixture = fixture
                 test_selection_action_modes(extension, evidence, shared_context=context, shared_worker=worker)
+                test_double_click_word(context, worker, fixture)
         finally:
             context.close()
 
