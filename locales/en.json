@@ -1,4 +1,36 @@
 {
+  "release059": {
+    "cat": "Click the sidebar cat to meet Xiaowai without losing your usual chat or draft.",
+    "memory": "Discover updates from your reading, listening and searches. Inspect sources, dismiss articles or exclude private chats.",
+    "team": "Ask two assistants to work in parallel while you read. Xiaowai compares their replies. Cancel at any time."
+  },
+  "xiaowai": {
+    "open": "Open Xiaowai",
+    "notice": "Xiaowai has news",
+    "return": "Return to your assistant",
+    "none": "No new connections yet",
+    "empty": "The team returned an incomplete result. Try again.",
+    "request": "Review the evidence and limitations of “%{title}”. Separate facts from inferences.",
+    "read": "Read in context",
+    "why": "Why this?",
+    "ignore": "Dismiss this article",
+    "delegate": "Ask the team",
+    "check": "Check together",
+    "find": "Find new connections",
+    "hint": "Two assistants review, Xiaowai summarizes. Up to three model calls with your question and relevant excerpts.",
+    "working": "Two assistants are reviewing. You can keep reading.",
+    "synthesis": "Xiaowai is comparing both replies…",
+    "save": "Save to chat",
+    "workers": "See both replies",
+    "retry": "Retry",
+    "cancel": "Cancel task",
+    "close": "Discard",
+    "pending": "Save or close the previous task first.",
+    "private": "Private chat",
+    "privateHint": "Exclude this chat from automatic recall in both directions. Manual search still works.",
+    "local": "With learning history on, Xiaowai uses reading, listening and submitted searches on this device to find updates.",
+    "clear": "Clear Xiaowai’s search history"
+  },
   "brand": {
     "name": "Sip",
     "windowTitle": "Sip"

@@ -68,7 +68,7 @@ test("助理窄窗首访三选一，弹窗支持零打字按模板创建、切�
   await app.clear("id:onboard-name-input");
   await app.type("id:onboard-name-input", "书评君");
   await app.press("id:onboard-preset-cat-scholar");
-  expect(app.value("id:onboard-name-input")).toBe("橘博士");
+  expect(app.value("id:onboard-name-input")).toBe("小歪");
   await app.press("id:onboard-preset-shiba-editor");
   expect(app.value("id:onboard-name-input")).toBe("书评君");
 
@@ -159,7 +159,7 @@ test("助理窄窗首访三选一，弹窗支持零打字按模板创建、切�
   await app.press("id:assistant-header-persona-btn");
   await app.waitFor("id:persona-card-cat-scholar");
   await app.press("id:persona-card-cat-scholar");
-  await app.waitUntil(() => app.value("id:persona-name-input") === "橘博士");
+  await app.waitUntil(() => app.value("id:persona-name-input") === "小歪");
   await app.press("id:persona-card-shiba-editor");
   await app.waitUntil(() => app.value("id:persona-name-input") === "柴主编");
   await app.press("id:persona-done-btn");
@@ -170,7 +170,7 @@ test("助理窄窗首访三选一，弹窗支持零打字按模板创建、切�
   await app.press("id:assistant-header-persona-btn");
   await app.waitFor("id:persona-card-cat-scholar");
   await app.press("id:persona-card-cat-scholar");
-  await app.waitUntil(() => app.value("id:persona-name-input") === "橘博士");
+  await app.waitUntil(() => app.value("id:persona-name-input") === "小歪");
   await app.press("id:persona-done-btn");
   await app.waitFor("id:assistant-handover-card");
   expect(app.shows("id:assistant-handover-topic-0")).toBe(true);

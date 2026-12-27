@@ -1,6 +1,6 @@
 /**
- * [INPUT]: NavAccent 只在新选中栏目时滑入底色。updaterPhase 切换更新操作，进度条独立刷新。书架拖入与主面板共用入库逻辑。savedTotal 汇总本地收藏数。SidebarHeader 承载字标、搜索与栏目历史。appStore 提供栏目开关与明暗/主题切换函数。SidebarSubscriptions 承担「订阅」区（跨模态分组、四维排序、拖拽重排、来源分支与多本地 Obsidian 文件夹）。SIP_THEMES 提供五套主题快捷菜单。SipTooltip 提供折叠导航栏与顶部/底部图标的自定义提示。
- * [OUTPUT]: 抽屉编辑完成后返回原面板。导航行公开选中状态与名称。覆盖列表时只关闭侧栏，不改变常规折叠偏好。提供订阅列表共用的滚动视口。探索发现和电子书架分列两组。电子书架隐藏角标。剪藏与导入通过 `isClipsHubChannel` 高亮并右键直达全部/文章/音视频。Sidebar 提供每日阅读、3 项聚合书房（电子书架/收藏/知识本）、订阅区委托及左下角设置/明暗切换。语言决定字标。
+ * [INPUT]: NavAccent 只在新选中栏目时滑入底色。updaterPhase 切换更新操作，进度条独立刷新。书架拖入与主面板共用入库逻辑。savedTotal 汇总本地收藏数。SidebarHeader 与 XiaowaiLogo 承载顶部小歪主助理入口、字标、搜索与栏目历史。appStore 提供栏目开关与明暗/主题切换函数。SidebarSubscriptions 承担「订阅」区（跨模态分组、四维排序、拖拽重排、来源分支与多本地 Obsidian 文件夹）。SIP_THEMES 提供五套主题快捷菜单。SipTooltip 提供折叠导航栏与顶部/底部图标的自定义提示。
+ * [OUTPUT]: 抽屉编辑完成后返回原面板。折叠栏顶部 24pt 标志与展开栏顶部 22pt 标志均作为小歪主助理入口（sidebar-xiaowai-rail / sidebar-xiaowai），既有当前助理头像与点击行为保持不变。导航行公开选中状态与名称。覆盖列表时只关闭侧栏，不改变常规折叠偏好。提供订阅列表共用的滚动视口。探索发现和电子书架分列两组。电子书架隐藏角标。剪藏与导入通过 `isClipsHubChannel` 高亮并右键直达全部/文章/音视频。Sidebar 提供每日阅读、3 项聚合书房（电子书架/收藏/知识本）、订阅区委托及左下角设置/明暗切换。语言决定字标。
  * [POS]: SipShell 左栏。书架接收文件拖入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,7 @@ import { SIP_ACCENT, SIP_BACKDROP, SIP_LAYOUT, SIP_THEMES } from "../utils/token
 import { colorScheme, computed, effect, Image, locale, Scroll, signal, Text, View } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import {
-  activeAssistantPersona,
+  sidebarPersona as activeAssistantPersona, inXiaowai,
   assistantPersonaModalOpen,
   assistantSidebarLabel,
   assistantUnreadCount,
@@ -90,8 +90,8 @@ import { showFolderDialog } from "./SettingsObsidianPanel";
 import { PlatformIcon } from "./PlatformIcon";
 import { SidebarEditCheckRow } from "./SidebarEditRow";
 import { SidebarSubscriptions } from "./SidebarSubscriptions";
-import { SipBrewLogo } from "./SipArt";
 import { SipTooltip } from "./SipTooltip";
+import { XiaowaiLogo } from "./XiaowaiLogo";
 
 export function Sidebar(props: { width?: number; onDismiss?: () => void; navigate: (direction: BrowseDirection) => void }) {
   const personalTreeOpen = signal(false);
@@ -302,15 +302,11 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
           <View class="w-full items-center">
             <View desktop={{ windowDrag: true }} class="w-full" style={{ height: SIP_LAYOUT.TITLEBAR_SAFE_H }} />
             <View class="items-center gap-2 pb-3 border-b border-border w-full">
-              <View
-                onPress={() => sidebarCollapsed.set(false)}
-                role="button"
-                tooltip={<SipTooltip label={() => t("common.expandSidebar")} placement="right" />}
-                style={{ cursor: "pointer" }}
-                class="active:opacity-75"
-              >
-                <SipBrewLogo size={24} />
-              </View>
+              <XiaowaiLogo
+                size={24}
+                testID="sidebar-xiaowai-rail"
+                tooltipPlacement="right"
+              />
               <RailIconBtn
                 testID="sidebar-expand-btn"
                 kubai="sidebar"
@@ -338,7 +334,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                 tooltip={<SipTooltip label={() => assistantSidebarLabel()} placement="right" />}
                 style={{ width: 36, height: 36, cursor: "pointer" }}
                 class={
-                  activeChannel().mode === "assistant"
+                  activeChannel().mode === "assistant" && !inXiaowai()
                     ? "rounded-xl bg-card border border-border items-center justify-center shadow-sm"
                     : "rounded-xl border border-transparent hover:bg-accent active:opacity-75 items-center justify-center"
                 }
@@ -536,6 +532,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
             <SidebarHeader
               navigate={props.navigate}
               collapse={() => props.onDismiss ? props.onDismiss() : sidebarCollapsed.set(true)}
+              onAfterOpenXiaowai={props.onDismiss}
             />
           </If>
         </View>
@@ -760,10 +757,10 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                     }
                     role="button"
                     accessibilityLabel={assistantSidebarLabel()}
-                    accessibilityState={{ selected: activeChannel().mode === "assistant" }}
+                    accessibilityState={{ selected: activeChannel().mode === "assistant" && !inXiaowai() }}
                     style={{ paddingLeft: 10, cursor: "pointer" }}
                     class={
-                      activeChannel().mode === "assistant"
+                      activeChannel().mode === "assistant" && !inXiaowai()
                         ? "flex-row items-center justify-between gap-1.5 rounded-lg bg-sip-dot/[0.065] dark:bg-sip-dot/[0.13] border border-transparent pr-2.5 py-1 active:opacity-80"
                         : "flex-row items-center justify-between gap-1.5 rounded-lg border border-transparent pr-2.5 py-1 hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:bg-black/[0.08] dark:active:bg-white/[0.12]"
                     }
@@ -781,7 +778,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                       </View>
                       <Text
                         class={
-                          activeChannel().mode === "assistant"
+                          activeChannel().mode === "assistant" && !inXiaowai()
                             ? "line-clamp-1 text-[13.5px] leading-[20px] font-semibold text-foreground flex-1 min-w-0"
                             : "line-clamp-1 text-[13.5px] leading-[20px] font-medium text-foreground/80 flex-1 min-w-0"
                         }

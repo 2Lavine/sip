@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Sip API 提供助理对话、配置与下一步。appStore 提供导航与流式读取。
- * [OUTPUT]: 修改历史前等待已提交的图片消息。传递被点开的记忆来源和纠错基线。按会话隔离快照、卡片与生图回执。学习回顾和主动提醒开关独立。开始输入时取消自动提醒和迟到回执。主动消息沿用界面语言。输入、放弃与历史修改废弃本轮预测。提问保留可见引文和作答。对读在等待、重试和回看时保持两段顺序。出处区分文章、划线和词条。历史消息从相邻短答恢复原句。问答携带界面语言。导读和练习使用当前模型与流式显示。限时选读与观点对照直接走本地选编。文章反馈携带展示的原句。写入阅读偏好后直接采用重排结果。隔离对话、配置、记忆和建议的回执。停止或断线保留已读片段。原句和作答重试沿用学习轮次。清空和回退废弃旧结果。切换助理关闭弹窗后生成本机接班问候与话题按钮（临时展示、原地替换、发送或清空时自动收起）。
+ * [OUTPUT]: 主助理复用对话并保留侧栏常用角色。修改历史前等待已提交的图片消息。传递被点开的记忆来源和纠错基线。按会话隔离快照、卡片与生图回执。学习回顾和主动提醒开关独立。开始输入时取消自动提醒和迟到回执。主动消息沿用界面语言。输入、放弃与历史修改废弃本轮预测。提问保留可见引文和作答。对读在等待、重试和回看时保持两段顺序。出处区分文章、划线和词条。历史消息从相邻短答恢复原句。问答携带界面语言。导读和练习使用当前模型与流式显示。限时选读与观点对照直接走本地选编。文章反馈携带展示的原句。写入阅读偏好后直接采用重排结果。隔离对话、配置、记忆和建议的回执。停止或断线保留已读片段。原句和作答重试沿用学习轮次。清空和回退废弃旧结果。切换助理关闭弹窗后生成本机接班问候与话题按钮（临时展示、原地替换、发送或清空时自动收起）。
  * [POS]: 供助理页面、侧栏和设置弹窗共享。定时心跳独立于主动问答。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -151,9 +151,13 @@ export function triggerAssistantHandover(opts?: {
   assistantHandoverGreeting.set(greeting);
 }
 
-export const activeAssistantPersona = computed(() =>
-  resolveActivePersonaDisplay(assistantConfig())
-);
+export const assistantSessions = signal<AssistantSessions>({ active: "main", others: [] });
+export const assistantSessionId = () => assistantSessions().active;
+export const inXiaowai = () => assistantSessionId() === "0";
+export const sidebarPersona = computed(() => resolveActivePersonaDisplay(assistantConfig()));
+export const activeAssistantPersona = computed(() => inXiaowai()
+  ? resolveActivePersonaDisplay({ ...assistantConfig(), activePersonaId: "cat-scholar" })
+  : sidebarPersona());
 
 export const resolvedAssistantModel = computed<{
   providerId: string;
@@ -191,7 +195,7 @@ export function setAssistantSessionModel(providerId: string, model: string): voi
 /** Sidebar display label: plain "学习助理" before onboarding, then the persona's name. */
 export const assistantSidebarLabel = computed(() => {
   const cfg = assistantConfig();
-  return cfg.onboarded ? activeAssistantPersona().name : "学习助理";
+  return cfg.onboarded ? sidebarPersona().name : "学习助理";
 });
 
 // -- 输入框只保存显示偏好。预测随本轮失效，永不写进会话。 --
@@ -246,8 +250,6 @@ interface AssistantTurn {
 
 let activeTurn: AssistantTurn | undefined;
 let assistantLedger = createThreadLedger();
-export const assistantSessions = signal<AssistantSessions>({ active: "main", others: [] });
-export const assistantSessionId = () => assistantSessions().active;
 export const switchingSession = signal(false);
 const pendingAppends = new Set<Promise<boolean>>();
 
@@ -469,10 +471,23 @@ export async function markAssistantSeen(): Promise<void> {
   }
 }
 
-export async function openLearningAssistant(): Promise<void> {
-  const loaded = assistantLoaded() ? refreshAssistantNextStep() : loadAssistantState();
-  await selectChannel({ mode: "assistant", label: assistantSidebarLabel() });
-  await loaded;
+// 已挂载时由页面处理草稿与选区。未挂载时在首次渲染前切换。
+let sessionNav: ((id: string) => Promise<void>) | undefined;
+export function bindAssistantNav(fn: (id: string) => Promise<void>) {
+  sessionNav = fn;
+  return () => { if (sessionNav === fn) sessionNav = undefined; };
+}
+
+export async function openLearningAssistant(cat = false): Promise<void> {
+  if (!assistantLoaded()) await loadAssistantState();
+  const target = cat ? "0" : inXiaowai() ? assistantSessions().returnSession ?? "main" : assistantSessionId();
+  if (target !== assistantSessionId()) {
+    if (sessionNav) await sessionNav(target);
+    else await switchAssistantSession(target);
+    if (assistantSessionId() !== target) return;
+  }
+  void refreshAssistantNextStep();
+  await selectChannel({ mode: "assistant", label: cat ? activeAssistantPersona().name : assistantSidebarLabel() });
   if (activeChannel().mode === "assistant") void markAssistantSeen();
 }
 
@@ -496,6 +511,8 @@ export async function updateAssistantConfig(payload: {
   heartbeatEnabled?: boolean;
   learningHistoryEnabled?: boolean;
   crossSessionEnabled?: boolean;
+  privateSession?: boolean;
+  sessionId?: string;
   expectedMemoryMarkdown?: string;
   quietHoursStart?: number;
   quietHoursEnd?: number;
@@ -888,7 +905,7 @@ export async function triggerAssistantHeartbeat(opts?: {
 }): Promise<boolean> {
   if (heartbeat || activeTurn || historyEdit || configWrites > 0) return false;
   const cfg = assistantConfig();
-  if (!opts?.force && (!assistantLoaded() || !cfg.onboarded || !cfg.heartbeatEnabled ||
+  if (!opts?.force && (inXiaowai() || !assistantLoaded() || !cfg.onboarded || !cfg.heartbeatEnabled ||
       assistantWriting || assistantMemoryModalOpen() || assistantPersonaModalOpen())) return false;
   const request = { force: Boolean(opts?.force) };
   heartbeat = request;

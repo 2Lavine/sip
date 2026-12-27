@@ -1,5 +1,5 @@
 //! [INPUT]: 独立数据目录。通过真实会话与配置写入路径构造问答。
-//! [OUTPUT]: 核对模型收到的上下文、回执、跨语言召回、撤回与并发纠正。
+//! [OUTPUT]: 核对小歪和私密会话的双向隔离。核对模型收到的上下文、回执、跨语言召回、撤回与并发纠正。
 //! [POS]: 不连接模型提供商。用生产组装逻辑验证边界。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -16,6 +16,28 @@ fn ask(state: &SipState, q: &str) -> Result<ModelTurn> {
 }
 fn append(state: &SipState, q: &str, a: &str) -> Result<()> {
     append_turn(state, &json!({"userContent":q,"assistantContent":a}))?;
+    Ok(())
+}
+
+#[test]
+fn xiaowai_observes_private_source_and_destination() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let state = make_test_state(root.path());
+    append(&state, "用间隔重复来背单词有用吗？", "在第二天和第七天测试自己。")?;
+    let private = |id: &str, on: bool| update_config(&state, &json!({"sessionId":id,"privateSession":on}));
+    let switch = |from: &str,to: &str| switch_session(&state,&json!({"from":from,"target":to}));
+    let recalled = || ask(&state, "还记得之前的遗忘曲线吗？").map(|t| t.system.contains("第七天"));
+    private("main",true)?;
+    switch("main","0")?;
+    assert!(!recalled()?);
+    assert!(!search_sessions(&state,&json!({"query":"间隔重复"}))?.as_array().unwrap().is_empty());
+    switch("0","main")?;
+    private("main",false)?;
+    switch("main","0")?;
+    assert!(recalled()?);
+    private("0",true)?;
+    assert!(!recalled()?);
+    assert!(private("main",false).is_err());
     Ok(())
 }
 

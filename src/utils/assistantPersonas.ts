@@ -1,12 +1,12 @@
 /**
- * [INPUT]: static imports of the 9 compressed 256×256 JPEG avatars in assets/assistant-avatars/
+ * [INPUT]: 小歪使用 sip-logo.png。其他头像取自 assistant-avatars/
  * [OUTPUT]: exports ASSISTANT_PRESETS (3 core defaults), ASSISTANT_TEMPLATES (6 starter templates), ASSISTANT_AVATAR_GALLERY (9 built-in avatars), MAX_CUSTOM_PERSONAS, ASSISTANT_REPLY_LENGTH_OPTIONS, ASSISTANT_STYLE_TRAIT_OPTIONS, ASSISTANT_PRESET_AVATARS, normalizeReplyLength, isPersonaStyleCustomized, isCustomPersona, findAssistantPreset, findAssistantTemplate, resolveAssistantAvatarSource, resolveActivePersonaDisplay
  * [POS]: Shared registry mapping preset IDs (preset:shiba-editor etc.) and custom file/data URLs to NSH Image sources
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { ImageAsset } from "nsh";
 import shibaEditorImg from "../../assets/assistant-avatars/shiba-editor.jpg";
-import catScholarImg from "../../assets/assistant-avatars/cat-scholar.jpg";
+import catScholarImg from "../../assets/sip-logo.png";
 import foxHostImg from "../../assets/assistant-avatars/fox-host.jpg";
 import owlNightImg from "../../assets/assistant-avatars/owl-night.jpg";
 import capybaraZenImg from "../../assets/assistant-avatars/capybara-zen.jpg";
@@ -76,7 +76,7 @@ export const MAX_CUSTOM_PERSONAS = 5;
 
 export const ASSISTANT_AVATAR_GALLERY: readonly { key: string; id: string; label: string }[] = [
   { key: "preset:shiba-editor", id: "shiba-editor", label: "柴犬" },
-  { key: "preset:cat-scholar", id: "cat-scholar", label: "橘猫" },
+  { key: "preset:cat-scholar", id: "cat-scholar", label: "小歪" },
   { key: "preset:capybara-zen", id: "capybara-zen", label: "水豚" },
   { key: "preset:fox-host", id: "fox-host", label: "狐狸" },
   { key: "preset:owl-night", id: "owl-night", label: "猫头鹰" },
@@ -99,13 +99,13 @@ export const ASSISTANT_PRESETS: readonly AssistantPreset[] = [
   },
   {
     id: "cat-scholar",
-    defaultName: "橘博士",
+    defaultName: "小歪",
     avatar: "preset:cat-scholar",
-    tag: "温和严谨 · 串联笔记",
+    tag: "主助理 · 串联与分工",
     greeting:
-      "我是橘博士。我记性不错，你划过的重点、听过的片段我都会留意着，帮你把新东西和旧笔记串起来。",
+      "你读过、听过的内容有了新进展，我会在这里等你。",
     defaultPrompt:
-      "说话温润严谨、善于联想对比，尤其擅长把用户当前的问题和他过去的划线、书籍、笔记连接起来。",
+      "你是细品主助理。简短自然，有依据才联系读者的旧问题和资料。区分读者观点与作品原文。只有拿到实际协作回执才可说已委派或完成。",
   },
   {
     id: "capybara-zen",

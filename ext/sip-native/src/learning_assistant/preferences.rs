@@ -1,5 +1,5 @@
 //! [INPUT]: 助理状态文件、读者档案、提醒与本机设置。
-//! [OUTPUT]: 检查记忆版本。登记生图引用。取消过期回答。返回当前会话及历史标题。首次读取时核实旧短聊出处。提供偏好读写（含角色性格覆盖、自定义助理增删、模板创建、回复篇幅、表达倾向与默认模型校验）、消息撤回与已读、头像保存。重算下一步建议。
+//! [OUTPUT]: 按会话限制自动引用。检查记忆版本。登记生图引用。取消过期回答。返回当前会话及历史标题。首次读取时核实旧短聊出处。提供偏好读写（含角色性格覆盖、自定义助理增删、模板创建、回复篇幅、表达倾向与默认模型校验）、消息撤回与已读、头像保存。重算下一步建议。
 //! [POS]: 路由的同步入口。关闭跨期回顾时清除旧摘录并取消在途回答。配置变更使主动提醒失效。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -269,6 +269,13 @@ pub fn update_config(state: &SipState, payload: &Value) -> Result<Value> {
         }
         cfg.learning_history_enabled = enabled;
     }
+    if let Some(private) = payload["privateSession"].as_bool() {
+        let id = super::sessions::read(&state.data_dir)?.active;
+        anyhow::ensure!(payload["sessionId"].as_str() == Some(&id), "Stale assistant session");
+        cfg.private_sessions.retain(|s| s != &id);
+        if private { cfg.private_sessions.push(id); }
+        activity.stop_chat();
+    }
     if let Some(enabled) = payload["crossSessionEnabled"].as_bool() {
         if !enabled { activity.stop_chat(); }
         cfg.cross_session_enabled = enabled;
@@ -436,6 +443,12 @@ pub fn update_config(state: &SipState, payload: &Value) -> Result<Value> {
     }
 
     save_config(&state.data_dir, &cfg)?;
+    if !cfg.learning_history_enabled || cfg.private_sessions.iter().any(|id| id == "0") {
+        super::team::cancel_for_privacy(&state.data_dir);
+    }
+    if !cfg.learning_history_enabled {
+        super::watch::xiaowai_watch(state, &json!({"action":"clear"}))?;
+    }
     let _ = ensure_heartbeat_md(&state.data_dir);
     activity.stop_heartbeat();
     drop(activity);
@@ -519,7 +532,8 @@ pub fn append_turn(state: &SipState, payload: &Value) -> Result<Value> {
         anyhow::ensure!(session == super::sessions::read(&state.data_dir)?.active, "Stale assistant session");
     }
     let cfg = load_config(&state.data_dir);
-    let persona = super::resolve_persona(&cfg, None);
+    let cat = super::sessions::read(&state.data_dir)?.active == "0";
+    let persona = super::resolve_persona(&cfg, cat.then_some("cat-scholar"));
     let mut messages = load_messages(&state.data_dir);
     let now_ms = chrono::Utc::now().timestamp_millis().max(
         messages
