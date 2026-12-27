@@ -178,9 +178,11 @@
     "story_blocks": "七塊拼齊，夜色裡的 S 亮了。"
   },
   "release059": {
+    "chrome": "在「設定 → 外部連線」可直接前往 Chrome 線上應用程式商店安裝 Sip 擴充功能。",
+    "search": "搜尋 Chrome 或連線碼，即可找到 Sip 擴充功能的安裝與配對選項。",
+    "clipper": "喬木剪藏預設收合。展開後仍可安裝或複製連線碼。",
     "themes": "外觀設定提供四套配色，可預覽文章紙色。",
-    "article": "預設淺色文章改用淡暖白，側欄維持淺灰。",
-    "books": "電子書保留紙白。手動選擇的閱讀紙色繼續生效。"
+    "article": "預設淺色文章改用淡暖白，側欄維持淺灰。電子書保留紙白。手動選擇的閱讀紙色繼續生效。"
   },
   "release058": {
     "safari": "修正 Mac 內建 Safari 延伸功能擷取部分 X 貼文時顯示「目前頁面沒有可讀取的正文」的問題。更新後，請重新整理已開啟的貼文再收藏。",
@@ -1295,6 +1297,14 @@
     "companionTitle": "AI 伴讀問答",
     "shufflePrompts": "換一批"
   },
+  "chromeExtension": {
+    "title": "Sip · Chrome 延伸功能",
+    "badge": "推薦",
+    "description": "在網頁上閱讀雙語對照、選字查義，邊讀邊問 AI。將文章和畫線儲存到 Sip，稍後繼續閱讀。",
+    "guide": "安裝後，在延伸功能中點選「連線至本機 Sip」。若連線失敗，可複製連線碼手動配對。",
+    "copiedNotice": "已複製連線碼，請在 Sip 延伸功能中點選「連線碼」並貼上。",
+    "folders": "從瀏覽器擷取網頁"
+  },
   "safariExtension": {
     "title": "Sip · Safari 延伸功能",
     "enabled": "已啟用",
@@ -1307,16 +1317,10 @@
   },
   "browserExtension": {
     "title": "喬木剪藏 · Chrome 延伸功能",
-    "badge": "自動探索 · 零設定連線",
-    "connect": "在瀏覽器遇到好文章、登入牆長文或 X 書籤，一鍵送進 Sip 沉浸精讀，免複製貼上、不經雲端。",
-    "paywallTitle": "登入牆與付費長文直達",
-    "paywallDesc": "公眾號、知乎、Substack、X 長文直接擷取已渲染正文，圖片自動本機化防失效。",
-    "highlightTitle": "網頁畫線同步金句本",
-    "highlightDesc": "在 Chrome 畫出的重點隨文章自動匯入 Sip，支援雙語精讀、查詞與金句海報。",
-    "bookmarkTitle": "X 書籤即時自動同步",
-    "bookmarkDesc": "安裝後自動探索並連線本機 Sip，滑 X 點收藏自動歸檔，零設定上手。",
-    "manual": "僅透過本機回環（127.0.0.1）直連，官方延伸功能安裝後無需手動配對。",
-    "copy": "複製連線碼（備用）",
+    "expand": "展開",
+    "collapse": "收合",
+    "connect": "用喬木剪藏儲存網頁和畫線，或在延伸功能設定中開啟 X 書籤同步。",
+    "copy": "複製連線碼",
     "copied": "已複製連線碼",
     "copying": "讀取中…",
     "copiedNotice": "已複製連線碼，打開 Chrome 喬木剪藏「設定 → Sip · 細品」貼上即可",

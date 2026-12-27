@@ -178,9 +178,11 @@
     "story_blocks": "七块拼齐，夜色里的 S 亮了。"
   },
   "release059": {
+    "chrome": "在「设置 → 外部连接」可直接前往 Chrome 应用商店安装 Sip 扩展。",
+    "search": "搜索 Chrome 或连接码，直达 Sip 扩展的安装和配对入口。",
+    "clipper": "乔木剪藏默认收起。展开后仍可安装扩展或复制连接码。",
     "themes": "外观设置提供四套配色，可预览文章纸色。",
-    "article": "默认浅色文章改用淡暖白，侧栏保持浅灰。",
-    "books": "电子书保留纸白。手动选择的阅读纸色继续生效。"
+    "article": "默认浅色文章改用淡暖白，侧栏保持浅灰。电子书保留纸白。手动选择的阅读纸色继续生效。"
   },
   "release058": {
     "safari": "修复 Mac 内置 Safari 扩展剪藏部分 X 帖子时提示「当前页面没有可读取的正文」的问题。更新后，请刷新已打开的帖子再收藏。",
@@ -1295,6 +1297,14 @@
     "companionTitle": "AI 伴读问答",
     "shufflePrompts": "换一批"
   },
+  "chromeExtension": {
+    "title": "Sip · Chrome 扩展",
+    "badge": "推荐",
+    "description": "在网页上双语对照、划词查义，边读边问 AI。把文章和划线保存到 Sip，稍后接着读。",
+    "guide": "安装后，在扩展中点「连接本机 Sip」。连接失败时，可复制连接码手动绑定。",
+    "copiedNotice": "已复制连接码，请在 Sip 扩展中点「连接码」并粘贴。",
+    "folders": "从浏览器剪藏网页"
+  },
   "safariExtension": {
     "title": "Sip · Safari 扩展",
     "enabled": "已启用",
@@ -1307,16 +1317,10 @@
   },
   "browserExtension": {
     "title": "乔木剪藏 · Chrome 扩展",
-    "badge": "自动发现 · 零配置连接",
-    "connect": "在浏览器里遇到好文章、登录墙长文或 X 书签，一键送进 Sip 沉浸精读，免复制粘贴、不经云端。",
-    "paywallTitle": "登录墙与付费长文直达",
-    "paywallDesc": "公众号、知乎、Substack、X 长文直接提取已渲染正文，图片自动本地化防失效。",
-    "highlightTitle": "网页划线同步金句本",
-    "highlightDesc": "在 Chrome 划出的重点随文章自动导入 Sip，支持双语精读、查词与金句海报。",
-    "bookmarkTitle": "X 书签实时自动同步",
-    "bookmarkDesc": "安装后自动发现并连接本机 Sip，刷 X 点收藏自动归档，零配置上手。",
-    "manual": "仅通过本机回环（127.0.0.1）直连，官方扩展安装后无需手动配对。",
-    "copy": "复制连接码（备用）",
+    "expand": "展开",
+    "collapse": "收起",
+    "connect": "用乔木剪藏保存网页和划线，或在扩展设置中开启 X 书签同步。",
+    "copy": "复制连接码",
     "copied": "已复制连接码",
     "copying": "读取中…",
     "copiedNotice": "已复制连接码，打开 Chrome 乔木剪藏「设置 → Sip · 细品」粘贴即可",
