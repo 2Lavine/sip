@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 响应专注与换栏。knowledge 按当前来源提供划线。wantsDerivedImage 识别读图后创作。输入框用当前会话标识隔离听写。companionPrefs.articleTabs 决定文章伴读栏的可选标签。inspectorTab 接收快捷键与笔记跳转。ReadingProgress 提供页脚与右侧位置。导出 PDF 取当前中文与英文阅读字体。articleImages 依据阅读主题调整原文字色。activity 记录 A4 导出与文件位置。globalShortcuts 显示本机组合键。desktopFiles 提供本机路径或文件操作文案。exportPdfHtml 生成 A4 排版和导出提示。外链正文统一通过 applyHydratedArticle 回填，保留阅读器收藏状态。空划线列表直接复用正文。ArticleFlow 提供标题、阅读估时和相邻文章。navigation 按文章 ID 接收当前阅读偏移。Scroll 与正文上报布局。SipShell 提供专注状态及切换操作。workspaceLayout 提供正文最小宽度。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。Popup 在根层显示菜单。SelectionBar 传递原始文章、上下文和选区起点。MarkdownNoteView 渲染多行 Markdown 批注。WordCard 提供选词与语境收藏。WalkView 提供漫步返回按钮。SipTooltip 提供自定义图标悬停提示。SIP_ACCENT 提供品牌橙。bilingual 分批翻译长文。articlePrefetch 按文章缓存成功译文，articleImages 提供文档内联图片归一化与全屏灯箱入口，AdaptiveMediaGrid 提供自适应自然比例画廊，SocialVideoPlayer 提供行内视频播放，HnReaderPane 提供 Hacker News 原文×速读×评论双核阅读。depends on nsh primitives (AudioPlayer, Clipboard, openUrl, Overlay), TextView/Input from "nsh/base", appStore, fonts, socialMeta (incl. formatDisplaySocialHandle), textHighlights, Icons, MediaCardDeckPanel, SipPixelFriend, ReadingType
- * [OUTPUT]: 文章纸色同时用于正文、进度条和字色检查。 从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
+ * [OUTPUT]: 文章纸色同时用于正文、进度条和字色检查。 从助理或扩展回看时，定位当前正文中的原句。恢复原句，保存选句，打开回顾并切换舒适版心。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
  * [POS]: 信息流或正文加载时先显示骨架。加载结束仍未选文时显示阅读提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,6 +10,8 @@ import { formatGlobalShortcutLabel, resolveReadingFocusShortcut } from "../utils
 import { desktopFiles } from "../utils/desktopFiles";
 import { createReadingPosition, ReadingProgress } from "./ReadingProgress";
 import { readingProgressMode } from "../store/readingProgress";
+import { ReadingReview } from "./ReadingReview";
+import { articlePlace } from "../store/articlePlace";
 import { ArticleHeading, ArticleEnd } from "./ArticleFlow";
 import { noteReadingPosition } from "../store/navigation";
 import { sipWorkspaceMotion, sipButtonTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
@@ -341,6 +343,7 @@ import { Splitter } from "./Splitter";
 import { isFromWalk, WalkReturn } from "./WalkView";
 
 const articleContextMenu = () => [
+  { id: "resumeHere", label: t("readerV2.pin") },
   { id: "openLink", label: "打开链接" },
   { id: "copyLink", label: "复制链接" },
   { id: "clipLink", label: "抓取" },
@@ -381,6 +384,31 @@ export function ArticleReader(props: {
   }
   const workspaceWidth = signal(0);
   const readerWidth = signal(0);
+  const reviewOpen=signal(false), reviewOffset=signal(0), quietMeasure=signal(false);
+  const measureWidth=()=>quietMeasure()?Math.min(sipSettings().maxWidth,Math.round(sipSettings().fontSize*(isForeignBody()?34:32))):sipSettings().maxWidth;
+  let restoredArticle="",blockedRestore="",lastWidth=0;
+  let delayedSave:ReturnType<typeof setTimeout>|undefined;
+  const relay=articlePlace({
+    active:()=>!readerMounted||pendingPassage()||articleLoading()||pendingArticleScrollRestore()||articleVersion()!=="original"||bilingualMode()!=="orig"?"":activeArticle()?.id||"",
+    reveal:(start,end)=>{if(passageRef){passageRef.revealRange({start,end});passageMatch.set({articleId:activeArticle()!.id,start,end})}},
+    pinned:()=>notify(t("readerV2.pinned")),missed:()=>notify(t("readerV2.miss")),failed:()=>notify(t("readerV2.failure"))
+  });
+  function savePosition(exact?:number){
+    const a=activeArticle();
+    if(!a || !a.link || !readerMounted || articleLoading() || articleVersion()!=="original" || bilingualMode()!=="orig" || pendingPassage() || pendingArticleScrollRestore())return;
+    const raw=plainReading();
+    if(!raw || (!lastArticleScrollMaxY && exact===undefined))return;
+    const fraction=exact!==undefined?exact/raw.length:currentArticleScrollY/Math.max(1,lastArticleScrollMaxY);
+    relay.record(a.id,a.link,raw,fraction,exact);
+  }
+  function showReview(){
+    moreOpen.set(false);
+    const raw=plainReading();
+    const pos=Math.min(Math.max(0,currentArticleScrollY/Math.max(1,lastArticleScrollMaxY)),1);
+    reviewOffset.set(selectedText()&&wordStart!==undefined?wordStart:Math.max(0,Math.min(raw.length-240,Math.floor(pos*raw.length))));
+    reviewOpen.set(true);
+  }
+  cleanup(()=>clearTimeout(delayedSave));
   const maxInspector = computed(() => {
     const width = workspaceWidth();
     return width > 0 ? Math.max(INSPECTOR_MIN_WIDTH, Math.min(520, width - READING_MIN - 1)) : 520;
@@ -805,9 +833,11 @@ export function ArticleReader(props: {
     const contentHeight = laidOutHeight(next);
     progress.measure(contentHeight);
     if (viewportHeight > 0) progress.record(currentArticleScrollY, contentHeight - viewportHeight, false);
-    if (!prev || prev.size.width === next.size.width || !articleScrollRef || !viewportHeight ||
+    const changed=lastWidth!==next.size.width || (!!prev&&Math.abs(prev.size.height-next.size.height)>1);
+    lastWidth=next.size.width;
+    if (!prev || !changed || !articleScrollRef || !viewportHeight ||
         currentArticleScrollY <= 0 || articleLoading() || pendingArticleScrollRestore()?.articleId === id) return;
-    // 以视口上方的正文为参照。忽略图片载入等只改变高度的事件。
+    // 以视口上方的正文为参照。同宽换字号和图片加载也要保持相对位置。
     const anchor = Math.min(100, viewportHeight / 4);
     const ratio = (currentArticleScrollY - prev.origin.y + anchor) / prev.size.height;
     const atEnd = lastArticleScrollMaxY > 0 && currentArticleScrollY >= lastArticleScrollMaxY - 1;
@@ -895,6 +925,11 @@ export function ArticleReader(props: {
       docNoteDirtyArticleId = null;
       void saveArticleDocNote(flushId, flushText);
     }
+    clearTimeout(delayedSave);
+    relay.begin(nextId||"");
+    reviewOpen.set(false);
+    restoredArticle="";
+    blockedRestore=nextId && (pendingPassage()?.articleId===nextId||pendingArticleScrollRestore()?.articleId===nextId)?nextId:"";
     lastResetArticleId = nextId;
     articleBox = null;
     progress.reset();
@@ -1067,7 +1102,7 @@ export function ArticleReader(props: {
       .catch(() => {});
   });
 
-  function startArticleReadAloud(opts: { selectionText?: string; fromStart?: boolean } = {}) {
+  function startArticleReadAloud(opts: { selectionText?: string; fromStart?: boolean; fromPosition?:number } = {}) {
     const art = activeArticle();
     if (!art) return;
     const prof = resolveActiveTtsProfile();
@@ -1104,7 +1139,16 @@ export function ArticleReader(props: {
       });
       progressKey = `article:${art.id}:${articleVersion()}`;
       fingerprint = speechFingerprint(sentences.join("\n"));
-      if (!opts.fromStart) {
+      if(opts.fromPosition!==undefined){
+        const target=plainReading().slice(opts.fromPosition,opts.fromPosition+18).trim();
+        let cumulative=0, best=0;
+        for(let i=0;i<sentences.length;i++){
+          if(cumulative<=opts.fromPosition)best=i;
+          if(target.length>=6&&sentences[i].includes(target)){best=i;break}
+          cumulative+=sentences[i].length+1;
+        }
+        startIdx=best;
+      }else if (!opts.fromStart) {
         startIdx = getSavedTtsIndex(progressKey, fingerprint, sentences.length);
       }
     }
@@ -1541,6 +1585,20 @@ export function ArticleReader(props: {
     if (!state) return null;
     const dw = scannedWords();
     return dw.length > 0 ? applyDifficultWordsToDocument(state.doc, dw, colorScheme()) : state.doc;
+  });
+
+  const plainReading=computed(()=>{const data=parsedArticle();return data ? TextView.plainText(data.parsed):""});
+  effect(()=>{
+    const a=activeArticle();
+    if(!a || !a.link || articleLoading() || !parsedArticle() || restoredArticle===a.id || blockedRestore===a.id)return;
+    if(pendingPassage()||pendingArticleScrollRestore()){blockedRestore=a.id;return}
+    if(articleVersion()!=="original"||bilingualMode()!=="orig")return;
+    const task=setTimeout(()=>{
+      if(a.id!==activeArticle()?.id || currentArticleScrollY>1 || !passageRef)return;
+      restoredArticle=a.id;
+      void relay.restore(a.id,a.link,plainReading);
+    },90);
+    cleanup(()=>clearTimeout(task));
   });
 
   // 临时查看原文，不改全局双语偏好。等 TextView 挂载后让原句落在视口中央。
@@ -2518,6 +2576,14 @@ export function ArticleReader(props: {
   }
 
   function handleTextContextMenu(e: { id: string; url?: string | null }) {
+    if(e.id==="resumeHere"){
+      if(wordStart!==undefined && selectedText() && articleVersion()==="original" && bilingualMode()==="orig" &&
+        activeArticle()?.link && plainReading().startsWith(selectedText(),wordStart)){
+        clearTimeout(delayedSave);
+        savePosition(wordStart);
+      }else notify(t("readerV2.miss"));
+      return;
+    }
     if (e.id === "clipLink") {
       const candidate = (e.url || "").trim() || selectedText().trim();
       if (candidate.startsWith("http://") || candidate.startsWith("https://")) {
@@ -2539,7 +2605,7 @@ export function ArticleReader(props: {
     const fs = isEn
       ? resolveEnglishFontSize(sipSettings().fontSize, sipSettings().englishFontSizeOffset)
       : sipSettings().fontSize;
-    const lh = Math.round(fs * sipSettings().lineHeight);
+    const lh = Math.round(fs * (quietMeasure()?Math.max(isEn?1.58:1.8,sipSettings().lineHeight):sipSettings().lineHeight));
     const ff = isEn ? activeEnglishFontFamily() : activeFontFamily();
     const cp = companionPrefs();
     return {
@@ -3064,6 +3130,9 @@ export function ArticleReader(props: {
             class="rounded-xl border border-border bg-card p-1.5 gap-0.5 shadow-lg"
             style={{ width: 224 }}
           >
+            <SipButton size="sm" variant="ghost" testID="article-recap" label={t("readerV2.review")} onPress={showReview}/>
+            <SipButton size="sm" variant="ghost" testID="article-measure" label={t(quietMeasure()?"readerV2.standard":"readerV2.comfort")}
+              onPress={()=>{moreOpen.set(false);quietMeasure.update(v=>!v)}}/>
             <If when={Boolean(articleSequence().next || articleSequence().more)}>
               <View
                 onPress={() => {
@@ -3514,13 +3583,21 @@ export function ArticleReader(props: {
             : readerWidth() < 640 ? (readingProgressMode() === "scroll" ? "pl-4 pr-12 py-8 items-center" : "px-8 py-8 items-center")
             : "px-12 py-10 items-center"
         }
+        onScrollDragStart={relay.drag}
         onScroll={e => {
           // 节流的滚动回调可能晚于新布局。避免用旧尺寸覆盖重排结果。
           const content = articleBox ? laidOutHeight(articleBox) : e.contentSize.height;
           progress.measure(content);
           recordScroll(e.offset.y, content - (viewportHeight || e.size.height));
+          if (e.offset.y>1) relay.interrupt();
+          clearTimeout(delayedSave);
+          delayedSave=setTimeout(()=>savePosition(),220);
         }}
-        onScrollEnd={e => recordScroll(e.offset.y, lastArticleScrollMaxY)}
+        onScrollEnd={e => {
+          recordScroll(e.offset.y, lastArticleScrollMaxY);
+          clearTimeout(delayedSave);
+          savePosition();
+        }}
       >
           <If
             when={activeArticle()}
@@ -3558,7 +3635,7 @@ export function ArticleReader(props: {
                   </If>
                 }
               >
-                <View class="w-full" style={{ maxWidth: sipSettings().maxWidth }}>
+                <View class="w-full" style={{ maxWidth: measureWidth() }}>
                   <SipArticleSkeleton includeHeader />
                 </View>
               </If>
@@ -3569,7 +3646,7 @@ export function ArticleReader(props: {
                 testID="article-document"
                 onLayout={e => layoutArticle(art().id, e.bounds)}
                 class="w-full gap-7"
-                style={{ maxWidth: sipSettings().maxWidth }}
+                style={{ maxWidth: measureWidth() }}
               >
                 {/* Masthead: Social Author Card for social posts vs Editorial Masthead for long-form articles */}
                 <If
@@ -4553,12 +4630,24 @@ export function ArticleReader(props: {
                   onCopied={() => notify("已带出处复制")}
                 />
 
+                <View class="items-center">
+                  <SipButton testID="article-recap-end" label={t("readerV2.review")} size="sm" onPress={showReview}/>
+                </View>
                 <ArticleEnd article={art} narrow={() => readerWidth() < 520}
                   top={scrollToTop} returnToWalk={isFromWalk} />
               </View>
             )}
           </If>
         </Scroll>
+        <If when={reviewOpen() && !!activeArticle()}>
+          <ReadingReview title={displayTitle()} link={activeArticle()?.link||""} body={plainReading()} offset={reviewOffset()}
+            highlights={articleHighlights()} related={ambientConnections()} question={articleChat()[latestArticleUserIdx()]?.content||""}
+            onClose={()=>reviewOpen.set(false)} copied={()=>notify(t("readerV2.copied"))}
+            onRead={()=>{reviewOpen.set(false);startArticleReadAloud({fromPosition:reviewOffset()})}}
+            onAsk={q=>{reviewOpen.set(false);inspectorVisible.set(true);inspectorTab.set("ai");void submitAiQuestion(q)}}
+            onRelated={x=>{reviewOpen.set(false);void openAmbientSource(x)}}
+            onJump={h=>{reviewOpen.set(false);pendingPassage.set({articleId:activeArticle()!.id,id:h.id,quoteOrig:h.quoteOrig,anchorJson:h.anchorJson})}}/>
+        </If>
         <ReadingProgress id="article-progress" enabled={!!activeArticle() && !articleLoading()}
           state={progress} surface={surface()} />
       </View>

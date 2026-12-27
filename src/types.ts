@@ -1,6 +1,6 @@
 /**
  * [INPUT]: study 定义单集时间和章节。 (pure domain types matching ext/sip-native JSON serialization)
- * [OUTPUT]: 同步范围可单独选择快捷提示词。 声明会话摘要、搜索命中、记忆来源和版本。声明小歪线索、协作回执与私密会话。声明会话摘要、搜索命中、记忆来源和版本。会话索引分开当前编号和历史标题。约定书库插件、传书、PDF 批注与术语类型。主动短聊引用可附原句和字幕起点。学习回顾和主动提醒开关独立。单篇导读、两段对读与练习追问分开传递。出处卡可携带已核对的前文和后文。练习材料含出处、题面、作答和已有译文。推荐保留原因编号和原始主题。主动建议和限时推荐带可定位的原句。区分网页剪藏与本地笔记。audioSubtitles 独立于视频字幕。PdfFonts 锁定导出时的中英文字体。简报 missingTranslations 计入未翻译的标题和导读。 VideoDownloadFeatures 描述片源与已校时的字幕样本。TaskStatus.download 保存实测字节和已绘字幕句数。MediaEpisode.isFavorite 标记列表中的收藏状态。MediaEpisode.matchedTitle 表示命中的译名。频道别名显示在 showTitle。日报 creativeHint 仅用于本次新建。reuseAction.creativeHint 仅用于重绘。previousTranscript 表示可交换的上一版标识。showRates 与 readRate 分开记录倍速。useCohere 是 Sip 独有的转写偏好。包含 SidebarSortMode/sidebarExpandedFolders、SocialVideoMeta/SocialLinkCard/HnMeta/HnDiscussionBundle/BilingualDisplayMode/BilingualOrder/BilingualStyle/autoBilingual、PersonalFeed 入库时间与内容活跃度字段（createdAt/articleCount/latestPublishedTs）、本地文件夹预览、多目录导入、单书同步策略、海报预览（含离线回退 `PosterResult.fallbackFont`）与偏好、漫步来源标记。exports TypeScript interfaces for RSS, HN, SubCast Media, Transcripts, AI, Highlights, Posters, Vocab, Discovery, Tasks, and Settings
+ * [OUTPUT]: 同步范围可单独选择快捷提示词。 声明会话摘要、搜索命中、记忆来源和版本。声明小歪线索、协作回执与私密会话。声明阅读列表和书页授权范围。传递公版书原文语言。声明听读授权和待接续问答。声明会话摘要、搜索命中、记忆来源和版本。会话索引分开当前编号和历史标题。约定书库插件、传书、PDF 批注与术语类型。主动短聊引用可附原句和字幕起点。学习回顾和主动提醒开关独立。单篇导读、两段对读与练习追问分开传递。出处卡可携带已核对的前文和后文。练习材料含出处、题面、作答和已有译文。推荐保留原因编号和原始主题。主动建议和限时推荐带可定位的原句。区分网页剪藏与本地笔记。audioSubtitles 独立于视频字幕。PdfFonts 锁定导出时的中英文字体。简报 missingTranslations 计入未翻译的标题和导读。 VideoDownloadFeatures 描述片源与已校时的字幕样本。TaskStatus.download 保存实测字节和已绘字幕句数。MediaEpisode.isFavorite 标记列表中的收藏状态。MediaEpisode.matchedTitle 表示命中的译名。频道别名显示在 showTitle。日报 creativeHint 仅用于本次新建。reuseAction.creativeHint 仅用于重绘。previousTranscript 表示可交换的上一版标识。showRates 与 readRate 分开记录倍速。useCohere 是 Sip 独有的转写偏好。包含 SidebarSortMode/sidebarExpandedFolders、SocialVideoMeta/SocialLinkCard/HnMeta/HnDiscussionBundle/BilingualDisplayMode/BilingualOrder/BilingualStyle/autoBilingual、PersonalFeed 入库时间与内容活跃度字段（createdAt/articleCount/latestPublishedTs）、本地文件夹预览、多目录导入、单书同步策略、海报预览（含离线回退 `PosterResult.fallbackFont`）与偏好、漫步来源标记。exports TypeScript interfaces for RSS, HN, SubCast Media, Transcripts, AI, Highlights, Posters, Vocab, Discovery, Tasks, and Settings
  * [POS]: Shared type contract between src/api/client.ts, src/store/appStore.ts, and all UI components
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -657,6 +657,7 @@ export interface ChatTurn {
 }
 
 export interface EpisodeDetail {
+  pendingLesson?: {question:string; answer:string; stamp:number; digest:string} | null;
   study?:import("./store/study").Timing;
   previousTranscript?: string | null;
   episode: MediaEpisode;
@@ -1623,6 +1624,9 @@ export interface DetectedCloudFolder {
 }
 
 export interface AppSyncScopes {
+  pagePoints?: boolean;
+  podcastContinuity?: boolean;
+  podcastLessons?: boolean;
   books: boolean;
   subscriptions: boolean;
   mediaShows: boolean;
@@ -1635,6 +1639,7 @@ export interface AppSyncScopes {
 }
 
 export interface AppSyncReport {
+  podcastChangedLocal?: boolean;
   subscriptionsSynced: number;
   mediaShowsSynced: number;
   readingStateSynced: number;
@@ -1676,6 +1681,7 @@ export interface WebDavConfig {
 }
 
 export interface WebDavStatus {
+  pendingPodcasts?:number;
   configured: boolean;
   hasPassword: boolean;
   syncing: boolean;
@@ -1958,6 +1964,7 @@ export interface HackerBookEntry {
 }
 
 export interface GutenbergResult {
+  language?: string;
   id: string;
   title: string;
   author: string;
@@ -2859,3 +2866,6 @@ export interface AssistantMemoryFiles {
   heartbeatMarkdown: string;
   dailyLogs: AssistantDailyLog[];
 }
+
+export type ReadingShelfEntry = { id:string; title:string; origin?:string; book?:boolean; line?:string; minutes?:number; fraction?:number };
+export type ReadingShelfData = {recent:ReadingShelfEntry[]; short:ReadingShelfEntry[]}
