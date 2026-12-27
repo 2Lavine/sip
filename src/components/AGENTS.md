@@ -248,5 +248,5 @@ DiscoverNetSourcesTab.tsx: 由 Labs 口令开关门控。导出可复用的 `Net
 BookSourceReaderControls.tsx: 由 Labs 口令开关门控。阅读器顶栏锚定换源胶囊（仅 `format === "legado"` 显现）、换源抽屉、后续 50 章缓存与零偏移 Spine EPUB 3 固化弹窗。
 
 ReadingReview.tsx - 回看上文、划线、问题与关联文章。从原句朗读或整理摘录。
-ReadingShelf.tsx - 按可用时间筛选短文。从本机断点打开文章与书。
+ReadingShelf.tsx - 返回目录时使用会话快照。按可用时间筛选短文。从本机断点打开文章与书。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

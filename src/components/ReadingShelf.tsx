@@ -1,24 +1,30 @@
 /**
- * [INPUT]: 本地书架和文章索引、有效断点、阅读时长估计。
+ * [INPUT]: 简报会话提供快照和时长选择。本地书架和文章索引、有效断点、阅读时长估计。
  * [OUTPUT]: 按可用时间筛选短文。从本机断点打开文章与书。在今日细品恢复最近阅读，按可用时间挑选短文。
  * [POS]: 不生成简报，不修改已读状态。打开时沿用书籍与文章导航。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { View, Text, signal, computed, cleanup, effect } from "nsh";
+import { View, Text, computed, cleanup, effect } from "nsh";
 import { sipApi } from "../api/client";
 import { t } from "../utils/i18n";
 import { openArticleFromCommand } from "../store/appStore";
 import { openBookReader } from "../store/bookStore";
 import { SipButton } from "./SipButton";
 
-import type { ReadingShelfData as Shelf, ReadingShelfEntry as Entry } from "../types";
-export function ReadingShelf(){
-  const data=signal<Shelf>({recent:[],short:[]}), budget=signal(0)
+import type { BriefingSession } from "../store/briefingSession";
+import type { ReadingShelfEntry as Entry } from "../types";
+export function ReadingShelf(props: { shelf: BriefingSession["shelf"] }){
+  const {data, budget} = props.shelf
   effect(()=>{
+    if (props.shelf.loaded) return
     let cancelled=false
     const timer=setTimeout(()=>{
       void sipApi.readingShelf().then(list=>{
-        if(!cancelled && Array.isArray(list?.recent)&&Array.isArray(list?.short)){data.set(list);if(!list.recent.length&&list.short.length)budget.set(5)}
+        if(!cancelled && Array.isArray(list?.recent)&&Array.isArray(list?.short)){
+          props.shelf.loaded = true
+          data.set(list)
+          if (!list.recent.length && list.short.length) budget.set(5)
+        }
       }).catch(()=>{})
     },100)
     cleanup(()=>{cancelled=true;clearTimeout(timer)})
