@@ -182,7 +182,7 @@
     "media": "Click the monitor icon on a podcast with timed captions to follow along while Sip is minimized. Hover to change the speed or text color. Thanks to @T-Programmer.",
     "sources": "Preview new sources in Discover, including BestBlogs AI Daily Brief, Cursor, Obsidian, JD Retail Tech and Fresh Air. Your subscriptions stay unchanged.",
     "fluid": "Large groups open faster, highlights follow the current item and long AI replies scroll more smoothly. Fixed empty tooltips and enlarged the Windows icon. NSH 0.11.1 improves nested quotes and streamed code blocks.",
-    "cli": "The Mac installer is smaller because the CLI shares Sip’s engine. Your scripts still work with the desktop app closed. Thanks to @meritozh."
+    "cli": "The Mac CLI shares Sip’s engine, making the installer smaller. Scripts still work with the app closed. Thanks to @meritozh. We also fixed duplicate MCP tool names and stalled requests."
   },
   "release056": {
     "icons": "Meet Tangerine, the new default icon. Switch back to Classic S in Appearance or unlock four more icons by saving, highlighting and playing media.",

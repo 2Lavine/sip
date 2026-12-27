@@ -66,10 +66,8 @@ pub async fn run_pipe(state: &Arc<SipState>, args: PipeArgs, out: Out) -> Result
         state,
         &resolved,
         &AcquireOpts {
-            no_enrich: false,
             transcribe: want_transcribe,
-            save: false,
-            max_chars: None,
+            ..Default::default()
         },
         &sink,
     )

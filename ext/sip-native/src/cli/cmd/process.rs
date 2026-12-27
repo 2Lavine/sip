@@ -175,8 +175,7 @@ pub async fn run_summarize(
         &AcquireOpts {
             no_enrich: args.no_enrich,
             transcribe: args.transcribe,
-            save: false,
-            max_chars: None,
+            ..Default::default()
         },
         &sink_base,
     )
@@ -320,9 +319,7 @@ pub async fn run_ask(state: &Arc<SipState>, args: AskArgs, out: Out) -> Result<(
             &resolved,
             &AcquireOpts {
                 no_enrich: args.no_enrich,
-                transcribe: false,
-                save: false,
-                max_chars: None,
+                ..Default::default()
             },
             &sink_base,
         )

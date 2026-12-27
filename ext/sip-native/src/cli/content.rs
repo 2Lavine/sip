@@ -1,6 +1,6 @@
 /**
  * [INPUT]: crate::{hn_discussion, media, rss_api, social, state::SipState, web_clipper}, subcast_core::{db, ops, subexport}, ResolvedTarget
- * [OUTPUT]: ContentBundle, AcquireOpts, SummaryStyle, acquire_content_bundle(), format_bundle_markdown(), build_grounded_summary_prompt()
+ * [OUTPUT]: 调用方可省略译文轨的读取。ContentBundle, AcquireOpts, SummaryStyle, acquire_content_bundle(), format_bundle_markdown(), build_grounded_summary_prompt()
  * [POS]: Lightning-fast parallel content waterfall prioritizing subtitles/original text enriched with existing deep-reads, guides, notes, comments, and highlights
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,7 @@ use subcast_core::{ctx::ProgressSink, db, model::Segment, ops, settings, subexpo
 #[derive(Clone, Debug, Default)]
 pub struct AcquireOpts {
     pub no_enrich: bool,
+    pub omit_zh: bool,
     pub transcribe: bool,
     pub save: bool,
     pub max_chars: Option<usize>,
@@ -217,10 +218,14 @@ async fn acquire_episode_bundle(
             .or_else(|| ep_hint.clone());
         let eid = ep.as_ref().map(|e| e.id.clone()).unwrap_or_else(|| episode_id.to_string());
         let tr = db::get_transcript(&conn, &eid).ok().flatten();
-        let zh: Option<Vec<Option<String>>> = db::get_blob(&conn, &eid, "zh")
-            .ok()
-            .flatten()
-            .and_then(|raw| serde_json::from_str(&raw).ok());
+        let zh: Option<Vec<Option<String>>> = if opts.omit_zh {
+            None
+        } else {
+            db::get_blob(&conn, &eid, "zh")
+                .ok()
+                .flatten()
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+        };
         let deep = db::get_blob(&conn, &eid, "qiaomu-deep")
             .ok()
             .flatten()

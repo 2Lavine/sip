@@ -136,7 +136,7 @@ src/media_titles.rs: 频道退订后从快照读取标题供收藏检索。关�
 src/knowledge_search.rs: 借用原始字幕字节筛选原文命中。合并跨库候选。正文和字幕保留命中句，跳过时间戳。单独导入的节目按作者区分。
 src/ambient_brain.rs: 为浏览器按选文匹配本地条目。为简报和检索共用纯文本清理。关联候选先按进度和时间选取，再读取译名与导读。复用全局检索入口和分词。Local privacy-first bilingual CJK/EN cross-modal hybrid search across highlights, full-history articles, books, Obsidian notes, and ALL SubCast media episodes (including `tr_cache`/`title-zh` Chinese translated titles and transcript/guide/deep-read bodies, with exact + multi-token + bigram IDF cosine + RRF fusion) and Ambient Connections recommender while reading.
 assets/assets-manifest.json: 核心打包资产（词典、电子书引擎、离线脚本）的 SHA-256 与字节大小校验清单，构建期校验并内嵌进 `diagnostics.rs`。
-src/capabilities.rs: 单一能力注册表（统一维护 9 项读写能力元数据、权限级别、输入 Schema 与调度执行），同时服务 `mcp_server`、`router` 与前端自检。
+src/capabilities.rs: HTTP 与 stdio 共用工具注册表。按权限提供参数、工具注解与调度。供路由和前端自检读取。
 src/diagnostics.rs: MCP 报告区分鉴权、读取和 JSON 解析失败。结构化错误码枚举（`SipErrorCode`）与零泄露本地健康自检引擎（`/diagnostics/run`，核验数据库、内嵌资产清单、MCP、同步、AI 引擎与动态代理并输出脱敏 Markdown 报告）。
 src/browser_api/: 本机模型清单与语音任务由 voice.rs 提供。[协议 4](src/browser_api/AGENTS.md) 提供网页翻译、生词与书库操作。按编号打开剪藏或原句练习。
 src/mcp_http_tests.rs: 校验 scopedClipV1 握手。隔离验证协议复用和扩展请求。覆盖换译权限、首译、过期回执与重复提交。核对练习能力与无效编号。
@@ -238,7 +238,7 @@ src/x_sync_sources.rs: 零外部 CLI 依赖的 X 书签同步引擎（Sip 原生
 - 两条路径共用成片验收。任务交付后移除 `.pending`，历史扫描才收录 `video.mp4`。
 
 src/image_gen.rs: 原图方案直接绘制，跳过信息图改写。接收绘图提示，调用云端接口或独立 Codex 生图进程。问答进程保持只读。支持取消。由 desktop_files 将成图路径转换为 file URL。
-src/mcp_omni.rs: 调研兼容旧 query，拒绝空来源。播客过滤视频频道。为 CLI 聚合多渠道检索与两阶段调研。
+src/mcp_omni.rs: 调研兼容旧 query，拒绝空来源。播客过滤视频频道。为 CLI 聚合多渠道检索与两阶段调研。HTTP 与 stdio 共用分页范围和字符切片。
 src/epub_digest.rs: 将章节和封面组装成含 NCX 目录的 EPUB 3 文件。
 src/mcp_handlers.rs: 文章问答可读图，不自动绘图。匹配节目和书名时忽略空格与标点。与阅读器共用预览收藏和标记回填。按工具名称分派 MCP 请求。复用本机数据接口。
 src/show_history.rs: 按平台分页读取节目历史并后台回填。

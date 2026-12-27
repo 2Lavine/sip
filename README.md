@@ -212,6 +212,22 @@ Sip 是一款基于 **Native Shell（NSH 0.11.1）+ Rust** 的原生桌面 AI �
 - **全站多端云同步**：同时支持免密码本机云盘文件夹（iCloud / OneDrive / 坚果云本地盘）与 RFC 4918 WebDAV（格式 100% 互通），覆盖电子书、订阅分组、音视频节目、已读收藏、跨模态金句、生词本与 AI 阅读记忆 7 大数据域并支持按需开关。
 - **内嵌本机 MCP Server**：监听 `127.0.0.1:41937/mcp`（Streamable HTTP JSON-RPC 2.0，读写 Bearer 令牌分离），方便 Claude Code / Codex / Cursor 等工具直接检索与整理你的个人阅读资产。
 
+<details>
+<summary>Mac 上不启动窗口，也能使用 Sip 命令行和 MCP</summary>
+
+把 Sip 拖到「应用程序」后，打开终端检查版本和可用命令。
+
+```sh
+/Applications/Sip.app/Contents/MacOS/sip-cli --version
+/Applications/Sip.app/Contents/MacOS/sip-cli --help
+```
+
+在支持标准输入输出（stdio）的 MCP 客户端中，把命令设为 `/Applications/Sip.app/Contents/MacOS/sip-cli`，参数填 `mcp`。默认只读。只向可信的客户端开放本机资料。
+
+调用 `sip_fetch_content` 时，用 `target` 指定链接、内容 ID 或本地文件。长文可传 `max_chars`，再把返回的 `nextOffset` 作为下一次的 `offset`。只看字幕原文时传 `include_zh=false`。独立命令 `sip fetch -` 可读管道正文，MCP 模式的标准输入只接收协议消息。
+
+</details>
+
 <p align="center">
   <img src="docs/images/learning-stats.webp" width="100%" alt="跨模态学习统计界面：展示沉浸总时长、知识食谱多模态配比、时间投入排行与 24 小时学习生物钟">
 </p>

@@ -1,6 +1,6 @@
 """
 [INPUT]: 刚完成签名的 Sip.app、同目录的 CLI 启动器和应用短版本。
-[OUTPUT]: 核对两个可执行文件的架构。用真实符号链接验证无窗口分派。
+[OUTPUT]: 核对两个可执行文件的架构。用符号链接核对无窗口分派、只读工具名和管道连续性。
 [POS]: macos_sign.py 只在新构建签名后调用。Intel 验收只运行已验签的应用。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -25,6 +25,27 @@ def architectures(app):
     native = slices("Sip")
     require(native and native == slices("sip-cli"), "sip-cli 架构与 Sip 不同")
     return native
+
+
+def verify_mcp(run):
+    # 整段复用同一根管道。工具不得抢读下一条请求。
+    frames = [
+        {"id": 1, "method": "tools/list"},
+        {"id": 2, "method": "tools/call",
+         "params": {"name": "sip_fetch_content", "arguments": {"target": "-"}}},
+        {"id": 3, "method": "ping"},
+    ]
+    requests = "".join(json.dumps({"jsonrpc": "2.0", **frame}) + "\n" for frame in frames)
+    result = run("mcp", stdin=requests)
+    replies = [json.loads(line) for line in result.stdout.splitlines()]
+    require([r.get("id") for r in replies] == [1, 2, 3], "MCP 响应丢失或顺序错误")
+    tools = replies[0]["result"]["tools"]
+    names = [tool["name"] for tool in tools]
+    require(names.count("sip_fetch_content") == 1 and len(names) == len(set(names)),
+            "MCP 工具名重复或缺少内容抓取")
+    require(all(t["annotations"]["readOnlyHint"] is True for t in tools), "MCP 默认列表含写操作")
+    require(replies[1]["result"].get("isError") is True, "MCP 不应把协议管道当作正文")
+    require(replies[2] == {"jsonrpc": "2.0", "id": 3, "result": {}}, "MCP 回执异常")
 
 
 def verify_cli(app):
@@ -61,9 +82,7 @@ def verify_cli(app):
         report = json.loads(result.stdout)
         require(report.get("headless") is True and report.get("dataDir") == str(library),
                 "CLI 诊断未使用指定的独立书库")
-        ping = run("mcp", stdin='{"jsonrpc":"2.0","id":42,"method":"ping"}\n')
-        require(json.loads(ping.stdout) == {"jsonrpc": "2.0", "id": 42, "result": {}},
-                "MCP 标准输入输出回执异常")
+        verify_mcp(run)
         # 验证转写子进程的正常解码路径。不调用模型、麦克风或第三方服务。
         source, output = home / "静音 样本.wav", home / "解码.wav"
         with wave.open(str(source), "wb") as audio:

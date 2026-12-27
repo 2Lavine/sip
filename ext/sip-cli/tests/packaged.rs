@@ -1,5 +1,5 @@
 //! [INPUT]: release-macos.sh 的启动器、独立 CLI 和真实的模块注册入口。
-//! [OUTPUT]: 比对输出、错误码、代理脱敏、隔离书库、转写和 MCP。覆盖启动器自指。
+//! [OUTPUT]: 比对输出、错误码、代理脱敏、隔离书库、转写和 MCP。验证工具名、权限及中文分页。覆盖启动器自指。
 //! [POS]: 用无测试框架的可执行文件模拟宿主。注册返回后用专用退出码表示进入图形界面。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #[cfg(unix)]
@@ -106,25 +106,71 @@ fn main() {
     let error: serde_json::Value = serde_json::from_slice(&worker.stdout).unwrap();
     assert_eq!(error["type"], "error");
 
-    let mut child = command()
-        .arg("mcp")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    writeln!(
-        child.stdin.take().unwrap(),
-        "{}",
-        serde_json::json!({"id": 42, "method": "ping"})
-    )
-    .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(
-        reply,
-        serde_json::json!({"id": 42, "jsonrpc": "2.0", "result": {}})
-    );
+    // 工具名和权限来自同一注册表。保留旧抓取结果，分页按字符截取。
+    let sample = home.join("分页 样例.txt");
+    let text = format!("甲乙{}末", "\u{1F319}".repeat(1000));
+    fs::write(&sample, &text).unwrap();
+    for allow_write in [false, true] {
+        let mut mcp = command();
+        mcp.arg("mcp");
+        if allow_write {
+            mcp.arg("--write");
+        }
+        let mut child = mcp
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let fetch = |id, args| {
+            serde_json::json!({
+                "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": {"name": "sip_fetch_content", "arguments": args}
+            })
+        };
+        let frames = [
+            serde_json::json!({"jsonrpc":"2.0", "id":1, "method":"tools/list"}),
+            fetch(2, serde_json::json!({"target":sample, "no_enrich":true})),
+            fetch(
+                3,
+                serde_json::json!({"target":sample, "offset":2, "max_chars":1000}),
+            ),
+            fetch(4, serde_json::json!({"target":sample, "offset":1002})),
+            serde_json::json!({"jsonrpc":"2.0", "id":5, "method":"ping"}),
+        ];
+        for frame in &frames {
+            writeln!(stdin, "{frame}").unwrap();
+        }
+        drop(stdin);
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        let replies: Vec<serde_json::Value> = String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert_eq!(replies.len(), frames.len());
+        for (response, request) in replies.iter().zip(&frames) {
+            assert_eq!(response["id"], request["id"]);
+        }
+        let tools = replies[0]["result"]["tools"].as_array().unwrap();
+        let names: std::collections::HashSet<_> =
+            tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names.len(), tools.len());
+        assert!(names.contains("sip_fetch_content"));
+        assert_eq!(names.contains("sip_add_highlight"), allow_write);
+        let complete = &replies[1]["result"]["structuredContent"];
+        assert_eq!(complete["primaryText"], text);
+        assert_eq!(complete["primarySource"], "local-file");
+        let page = &replies[2]["result"]["structuredContent"];
+        assert_eq!(page["primaryText"], "\u{1F319}".repeat(1000));
+        assert_eq!(page["totalChars"], 1003);
+        assert_eq!(page["nextOffset"], 1002);
+        let tail = &replies[3]["result"]["structuredContent"];
+        assert_eq!(tail["primaryText"], "末");
+        assert_eq!(tail["hasMore"], false);
+        assert_eq!(replies[4]["result"], serde_json::json!({}));
+    }
 
     // 在大小写敏感的测试磁盘上，也用同一 inode 覆盖手动复制成 sip 的情况。
     let moved = home.join("tools");

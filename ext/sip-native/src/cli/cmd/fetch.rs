@@ -167,6 +167,7 @@ pub async fn run_fetch(
             transcribe: args.transcribe,
             save: args.save,
             max_chars: args.max_chars,
+            ..Default::default()
         },
         sink,
     )
