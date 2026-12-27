@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 按需下载官方 CSV，读取本机书目索引、Unihan 字表和常用别名。模型调用沿用 SubCast 的 DeepSeek 连接。
- * [OUTPUT]: 本机按书名、作者和语言查找书目。仅在发现页缺少匹配时补充别名。
+ * [INPUT]: 按需下载官方 CSV，读取本机书目索引、Unihan 字表和常用别名。用户主动补搜才调用已配置的伴读模型。
+ * [OUTPUT]: 公共书库可按中文名查原题名。本机按书名、作者和语言查找书目。仅在发现页缺少匹配时补充别名。
  * [POS]: 桌面、命令行和 MCP 共用可选离线目录。下载和入库归 book_discovery。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -39,7 +39,7 @@ pub fn user_agent() -> String {
     )
 }
 
-fn fold(s: &str) -> String {
+pub(crate) fn fold(s: &str) -> String {
     s.nfkc()
         .flat_map(char::to_lowercase)
         .map(|c| {
@@ -260,6 +260,20 @@ pub async fn search(state: &SipState, query: &str, terms: Vec<String>) -> Result
 }
 
 // 在线检索只请求一页。优先选用目录中的书名或作者名。
+pub(crate) fn foreign_term(query: &str) -> String {
+    let q = query.trim().trim_start_matches('《').trim_end_matches('》');
+    if q.is_ascii() { return q.into(); }
+    let key = fold(q);
+    if let Some(term) = ALIASES.iter().find(|row| row.iter().any(|s| fold(s) == key))
+        .and_then(|row| row.iter().find(|name| name.is_ascii())) {
+        return term.clone();
+    }
+    static PICKS: Lazy<Vec<Value>> = Lazy::new(|| serde_json::from_str(
+        include_str!("../../../src/utils/gutenbergPicks.json")).unwrap());
+    PICKS.iter().find(|b| !key.is_empty() && b["alias"].as_str().is_some_and(|alias| fold(alias) == key))
+        .and_then(|b| b["title"].as_str()).unwrap_or(q).to_string()
+}
+
 fn online_term(query: &str) -> String {
     if query.is_ascii() {
         return query.trim().to_owned();
@@ -333,17 +347,10 @@ pub async fn expand(state: &SipState, q: &str) -> Result<Value> {
     if let Some(cached) = state.book_db.lock().get_kv(&key) {
         return Ok(json!({"aliases":parse_terms(&cached)}));
     }
-    let Ok(model) = settings::resolve_default_provider(
-        &state.subcast,
-        Some("deepseek"),
-        Some("deepseek-flash"),
-    ) else {
+    let Ok(model) = settings::resolve_chat_provider(&state.subcast, None, None) else {
         return Ok(empty);
     };
-    if model.provider.id != "deepseek"
-        || model.provider.model != "deepseek-flash"
-        || !settings::provider_ready(&model)
-    {
+    if !settings::provider_ready(&model) {
         return Ok(empty);
     }
     let messages = [llm::Message {

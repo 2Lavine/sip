@@ -5,8 +5,9 @@ SettingsIconShelf.tsx: 展示六款图标。锁定项展示来源、五色色盘
 IconReward.tsx: 原生时间线驱动图标回弹和纸屑。提供选用、稍后与重试。
 SocialEveryInfraTab.tsx: 在社交源设置中填写密钥、测试连接和查询余额。
 WeReadSendModal.tsx: 原生微信读书网页扫码登录（含验证码与过期续传）及流式三阶段传书弹窗。
-BookPluginManagerModal.tsx: 移除重复的古腾堡模板。中立外部书库插件（sip-book-plugin/v1 预检确认与 SHA-256 校验）与通用 OPDS 1.2 书库管理弹窗。
-DiscoverExternalResults.tsx: 发现好书内已启用外部书库插件与 OPDS 1.2 的统一检索结果卡片与下载入库入口。
+BookPluginManagerModal.tsx: 先验连再添加公共目录。已保存项不重复推荐。移除重复的古腾堡模板。中立外部书库插件（sip-book-plugin/v1 预检确认与 SHA-256 校验）与通用 OPDS 1.2 书库管理弹窗。
+BookEditionResults.tsx: 按作品展示版本。按所选来源下载或打开本机书籍。
+DiscoverExternalResults.tsx: 只展示外部书库的失败与鉴权反馈。重试限于当前书库。
 Icons.tsx: SipLogo 跟随图鉴选择。提供静音、上下排序、侧栏排序（`ArrowUpDown`/`ChevronsDownUp`/`GripVertical`）与导图/图解（`GitBranch`/`Code2`/`Minus`）图标。 Lucide vector icon wrappers plus official SipLogo (orange ribbon S PNG, zero sparkles icons).
 AiArtifactCard.tsx: 回复分段与图表按当前可见文本计算一次。无宿主回调时按单条回答构建灯箱图库。将视频编辑请求转给当前伴读栏。AI 对话内联交互卡片（`sip-ui`/`mindmap`/`mermaid`/`infographic`/`svg`/`html`）与 `AiArtifactMessage` 统一渲染器（启用 `<Each key="index">`、`TextView options={{ streaming }}`、无左竖线 `blockquote`、拦截标准 Markdown 表格交由 `ChatMarkdownTable` 消除横向滚动、`splitThinkingAndBody` 隔离与行内 WebView 上限 ≤2 且禁用滚轮劫持）。
 ChatMarkdownTable.tsx: 零横向滚动的 GFM Markdown 表格原生渲染器（窄栏 `< max(460, cols * 145)` 自动切换为纵向叠卡，宽栏按 `flex-1 min-w-0` 等比折行网格展示，无左竖线装饰）。
@@ -59,7 +60,7 @@ HighlightManageControls.tsx: 共享 5 色原地改色点条（HighlightColorDotP
 SentenceAnalysisDialog.tsx: 全局挂载于 SipShell 的长难句语法剖析弹窗，提供「只看主干」与「意群断句 /」即时切换、核心主干与结构抓手卡、倒装/省略/插入等阅读难点与语序还原、意群结构拆解及一键收进金句笔记。
 WordCard.tsx: 使用 SipDialog。限定候选词范围。保留完整原句。词典发音与原声共用一个播放器槽。原声支持循环。PronounceButton 支持词光英美/例句真人音频、macOS TTS 兜底与加载态反馈，切换时停止。fetchWordAtlasCached 提供会话级词光缓存。LookupSentence 把例句中的英文词映射到原文位置，支持自定义字号、行高、字重、颜色、对齐、阴影与选区开关，供字幕、视频叠加字幕与随机漫步共用。接收选词与出处，查询 SubCast 词典并异步水合词光插画、搭配、例句与辨析提示，支持一键「已认识」（不再标为难词）与按需「AI 语境记忆技巧（词根/辨析/CEFR）」。确认后保存到同一生词本。书籍可直接发送到 Anki。
 ShelfFields.tsx: 复用书源切换和查找。输入框按窗口宽度在顶栏与第二行切换（已移除冗余顶栏云同步图标 `ShelfSync`）。
-shelfSession.ts: 本地书架与微信读书快照按别名查找。按书籍下标初始化视口。换列后校正行内偏移。成功导入后清空本地筛选并定位。按书源保存检索、首行与选中书。按书籍对象缓存检索文本，网格和列表按首行对齐。
+shelfSession.ts: 按作者和书名组合筛选。本地书架与微信读书快照按别名查找。按书籍下标初始化视口。换列后校正行内偏移。成功导入后清空本地筛选并定位。按书源保存检索、首行与选中书。按书籍对象缓存检索文本，网格和列表按首行对齐。
 BookshelfView.tsx: 同步设置使用固定高度弹窗。内容区独立滚动。逐批导入拖放的文件。成功后定位首本。接入窗口内查找和分层退出。顶栏以书源标签区分双书架、本地导入与拖放（云同步与挑书入口保留在「导入书籍」下拉菜单中）。书架内的发现页保留原书架，支持返回和 Esc。`BookSourceManagerModal` 改为在 `SipShell` 全局单次挂载。
 LocalShelfPanel.tsx: 从上次首行挂载清单。键盘查找、格式与状态联动。列表和网格共用书籍定位。本地续读卡片（按宽度显示 1–3 本、含全部在读入口与无嵌套点击热区）、列表新书标记与筛选。空状态通过宿主打开书架内的发现页。在虚拟网格和列表间切换。
 ShelfJacket.tsx: 缺图书籍按标识选择版画，按标题长度排印。Canvas 随可见书格挂载。
@@ -95,7 +96,7 @@ BriefingQuickSection.tsx: 卡片和目录共用多看、减少推荐操作。写
 hackerBooks.ts: 缓存规范书名。调用方传入匹配函数。书架和命令面板共享书目、质量排序与书名作者索引。搜索可命中无评分图书。
 BookSearchState.tsx: 每个在线书源独立记录检索版本。按等待、空结果、失败显示下一步。
 GutenbergShelf.tsx: 公版书库按语言和分类浏览。每页十二本。复用 ShelfJacket 与父级下载动作。
-DiscoverBooksPanel.tsx: 精选和搜索共用入架状态。用户主动下载或更新古腾堡离线书目。多源共用别名。默认搜索精选书单和公版书库。乔木书库与自定义网络书源均由 Labs 实验开关控制。
+DiscoverBooksPanel.tsx: 古腾堡、OPDS 和插件按作品合并。用户主动补搜外文原名。精选和搜索共用入架状态。用户主动下载或更新古腾堡离线书目。多源共用别名。默认搜索精选书单和公版书库。乔木书库与自定义网络书源均由 Labs 实验开关控制。
 CalibreKindleModals.tsx: 本机多词命中按编号去重。用 metadata.db 说明 Calibre 根目录。导入和推送统一使用 SipDialog。Global desktop power-tool modals for native Rust Calibre `metadata.db` import and Kindle/KOReader wireless delivery + bidirectional progress & annotation sync (SSH `.sdr`, USB, and `My Clippings.txt`).
 SettingsBooksPanel.tsx: 书库位置显示跨平台路径提示。Standalone Settings › 书库与同步 panel with segmented sub-tabs (本地书库与云同步 / 微信读书), WebDAV cloud sync, WatchFolders auto-ingestion, copy/link storage mode, custom library folder, starter books restore, custom fonts, Calibre, and Kindle/KOReader sync.
 TranscriptionControls.tsx: 首次和重新识别共用引擎与语言选择。按任务阶段提供暂停、继续和停止。

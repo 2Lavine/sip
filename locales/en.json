@@ -1,7 +1,7 @@
 {
   "release059": {
     "assistant": "Click the sidebar cat to open Xiaowai without losing your usual chat or draft. See why an article was suggested and confirm before sending an excerpt for analysis. Xiaowai summarizes both assistants’ replies while you read. Cancel anytime.",
-    "books": "Find books by simplified or traditional Chinese, author pinyin and common English or Chinese names. Download the Gutenberg catalog on demand to search offline and see each edition’s language.",
+    "books": "Find books by simplified or traditional Chinese, author pinyin and common English or Chinese names. Download the Gutenberg catalog on demand to search offline and see each edition’s language. Search Gutenberg and Fireside Folio together, choose editions and optionally use AI to find original titles.",
     "podcast": "Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets.",
     "progress": "Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder.",
     "paper": "Preview four color palettes in Appearance. Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply."
@@ -255,6 +255,30 @@
     "more": "More catalogs",
     "source": "View “%{title}” at Project Gutenberg",
     "note": "Browse 500 Chinese and English Gutenberg picks by genre and download individual titles."
+  },
+  "publicBooks": {
+    "results": "Library results",
+    "searching": "Searching",
+    "read": "Open",
+    "download": "Download",
+    "close": "Collapse",
+    "versions": "%{n} editions",
+    "retry": "Retry Gutenberg",
+    "ai": "Find original title with AI",
+    "privacy": "Only your query goes to the chat model. Search enabled libraries with the original name.",
+    "failed": "Check your connection and try again.",
+    "noAlias": "No original name found. Check your chat model settings or try another title.",
+    "more": "Add a public library",
+    "add": "Add",
+    "manage": "Libraries & plugins",
+    "templates": "Member and self-hosted catalogs",
+    "note": "Submitting a search sends your query to enabled catalogs.",
+    "fireside": "Classics, comics and magazines",
+    "wikisource": "English texts ready for export",
+    "unglue": "Open EPUBs · current page only",
+    "textos": "Spanish",
+    "wolne": "Polish",
+    "anarchist": "English political texts"
   },
   "bookSearch": {
     "also": "Other search terms",
