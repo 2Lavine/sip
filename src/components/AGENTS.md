@@ -55,7 +55,7 @@ ArticleReader.tsx: 默认使用主题文章纸色。恢复原句，保存选句�
 HnReaderPane.tsx: 评论按卡片底色校验字色。Hacker News 精简双核精读组件（顶栏零冗余灰框，标题直跳 HN 原讨论、标题下紧凑展示 Lucide 点赞与评论计数），默认自动抓取「原文正文」（YouTube 链接直连免 Cookie 字幕抓取并支持独立 AI 字幕总结卡与跳转视频页观看；保留双语/Aa/划线/查词），平级切换「讨论速读」（导语/要点/分歧/可定位评论观点/本机 AI 结合视频字幕与评论总结）与「评论区」（进入双语/中文模式自动批量翻译评论、最佳/全部筛选、收金句与做海报）。
 MarkdownNoteView.tsx: 共享多行 Markdown 批注渲染器（`preserveLineBreaks: true`、`normalizeNoteMarkdown`、`borderLeftWidth: 0` 柔底引用块、宽松列表与段落间距，可选 `selectable`），供书摘/文章/电子书/金句页复用。
 SelectionTools.tsx: SelectionBar 渲染常用工具（含记忆色一键划线 Split Button、命中已有划线时切换为取消划线与原地 5 色改色、带想法删除原地二次确认、记笔记预填原想法更新、保存中同步禁用与选区防错关、英文长句自动浮现的「析句」）、更多菜单、行内颜色板和多行 Markdown 笔记输入框。SelectionSettings 编辑位置。SelectionTranslation 使用 SipDialog 呈现分段引擎/语种切换（默认引擎自动跟随「双语对照与划词翻译」场景配置）、所在段落语境消歧、译文复制与收藏。
-HighlightManageControls.tsx: 共享 5 色原地改色点条（HighlightColorDotPicker）、有想法原地轻量删除确认条（HighlightDeleteConfirmStrip / HighlightDeleteAction）与电子书单击原地浮条（BookHighlightPopover，含微信读书只读保护与多行 Markdown 想法编辑）。
+HighlightManageControls.tsx: 共享 5 色原地改色点条（HighlightColorDotPicker）、笔记列表删除弹窗（HighlightDeleteAction）与选文原位确认条（HighlightDeleteConfirmStrip）与电子书单击原地浮条（BookHighlightPopover，含微信读书只读保护与多行 Markdown 想法编辑）。
 SentenceAnalysisDialog.tsx: 全局挂载于 SipShell 的长难句语法剖析弹窗，提供「只看主干」与「意群断句 /」即时切换、核心主干与结构抓手卡、倒装/省略/插入等阅读难点与语序还原、意群结构拆解及一键收进金句笔记。
 WordCard.tsx: 使用 SipDialog。限定候选词范围。保留完整原句。词典发音与原声共用一个播放器槽。原声支持循环。PronounceButton 支持词光英美/例句真人音频、macOS TTS 兜底与加载态反馈，切换时停止。fetchWordAtlasCached 提供会话级词光缓存。LookupSentence 把例句中的英文词映射到原文位置，支持自定义字号、行高、字重、颜色、对齐、阴影与选区开关，供字幕、视频叠加字幕与随机漫步共用。接收选词与出处，查询 SubCast 词典并异步水合词光插画、搭配、例句与辨析提示，支持一键「已认识」（不再标为难词）与按需「AI 语境记忆技巧（词根/辨析/CEFR）」。确认后保存到同一生词本。书籍可直接发送到 Anki。
 ShelfFields.tsx: 复用书源切换和查找。输入框按窗口宽度在顶栏与第二行切换（已移除冗余顶栏云同步图标 `ShelfSync`）。

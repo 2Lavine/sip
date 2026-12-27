@@ -1152,7 +1152,7 @@
     "colorUpdated": "已更改划线颜色",
     "colorUpdateFailed": "更改划线颜色失败：%{error}",
     "deleteWithThoughtConfirm": "删除划线会同时删除关联想法？",
-    "deleteWithThoughtShort": "连同想法删除？",
+    "deleteWithThoughtShort": "删除划线和想法？",
     "confirmDelete": "确认删除",
     "changeColor": "更改划线颜色",
     "addThought": "写想法",
