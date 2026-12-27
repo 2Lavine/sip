@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 使用 nsh/test、Sip 主窗口、助理仓库与回忆题纯函数。
- * [OUTPUT]: 验证首访三位默认助理、零打字从六套模板创建自定义助理、九头像快选、默认模型入口、各自名字草稿和本地头像入口。核验性格保存、重置、删除和记忆。区分导入笔记与网页剪藏。核验条件和并列作用的导读问题、短追问与原句出处。核对词条和划线练习材料。命中后仅传理解追问。检查百分比差值、小数、正负号和区间。覆盖示例书试读、偏好解释、跨来源定位、译文防泄题和作答核对。
+ * [OUTPUT]: 验证首访默认小歪和三位助理、零打字从六套模板创建自定义助理、九头像快选、默认模型入口、各自名字草稿和本地头像入口。核验性格保存、重置、删除和记忆。区分导入笔记与网页剪藏。核验条件和并列作用的导读问题、短追问与原句出处。核对词条和划线练习材料。命中后仅传理解追问。检查百分比差值、小数、正负号和区间。覆盖示例书试读、偏好解释、跨来源定位、译文防泄题和作答核对。
  * [POS]: 学习助理的整机与规则回归测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -50,7 +50,7 @@ test("助理窄窗首访三选一，弹窗支持零打字按模板创建、切�
   await app.waitFor("id:assistant-onboarding-card");
   await app.setViewport(440, 650);
   await settled(app, "onboard-confirm-btn");
-  const core = ["shiba-editor", "cat-scholar", "capybara-zen"];
+  const core = ["cat-scholar", "shiba-editor", "capybara-zen"];
   const templates = ["fox-host", "owl-night", "clockwork-bot", "panda-kungfu", "corgi-scout", "otter-angler"];
   for (const id of core) expect(visible(app, "onboard-preset-" + id)).toBeTruthy();
   for (const id of templates) expect(app.shows("id:onboard-preset-" + id)).toBe(false);
@@ -64,12 +64,14 @@ test("助理窄窗首访三选一，弹窗支持零打字按模板创建、切�
     expect(frame.x + frame.width).toBeLessThanOrEqual(440);
   }
   expect(app.shows("id:onboard-avatar-ai-btn")).toBe(false);
+  expect(app.value("id:onboard-name-input")).toBe("小歪");
+  expect(app.accessibility("id:onboard-preset-cat-scholar")?.selected).toBe(true);
   await shot(app, "first-read-zh-CN");
   await app.clear("id:onboard-name-input");
   await app.type("id:onboard-name-input", "书评君");
-  await app.press("id:onboard-preset-cat-scholar");
-  expect(app.value("id:onboard-name-input")).toBe("小歪");
   await app.press("id:onboard-preset-shiba-editor");
+  expect(app.value("id:onboard-name-input")).toBe("柴主编");
+  await app.press("id:onboard-preset-cat-scholar");
   expect(app.value("id:onboard-name-input")).toBe("书评君");
 
   await app.setViewport(1320, 840);
@@ -137,11 +139,11 @@ test("助理窄窗首访三选一，弹窗支持零打字按模板创建、切�
   await app.press("id:persona-save-btn");
   await app.wait(120);
 
-  // 两步内联确认删除自定义助理，回到默认柴主编。
+  // 两步内联确认删除自定义助理，回到默认小歪。
   await app.press("id:persona-delete-btn");
   await app.waitFor("id:persona-delete-confirm-btn");
   await app.press("id:persona-delete-confirm-btn");
-  await app.waitUntil(() => app.value("id:persona-name-input") === "柴主编");
+  await app.waitUntil(() => app.value("id:persona-name-input") === "小歪");
   await app.press("id:persona-done-btn");
   await app.wait(120);
 
@@ -157,20 +159,20 @@ test("助理窄窗首访三选一，弹窗支持零打字按模板创建、切�
 
   // 重开弹窗切去别的助理再切回原助理后关闭，不应重复打招呼。
   await app.press("id:assistant-header-persona-btn");
-  await app.waitFor("id:persona-card-cat-scholar");
-  await app.press("id:persona-card-cat-scholar");
-  await app.waitUntil(() => app.value("id:persona-name-input") === "小歪");
+  await app.waitFor("id:persona-card-shiba-editor");
   await app.press("id:persona-card-shiba-editor");
   await app.waitUntil(() => app.value("id:persona-name-input") === "柴主编");
+  await app.press("id:persona-card-cat-scholar");
+  await app.waitUntil(() => app.value("id:persona-name-input") === "小歪");
   await app.press("id:persona-done-btn");
   await app.wait(120);
   expect(app.shows("id:assistant-handover-card")).toBe(false);
 
   // 切换到另一位助理后关闭，应呈现新助理的接班问候；再次切换则原地替换。
   await app.press("id:assistant-header-persona-btn");
-  await app.waitFor("id:persona-card-cat-scholar");
-  await app.press("id:persona-card-cat-scholar");
-  await app.waitUntil(() => app.value("id:persona-name-input") === "小歪");
+  await app.waitFor("id:persona-card-shiba-editor");
+  await app.press("id:persona-card-shiba-editor");
+  await app.waitUntil(() => app.value("id:persona-name-input") === "柴主编");
   await app.press("id:persona-done-btn");
   await app.waitFor("id:assistant-handover-card");
   expect(app.shows("id:assistant-handover-topic-0")).toBe(true);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SipState 提供本地资料、模型和流式取消。feedback_topics 索引反馈原句。passages 从 HTML 或 Markdown 提取原句。links 生成站内入口。
- * [OUTPUT]: 小歪独立会话串联本地记录和协作任务。消息可附记忆来源。跨会话检索独立开关。按会话保存问答。汇合问答、同主题续读、对读、划线练习与主动提醒。出处保留原句和核对后的邻句。角色支持性格、篇幅、表达倾向和称呼。
+ * [OUTPUT]: 默认主助理小歪的独立会话串联本地记录和协作任务。消息可附记忆来源。跨会话检索独立开关。按会话保存问答。汇合问答、同主题续读、对读、划线练习与主动提醒。出处保留原句和核对后的邻句。角色支持性格、篇幅、表达倾向和称呼。
  * [POS]: 三位默认助理与六套创建模板、自定义助理共用 dialogue 与 continuity。按日期核对问答与学习行为。区分自动和手动心跳。统一会话取消与本地文件写入。对话与主动提醒复用消息协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -212,20 +212,20 @@ const MAX_CUSTOM_PERSONAS: usize = 5;
 
 const PRESETS: &[PresetSpec] = &[
     PresetSpec {
-        id: "shiba-editor",
-        default_name: "柴主编",
-        avatar: "preset:shiba-editor",
-        tag: "犀利精炼 · 先给结论",
-        greeting: "我是柴主编。平时帮你把信息里的水分挤干，只挑真正值得花时间看的。要给我换个名字或头像随时说。",
-        default_style: "说话克制、清醒、偶尔一针见血，帮用户砍掉废话和水分，直接说哪里值得看、哪里可以跳过。",
-    },
-    PresetSpec {
         id: "cat-scholar",
         default_name: "小歪",
         avatar: "preset:cat-scholar",
         tag: "主助理 · 串联与分工",
         greeting: "你读过、听过的内容有了新进展，我会在这里等你。",
         default_style: "你是细品主助理。简短自然，有依据才联系读者的旧问题和资料。区分读者观点与作品原文。只有拿到实际协作回执才可说已委派或完成。",
+    },
+    PresetSpec {
+        id: "shiba-editor",
+        default_name: "柴主编",
+        avatar: "preset:shiba-editor",
+        tag: "犀利精炼 · 先给结论",
+        greeting: "我是柴主编。平时帮你把信息里的水分挤干，只挑真正值得花时间看的。要给我换个名字或头像随时说。",
+        default_style: "说话克制、清醒、偶尔一针见血，帮用户砍掉废话和水分，直接说哪里值得看、哪里可以跳过。",
     },
     PresetSpec {
         id: "capybara-zen",
@@ -423,7 +423,7 @@ pub struct AssistantConfig {
 }
 
 fn default_persona_id() -> String {
-    "shiba-editor".to_string()
+    PRESETS[0].id.to_string()
 }
 fn default_true() -> bool {
     true

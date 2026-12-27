@@ -10,7 +10,7 @@ utils/assistantImage.ts: 识别省略主题的绘图追问。先取选文，再�
 utils/assistantLinks.ts: 区分助理回答中的本地内容、订阅预览和外部链接，并在渲染期将原始 `.xml`/RSS/媒体/社交/外链改写为短 `sip://` 预览链接与可读悬停提示。
 utils/assistantPickReason.ts: 选读卡和聊天搜索共用四语推荐理由。内置示例书的限时试读按版本给出开篇问题。保留原题、主题和原句。
 utils/assistantNextStep.ts: 复制短聊带时间和地址。朗读只补来源。隐藏流式预测标记和预测文字。短划线要求回忆原词。导读与对读共用文章原句。给未读笔记标明来源。逐字核对后按原句出追问。保留符号和小数。百分比显示差值。只将新问题的作答交给模型。统一流式和中断回复的可读正文。用原句共有的短语解释显式偏好。主动导读和单篇选读按比例、因果、限制、比较、适用条件和并列作用提问。追问将短问题与练习材料分开传递。复制和朗读保留出处和试读问题。生成回忆题、筛除泄题译文并核对作答。
-utils/assistantPersonas.ts: 小歪沿用 cat-scholar 编号。将内置助理映射到本地头像与口吻。
+utils/assistantPersonas.ts: 默认主助理为小歪。小歪沿用 cat-scholar 编号。将内置助理映射到本地头像与口吻。
 utils/assistantThinking.ts: 为 9 位学习助理提供四语无名前缀、带冷幽默与深夜彩蛋的分拍思考文案轮播引擎。
 utils/folderTree.ts: 为侧栏与分组编辑按原序建立两级索引。
 utils/passageFocus.ts: 将归一化锚点换算成原生正文中的 UTF-16 位置。

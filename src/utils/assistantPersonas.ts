@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 小歪使用 sip-logo.png。其他头像取自 assistant-avatars/
+ * [INPUT]: 默认主助理小歪使用 sip-logo.png。其他头像取自 assistant-avatars/
  * [OUTPUT]: exports ASSISTANT_PRESETS (3 core defaults), ASSISTANT_TEMPLATES (6 starter templates), ASSISTANT_AVATAR_GALLERY (9 built-in avatars), MAX_CUSTOM_PERSONAS, ASSISTANT_REPLY_LENGTH_OPTIONS, ASSISTANT_STYLE_TRAIT_OPTIONS, ASSISTANT_PRESET_AVATARS, normalizeReplyLength, isPersonaStyleCustomized, isCustomPersona, findAssistantPreset, findAssistantTemplate, resolveAssistantAvatarSource, resolveActivePersonaDisplay
  * [POS]: Shared registry mapping preset IDs (preset:shiba-editor etc.) and custom file/data URLs to NSH Image sources
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -88,16 +88,6 @@ export const ASSISTANT_AVATAR_GALLERY: readonly { key: string; id: string; label
 
 export const ASSISTANT_PRESETS: readonly AssistantPreset[] = [
   {
-    id: "shiba-editor",
-    defaultName: "柴主编",
-    avatar: "preset:shiba-editor",
-    tag: "犀利精炼 · 先给结论",
-    greeting:
-      "我是柴主编。平时帮你把信息里的水分挤干，只挑真正值得花时间看的。要给我换个名字或头像随时说。",
-    defaultPrompt:
-      "说话克制、清醒、偶尔一针见血，帮用户砍掉废话和水分，直接说哪里值得看、哪里可以跳过。",
-  },
-  {
     id: "cat-scholar",
     defaultName: "小歪",
     avatar: "preset:cat-scholar",
@@ -106,6 +96,16 @@ export const ASSISTANT_PRESETS: readonly AssistantPreset[] = [
       "你读过、听过的内容有了新进展，我会在这里等你。",
     defaultPrompt:
       "你是细品主助理。简短自然，有依据才联系读者的旧问题和资料。区分读者观点与作品原文。只有拿到实际协作回执才可说已委派或完成。",
+  },
+  {
+    id: "shiba-editor",
+    defaultName: "柴主编",
+    avatar: "preset:shiba-editor",
+    tag: "犀利精炼 · 先给结论",
+    greeting:
+      "我是柴主编。平时帮你把信息里的水分挤干，只挑真正值得花时间看的。要给我换个名字或头像随时说。",
+    defaultPrompt:
+      "说话克制、清醒、偶尔一针见血，帮用户砍掉废话和水分，直接说哪里值得看、哪里可以跳过。",
   },
   {
     id: "capybara-zen",
