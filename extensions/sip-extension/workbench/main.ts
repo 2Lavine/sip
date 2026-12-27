@@ -1,6 +1,6 @@
 /**
  * [INPUT]: mockRuntime.ts 与真实 src/lib UI 模块（SelectionPopover / FloatingPill / CompanionBrainUI / BilingualPageController）。
- * [OUTPUT]: 四面板可切换、可调视口、可切桥接状态与主题的 Vite HMR 热更新工作台。
+ * [OUTPUT]: 悬浮球可跳转设置页。四面板可切换、可调视口、可切桥接状态与主题的 Vite HMR 热更新工作台。
  * [POS]: 改样式/排版/交互状态机时保存即更新（~50ms），零扩展打包与重载成本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -282,6 +282,10 @@ function mountReading(frame: HTMLElement): void {
     onSetMode: (mode) => {
       if (mode === "off") bilingual?.disable?.();
       else bilingual?.enable?.(mode);
+    },
+    onOpenSettings: () => {
+      activePanel = "options";
+      render();
     },
     onOpenCompanion: () => {
       activePanel = "sidepanel";

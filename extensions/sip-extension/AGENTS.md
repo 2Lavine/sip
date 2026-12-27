@@ -25,7 +25,7 @@ scripts/chrome-ctl.mjs: 零冷启直连常驻 Chromium 的控制 CLI（status / 
 scripts/workbench.mjs: 启动 Vite HMR UI 工作台（默认 5179 端口），直接挂载真实 UI 模块实现 ~50ms 热更新。
 scripts/run-e2e.mjs: 自动定位 Playwright Python、按需增量快构并调度 run-e2e.py（支持 --unit 并行单测）。
 scripts/run-e2e.py: 多进程并行运行 12 项隔离 Chromium E2E（含 youtube），默认仅失败截屏，支持 --changed / --only / --evidence。
-workbench/: UI HMR 热更新工作台（mockRuntime.ts、index.html、main.ts、popup.html、options.html），不进入扩展产物。
+workbench/: 悬浮球直达设置预览。UI HMR 热更新工作台（mockRuntime.ts、index.html、main.ts、popup.html、options.html），不进入扩展产物。
 tests/e2e_harness.py: failure-only 按需截屏补丁与动态代理 Chromium 复用池（PooledBrowser）。
 tests/shortcuts.node.ts: 验证 macOS/Windows 自定义快捷键录制解析（含 Option 死键保护）、匹配、冲突检测、格式化、规范化与恢复默认判定。
 tests/quickPrompts.node.ts: 验证快捷提示词清洗、斜杠模糊匹配展开、离线合并及伴读 `/` 菜单检索/填入/发送/内联新建。
@@ -58,7 +58,7 @@ tests/clipReceipt.node.ts: 验证右键菜单分组、来源与开关联动。�
 tests/companionShortcut.node.ts: 验证侧栏在命令回调内接收标签。覆盖 Safari 抽屉和失效标签。
 tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证商店主页、侧栏路径、拼图、跳过、固定、试读与重载。
 tests/toolbarPin.node.ts: 覆盖升级、已固定、查询失败、提醒条件和 Safari 隔离。
-tests/icons_e2e.py: 从 Chromium 的扩展详情和弹窗检查图源。验证首屏操作、偏好折叠、默认隐藏、右键直达、三种隐藏范围、站点恢复和写入失败重试。覆盖五档缩放、图标拖动、焦点和小窗边界。
+tests/icons_e2e.py: 从 Chromium 的扩展详情和弹窗检查图源。验证首屏操作、偏好折叠、默认隐藏、设置跳转、右键直达、三种隐藏范围、站点恢复和写入失败重试。覆盖五档缩放、图标拖动、焦点和小窗边界。
 tests/command_shortcuts_macos.py: 只向临时 Chromium 发送原生组合键 ⌥⇧B 和 ⌥⇧S。核对伴读侧栏、原页回退与剪藏回执。
 tests/selection_answer_e2e.py: 检查中外文保存提示、记笔记入口、选文底栏、固定换段、草稿隔离、笔记增改和冲突。以受控事件流核对短答、复制、取消与模板。验证 Shift、字号和词典按需展开。
 tests/selection_keyboard_e2e.py: 右键操作条与搜索不改拖选偏好。整段笔记位于复制和保存之间。核对双击查词、拖选和禁用站点。核对移动、固定、关闭的顺序。用窄窗核验选文键盘焦点、批注草稿与滚动。

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: sipMark 图标、页面翻译状态、标注和内容脚本回调。
- * [OUTPUT]: FloatingPill 显示贴边图标、翻译状态和摘录数。支持拖动与键盘。右键直达隐藏范围。左键菜单共用隐藏动作。
+ * [OUTPUT]: FloatingPill 显示贴边图标、翻译状态和摘录数。支持拖动与键盘。右键直达隐藏范围。左键菜单提供设置入口和隐藏动作。
  * [POS]: 剪藏交给本页共享回执，避免菜单再计时或重复提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,8 +17,7 @@ export interface FloatingPillCallbacks {
   onOpenCompanion: () => void;
   onOpenSpotlight?: () => void;
   onJumpHighlight?: (id: string) => void;
-  onExportEpub?: () => Promise<{ ok?: boolean; error?: string }>;
-  onExportPdf?: () => void;
+  onOpenSettings: () => void;
   onClipPage: () => Promise<{ ok?: boolean; error?: string }>;
   onHide: (scope: "page" | "site" | "all") => Promise<void>;
   onTopChange: (pct: number) => void;
@@ -271,19 +270,18 @@ export class FloatingPill {
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <span>知识检索 (⌘⇧K)</span>
               </button>
-              <button type="button" class="item" data-act="epub">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-                <span>导出双语 EPUB</span>
-              </button>
-              <button type="button" class="item" data-act="pdf">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                <span>打印双语 PDF</span>
-              </button>
               <button type="button" class="item" data-act="clip">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>
                 <span>剪藏到 Sip</span>
               </button>
               <div class="divider"></div>
+              <button type="button" class="item" data-act="settings">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/>
+                  <circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>
+                </svg>
+                <span>设置</span>
+              </button>
               <details>
                 <summary class="item">隐藏悬浮球</summary>
                 ${hideOptions}
@@ -394,25 +392,11 @@ export class FloatingPill {
       this.callbacks.onOpenSpotlight?.();
     });
 
-    wrap.querySelector("[data-act='epub']")?.addEventListener("click", async () => {
-      const btn = wrap.querySelector<HTMLButtonElement>("[data-act='epub']");
-      if (btn) btn.disabled = true;
-      const res = await this.callbacks.onExportEpub?.().catch(() => ({ ok: false }));
-      if (btn) {
-        btn.disabled = false;
-        const span = btn.querySelector("span");
-        if (span) span.textContent = res?.ok ? "已推入 Sip 书架" : "导出失败";
-      }
-      window.setTimeout(() => {
-        this.menuOpen = false;
-        this.render();
-      }, 1500);
-    });
-
-    wrap.querySelector("[data-act='pdf']")?.addEventListener("click", () => {
+    wrap.querySelector("[data-act='settings']")?.addEventListener("click", (ev) => {
+      if (!ev.isTrusted) return;
       this.menuOpen = false;
       this.render();
-      this.callbacks.onExportPdf?.();
+      this.callbacks.onOpenSettings();
     });
 
     wrap.querySelector("[data-act='clip']")?.addEventListener("click", () => {

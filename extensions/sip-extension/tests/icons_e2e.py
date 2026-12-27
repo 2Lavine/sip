@@ -1,6 +1,6 @@
 """
 [INPUT]: 构建出的 Chrome MV3 包、reading_e2e 的本地样文与独立配置。
-[OUTPUT]: 检查扩展管理页、弹窗分组和图源、悬浮球右键隐藏、默认隐藏、恢复、拖动、键盘与小窗边界。
+[OUTPUT]: 检查扩展管理页、弹窗分组和图源、悬浮球设置入口、右键隐藏、默认隐藏、恢复、拖动、键盘与小窗边界。
 [POS]: 在真实 Chromium 读安装后的图标。临时用户目录与本机扩展隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -85,6 +85,19 @@ def check_visibility(page, worker, base, fixture, evidence):
     second = other.get_by_role("button", name="Sip 快捷菜单")
     expect(second).to_be_visible()
     page.bring_to_front()
+    handle.click()
+    menu = page.get_by_role("menu", name="Sip 快捷控制")
+    expect(menu.get_by_text("导出双语 EPUB")).to_have_count(0)
+    expect(menu.get_by_text("打印双语 PDF")).to_have_count(0)
+    menu.screenshot(path=evidence / "pill-settings.png")
+    with page.context.expect_page() as opened:
+        menu.get_by_role("button", name="设置", exact=True).click()
+    settings = opened.value
+    expect(settings).to_have_url(base + "/options.html#learning")
+    expect(settings.locator("[data-toggle='showFloatingPill']")).to_be_checked()
+    settings.close()
+    page.bring_to_front()
+    expect(menu).to_have_count(0)
     handle.click(button="right")
     hide_panel = page.get_by_role("group", name="隐藏悬浮球")
     expect(hide_panel).to_be_visible()
