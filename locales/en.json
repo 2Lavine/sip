@@ -177,6 +177,9 @@
     "story_straw": "Three flavors, one perfect blend. Take a sip?",
     "story_blocks": "Seven pieces light up the S at night."
   },
+  "release059": {
+    "bilibili": "Long Bilibili videos can now keep playing when the playback link expires. Sip requests a fresh link and resumes from the same position."
+  },
   "release058": {
     "safari": "Fixed a “no readable content” error when clipping some X posts with the Safari extension included in Sip for Mac. Reload open posts after updating.",
     "media": "X clips preserve paragraph breaks, photos and video thumbnails. The first line of the post becomes the title.",
