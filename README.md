@@ -205,10 +205,10 @@ Sip 是一款基于 **Native Shell（NSH 0.11.1）+ Rust** 的原生桌面 AI �
   <img src="docs/images/poster-forest.webp" width="23.5%" alt="墨绿书房 · 道德经金句海报">
 </p>
 
-### 跨模态学习统计、五套主题、全站云同步与本机 MCP
+### 跨模态学习统计、四套主题、全站云同步与本机 MCP
 
 - **知识食谱与学习生物钟**：自动把播客视频、电子书、文章博客、社交动态与生词复习汇成一份学习时间账本，展示沉浸时长、高频内容源、24 小时学习生物钟与 AI 学习画像。
-- **原生质感与多语言**：内置 **霜银琥珀 / 素纸纯墨 / 云石深靛 / 骨瓷朱印 / 雨霁天青** 5 套四字明暗主题（严格零左竖线与零悬停抖动），支持 **简体中文 / English / 繁體中文 / 日本語** 界面即时切换。
+- **原生质感与多语言**：内置 **霜银琥珀 / 素纸纯墨 / 云石深靛 / 骨瓷朱印** 4 套四字明暗主题（严格零左竖线与零悬停抖动），支持 **简体中文 / English / 繁體中文 / 日本語** 界面即时切换。
 - **全站多端云同步**：同时支持免密码本机云盘文件夹（iCloud / OneDrive / 坚果云本地盘）与 RFC 4918 WebDAV（格式 100% 互通），覆盖电子书、订阅分组、音视频节目、已读收藏、跨模态金句、生词本与 AI 阅读记忆 7 大数据域并支持按需开关。
 - **内嵌本机 MCP Server**：监听 `127.0.0.1:41937/mcp`（Streamable HTTP JSON-RPC 2.0，读写 Bearer 令牌分离），方便 Claude Code / Codex / Cursor 等工具直接检索与整理你的个人阅读资产。
 
@@ -445,7 +445,7 @@ Sip 自有代码使用 [AGPL-3.0-only](LICENSE)。第三方组件、字体、书
 - **Ebooks & Academic PDFs.** Read EPUB, PDF, MOBI, AZW3, CBZ, TXT, and Markdown offline. PDFs offer four views (Original / Side-by-Side / Reflow / Translated), object-level dark mode preserving RGB images, hover citation previews, lossless annotated PDF export, and an optional 67MB local layout model. EPUBs add chapter-level inline bilingual reading, anchored lookup popovers, Read-Along audio sync, WeRead highlights, Calibre import, and bidirectional Kindle / KOReader sync.
 - **Source-Cited AI, Cards & Explainer Videos.** Chat alongside the text with `[S1]` clickable citations, collapsible `<think>` traces, interactive mindmap / SVG / HTML / Infographic artifacts, inline image generation, multi-ratio illustrated card decks, and pure-client 1080p AI explainer videos (6 palettes, TTS + ambient BGM ducking, VideoToolbox on macOS, WebView2 and FFmpeg on Windows). Route 9 AI workflows independently across local CLI agents (Claude Code, Codex, Kimi, Qwen, Antigravity) or cloud/local APIs (ChatGPT OAuth, DeepSeek, OpenRouter, Gemini, Ollama).
 - **Bilingual Mastery, Knowledge Hub & Posters.** Fast 6-engine free translation (Edge, Google, Google2, Yandex, DeepL Free) plus context-aware AI translation, 8-level difficult-word highlights, sentence grammar analysis, Word Atlas illustrated flashcards & spelling drills with AnkiConnect export, Active Recall pills, widescreen `⌘K` 4-way streaming search, and 48 offline Joka quote posters.
-- **Native Craft, Cloud Sync & Local MCP.** Five light/dark editorial themes, 4 UI languages (Simplified/Traditional Chinese, English, Japanese), cross-modal learning stats with a 24-hour clock, 7-domain sync over either local cloud-drive folders (iCloud / OneDrive / Nutstore) or WebDAV, and an embedded local MCP server (`127.0.0.1:41937/mcp`) with separated read/write Bearer tokens.
+- **Native Craft, Cloud Sync & Local MCP.** Four light/dark editorial themes, 4 UI languages (Simplified/Traditional Chinese, English, Japanese), cross-modal learning stats with a 24-hour clock, 7-domain sync over either local cloud-drive folders (iCloud / OneDrive / Nutstore) or WebDAV, and an embedded local MCP server (`127.0.0.1:41937/mcp`) with separated read/write Bearer tokens.
 
 Under **Settings → Reading, Bilingual & Export → Reading progress**, choose **Page footer**, **On scroll**, or **Hidden**. Select **Preview scroll** to try it. In articles, deep reads, and guides, click the percentage to jump to the top and click again to return.
 

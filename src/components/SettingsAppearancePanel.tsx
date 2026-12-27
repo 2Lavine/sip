@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SettingsIconShelf 提供图标选择。SettingsView 请求原位编辑侧栏。SettingsJump 接收设置卡片位置。SIP_ACCENT 与 SIP_THEMES 提供外观与主题预设。depends on nsh primitives (colorScheme, signal, Text, View), appStore (activeChannel, activeColorMode, activeThemeId, navigateSettings, openKnowledgeHub, selectChannel, setAppColorMode, setAppTheme, settingsSubTab, sipSettings, updateSipTypography), SettingsSegmentedTabs, SettingsSwitchRow, SipSegmentedControl, Icons
- * [OUTPUT]: exports SettingsAppearanceSection with 2 segmented sub-tabs (主题与字体 / 侧栏与列表) managing 5 four-character themes, Light/Dark/System mode, collapsible UI fonts, compact interface language, grouped sidebar module toggles, and stream list density segmented control + preview
+ * [OUTPUT]: exports SettingsAppearanceSection with 2 segmented sub-tabs (主题与字体 / 侧栏与列表) managing 4 four-character themes, Light/Dark/System mode, collapsible UI fonts, compact interface language, grouped sidebar module toggles, and stream list density segmented control + preview
  * [POS]: Mounted as Settings › 外观与界面 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -349,7 +349,7 @@ export function SettingsAppearanceSection(props: { editSidebar: () => void }) {
           </View>
         </View>
 
-        {/* 5-Column Mini-Window Theme Gallery */}
+        {/* 4-Column Mini-Window Theme Gallery */}
         <View class="flex-row gap-3">
           <Each of={SIP_THEMES}>
             {(t) => {
@@ -449,7 +449,7 @@ export function SettingsAppearanceSection(props: { editSidebar: () => void }) {
                       </View>
 
                       {/* Mini Reader Paper Pane */}
-                      <View class="flex-1 p-2 justify-between" style={{ backgroundColor: pal().paper }}>
+                      <View class="flex-1 p-2 justify-between" style={{ backgroundColor: pal().article }}>
                         <View class="gap-1.5">
                           {/* Accent Eyebrow */}
                           <View
@@ -565,7 +565,7 @@ export function SettingsAppearanceSection(props: { editSidebar: () => void }) {
               style={{
                 width: 14,
                 height: 14,
-                backgroundColor: inspectedPalette().paper,
+                backgroundColor: inspectedPalette().article,
                 borderWidth: 1,
                 borderColor: inspectedPalette().border,
               }}
