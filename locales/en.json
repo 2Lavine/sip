@@ -1,7 +1,7 @@
 {
   "release059": {
     "assistant": "Click the sidebar cat to open Xiaowai without losing your usual chat or draft. See why an article was suggested and confirm before sending an excerpt for analysis. Xiaowai summarizes both assistants’ replies while you read. Cancel anytime.",
-    "books": "Find books by simplified or traditional Chinese, author pinyin and common English or Chinese names. Download the Gutenberg catalog on demand to search offline and see each edition’s language.",
+    "books": "Browse 10 reading lists and Chinese reading notes for 500 Gutenberg picks. Search by Chinese variants, author pinyin or alternate titles. Download the catalog to search offline.",
     "podcast": "Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets.",
     "progress": "Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder.",
     "paper": "Preview four color palettes in Appearance. Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply."
@@ -227,9 +227,16 @@
     "label": "Quick prompts"
   },
   "gutenbergShelf": {
+    "collections": "Reading lists",
+    "allLists": "All lists (%{n})",
+    "back": "Back to picks",
+    "preview": "View details for %{title}",
+    "details": "Book details",
+    "site": "Source",
+    "close": "Close",
     "heading": "Gutenberg picks",
     "tab": "Public domain",
-    "hint": "Filter picks · Enter for all",
+    "hint": "Filter by title, author or blurb. Enter searches the full catalog.",
     "allGenres": "All genres",
     "all": "All",
     "fiction": "Fiction",
@@ -260,7 +267,7 @@
     "also": "Other search terms",
     "chinese": "Chinese",
     "english": "English",
-    "catalog": "Titles link to Project Gutenberg. Check local copyright rules before downloading.",
+    "catalog": "Check local copyright rules before downloading.",
     "builtin": "Gutenberg is built in. Search the public domain catalog directly.",
     "size": "Online search · Optional catalog download of about 21 MB, no books included",
     "ready": "Offline catalog · %{n} books",

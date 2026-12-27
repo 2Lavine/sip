@@ -1,16 +1,33 @@
 /**
  * [INPUT]: 本地精选元数据、书架合成窗口和下载回执。
- * [OUTPUT]: 核对分类、单本导入、检索、分页和窗口布局。
+ * [OUTPUT]: 核对书单次序、版本详情、荐语检索、单本导入、分页和窗口布局。
  * [POS]: 通过 Shelf.tsx 隔离网络。真实版本核验由 scripts/verify-gutenberg.py 执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { open, test, expect } from "nsh/test";
 import { bookKey } from "../src/utils/bookSearch";
-import { genres, gutenbergOnShelf, matchingPicks, pageSize } from "../src/utils/gutenbergShelf";
+import { collections, collectionBooks, pickById, genres, gutenbergOnShelf, matchingPicks, pageSize } from "../src/utils/gutenbergShelf";
+
+async function snapshot(app: Awaited<ReturnType<typeof open>>, name: string) {
+  try {
+    await app.screenshot(".nsh/gutenberg-" + name + ".png");
+  } catch (error) {
+    if (!String(error).includes("a screenshot needs a real platform")) throw error;
+  }
+}
 
 test("古腾堡精选书号、书名、分类和格式互相一致", () => {
   const all = matchingPicks("", "all", "all");
   expect(all.length).toBe(500);
+  expect(new Set(all.map(b => b.intro.trim())).size).toBe(500);
+  expect(all.every(book => book.intro.trim().length > 0)).toBe(true);
+  expect(collections.length).toBe(10);
+  for (const list of collections) {
+    expect(collectionBooks(list).map(book => book.id)).toEqual(list.ids);
+    expect(new Set(list.ids).size).toBe(list.ids.length);
+  }
+  expect(pickById("0")).toBe(undefined);
+  expect(matchingPicks("黛玉第一次進賈府", "all", "all")[0].id).toBe("24264");
   expect(new Set(all.map(b => b.id)).size).toBe(500);
   expect(new Set(all.map(b => bookKey(b.title))).size).toBe(500);
   expect(all.every(b => /^\d+$/.test(b.id) && b.kib > 0 && b.kib < 35840 && b.title && b.author)).toBe(true);
@@ -48,10 +65,23 @@ test("古腾堡精选按语种和类别浏览、检索、下载与重新进入",
   const first = app.layout("id:pick-item-24264")!;
   const second = app.layout("id:pick-item-1342")!;
   expect(second.x >= first.x + first.width).toBe(true);
-  try { await app.screenshot(".nsh/gutenberg-wide.png"); } catch {}
+  expect(app.shows("id:pick-list-69087")).toBe(true);
+  expect(app.layout("id:pick-intro-24264")!.height).toBeGreaterThan(18);
+  await snapshot(app, "wide");
+  await app.press("id:pick-preview-24264");
+  await app.waitFor("id:pick-details");
+  expect(app.shows("id:pick-detail-download-24264")).toBe(true);
+  expect(app.openedUrls().includes("https://www.gutenberg.org/ebooks/24264")).toBe(false);
   await app.press("id:pick-source-24264");
   expect(app.openedUrls().includes("https://www.gutenberg.org/ebooks/24264")).toBe(true);
+  await app.press("id:pick-close");
+  await app.wait(250);
   await app.press("id:pick-next");
+  await app.waitFor("id:pick-item-" + next.id);
+  await app.press("id:pick-list-25192");
+  await app.waitFor("id:pick-item-25192");
+  expect(app.shows("id:pick-next")).toBe(false);
+  await app.press("id:pick-back");
   await app.waitFor("id:pick-item-" + next.id);
   await app.press("id:pick-filter-en");
   await app.waitFor("text:340 本");
@@ -76,5 +106,44 @@ test("古腾堡精选按语种和类别浏览、检索、下载与重新进入",
   const narrow = app.layout("id:pick-item-24264")!;
   const action = app.layout("id:pick-read-24264")!;
   expect(action.x + action.width <= narrow.x + narrow.width + 1).toBe(true);
-  try { await app.screenshot(".nsh/gutenberg-narrow.png"); } catch {}
+  await snapshot(app, "narrow");
+});
+
+test("窄窗选书单、预览英文原版和入架后保留书单", async () => {
+  using app = await open("./Shelf.tsx", { platform: "macos", locale: "zh-CN" });
+  await app.setViewport(580, 800);
+  await app.waitFor("id:shelf-discover");
+  await app.press("id:shelf-discover");
+  await app.waitFor("id:discover-tab-gutenberg");
+  await app.press("id:discover-tab-gutenberg");
+  await app.waitFor("id:pick-lists");
+  expect(app.shows("id:pick-list-69087")).toBe(false);
+  await app.press("id:pick-lists");
+  await app.waitFor("id:pick-directory-1342");
+  await app.wait(260);
+  await snapshot(app, "lists");
+  await app.press("id:pick-directory-1342");
+  await app.waitFor("id:pick-back");
+  expect(app.shows("id:pick-item-24264")).toBe(false);
+  await app.press("id:pick-preview-1342");
+  await app.waitFor("id:pick-detail-download-1342");
+  await app.wait(260);
+  expect(app.shows("text:Pride and Prejudice")).toBe(true);
+  expect(app.layout("id:pick-detail-download-1342")!.clipped).toBe(false);
+  expect(app.layout("id:pick-source-1342")!.clipped).toBe(false);
+  await snapshot(app, "details");
+  await app.press("id:pick-detail-download-1342");
+  await app.waitFor("id:pick-detail-read-1342");
+  await app.press("id:pick-close");
+  await app.waitFor("id:pick-read-1342");
+  await app.wait(260);
+  expect(app.shows("id:pick-back")).toBe(true);
+  await app.press("id:pick-back");
+  await app.waitFor("id:pick-item-24264");
+  await app.press("id:pick-list-25192");
+  await app.waitFor("id:pick-back");
+  await app.type("id:discover-book-query", "黛玉第一次进贾府");
+  await app.waitFor("id:pick-item-24264");
+  expect(app.shows("id:pick-back")).toBe(false);
+  expect(app.shows("id:pick-lists")).toBe(false);
 });

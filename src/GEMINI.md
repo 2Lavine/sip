@@ -65,8 +65,8 @@ utils/whatsNew.ts: 0.5.9 说明小歪的推荐与协作、搜书、伴读、接�
 utils/bookSearch.ts: 本机生成简繁、拼音与别名。远端书源按需补查。多源共用同一次模型请求。
 utils/bookHan.json: Unicode 17.0 简繁对应和拼音表。由 pack-book-search.py 生成。
 utils/bookAliases.json: 中外书名与作者对照。第二列供古腾堡在线检索。
-utils/gutenbergPicks.json: 精选书号、分类、题名、英文书的中文别名和 EPUB 大小。保留编辑顺序。
-utils/gutenbergShelf.ts: 筛选本地精选。通过书号匹配下载和示例书。
+utils/gutenbergPicks.json: 精选书号、分类、题名、英文书的中文别名、中文荐语和 EPUB 大小。保留编辑顺序。
+utils/gutenbergShelf.ts: 按书号关联书单、荐语、下载和示例书。检索仅用本地数据。
 store/walk.ts: 随机漫步抽取四类内容。文章与播客优先抽未遇内容，按阅读记忆加权。书摘先选书再选句。保留会话历史与双向游标。
 store/navigation.ts: 区分同栏目的直接跳转。只保存检索条件、标识、行号与滚动位置。
 store/saved.ts: 文章和音视频独立记录写入版本。跨写入的列表请求重读。侧栏与收藏页共用最新计数。
