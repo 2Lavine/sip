@@ -70,7 +70,7 @@ export class SelectionAnswer {
     tabs.className = "quick-tabs";
     tabs.setAttribute("role", "group");
     tabs.setAttribute("aria-label", "选文操作");
-    for (const [mode, label] of [["translate", "翻译"], ["summary", "总结"], ["explain", "解释"], ["custom", "自定义"], ["note", "笔记"]] as const) {
+    for (const [mode, label] of [["translate", "翻译"], ["summary", "总结"], ["explain", "解释"], ["custom", "自定义"], ["note", "记笔记"]] as const) {
       const button = document.createElement("button");
       button.textContent = label;
       button.dataset.quick = mode;

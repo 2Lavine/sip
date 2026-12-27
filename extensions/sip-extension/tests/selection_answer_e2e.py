@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome MV3、临时浏览器和受控的回环事件流。
-[OUTPUT]: 验证原文笔记、Shift 连续换段和草稿恢复。验证按需请求、流式短答、复制、提示词、停止、Shift 和单词折叠。
+[OUTPUT]: 验证中外文保存提示、记笔记入口、精简选文操作、原文笔记、Shift 连续换段和草稿恢复。验证按需请求、流式短答、复制、提示词、停止、Shift 和单词折叠。
 [POS]: 从选区驱动真实扩展。仅对合成正文和临时配对提供回答。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -81,9 +81,10 @@ def test_notes(page, worker, fixture, evidence):
     field.press_sequentially("Test")
     assert not fixture.bodies("/api/ext/highlight/add")
     card.get_by_role("button", name="自定义", exact=True).click()
-    card.get_by_role("button", name="笔记", exact=True).click()
+    card.get_by_role("button", name="记笔记", exact=True).click()
     expect(field).to_have_value("先记下变化，再写判断。\nTest")
     field.fill("下次做版本复盘时，把变更前后的例子放在一起。")
+    expect(card.get_by_text("原文、翻译一起存", exact=True)).to_be_visible()
     card.screenshot(path=evidence / "note.png")
     field.press("Control+Enter")
     expect(card.get_by_text("已保存到 Sip 笔记")).to_be_visible()
@@ -125,9 +126,13 @@ def test_notes(page, worker, fixture, evidence):
     paragraph = page.locator("#shift-paragraph")
     paragraph.hover()
     page.keyboard.press("Shift")
-    paragraph.get_by_role("button", name="给整段写笔记").click()
+    note_button = paragraph.get_by_role("button", name="给整段记笔记")
+    expect(note_button).to_be_visible()
+    assert note_button.evaluate("el => getComputedStyle(el, '::before').content") == '"记笔记"'
+    note_button.click()
     expect(field).to_be_focused()
     expect(card.locator(".note-quote")).to_have_text(SHIFT_TEXT)
+    expect(card.get_by_text("原文、翻译一起存", exact=True)).to_be_visible()
     field.fill("这是第一段的笔记")
     card.get_by_role("button", name="保存到 Sip", exact=True).click()
     expect(card.get_by_text("已保存到 Sip 笔记")).to_be_visible()
@@ -151,11 +156,13 @@ def test_notes(page, worker, fixture, evidence):
     expect(field).to_have_value("第一段未存的想法")
     card.get_by_role("button", name="翻译", exact=True).click()
     expect(card.get_by_text("第二处引文的语境译文。")).to_be_visible()
+    expect(card.get_by_role("button", name="析句")).to_have_count(0)
+    expect(card.get_by_role("button", name="追问", exact=True)).to_be_visible()
     other.hover(position={"x": 7, "y": 6})
     page.keyboard.press("Shift")
     expect(card.locator(".orig-preview")).to_have_text(other.inner_text())
     expect(card.get_by_role("button", name="取消固定")).to_be_visible()
-    card.get_by_role("button", name="笔记", exact=True).click()
+    card.get_by_role("button", name="记笔记", exact=True).click()
     field.fill("第二段的笔记")
     paragraph.hover(position={"x": 7, "y": 6})
     page.keyboard.press("Shift")
@@ -171,6 +178,12 @@ def test_notes(page, worker, fixture, evidence):
     page.keyboard.press("Shift")
     expect(card.locator(".note-quote")).to_have_text("Another example")
     expect(field).to_have_value("")
+    chinese = "生活馈赠了许多意想不到的礼物。"
+    other.evaluate("(p, text) => p.textContent = text", chinese)
+    select_translated_range(other, 0, len(chinese))
+    page.keyboard.press("Shift")
+    expect(card.locator(".note-quote")).to_have_text(chinese)
+    expect(card.get_by_text("随原文一起保存", exact=True)).to_be_visible()
     print("PASS inline paragraph note, pinned follow, per-quote draft and typing protection")
 
 

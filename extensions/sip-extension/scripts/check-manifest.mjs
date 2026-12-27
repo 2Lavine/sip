@@ -1,6 +1,6 @@
 /**
  * [INPUT]: package.json 版本与 WXT 生成的 manifest.json。
- * [OUTPUT]: 仅 Chrome 包含固定指南。校验 Safari 脚本编码、浏览器版本、命令、图标像素、设置与伴读入口。发现缺件时终止构建。
+ * [OUTPUT]: 仅 Chrome 包含商店主页和固定指南。校验 Safari 脚本编码、浏览器版本、命令、图标像素、设置与伴读入口。发现缺件时终止构建。
  * [POS]: 网页扩展和 Safari 原生封装共用的产物检查。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -40,6 +40,8 @@ const files = [
   ...manifest.content_scripts.flatMap((entry) => entry.js),
 ];
 if (browser === "chrome") {
+  assert.equal(manifest.homepage_url, "https://chromewebstore.google.com/detail/cfaabjcpibgdbmpnceiffbaicpkdgljk",
+    "工具栏右键菜单标题应打开 Sip 的 Chrome 商店详情页");
   files.push(
     manifest.action.default_popup,
     manifest.background.service_worker,

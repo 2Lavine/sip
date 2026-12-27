@@ -1,6 +1,6 @@
 {
   "name": "sip-extension",
-  "version": "0.4.3",
+  "version": "0.4.6",
   "safariBuildRevision": 0,
   "private": true,
   "type": "module",

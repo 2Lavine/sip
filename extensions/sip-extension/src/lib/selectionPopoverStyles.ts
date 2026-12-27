@@ -539,7 +539,6 @@ export const SELECTION_POPOVER_CSS = `
         padding: 3px 8px; border-radius: 6px; font-size: calc(12px * var(--pop-fs, 1));
         background: rgba(36, 31, 26, 0.05); border: 1px solid rgba(36, 31, 26, 0.08);
       }
-      .chip.trunk { background: rgba(245, 158, 11, 0.16); border-color: rgba(217, 119, 6, 0.35); }
       .chip.mono { font-family: ui-monospace, SFMono-Regular, monospace; font-size: calc(12px * var(--pop-fs, 1)); }
       .ctx-toggle {
         border: 1px solid rgba(36, 31, 26, 0.1); background: transparent; color: inherit;

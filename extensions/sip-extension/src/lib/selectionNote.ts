@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 原文和定位快照、当前划线、Sip 划线查询与写入回执。
- * [OUTPUT]: 卡内笔记编辑器。首次保存一并提交原文和想法，后续只更新批注。
+ * [INPUT]: bilingualPage 识别选文语言。原文和定位快照、当前划线、Sip 划线查询与写入回执。
+ * [OUTPUT]: 卡内笔记编辑器。首次保存一并提交原文、已有译文和想法，后续只更新批注。
  * [POS]: 与选文短答共用位置。草稿仅留在当前页面内存，不传给模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { isLikelyTargetLang } from "./bilingualPage.ts";
 import { makeHighlightExternalId, type CardUiState, type PopoverOpenOptions } from "./selectionPopoverModel.ts";
 import { sendBgMessage } from "./storage.ts";
 import type { WebHighlightItem } from "./types.ts";
@@ -22,6 +23,7 @@ export class SelectionNote {
   private readonly translation: () => string;
   private readonly resize: () => void;
   private readonly key: string;
+  private readonly saveHint: string;
   private readonly page = location.href;
   private saved?: WebHighlightItem;
   private busy = false;
@@ -29,6 +31,7 @@ export class SelectionNote {
 
   constructor(opts: PopoverOpenOptions, state: () => CardUiState, translation: () => string, resize: () => void) {
     this.opts = opts;
+    this.saveHint = isLikelyTargetLang(opts.text, "zh-CN") ? "随原文一起保存" : "原文、翻译一起存";
     this.state = state;
     this.translation = translation;
     this.resize = resize;
@@ -71,7 +74,7 @@ export class SelectionNote {
     const text = this.field.value.trim();
     const unchanged = this.saved && (this.saved.note || "").trim() === text;
     this.field.readOnly = this.busy;
-    this.status.textContent = message || (unchanged && text ? "已保存" : this.opts.noteSource ? "随整段原文和译文保存" : "随原文一起保存");
+    this.status.textContent = message || (unchanged && text ? "已保存" : this.saveHint);
     this.save.disabled = this.busy || !text || Boolean(unchanged);
     this.save.textContent = this.busy ? "保存中…" : !this.conflict.hidden ? "替换已有笔记" : this.saved?.note ? "更新笔记" : "保存到 Sip";
     this.resize();

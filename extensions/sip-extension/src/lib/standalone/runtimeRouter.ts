@@ -8,7 +8,6 @@ import type { ClipDocument, ClipResult } from "../clipReceipt.ts";
 import {
   addHighlight,
   addVocabWord,
-  analyzeSentence,
   askPage,
   askPageStream,
   clipPage,
@@ -53,7 +52,6 @@ import type {
   PageSummaryResponse,
   QuickPromptItem,
   QuickPromptsResponse,
-  SentenceAnalysisResponse,
   TranslateEngine,
   TranslatePersona,
   VisionExplainResponse,
@@ -62,7 +60,6 @@ import type {
 } from "../types.ts";
 import { lookupOfflineDict } from "./dict.ts";
 import {
-  standaloneAiAnalyzeSentence,
   standaloneAiAsk,
   standaloneAiExplainImage,
   standaloneAiLookup,
@@ -670,27 +667,6 @@ export async function routedWarmAi(payload?: {
     }
   }
   return { ok: false };
-}
-
-export async function routedAnalyze(payload: {
-  sentence: string;
-  context?: string;
-  title?: string;
-  force?: boolean;
-}): Promise<SentenceAnalysisResponse> {
-  const status = await getRuntimeStatus();
-  if (status.connected) return await analyzeSentence(payload);
-  const settings = await loadSettings();
-  const route = resolveScenarioRoute("analyze", settings);
-  const acc = await findAccountForChoice(route.providerId);
-  if (!acc) return { ok: false, error: "请先在设置中登录 ChatGPT 或配置 DeepSeek / Gemini API Key。" };
-  return await standaloneAiAnalyzeSentence({
-    account: acc,
-    model: route.model,
-    sentence: payload.sentence,
-    context: payload.context,
-    onSaveOAuth: await resolveOAuthSaver(acc.id),
-  });
 }
 
 export async function routedExplainImage(payload: {

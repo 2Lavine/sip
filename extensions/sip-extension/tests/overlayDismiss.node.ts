@@ -255,6 +255,7 @@ test("FloatingPill 与 WebHighlighter 注册捕获阶段外部点击监听并正
   const pill = new FloatingPill({
     getState: () => ({ active: false, displayMode: "bilingual", highlights: [] }),
     onSetMode: () => {},
+    onOpenSettings: () => {},
     onOpenCompanion: () => {},
     onClipPage: async () => ({ ok: true }),
     onHide: async () => {},

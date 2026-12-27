@@ -1,6 +1,6 @@
 """
 [INPUT]: 已构建的 Chrome MV3、合成网页和回环测试服务。
-[OUTPUT]: 核对整段笔记的键盘入口。验证双击查词开关与拖选互不干扰。核对移动、固定、关闭的键盘顺序和窄窗选区卡的键盘导航、快捷键和批注草稿。
+[OUTPUT]: 核对右键临时操作条、选文搜索与整段笔记的键盘入口。验证双击查词开关与拖选互不干扰。核对移动、固定、关闭的键盘顺序和窄窗选区卡的键盘导航、快捷键和批注草稿。
 [POS]: 复用阅读测试服务和窗口隔离，执行真实扩展的选区流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -110,6 +110,29 @@ def test_selection_action_modes(extension, evidence, shared_context=None, shared
         page.wait_for_timeout(200)
         expect(page.locator("#sip-ext-popover-host")).to_have_count(0)
         assert len(fixture.bodies("/api/ext/lookup")) == 0
+        # 手动操作使用原标签的选区，拒绝已过期的文本。
+        def menu_message(kind, text):
+            return worker.evaluate("""async ([url,type,text]) => {
+              const tab = (await chrome.tabs.query({})).find(t => t.url === url);
+              return chrome.tabs.sendMessage(tab.id, {type,text});
+            }""", [page.url, kind, text])
+        selected = page.evaluate("getSelection().toString()")
+        assert not menu_message("OPEN_SELECTION_TOOLBAR", "stale")["ok"]
+        assert menu_message("OPEN_SELECTION_TOOLBAR", selected)["ok"]
+        manual = page.get_by_role("toolbar", name="选区操作")
+        expect(manual).to_be_visible()
+        assert not fixture.bodies("/api/ext/lookup")
+        page.keyboard.press("Escape")
+        select_translated_range(page.locator("#quote-second"), 0, 20)
+        assert menu_message("SEARCH_SELECTION_SIP", selected)["ok"]
+        search = page.get_by_placeholder("检索 Sip 本地文章、电子书、播客字幕与划线笔记…")
+        expect(search).to_have_value(selected.strip())
+        page.keyboard.press("Escape")
+        expect(search).to_have_count(0)
+        select_translated_range(page.locator("#quote-second"), 0, 20)
+        page.wait_for_timeout(200)
+        expect(manual).to_have_count(0)
+        print("PASS one-off toolbar and selection search preserve disabled drag preference")
         # Alt+T 直接翻译选中文本
         page.keyboard.press("Alt+T")
         dialog = page.get_by_role("dialog", name="Sip 语境查词与高亮")

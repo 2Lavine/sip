@@ -1,6 +1,6 @@
 /**
  * [INPUT]: wxt.config.ts、package.json、src/entrypoints/* 与 public/ 静态资源。
- * [OUTPUT]: 包含 Chrome 固定指南。基于 esbuild 的极速 Chrome MV3 增量构建器（导出 createFastBuilder 并支持 CLI / --watch / --if-stale / --check）。
+ * [OUTPUT]: 同步 Chrome 商店主页与固定指南。基于 esbuild 的极速 Chrome MV3 增量构建器（导出 createFastBuilder 并支持 CLI / --watch / --if-stale / --check）。
  * [POS]: 日常开发与本地 E2E 回归专用快车道；正式发版与 Safari 构建继续走 WXT。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -112,6 +112,7 @@ async function loadManifestJson() {
     description: base.description,
     version: pkg.version,
     short_name: base.short_name,
+    homepage_url: base.homepage_url,
     icons: base.icons,
     permissions: base.permissions,
     side_panel: base.side_panel,

@@ -8,7 +8,7 @@ import { CARD_GRIP, cardControls } from "./floatingCard.ts";
 export { SELECTION_POPOVER_CSS } from "./selectionPopoverStyles.ts";
 import type { TranslatedSelection } from "./selectionAnchor.ts";
 import { SELECTION_ENGINE_LABELS, type SelectionEngineChoice } from "./selectionEngineChoice.ts";
-import { cleanEngineDisplayLabel, currentTranslation, isAnalyzableSentence, isShortEnglishTerm, lookupTextResult, POPOVER_FONT_SCALES, type CardUiState, type PopoverOpenOptions } from "./selectionPopoverModel.ts";
+import { cleanEngineDisplayLabel, currentTranslation, isShortEnglishTerm, lookupTextResult, POPOVER_FONT_SCALES, type CardUiState, type PopoverOpenOptions } from "./selectionPopoverModel.ts";
 import type { LookupResponse, TranslateEngine } from "./types.ts";
 
 export function replacePopoverCardHtml(card: HTMLElement, html: string, mount?: () => void): void {
@@ -520,28 +520,6 @@ export function lookupCardView(
             }`
           : ""
       }
-      ${
-        state.analyzing
-          ? `<div class="box"><div style="display:flex;align-items:center;gap:6px;"><span class="spinner"></span><span class="muted">正在拆解长难句结构…</span></div></div>`
-          : state.analysisError
-            ? `<div class="box"><span style="color:#c2410c;font-size:11.5px;">${escapeHtml(state.analysisError)}</span></div>`
-            : state.analysis
-              ? `<div class="box">
-                  <span class="badge">长难句主干</span>
-                  <div style="font-weight:600;font-size:12.5px;">${escapeHtml(state.analysis.trunk || "")}</div>
-                  ${state.analysis.trunkZh ? `<div class="muted">${escapeHtml(state.analysis.trunkZh)}</div>` : ""}
-                  ${
-                    state.analysis.chunks?.length
-                      ? `<div class="chips">${state.analysis.chunks
-                          .slice(0, 8)
-                          .map((c) => `<span class="chip ${c.isTrunk ? "trunk" : ""}"><b>${escapeHtml(c.text)}</b> · ${escapeHtml(c.role)}</span>`)
-                          .join("")}</div>`
-                      : ""
-                  }
-                  ${state.analysis.summary ? `<div class="muted" style="margin-top:2px;">${escapeHtml(state.analysis.summary)}</div>` : ""}
-                </div>`
-              : ""
-      }
     </div>
     <div class="foot">
       ${
@@ -572,11 +550,6 @@ export function lookupCardView(
               : ""
           }
           ${opts.onAskSelection ? `<button type="button" class="btn-ghost" data-act="show-followup" aria-expanded="${!!state.followupOpen}">追问</button>` : ""}
-          ${
-            isAnalyzableSentence(opts.text) && !state.analysis && hasLookupOk
-              ? `<button type="button" class="btn-ghost" data-act="analyze" ${state.analyzing ? "disabled" : ""}>${state.analyzing ? "拆解中…" : "析句"}</button>`
-              : ""
-          }
         </div>
         <div class="foot-group">
           ${

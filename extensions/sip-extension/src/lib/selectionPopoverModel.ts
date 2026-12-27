@@ -11,7 +11,6 @@ import type {
   PopoverFontSize,
   SelectionAskPayload,
   SelectionToolbarAction,
-  SentenceAnalysisResponse,
   TranslateEngine,
   WebHighlightItem,
   WordAtlasData,
@@ -176,13 +175,6 @@ export function isShortEnglishTerm(text: string): boolean {
   );
 }
 
-export function isAnalyzableSentence(text: string): boolean {
-  const clean = text.trim();
-  if (clean.length < 18 || clean.length > 600) return false;
-  const words = clean.match(/[A-Za-z]+/g) ?? [];
-  return words.length >= 5;
-}
-
 export interface CardUiState {
   loading: boolean;
   atlas?: WordAtlasData | null;
@@ -194,9 +186,6 @@ export interface CardUiState {
   followupOpen?: boolean;
   tipsLoading?: boolean;
   tipsError?: string;
-  analysis?: SentenceAnalysisResponse["analysis"];
-  analyzing?: boolean;
-  analysisError?: string;
   contextsOpen?: boolean;
   reviewOpen?: boolean;
   ratingBusy?: number | null;

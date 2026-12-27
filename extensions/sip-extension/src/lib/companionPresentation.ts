@@ -707,19 +707,6 @@ export const COMPANION_STYLES = `
   .cb-starter-title { font-size: 12px; font-weight: 600; color: var(--cb-ink); line-height: 1.3; }
   .cb-starter-sub { font-size: 10.8px; color: var(--cb-muted); line-height: 1.38; }
 
-  /* 单行 Sip 记忆轻提示条（无强命中不出现） */
-  .cb-mem-strip {
-    height: 34px; padding: 0 8px 0 10px; border-radius: 10px;
-    background: var(--cb-soft); border: 1px solid var(--cb-border);
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    font-size: 11.2px; color: var(--cb-ink-2);
-    transition: border-color 0.12s ease;
-  }
-  .cb-mem-strip:hover { border-color: var(--cb-border-strong); }
-  .cb-mem-strip-main {
-    display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; text-align: left;
-  }
-
   /* 卡片与引文（零左竖线） */
   .cb-card {
     background: var(--cb-soft); border: 1px solid var(--cb-border);

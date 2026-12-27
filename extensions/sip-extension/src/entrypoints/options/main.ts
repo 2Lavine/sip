@@ -234,7 +234,6 @@ const SCENARIO_ROWS: Array<{
   { id: "ask", title: "网页伴读与选文问答", desc: "侧栏 / 抽屉对话与引用文本提问" },
   { id: "summarize", title: "网页摘要与导读", desc: "生成一句话核心与要点提炼" },
   { id: "translate", title: "双语对照与划词翻译", desc: "网页双语与选区 AI 精译", allowFree: true },
-  { id: "analyze", title: "长难句析句", desc: "拆解主干与修饰结构" },
   { id: "vision", title: "网页图片解读", desc: "翻译图表与信息图文字" },
 ];
 
@@ -1453,7 +1452,7 @@ function renderTranslation(): string {
         <div class="item col">
           <div class="item-info">
             <span class="item-label">操作条显示按钮</span>
-            <span class="item-desc">至少保留一项。「笔记」将想法和原文一起保存。「加工」可直接总结、解释或使用快捷提示词，每次回答最多 200 字。</span>
+            <span class="item-desc">至少保留一项。「记笔记」将想法和原文一起保存。「加工」可直接总结、解释或使用快捷提示词，每次回答最多 200 字。</span>
           </div>
           <div class="seg" style="flex-wrap:wrap;gap:4px;">
             ${(() => {

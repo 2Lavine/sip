@@ -1,7 +1,7 @@
 /**
- * [INPUT]: HighlightItem 与 appStore 改色/改想法/删除动作、selection 划线记忆色。依赖 textHighlights、highlightOverlap 与 SipButton。
+ * [INPUT]: HighlightItem 与 appStore 改色/改想法/删除动作、selection 划线记忆色。依赖 textHighlights、highlightOverlap、SipDialog 与 SipButton。
  * [OUTPUT]: 共用轻量管理组件 HighlightColorDotPicker、HighlightDeleteConfirmStrip、HighlightDeleteAction 与电子书原地浮条 BookHighlightPopover。
- * [POS]: 统一电子书单击浮条、SelectionBar 与三处笔记栏/金句库的 5 色原地改色与有想法防误删交互，严禁使用阻塞模态框或原生 confirm。
+ * [POS]: 笔记管理列表在窗口弹层确认删除想法。电子书浮条和选文工具栏保留原位确认。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Clipboard, cleanup, effect, signal, Text, View } from "nsh";
@@ -29,6 +29,7 @@ import {
 } from "../utils/textHighlights";
 import { Copy, Ico, PanelRightOpen, PenLine, Trash2 } from "./Icons";
 import { SipButton } from "./SipButton";
+import { SipDialog } from "./SipDialog";
 
 const ink = "text-[#322F2B] dark:text-[#F1EDE7]";
 const accent = "text-[#AC4708] dark:text-[#FFAA68]";
@@ -218,7 +219,7 @@ export function HighlightDeleteAction(props: {
   testIDPrefix?: string;
   onDeleted?: () => void;
 }) {
-  const confirming = signal(false);
+  const pending = signal<HighlightItem | null>(null);
   const busy = signal(false);
   let alive = true;
   cleanup(() => {
@@ -228,8 +229,20 @@ export function HighlightDeleteAction(props: {
   const editable = () => isEditableHighlight(props.highlight());
   const prefix = () => props.testIDPrefix || `hl-del-${props.highlight().id}`;
 
+  const isCurrent = () => {
+    const target = pending();
+    if (!target) return false;
+    const current = props.highlight();
+    return target.id === current.id && target.note === current.note &&
+      target.quoteOrig === current.quoteOrig && target.quoteZh === current.quoteZh;
+  };
+  function cancel() {
+    if (!busy()) pending.set(null);
+  }
+
   async function executeDelete(withThought: boolean) {
     if (busy() || !editable()) return;
+    if (withThought && !isCurrent()) return;
     const id = props.highlight().id;
     busy.set(true);
     try {
@@ -238,7 +251,7 @@ export function HighlightDeleteAction(props: {
         withThought ? t("highlight.removedWithThought") : t("highlight.removed")
       );
       if (ok) {
-        if (alive) confirming.set(false);
+        if (alive) pending.set(null);
         props.onDeleted?.();
       }
     } finally {
@@ -250,7 +263,7 @@ export function HighlightDeleteAction(props: {
     if (busy() || !editable()) return;
     const hl = props.highlight();
     if (hasHighlightThought(hl)) {
-      confirming.set(true);
+      pending.set(hl);
       return;
     }
     void executeDelete(false);
@@ -258,60 +271,64 @@ export function HighlightDeleteAction(props: {
 
   return (
     <If when={editable()}>
-      <If
-        when={confirming()}
-        else={
-          <View
-            role="button"
-            testID={`${prefix()}-btn`}
-            accessibilityLabel={t("highlight.remove")}
-            accessibilityState={{ disabled: busy() }}
-            activeStyle={sipIconPressStyle(false)}
-            style={{
-              cursor: busy() ? "default" : "pointer",
-              opacity: busy() ? 0.55 : 1,
-              ...sipButtonTransition(),
-            }}
-            class={
-              props.buttonClass ??
-              "p-1 rounded hover:bg-[#FEE2E2] dark:hover:bg-[#3B1818] active:opacity-75"
-            }
-            onPress={handlePress}
-          >
-            <Ico icon={Trash2} size={props.iconSize ?? 11.5} class="text-muted-foreground" />
-          </View>
+      <View
+        role="button"
+        testID={`${prefix()}-btn`}
+        accessibilityLabel={t("highlight.remove")}
+        accessibilityState={{ disabled: busy() }}
+        activeStyle={sipIconPressStyle(false)}
+        style={{
+          cursor: busy() ? "default" : "pointer",
+          opacity: busy() ? 0.55 : 1,
+          ...sipButtonTransition(),
+        }}
+        class={
+          props.buttonClass ??
+          "p-1 rounded hover:bg-[#FEE2E2] dark:hover:bg-[#3B1818] active:opacity-75"
         }
+        onPress={handlePress}
       >
-        <View
+        <Ico icon={Trash2} size={props.iconSize ?? 11.5} class="text-muted-foreground" />
+      </View>
+      <If when={isCurrent()}>
+        <SipDialog
+          role="alertdialog"
           testID={`${prefix()}-confirm`}
-          class="flex-row items-center gap-1 rounded-lg bg-[#FEF2F2] dark:bg-[#351A1C] border border-[#FECACA] dark:border-[#5C2629] px-1.5 py-0.5"
+          title={() => t("highlight.deleteWithThoughtShort")}
+          size="sm"
+          closeDisabled={busy}
+          closeLabel={t("highlights.cancel")}
+          onClose={cancel}
+          footerRight={
+            <>
+              <SipButton
+                testID={`${prefix()}-cancel`}
+                size="sm"
+                variant="secondary"
+                label={t("highlights.cancel")}
+                disabled={busy}
+                onPress={cancel}
+              />
+              <SipButton
+                testID={`${prefix()}-confirm-btn`}
+                size="sm"
+                variant="danger"
+                label={t("highlight.confirmDelete")}
+                loading={busy}
+                onPress={() => void executeDelete(true)}
+              />
+            </>
+          }
         >
-          <Text class="text-[11px] text-[#991B1B] dark:text-[#FCA5A5]">
-            {t("highlight.deleteWithThoughtShort")}
-          </Text>
-          <View
-            role="button"
-            testID={`${prefix()}-confirm-btn`}
-            accessibilityLabel={t("highlight.confirmDelete")}
-            style={{ cursor: busy() ? "default" : "pointer", opacity: busy() ? 0.55 : 1 }}
-            class="rounded px-1.5 py-0.5 bg-[#DC2626] hover:opacity-90"
-            onPress={() => void executeDelete(true)}
-          >
-            <Text class="text-[11px] font-medium text-white">{t("highlight.confirmDelete")}</Text>
+          <View class="rounded-xl bg-secondary/60 px-3.5 py-3 gap-2">
+            <Text class="text-[12px] leading-[18px] text-muted-foreground line-clamp-2">
+              {pending()?.quoteOrig || pending()?.quoteZh}
+            </Text>
+            <Text class="text-[13px] leading-[20px] text-foreground line-clamp-3">
+              {stripHighlightColorTag(pending()?.note || "")}
+            </Text>
           </View>
-          <View
-            role="button"
-            testID={`${prefix()}-cancel`}
-            accessibilityLabel={t("highlights.cancel")}
-            style={{ cursor: busy() ? "default" : "pointer", opacity: busy() ? 0.55 : 1 }}
-            class="rounded px-1.5 py-0.5 hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
-            onPress={() => {
-              if (!busy()) confirming.set(false);
-            }}
-          >
-            <Text class="text-[11px] text-muted-foreground">{t("highlights.cancel")}</Text>
-          </View>
-        </View>
+        </SipDialog>
       </If>
     </If>
   );

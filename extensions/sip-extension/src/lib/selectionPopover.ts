@@ -34,7 +34,6 @@ import type {
   LookupResponse,
   PopoverFontSize,
   SelectionAskPayload,
-  SentenceAnalysisResponse,
   TranslateEngine,
   WebHighlightItem,
   WordAtlasData,
@@ -1277,27 +1276,6 @@ export class SelectionPopover {
       await sendBgMessage({ type: "SIP_VOCAB_KNOWN", word: title }).catch(() => {});
       opts.onVocabChanged?.();
       this.hide();
-    });
-    card.querySelector("[data-act='analyze']")?.addEventListener("click", async () => {
-      this.cardState = { ...this.cardState, analyzing: true, analysisError: undefined };
-      this.renderCard(card);
-      const res: SentenceAnalysisResponse = await sendBgMessage<SentenceAnalysisResponse>({
-        type: "SIP_ANALYZE",
-        sentence: opts.text,
-        context: opts.sentence ?? "",
-        title: opts.sourceTitle ?? document.title,
-      }).catch((e) => ({ ok: false, error: e instanceof Error ? e.message : "析句失败" }));
-      if (this.currentOpts !== opts) return;
-      if (res.ok && res.analysis) {
-        this.cardState = { ...this.cardState, analyzing: false, analysis: res.analysis };
-      } else {
-        this.cardState = {
-          ...this.cardState,
-          analyzing: false,
-          analysisError: res.error || "析句失败",
-        };
-      }
-      this.renderCard(card);
     });
     card.querySelector("[data-act='save-vocab']")?.addEventListener("click", async () => {
       if (this.cardState.savingVocab || this.cardState.saved) return;

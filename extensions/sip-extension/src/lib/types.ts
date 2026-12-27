@@ -39,7 +39,7 @@ export const SELECTION_TOOLBAR_CATALOG: ReadonlyArray<{
   { id: "highlight", label: "划线", desc: "一键高亮并可选写想法存入 Sip 笔记" },
   { id: "translate", label: "翻译", desc: "弹出语境查词与多引擎翻译卡" },
   { id: "process", label: "加工", desc: "在卡片中总结、解释或运行自定义提示词" },
-  { id: "note", label: "笔记", desc: "为选中原文写笔记，保存到 Sip" },
+  { id: "note", label: "记笔记", desc: "为选中原文写笔记，保存到 Sip" },
   { id: "ask", label: "AI 问答", desc: "带入所选内容打开侧边栏伴读" },
   { id: "search-sip", label: "搜 Sip", desc: "用所选文字检索本地 Sip 知识库" },
   { id: "search-web", label: "搜谷歌", desc: "新标签页用 Google 搜索所选文字" },
@@ -81,7 +81,7 @@ export type ShortcutActionId =
   | "selection-translate"
   | "open-spotlight";
 
-export const AI_SCENARIO_IDS = ["default", "ask", "summarize", "translate", "analyze", "vision"] as const;
+export const AI_SCENARIO_IDS = ["default", "ask", "summarize", "translate", "vision"] as const;
 export type AiScenarioId = (typeof AI_SCENARIO_IDS)[number];
 
 export interface AiScenarioRoute {
@@ -330,38 +330,6 @@ export interface LookupResponse {
   dict?: LookupDictHit;
   vocab?: LookupVocabMatch;
   phrase?: LookupPhraseHit;
-  error?: string;
-}
-
-export interface SentenceAnalysisChunk {
-  text: string;
-  role: string;
-  clause?: string;
-  isTrunk?: boolean;
-  note?: string;
-}
-
-export interface SentenceAnalysisObstacle {
-  span: string;
-  kind: string;
-  explanation: string;
-  restore?: string;
-}
-
-export interface SentenceAnalysisData {
-  sentence: string;
-  translation: string;
-  trunk: string;
-  trunkZh: string;
-  chunks: SentenceAnalysisChunk[];
-  obstacles: SentenceAnalysisObstacle[];
-  summary: string;
-  engineLabel?: string;
-}
-
-export interface SentenceAnalysisResponse {
-  ok: boolean;
-  analysis?: SentenceAnalysisData;
   error?: string;
 }
 

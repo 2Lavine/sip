@@ -8,7 +8,6 @@ import type {
   LookupResponse,
   PageAskResponse,
   PageSummaryResponse,
-  SentenceAnalysisResponse,
   TranslatePersona,
   VisionExplainResponse,
   WordMemoryTipsResponse,
@@ -693,40 +692,6 @@ export async function standaloneAiAsk(opts: {
     model: res.model,
     isCli: false,
     durationMs: res.durationMs,
-  };
-}
-
-export async function standaloneAiAnalyzeSentence(opts: {
-  account: StandaloneProviderAccount;
-  model?: string;
-  sentence: string;
-  context?: string;
-  onSaveOAuth?: (next: NonNullable<StandaloneProviderAccount["oauth"]>) => Promise<void>;
-}): Promise<SentenceAnalysisResponse> {
-  const system =
-    '你是英语长难句拆解专家。只返回 JSON：{"translation":"","trunk":"","trunkZh":"","chunks":[{"text":"","role":"","isTrunk":true,"note":""}],"obstacles":[{"span":"","kind":"","explanation":""}],"summary":""}';
-  const user = `原句：${opts.sentence}${opts.context ? `\n上下文：${opts.context}` : ""}`;
-  const res = await callStandaloneLlm({
-    account: opts.account,
-    model: opts.model,
-    system,
-    messages: [{ role: "user", content: user }],
-    onSaveOAuth: opts.onSaveOAuth,
-  });
-  const obj = safeJsonObject(res.text);
-  if (!obj) return { ok: false, error: "长难句拆解返回格式异常，请重试。" };
-  return {
-    ok: true,
-    analysis: {
-      sentence: opts.sentence,
-      translation: String(obj.translation ?? ""),
-      trunk: String(obj.trunk ?? ""),
-      trunkZh: String(obj.trunkZh ?? ""),
-      chunks: Array.isArray(obj.chunks) ? (obj.chunks as NonNullable<SentenceAnalysisResponse["analysis"]>["chunks"]) : [],
-      obstacles: Array.isArray(obj.obstacles) ? (obj.obstacles as NonNullable<SentenceAnalysisResponse["analysis"]>["obstacles"]) : [],
-      summary: String(obj.summary ?? ""),
-      engineLabel: `${opts.account.name} · ${res.model}`,
-    },
   };
 }
 

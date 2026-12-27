@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Selection.tsx 的原生窗口。
- * [OUTPUT]: 验证工具位置、记忆色一键划线 Split Button、色板持久化与非法值回退、右键划线、笔记、颜色、收藏、生词与出处。
+ * [OUTPUT]: 验证笔记删除弹层与工具位置、记忆色一键划线 Split Button、色板持久化与非法值回退、右键划线、笔记、颜色、收藏、生词与出处。
  * [POS]: 独立验证三类选文共用的操作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -435,6 +435,30 @@ test("知识本隐藏微信读书只读摘录的删除入口，保留本地划�
   await app.waitFor("text:微信读书只读摘录");
   expect(app.shows("id:kv-hl-del-hl-wr-kv-btn")).toBe(false);
   expect(app.shows("id:kv-hl-del-hl-local-kv-btn")).toBe(true);
+});
+
+test("知识本在窗口弹层确认删除划线和想法，取消不发送请求",async()=>{
+  using app=await open("./Selection.tsx",{platform:"macos",locale:"zh-CN"});
+  await app.press("id:seed-narrow-notes");
+  const prefix="id:kv-hl-del-hl-note";
+  await app.waitFor(prefix+"-btn");
+  await app.press(prefix+"-btn");
+  await app.waitFor(prefix+"-confirm-backdrop");
+  expect(app.shows("text:删除划线和想法？")).toBe(true);
+  await app.wait(250);
+  expect(app.layout(prefix+"-confirm-backdrop")!.width).toBeGreaterThan(app.layout("id:highlights-view")!.width);
+  expect(app.layout(prefix+"-cancel")?.clipped).toBe(false);
+  expect(app.layout(prefix+"-confirm-btn")?.clipped).toBe(false);
+  await app.press(prefix+"-cancel");
+  await app.wait(250);
+  expect(app.shows(prefix+"-confirm")).toBe(false);
+  expect(app.shows("text:ops:add=0|color=0|note=0|del=0|count=1")).toBe(true);
+  await app.press(prefix+"-btn");
+  await app.waitFor(prefix+"-confirm-btn");
+  await app.press(prefix+"-confirm-btn");
+  await app.waitFor("text:ops:add=0|color=0|note=0|del=1|count=0");
+  expect(app.shows(prefix+"-confirm")).toBe(false);
+  expect(app.shows(prefix+"-btn")).toBe(false);
 });
 
 test("重叠并发删除同一划线仅发一次 RPC 且 highlightCount 只扣减一次",async()=>{

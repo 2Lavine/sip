@@ -1157,7 +1157,7 @@
     "colorUpdated": "ハイライトの色を変更しました",
     "colorUpdateFailed": "色の変更に失敗しました：%{error}",
     "deleteWithThoughtConfirm": "ハイライトを解除すると関連するメモも削除されますか？",
-    "deleteWithThoughtShort": "メモも削除？",
+    "deleteWithThoughtShort": "ハイライトとメモを削除しますか？",
     "confirmDelete": "削除する",
     "changeColor": "ハイライトの色を変更",
     "addThought": "メモを書く",

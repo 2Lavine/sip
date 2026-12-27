@@ -1157,7 +1157,7 @@
     "colorUpdated": "Highlight color updated",
     "colorUpdateFailed": "Failed to update highlight color: %{error}",
     "deleteWithThoughtConfirm": "Removing this highlight will also delete its thought?",
-    "deleteWithThoughtShort": "Delete with thought?",
+    "deleteWithThoughtShort": "Delete this highlight and its thought?",
     "confirmDelete": "Delete",
     "changeColor": "Change highlight color",
     "addThought": "Add Thought",
