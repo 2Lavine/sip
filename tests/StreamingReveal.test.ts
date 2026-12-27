@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on effect, signal from "nsh"; expect, test from "nsh/test"; commonPrefixLength, createStreamingReveal from ../src/utils/streamingReveal; assistantReplyPreview from ../src/utils/assistantNextStep
- * [OUTPUT]: 验证短追加、突发文本、截尾与取消后的回执隔离。verifies streaming reveal preserves shared leading prefixes across URL rewriting and directive stripping (never replaying from char 0), transitions cleanly on full text replacement, and holds back partial prefixes of all [SIP_*] directives while keeping [SIP](url) Markdown links intact
+ * [OUTPUT]: 用可控时钟核对忙碌后追平。验证短追加、突发文本、截尾与取消后的回执隔离。verifies streaming reveal preserves shared leading prefixes across URL rewriting and directive stripping (never replaying from char 0), transitions cleanly on full text replacement, and holds back partial prefixes of all [SIP_*] directives while keeping [SIP](url) Markdown links intact
  * [POS]: Regression suite for AI streaming stability and directive prefix holdback
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -108,6 +108,39 @@ test("createStreamingReveal emits first chunk immediately without waiting for ti
   expect(revealed.text().length).toBeGreaterThan(0);
   expect(longFirstBurst.startsWith(revealed.text())).toBe(true);
   revealed.dispose();
+});
+
+test("主线程忙时跳过错过的帧，恢复后直接显示已到达的长回复", () => {
+  // 只推进这次回复的时钟，避免用真实阻塞模拟繁忙。
+  const originalNow = Date.now;
+  const originalTimer = globalThis.setTimeout;
+  const queue: Array<() => void> = [];
+  let clock = originalNow();
+  let view: ReturnType<typeof createStreamingReveal> | undefined;
+  try {
+    Date.now = () => clock;
+    globalThis.setTimeout = (run) => { queue.push(run); return -1; };
+    const reply = "逐段读完这篇文章。📚".repeat(100);
+    view = createStreamingReveal(() => reply, () => true);
+    const first = view.text();
+    expect(first.length).toBeGreaterThan(0);
+    clock += 24;
+    queue.shift()!();
+    const second = view.text();
+    expect(second.length).toBeGreaterThan(first.length);
+    expect(second.length).toBeLessThan(reply.length);
+    expect(reply.startsWith(second)).toBe(true);
+    expect(/[\uD800-\uDBFF]$/.test(second)).toBe(false);
+    clock += 240;
+    queue.shift()!();
+    expect(view.text().length).toBe(reply.length);
+    expect(view.text()).toBe(reply);
+    expect(queue.length).toBe(0);
+  } finally {
+    Date.now = originalNow;
+    globalThis.setTimeout = originalTimer;
+    view?.dispose();
+  }
 });
 
 test("小分片即时追加，长回复有界追赶，取消后不再重放", async () => {

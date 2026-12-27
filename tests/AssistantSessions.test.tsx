@@ -1,12 +1,28 @@
 /**
- * [INPUT]: AssistantStudy 提供两段对话、绘图请求和延迟麦克风回执。
- * [OUTPUT]: 在 macOS 和 Windows 验证原生窗口并截图。覆盖语义检索、来源回跳和图库菜单。验证上文绘图、历史切回、拒绝跨会话取材和首次允许后自动录音。
+ * [INPUT]: threadLedger 将本地问题替换为持久化消息。AssistantStudy 提供两段对话、绘图请求和延迟麦克风回执。
+ * [OUTPUT]: 核对问题保存前后的滚动锚点。在 macOS 和 Windows 验证原生窗口并截图。覆盖语义检索、来源回跳和图库菜单。验证上文绘图、历史切回、拒绝跨会话取材和首次允许后自动录音。
  * [POS]: 覆盖学习助理的原生输入和请求边界。测试不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, open, test } from "nsh/test";
+import { studyPositionAt } from "../src/components/assistantStudySession";
+import { createThreadLedger, reconcileThreadSnapshot, sendKeyOf } from "../src/utils/threadLedger";
 import { assistantImageSource } from "../src/utils/assistantImage";
 import { requestStudy, shot, fits } from "./AssistantStudyChecks";
+
+test("对读问题入库后仍以发送时的行坐标返回，未排版时跳过", () => {
+  const previous = [{ id: "history" }, { id: "u-tmp-1" }];
+  const positions = new Map(previous.map((row, i) => [sendKeyOf(row), i * 240]));
+  const saved = reconcileThreadSnapshot(previous,
+    [{ id: "history" }, { id: "db-42" }, { id: "answer" }], 10, createThreadLedger(),
+    { replaceOptimisticId: "u-tmp-1", replacementUserId: "db-42" });
+  expect(saved.map(sendKeyOf)).toEqual(["history", "u-tmp-1", "answer"]);
+  const anchor = { key: "u-tmp-1", offset: -12 };
+  expect(studyPositionAt(previous, positions, 228)).toEqual(anchor);
+  expect(studyPositionAt(saved, positions, 228)).toEqual(anchor);
+  expect(studyPositionAt(saved, positions, 265)).toEqual({ key: "u-tmp-1", offset: 25 });
+  expect(studyPositionAt(saved, new Map(), 228)).toBeNull();
+});
 
 const options = { platform: "macos", width: 820, height: 740, locale: "zh-CN", storage: { "assistant.scenario": "session-image" } } as const;
 const text = "做成一个图片展示吧";

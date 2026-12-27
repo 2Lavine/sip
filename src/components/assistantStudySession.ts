@@ -1,12 +1,29 @@
 /**
- * [INPUT]: assistant 提供当日建议。
- * [OUTPUT]: 识别明确的选读/对照请求。按轮次识别仍可编辑的作答。记录建议卡前的最后一条消息。createAssistantStudySession 保留作答、提示和复习状态。
+ * [INPUT]: assistant 提供当日建议。threadLedger 提供入库前后共用的发送键。对话布局与滚动控制器提供行坐标和顶部留白。
+ * [OUTPUT]: studyPositionAt 记录可见消息与偏移。识别明确的选读/对照请求。按轮次识别仍可编辑的作答。记录建议卡前的最后一条消息。createAssistantStudySession 保留作答、提示和复习状态。
  * [POS]: 卡片按轮次读取草稿。打开原文只卸载视图。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { signal } from "nsh";
 import type { AssistantNextStep } from "../types";
 import { t } from "../utils/i18n";
+import { TOP_ANCHOR_PADDING_PX } from "../utils/scrollFollowIntent";
+import { sendKeyOf, type LedgerRow } from "../utils/threadLedger";
+
+export type StudyPosition = { key: string; offset: number };
+
+export function studyPositionAt(
+  rows: readonly LedgerRow[], positions: ReadonlyMap<string, number>, offsetY: number
+): StudyPosition | null {
+  // 顶部留白内的首条问题也可作为锚点。预留一像素处理取整。
+  const edge = offsetY + TOP_ANCHOR_PADDING_PX + 1;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const key = sendKeyOf(rows[i]!);
+    const top = positions.get(key);
+    if (top !== undefined && top <= edge) return { key, offset: offsetY - top };
+  }
+  return null;
+}
 
 export function localStudyRequest(text: string) {
   const clean = (s: string) => s.trim().replace(/[。.!！?？]+$/, "").trim().toLowerCase();

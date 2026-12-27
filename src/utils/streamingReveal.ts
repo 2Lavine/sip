@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on effect, reduceMotion and signal from "nsh"; pure helpers (markComposerTyping, isComposerTypingRecently, commonPrefixLength, advanceRevealLength) have zero external dependencies
- * [OUTPUT]: 长回复分批追上最新文本，减少动态效果时直接显示。exports markComposerTyping, isComposerTypingRecently, commonPrefixLength, advanceRevealLength, and createStreamingReveal (adaptive CJK-aware streaming text pacer that preserves common prefixes on in-place rewrites/contractions and throttles while typing)
+ * [OUTPUT]: 长回复按经过的帧数追平。减少动态效果时直接显示。exports markComposerTyping, isComposerTypingRecently, commonPrefixLength, advanceRevealLength, and createStreamingReveal (adaptive CJK-aware streaming text pacer that preserves common prefixes on in-place rewrites/contractions and throttles while typing)
  * [POS]: Shared streaming reveal stabilizer consumed by AiArtifactMessage and AiUnifiedComposer across Article, Media, and Book AI chat panels
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,7 +89,7 @@ export function commonPrefixLength(a: string, b: string): number {
 /**
  * Adaptive streaming reveal controller (inspired by Cindy's streamingReveal.ts).
  * - When `streaming()` is false, exposes `sourceText()` immediately with zero delay.
- * - 追加的小分片立即显示。收到最后一个大分片后，最多再刷新四次。
+ * - 小分片立即显示。大分片最多刷新四次。主线程恢复后跳过错过的帧。
  * - On in-place rewrites or tail contractions sharing a leading prefix (e.g. URL rewriting
  *   or directive stripping), preserves the revealed prefix instead of replaying from char 0.
  * - When user is actively typing in the composer, reduces emit cadence to ~50ms.
@@ -123,7 +123,8 @@ export function createStreamingReveal(
 
   function scheduleTick() {
     if (disposed || timer !== null) return;
-    const delayMs = isComposerTypingRecently() ? 50 : 24;
+    const scheduledAt = Date.now();
+    const delayMs = isComposerTypingRecently(scheduledAt) ? 50 : 24;
     timer = setTimeout(() => {
       timer = null;
       if (disposed) return;
@@ -138,10 +139,12 @@ export function createStreamingReveal(
         scheduleTick();
         return;
       }
-      // 连续追加也不延后已排定的帧。输入时减少刷新，给编辑器留出时间。
-      const backlog = target.length - revealedLen;
-      const step = Math.ceil(backlog / Math.max(1, framesLeft));
-      framesLeft--;
+      // 后续追加沿用已排定的帧。若主线程繁忙，将错过的帧合成一次刷新。
+      const remaining = Math.max(1, framesLeft);
+      const elapsedFrames = Math.max(1, Math.floor((now - scheduledAt) / delayMs));
+      const due = Math.min(remaining, elapsedFrames);
+      const step = Math.ceil((target.length - revealedLen) * due / remaining);
+      framesLeft = remaining - due;
       const nextLen = nextBoundary(revealedLen, target, step);
       if (nextLen !== revealedLen) {
         lastEmitAt = now;

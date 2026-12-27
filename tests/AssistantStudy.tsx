@@ -1,6 +1,6 @@
 /**
  * [INPUT]: voiceFixture 按测试步骤返回迟到的听写结果。模拟录音。装载真实的助理视图。用合成引文代替持久书库，拦截模型与反馈请求。
- * [OUTPUT]: 提供历史来源、混合图库及文件操作替身。记录传给绘图接口的素材，模拟两段独立对话。模拟带字幕起点的主动短聊。可手动触发自动提醒，记录启动与暂停。分开回传预测与正文。对读回执按原句顺序携带两处前后文。按需提供同主题文章的两个落点。用少推回执释放延迟的选读结果。用书库原文核对练习后返回题卡。提供长双语划线和可展开前后文、回到出处的百分比题。模拟流式中断、取消和模型不可用。记录重试的轮次与作答。练习按原划线回查出处。分离模拟列表延迟和正文加载。 追问回传可定位的出处。用带链接和粗体的 Markdown 长文验证主动推荐、长句选读与原文对照。模拟原始偏好主题和反馈重试。可生成单题和相隔多轮的搜索命中。
+ * [OUTPUT]: 对读问题保存后使用新编号。提供历史来源、混合图库及文件操作替身。记录传给绘图接口的素材，模拟两段独立对话。模拟带字幕起点的主动短聊。可手动触发自动提醒，记录启动与暂停。分开回传预测与正文。对读回执按原句顺序携带两处前后文。按需提供同主题文章的两个落点。用少推回执释放延迟的选读结果。用书库原文核对练习后返回题卡。提供长双语划线和可展开前后文、回到出处的百分比题。模拟流式中断、取消和模型不可用。记录重试的轮次与作答。练习按原划线回查出处。分离模拟列表延迟和正文加载。 追问回传可定位的出处。用带链接和粗体的 Markdown 长文验证主动推荐、长句选读与原文对照。模拟原始偏好主题和反馈重试。可生成单题和相隔多轮的搜索命中。
  * [POS]: 让学习卡片、窄窗和反馈独立于其他测试写入的划线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -200,8 +200,13 @@ sipApi.askAssistant = async ({ question, composerPrediction, quickRead, compareR
       },
     ] : undefined,
   };
-  // 与持久化会话一致，服务端问题不携带临时引文。
-  const history = assistantMessages().map(({ studyQuote: _, studyTurnId: __, ...row }) => row);
+  // 对读回执使用数据库编号。发送键和临时引文只留在客户端。
+  const history = assistantMessages().map(({ studyQuote: _, studyTurnId: __, sendKey, ...row }) => {
+    if (study?.kind === "pair" && row.role === "user" && row.id.startsWith("u-tmp-")) {
+      return { ...row, id: "saved-question-" + old };
+    }
+    return { ...row, sendKey };
+  });
   return { answer, prediction, model: quickRead || compareRead ? "" : "fixture", message, messages: [...history, message], memoryMarkdown: "", heartbeatMarkdown: "" };
 };
 sipApi.previewWebArticle = async () => { throw new Error("offline"); };
