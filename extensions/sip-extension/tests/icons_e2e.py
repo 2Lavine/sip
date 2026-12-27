@@ -1,6 +1,6 @@
 """
 [INPUT]: 构建出的 Chrome MV3 包、reading_e2e 的本地样文与独立配置。
-[OUTPUT]: 检查扩展管理页、弹窗分组和图源、悬浮球的默认隐藏、恢复、拖动、键盘与小窗边界。
+[OUTPUT]: 检查扩展管理页、弹窗分组和图源、悬浮球右键隐藏、默认隐藏、恢复、拖动、键盘与小窗边界。
 [POS]: 在真实 Chromium 读安装后的图标。临时用户目录与本机扩展隔离。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -85,13 +85,26 @@ def check_visibility(page, worker, base, fixture, evidence):
     second = other.get_by_role("button", name="Sip 快捷菜单")
     expect(second).to_be_visible()
     page.bring_to_front()
-    open_hide_options()
+    handle.click(button="right")
+    hide_panel = page.get_by_role("group", name="隐藏悬浮球")
+    expect(hide_panel).to_be_visible()
+    expect(page.get_by_role("menu", name="Sip 快捷控制")).to_have_count(0)
+    expect(hide_panel.get_by_role("button")).to_have_count(3)
+    expect(hide_panel).to_contain_text(urlsplit(fixture.origin).hostname)
+    hide_panel.screenshot(path=evidence / "hide-menu.png")
+    page.keyboard.press("Escape")
+    expect(handle).to_be_focused()
+    expect(hide_panel).to_have_count(0)
+    handle.click(button="right")
+    page.mouse.click(8, 8)
+    expect(hide_panel).to_have_count(0)
+    handle.click(button="right")
     page.get_by_role("button", name="仅本页隐藏，刷新后恢复").click()
     expect(handle).to_have_count(0)
     expect(second).to_be_visible()
     page.reload()
     expect(handle).to_be_visible()
-    open_hide_options()
+    handle.click(button="right")
     page.get_by_role("button", name="在此站隐藏悬浮球").click()
     expect(handle).to_have_count(0)
     expect(second).to_have_count(0)

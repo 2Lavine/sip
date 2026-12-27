@@ -1,6 +1,6 @@
 /**
  * [INPUT]: sipMark 图标、页面翻译状态、标注和内容脚本回调。
- * [OUTPUT]: FloatingPill 显示贴边图标、翻译状态和摘录数。支持拖动与键盘。展开菜单后选择隐藏范围。
+ * [OUTPUT]: FloatingPill 显示贴边图标、翻译状态和摘录数。支持拖动与键盘。右键直达隐藏范围。左键菜单共用隐藏动作。
  * [POS]: 剪藏交给本页共享回执，避免菜单再计时或重复提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,7 @@ export class FloatingPill {
   private host: HTMLDivElement | null = null;
   private shadow: ShadowRoot | null = null;
   private listeners?: AbortController;
-  private menuOpen = false;
+  private menuOpen: false | "main" | "hide" = false;
   private topPct = 42;
   private callbacks: FloatingPillCallbacks;
 
@@ -165,9 +165,11 @@ export class FloatingPill {
         summary::after { content: "›"; font-size: 15px; }
         details[open] summary::after { transform: rotate(90deg); }
         details[open] { padding-bottom: 4px; }
-        .hide-options { display: flex; justify-content: space-between; gap: 2px; }
-        .hide-options .item { padding: 6px; font-size: 11.5px; }
-        .hide-note { opacity: 0.75; font-size: 11px; padding: 0 6px; }
+        .hide-options { display: grid; gap: 2px; }
+        .hide-options .item { padding: 8px; flex-wrap: wrap; gap: 3px 8px; }
+        .hide-options small { color: inherit; opacity: .68; font-size: 11px; min-width: 0; overflow-wrap: anywhere; }
+        .hide-note { opacity: 0.72; font-size: 11px; line-height: 1.5; padding: 6px 8px 2px; }
+        .hide-title { padding: 3px 8px; font-size: 11px; opacity: .72; font-weight: 600; }
         .item:disabled { opacity: 0.55; cursor: default; }
         .divider { height: 1px; background: rgba(36, 31, 26, 0.08); margin: 2px 0; }
         .hl-sec-title { font-size: 10.5px; font-weight: 600; opacity: 0.65; padding: 2px 8px 0; }
@@ -222,9 +224,22 @@ export class FloatingPill {
     wrap.className = "wrap";
     wrap.style.setProperty("--anchor", `calc(${this.topPct}vh + 18px)`);
     const modeLabel = currentMode === "off" ? "原文" : currentMode === "bilingual" ? "双语" : "仅译";
+    const hideOptions = `
+      <div class="hide-options">
+        <button type="button" class="item" data-hide="page" aria-label="仅本页隐藏，刷新后恢复">仅本页隐藏<small>刷新后恢复</small></button>
+        <button type="button" class="item" data-hide="site" aria-label="在此站隐藏悬浮球">在此网站隐藏<small>${escapeHtml(location.hostname)}</small></button>
+        <button type="button" class="item" data-hide="all" aria-label="在所有网站隐藏悬浮球">在所有网站隐藏</button>
+      </div>
+      <div class="divider"></div>
+      <div class="hide-note" role="status">可在工具栏的 Sip 菜单中恢复</div>`;
     wrap.innerHTML = `
       ${
-        this.menuOpen
+        this.menuOpen === "hide"
+          ? `<div class="menu" role="group" aria-label="隐藏悬浮球">
+              <div class="hide-title">隐藏悬浮球</div>
+              ${hideOptions}
+            </div>`
+          : this.menuOpen === "main"
           ? `<div class="menu" role="menu" aria-label="Sip 快捷控制">
               <div class="seg" role="group" aria-label="显示模式">
                 <button type="button" data-mode="off" class="${currentMode === "off" ? "active" : ""}">原文</button>
@@ -271,17 +286,12 @@ export class FloatingPill {
               <div class="divider"></div>
               <details>
                 <summary class="item">隐藏悬浮球</summary>
-                <div class="hide-options">
-                  <button type="button" class="item" data-hide="page" aria-label="仅本页隐藏，刷新后恢复" title="刷新后恢复">仅本页</button>
-                  <button type="button" class="item" data-hide="site" aria-label="在此站隐藏悬浮球">此网站</button>
-                  <button type="button" class="item" data-hide="all" aria-label="在所有网站隐藏悬浮球">所有网站</button>
-                </div>
-                <div class="hide-note" role="status">在浏览器右上角 Sip 插件或设置页恢复</div>
+                ${hideOptions}
               </details>
             </div>`
           : ""
       }
-      <button type="button" class="handle ${this.menuOpen ? "open" : ""}" data-act="toggle" aria-expanded="${this.menuOpen}" aria-haspopup="menu" aria-label="Sip 快捷菜单" aria-description="${modeLabel}，${highlights.length} 条摘录">
+      <button type="button" class="handle ${this.menuOpen ? "open" : ""}" data-act="toggle" aria-expanded="${!!this.menuOpen}" aria-haspopup="menu" aria-label="Sip 快捷菜单" aria-description="${modeLabel}，${highlights.length} 条摘录，右键可隐藏悬浮球">
         <span class="mark${st.active ? " on" : ""}">${sipMark(20)}</span>
         ${highlights.length ? Math.min(99, highlights.length) + (highlights.length > 99 ? "+" : "") : ""}
       </button>
@@ -294,6 +304,14 @@ export class FloatingPill {
       let startPct = this.topPct;
       let moved = false;
 
+      handle.addEventListener("contextmenu", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        dragging = false;
+        this.menuOpen = "hide";
+        this.render();
+        this.shadow?.querySelector<HTMLButtonElement>("[data-hide=page]")?.focus({ preventScroll: true });
+      });
       handle.addEventListener("pointerdown", (ev) => {
         if (ev.button !== 0 || !ev.isPrimary) return;
         dragging = true;
@@ -322,7 +340,7 @@ export class FloatingPill {
         if (moved) {
           this.callbacks.onTopChange(Math.round(this.topPct));
         } else {
-          this.menuOpen = !this.menuOpen;
+          this.menuOpen = this.menuOpen === "main" ? false : "main";
           this.render();
         }
       });
@@ -335,7 +353,7 @@ export class FloatingPill {
       handle.addEventListener("click", (ev) => {
         // 指针在抬起时处理。键盘和辅助技术单独触发 click。
         if (ev.detail !== 0) return;
-        this.menuOpen = !this.menuOpen;
+        this.menuOpen = this.menuOpen === "main" ? false : "main";
         this.render();
         if (this.menuOpen) {
           this.shadow?.querySelector<HTMLButtonElement>("[data-mode]")?.focus({ preventScroll: true });

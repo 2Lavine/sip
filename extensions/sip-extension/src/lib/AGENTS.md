@@ -54,7 +54,7 @@ companionDrawer.ts: 拖动边缘调宽。双击或回车换边。封闭影子树
 clipReceipt.ts: YouTube 剪藏仅凭单集编号确认成功。ClipDocument 携带可选的正文范围、首发时间、videoUrl/cover 与 X 连续自回复。合并来源页的剪藏请求。回执按保存编号打开，失败在原页重试。
 knowledgeSpotlight.ts: 在网页内检索 Sip 知识库并高亮关键词；Enter/单击在 Sip 客户端直达打开，⌘↵/Ctrl+↵ 打开原网页（无公网链接回退 Sip）。
 sipMark.ts: 按显示尺寸生成橙底歪头猫。工具栏导出与网页入口共用。
-floatingPill.ts: 显示阅读入口和快捷菜单。展开隐藏选项后，按本页、此站或所有网站请求隐藏。卸载时移除监听。剪藏交给来源页回执。
+floatingPill.ts: 显示阅读入口和快捷菜单。右键直接打开隐藏选项。与左键菜单共用隐藏逻辑，按本页、此站或所有网站请求隐藏。卸载时移除监听。剪藏交给来源页回执。
 readability.ts: 估算阅读量，识别 PDF 与 arXiv 入口。
 pdfBanner.ts: 在网页显示 PDF 导入入口，交给后台打开。
 youtubeTimeline.ts: 依词级时间和停顿切短句。用二分查找切换字幕。按视频编号和时间对齐译轨。
