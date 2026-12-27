@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 网页正文、浏览器选区、键鼠事件和本地偏好。
- * [OUTPUT]: 换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
+ * [OUTPUT]: 悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
  * [POS]: 页面入口。停用的网站不向伴读窗交付正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -326,7 +326,7 @@ export default defineContentScript({
       highlighter.setStyle(normalizeVocabHighlightStyle(next.vocabHighlightStyle));
       highlighter.setEnabled(active && next.vocabHighlightEnabled);
       webHighlights.setEnabled(active && next.webHighlightsEnabled);
-      imageOverlay.setEnabled(active && next.imageTranslateHover);
+      imageOverlay.setHoverEnabled(active && next.showImageTranslateOnHover === true);
       if (!active) {
         popover.hide();
         imageOverlay.reset();

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: companionReading 提供与侧栏同步的排版控件。扩展本地设置、Sip 本机桥接状态、AI 模型目录、本机语音清单与云端 ASR、TTS 配置。
- * [OUTPUT]: Safari 在设置内修改快捷键并分别说明网站与系统授权。区分视频整体缩放和逐行字号。渲染双栏设置页：支持乔木剪藏式可编辑三连击快捷键（默认 t/b/s/h）、Sip 桌面端式 AI 三分页（模型与 CLI + 拉取模型弹窗 / 6 场景分配 / 角色与排版）、ASR 弹窗与云端朗读服务选择。
+ * [OUTPUT]: 区分悬停译图入口与右键操作。Safari 在设置内修改快捷键并分别说明网站与系统授权。区分视频整体缩放和逐行字号。渲染双栏设置页：支持乔木剪藏式可编辑三连击快捷键（默认 t/b/s/h）、Sip 桌面端式 AI 三分页（模型与 CLI + 拉取模型弹窗 / 6 场景分配 / 角色与排版）、ASR 弹窗与云端朗读服务选择。
  * [POS]: Sip 浏览器扩展独立设置页入口控制器。严禁原生 alert/confirm/prompt/title、左竖线、悬停抖动或 AI 闪烁星星图标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1467,8 +1467,8 @@ function renderTranslation(): string {
           <input type="checkbox" class="toggle" id="togHoverMod" ${settings.hoverModifier !== "off" ? "checked" : ""} />
         </div>
         <div class="item">
-          <div class="item-info"><span class="item-label">图片悬停翻译</span><span class="item-desc">在网页图片旁提供一键 OCR 翻译解读入口。</span></div>
-          <input type="checkbox" class="toggle" data-toggle="imageTranslateHover" ${settings.imageTranslateHover ? "checked" : ""} />
+          <div class="item-info"><span class="item-label">图片悬停译图</span><span class="item-desc">鼠标悬停在图片上时显示「译图」按钮。点击后由 AI 翻译图片文字或解读图表。关闭后仍可右键译图。</span></div>
+          <input type="checkbox" class="toggle" aria-label="图片悬停译图" data-toggle="showImageTranslateOnHover" ${settings.showImageTranslateOnHover ? "checked" : ""} />
         </div>
         <div class="item">
           <div class="item-info"><span class="item-label">三连空格输入翻译</span><span class="item-desc">在输入框连按 3 次空格快速把中文译为英文。</span></div>

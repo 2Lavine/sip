@@ -1,7 +1,7 @@
 /**
  * [INPUT]: floatingCard 提供视口定位和手势。storage.ts 转发图片地址。types.ts 定义视觉解读响应。
  * [OUTPUT]: ImageOverlay 保留固定位置、复制与保存笔记。新请求替换旧结果。
- * [POS]: 内容脚本管理图片悬停入口。视觉模型请求交给后台。
+ * [POS]: 悬停入口默认隐藏。右键译图独立可用。视觉模型请求交给后台。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { bindFloatingCard, cardControls, CARD_GRIP, FLOATING_CARD_CSS, placeCard, type CardPosition } from "./floatingCard.ts";
@@ -28,7 +28,7 @@ function isEligibleImage(el: Element | null): el is HTMLImageElement {
 }
 
 export class ImageOverlay {
-  private enabled = true;
+  private hoverEnabled = false;
   private pillHost: HTMLDivElement | null = null;
   private resultHost: HTMLDivElement | null = null;
   private pinned = false;
@@ -39,7 +39,7 @@ export class ImageOverlay {
 
   constructor() {
     document.addEventListener("mousemove", (ev) => {
-      if (!this.enabled) return;
+      if (!this.hoverEnabled) return;
       const target = ev.target as Element | null;
       if (target?.closest?.(`#${PILL_HOST_ID}, #${RESULT_HOST_ID}`)) {
         if (this.hideTimer !== null) {
@@ -88,8 +88,8 @@ export class ImageOverlay {
     );
   }
 
-  setEnabled(enabled: boolean): void {
-    this.enabled = enabled;
+  setHoverEnabled(enabled: boolean): void {
+    this.hoverEnabled = enabled;
     if (!enabled) this.hidePill();
   }
 

@@ -42,14 +42,14 @@ tests/voice.node.ts: 核对采样端序、分段、回环地址与下载权限�
 tests/cloudTts.node.ts: 验证各服务的鉴权、请求、音频与错误边界。
 tests/cloud_tts_e2e.py: 用回环接口验证试听、后台唤醒、正文、双语、选文和密钥隔离。
 tests/local_voice_e2e.py: 通过模拟任务验证无字幕启动、失败重试、取消和时间轴回填。
-tests/core.node.ts: 覆盖新装和升级的悬浮球偏好、连接码、翻译、字幕、划词和域名规则。
+tests/core.node.ts: 核对 Chrome 悬停译图的升级和持久化。覆盖新装和升级的悬浮球偏好、连接码、翻译、字幕、划词和域名规则。
 tests/clip-benchmark/: [网页快照与剪藏回放](tests/clip-benchmark/AGENTS.md)。独立安装评测依赖。
 tests/siteAdapters.node.ts: 验证 X 两种帖子结构、元数据来源和连续回复。核对文章排版和外链清理。
 tests/passage.node.ts: 核对署名、正文、公式去重和整页裸代码。验证重复引文定位、路径大小写、保留原文链接和正文清理。
 tests/companion_voice_e2e.py: 使用临时 Chromium、模拟识别服务和问答流式端口。核对选区替换、取消、切页、权限与手动提问。
 tests/companionWindow.node.ts: 验证窗口绑定、重复打开、麦克风引导、模型与抽屉回退。
 tests/safari_background_macos.m: WKWebExtension 在临时副本启动后台。用独立扩展页核对设置回执。
-tests/floating_cards_e2e.py: Chromium 和 WebKit 在合成网页中验证译图、划词与双语摘录的移动和固定。
+tests/floating_cards_e2e.py: 核对悬停译图偏好与右键入口。Chromium 和 WebKit 在合成网页中验证译图、划词与双语摘录的移动和固定。
 tests/safari_companion_e2e.py: WebKit 加载 Safari 产物。检查 X 帖子的剪藏内容。模拟标签切换。验证六种宽度、方向键、按键符号、剪藏来源和按页草稿。
 tests/companion.node.ts: 验证抽屉换边时保留草稿。驱动侧栏和伴读按钮。验证对读与单句上下文隔离。核对抽屉的封闭影子树。验证跨页草稿、迟到应答、重试和笔记回链。
 tests/youtubeTimeline.node.ts: 验证分屏、词级时间、译轨、单集链接和剪藏回执。
@@ -65,6 +65,6 @@ tests/selection_recovery_e2e.py: 提供翻译夹具。验证翻译断网和重�
 tests/selectionEngine.node.ts: 验证对比来源、选用译文、异步偏好写入与恢复。
 tests/selection_engine_e2e.py: 展开翻译设置。验证换译不重查、不改默认，并覆盖设置恢复和写入失败。
 tests/desktop_e2e.py: 回放 22 页并记录点击到回执的时间。验证扩展向桌面交付已选正文。MV3 轻按 Shift 后勾选双引擎、切换和手改译文。Rust 复核保存和改译后的同一划线与阅读位置。
-tests/reading_e2e.py: 隔离 Chromium 运行真实 MV3。样文显式开启悬浮球。复核划线批注和译文摘录。
+tests/reading_e2e.py: 核对译图开关持久化与右键消息。隔离 Chromium 运行真实 MV3。样文显式开启悬浮球。复核划线批注和译文摘录。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

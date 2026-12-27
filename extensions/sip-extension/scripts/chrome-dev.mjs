@@ -424,7 +424,7 @@ try {
                   vocabHighlightEnabled: false,
                   webHighlightsEnabled: true,
                   showFloatingPill: true,
-                  imageTranslateHover: false,
+                  showImageTranslateOnHover: false,
                   selectionActionMode: "instant"
                 }
               }).then(() => true)

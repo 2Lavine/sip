@@ -1,6 +1,6 @@
 """
 [INPUT]: WXT 生成的两个 content.js，内存网页和延迟响应的浏览器消息。
-[OUTPUT]: 核验译图、划词、双语摘录卡片的移动、固定与关闭。
+[OUTPUT]: 关闭悬停按钮后通过右键消息译图。核验译图、划词、双语摘录卡片的移动、固定与关闭。
 [POS]: 分别在 Chromium 和 WebKit 运行扩展内容脚本，不向服务发送数据。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -26,7 +26,7 @@ RUNTIME = """
 window.actions = [];
 window.messages = [];
 window.requests = {};
-const prefs = { selectionActionMode:'toolbar', imageTranslateHover:true };
+const prefs = { selectionActionMode:'toolbar', showImageTranslateOnHover:false };
 window.browser = {
   runtime:{
     id:'test', getURL: p => location.origin + '/' + p,

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Node 测试框架和扩展业务模块。
- * [OUTPUT]: 校验悬浮球默认值、配对、翻译、字幕、划词与页面保护。
+ * [OUTPUT]: 校验悬停译图升级、悬浮球默认值、配对、翻译、字幕、划词与页面保护。
  * [POS]: 独立执行浏览器扩展单测。文件名避开桌面 NSH 的用例发现规则。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -36,7 +36,7 @@ import { detectInputTargetLang, TripleSpaceDetector } from "../src/lib/inputTran
 import { matchesDomain, normalizeHost, toggleDomainInList } from "../src/lib/domainRules.ts";
 import { computeReadabilityStats, detectPdfOrArxivUrl } from "../src/lib/readability.ts";
 import { parseGoogleGtxResponse } from "../src/lib/standaloneTranslate.ts";
-import { loadSettings } from "../src/lib/storage.ts";
+import { loadSettings, saveSettings } from "../src/lib/storage.ts";
 import type { VocabIndexItem } from "../src/lib/types.ts";
 
 test("parsePairingCode validates loopback sip://connect URLs strictly", () => {
@@ -172,6 +172,36 @@ test("悬浮球仅在用户明确开启后显示，升级保留原位置和站�
     stored = { sip_ext_settings_v1: { ...old, showFloatingPill: value } };
     assert.equal((await loadSettings()).showFloatingPill, value === true);
   }
+});
+
+test("Chrome 仅接受新版悬停译图开关，保存其他偏好不意外开启", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "chrome");
+  let stored: Record<string, unknown> = {};
+  const local = {
+    get: async () => stored,
+    set: async (data: Record<string, unknown>) => { stored = data; },
+  };
+  Object.defineProperty(globalThis, "chrome", { configurable: true, value: { storage: { local } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "chrome", original);
+    else Reflect.deleteProperty(globalThis, "chrome");
+  });
+
+  assert.equal((await loadSettings()).showImageTranslateOnHover, false);
+  for (const value of [true, false]) {
+    stored = { sip_ext_settings_v1: { imageTranslateHover: value, targetLang: "ja" } };
+    assert.equal((await loadSettings()).showImageTranslateOnHover, false);
+    await saveSettings({ showFloatingPill: true });
+    assert.equal((await loadSettings()).showImageTranslateOnHover, false);
+    assert.equal((await loadSettings()).targetLang, "ja");
+  }
+  stored = { sip_ext_settings_v1: { showImageTranslateOnHover: "true" } };
+  assert.equal((await loadSettings()).showImageTranslateOnHover, false);
+  await saveSettings({ showImageTranslateOnHover: true });
+  await saveSettings({ showFloatingPill: false });
+  assert.equal((await loadSettings()).showImageTranslateOnHover, true);
+  await saveSettings({ showImageTranslateOnHover: false });
+  assert.equal((await loadSettings()).showImageTranslateOnHover, false);
 });
 
 test("划词操作条默认关闭，并规范未知取值", async (t) => {

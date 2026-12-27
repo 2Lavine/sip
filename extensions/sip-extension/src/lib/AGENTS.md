@@ -9,10 +9,10 @@ popupModel.ts: 纯逻辑页面中/外文判定、方案 1 弹窗场景推导与�
 voicePanel.ts: 在来源页控制本机与云端朗读和本机转写。独立扩展页读取用户选取的文件。
 localMic.ts: 录音结束后交给本机识别，支持实时音量电平与原始 DOMException 回调。取消或切页时释放设备与音频节点。
 micPermission.ts: Safari 指向网站和系统权限。统一检测浏览器与系统级麦克风权限状态，分类错误并给出侧栏授权弹窗、Chrome 设置或系统隐私页等就近修复动作。
-types.ts: 声明 ShortcutActionId 与 customShortcuts 偏好类型。声明 QuickPromptItem / QuickPromptsResponse 快捷提示词互通类型。声明字幕样式与时间。声明伴读排版和语音偏好。声明默认关闭的网页悬浮球和划词操作条、选区追问交接载荷、正文上下文和桥接响应。外部编号标识网页划线。
+types.ts: Chrome 默认关闭悬停译图。声明 ShortcutActionId 与 customShortcuts 偏好类型。声明 QuickPromptItem / QuickPromptsResponse 快捷提示词互通类型。声明字幕样式与时间。声明伴读排版和语音偏好。声明默认关闭的网页悬浮球和划词操作条、选区追问交接载荷、正文上下文和桥接响应。外部编号标识网页划线。
 shortcuts.ts: 以 KeyboardEvent.code 为主的跨平台快捷键规范化、录制解析、实时修饰键回显、Chrome 命令字符串解析、冲突检测、匹配、格式化与手动选键工具（保护 macOS Option 死键与 IME 组合态）。
 quickPrompts.ts: 与 Sip 桌面端一致的默认快捷提示词、清洗/分类/斜杠模糊检索/展开/离线合并与 local 存储订阅工具。
-storage.ts: 向已打开的伴读界面广播偏好变更。串行合并浏览器本地设置。忽略旧版自动保存的悬浮球默认值并规范划词操作条模式。统一运行时消息发送。
+storage.ts: Chrome 忽略旧版悬停译图值。Safari 保留旧偏好。向已打开的伴读界面广播偏好变更。串行合并浏览器本地设置。忽略旧版自动保存的悬浮球默认值并规范划词操作条模式。统一运行时消息发送。
 sipBridge.ts: 握手支持 scopedClipV1 才传已选范围。语音请求限回环地址，不跟随重定向。按旧值更新划线译文。配对和认证 Sip 回环服务，调用学习与剪藏接口。剪藏按文章编号打开。
 domainRules.ts: 规范域名并匹配站点开关。
 bilingualPage.ts: 找出可译原文，优先翻译视口内段落。校验导航和原文变化后再写回译文。
@@ -24,7 +24,7 @@ translationCache.ts: 按文本、语言、引擎和翻译偏好复用内存与 I
 standaloneTranslate.ts: 独立 Google 翻译客户端和响应解析。扩展运行时未接入。
 inputTranslator.ts: 在可编辑字段识别三次空格。按输入语言请求翻译后替换文本。
 floatingCard.ts: 共用标题栏、图钉和关闭。拖动、按键和调整尺寸共用视口约束。
-imageOverlay.ts: 译图结果支持原位更新。保留图钉并隔离迟到回执。只在保存成功后确认。
+imageOverlay.ts: 悬停开关只控制按钮。右键译图独立可用。译图结果支持原位更新。保留图钉并隔离迟到回执。只在保存成功后确认。
 selectionAnchor.ts: 用原文选区钩住重复引文。把同段译文选区还原为整段原文锚点。
 inlineTtsPlayer.ts: 选区卡内联朗读控制器。使用所选朗读服务。仅本机模式回退浏览器 speechSynthesis，提供播放/暂停/进度/停止而不弹出悬浮窗。
 selectionEngineChoice.ts: 支持 Bob 式多引擎并行勾选与持久化。对比避开本次引擎和实际来源。只有显式保存会改划词默认。

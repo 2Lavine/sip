@@ -1,6 +1,6 @@
 """
 [INPUT]: 已构建的 Chrome MV3 扩展和 Playwright 自带的 Chromium。
-[OUTPUT]: 显式打开悬浮球，核对划线的批注框、译文摘录、逐段翻译、连接重试和剪藏回执。
+[OUTPUT]: 验证译图升级、开关与右键消息。显式打开悬浮球，核对划线的批注框、译文摘录、逐段翻译、连接重试和剪藏回执。
 [POS]: 使用临时浏览器配置和不转发请求的测试代理，完全隔离真实 Sip 与用户浏览器。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -200,6 +200,8 @@ def fixture_server():
                     self.response(503, {"ok": False, "error": "fixture unavailable"})
                     return
                 reply = {"ok": True, "app": "Sip fixture", "protocolVersion": 4}
+            elif path == "/api/ext/vision/translate":
+                reply = {"ok": True, "translatedText": "图片译文样例"}
             elif path == "/api/ext/lookup":
                 reply = {"ok": True, "mode": "translate", "translation": "第二处引文的语境译文。"}
             elif path == "/api/ext/vocab/index":
@@ -260,7 +262,7 @@ def set_settings(worker, origin, **options):
           sip_ext_settings_v1: {
             bridgeUrl: origin, token, enabled: true, offlineFallbackEnabled: false,
             vocabHighlightEnabled: false, webHighlightsEnabled: true,
-            showFloatingPill: true, imageTranslateHover: false, selectionActionMode: "instant", ...options,
+            showFloatingPill: true, selectionActionMode: "instant", ...options,
           },
         })""",
         [origin, TOKEN, options],
@@ -309,6 +311,66 @@ def highlighted_second(page):
         }""",
         arg=QUOTE,
     )
+
+
+def test_image_hover(page, worker, fixture):
+    # 旧版自动写入的 true 不代表用户选择。
+    set_settings(worker, fixture.origin, imageTranslateHover=True)
+    options = page.context.new_page()
+    options.goto(f"chrome-extension://{urlsplit(worker.url).netloc}/options.html#translation")
+    toggle = options.get_by_role("checkbox", name="图片悬停译图")
+    expect(toggle).not_to_be_checked()
+    page.goto(fixture.origin + "/article")
+    pill = page.locator("#sip-ext-img-pill-host button")
+    card = page.locator("#sip-ext-img-result-host")
+    endpoint = "/api/ext/vision/translate"
+
+    def hover():
+        expect(page.get_by_role("button", name="Sip 快捷菜单")).to_be_visible()
+        page.evaluate("""async () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 400;
+          canvas.height = 240;
+          const img = new Image();
+          img.id = 'diagram';
+          img.src = canvas.toDataURL();
+          await img.decode();
+          document.body.prepend(img);
+        }""")
+        page.locator("#diagram").hover()
+
+    hover()
+    expect(pill).to_have_count(0)
+    assert not fixture.bodies(endpoint)
+    # 从真实后台发送右键菜单的消息，不依赖操作系统菜单定位。
+    worker.evaluate("""async url => {
+      const tab = (await chrome.tabs.query({})).find(t => t.url === url);
+      await chrome.tabs.sendMessage(tab.id, {type:'TRANSLATE_IMAGE', imageUrl:url + '/diagram.png'});
+    }""", page.url)
+    expect(card).to_contain_text("图片译文样例")
+    assert fixture.bodies(endpoint)[0]["imageUrl"] == page.url + "/diagram.png"
+    page.keyboard.press("Escape")
+    toggle.check()
+    options.wait_for_function("""async () =>
+        (await chrome.storage.local.get('sip_ext_settings_v1')).sip_ext_settings_v1.showImageTranslateOnHover === true""")
+    page.mouse.move(2, 2)
+    page.locator("#diagram").hover()
+    expect(pill).to_be_visible()
+    page.reload()
+    hover()
+    expect(pill).to_be_visible()
+    assert len(fixture.bodies(endpoint)) == 1
+    pill.click()
+    expect(card).to_contain_text("图片译文样例")
+    assert len(fixture.bodies(endpoint)) == 2
+    page.keyboard.press("Escape")
+    page.locator("#diagram").hover()
+    expect(pill).to_be_visible()
+    toggle.uncheck()
+    expect(pill).to_have_count(0)
+    options.reload()
+    expect(toggle).not_to_be_checked()
+    options.close()
 
 
 def test_highlight(page, fixture, evidence):
@@ -652,9 +714,9 @@ def run(extension, evidence):
             worker = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
             assert worker.url.startswith("chrome-extension://")
             # 只向这次新建的扩展配置写入随机端口和合成令牌。跳过真实端口的自动发现。
-            set_settings(worker, fixture.origin)
             cdp = context.new_cdp_session(page)
             for stage, test in (
+                ("image hover opt-in, persistence and context menu message", lambda: test_image_hover(page, worker, fixture)),
                 ("second occurrence, input shortcut guard, and persisted highlight", lambda: test_highlight(page, fixture, evidence)),
                 ("highlight follows reflow and clears on scroll or SPA navigation", lambda: test_highlight_geometry(page, fixture, evidence)),
                 ("partial translation retry and original link", lambda: test_translation(page, evidence)),
