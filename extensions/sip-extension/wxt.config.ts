@@ -1,6 +1,6 @@
 /**
  * [INPUT]: WXT 根据目标浏览器选取入口。package.json 提供扩展版本。
- * [OUTPUT]: 为 Safari 非模块脚本标明 UTF-8 编码。按浏览器声明权限、命令、弹窗、图标倍率、网页可访问脚本和文楷字体。
+ * [OUTPUT]: Chrome 菜单标题直达商店。为 Safari 非模块脚本标明 UTF-8 编码。按浏览器声明权限、命令、弹窗、图标倍率、网页可访问脚本和文楷字体。
  * [POS]: Chrome 使用侧边栏。Safari 交给 WXT 转换为 MV2。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -60,6 +60,7 @@ export default defineConfig({
       ...(isSafari
         ? {}
         : {
+            homepage_url: "https://chromewebstore.google.com/detail/cfaabjcpibgdbmpnceiffbaicpkdgljk",
             side_panel: {
               default_path: "sidepanel.html",
             },

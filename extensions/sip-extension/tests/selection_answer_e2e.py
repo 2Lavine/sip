@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome MV3、临时浏览器和受控的回环事件流。
-[OUTPUT]: 验证记笔记入口、精简选文操作、原文笔记、Shift 连续换段和草稿恢复。验证按需请求、流式短答、复制、提示词、停止、Shift 和单词折叠。
+[OUTPUT]: 验证中外文保存提示、记笔记入口、精简选文操作、原文笔记、Shift 连续换段和草稿恢复。验证按需请求、流式短答、复制、提示词、停止、Shift 和单词折叠。
 [POS]: 从选区驱动真实扩展。仅对合成正文和临时配对提供回答。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -84,6 +84,7 @@ def test_notes(page, worker, fixture, evidence):
     card.get_by_role("button", name="记笔记", exact=True).click()
     expect(field).to_have_value("先记下变化，再写判断。\nTest")
     field.fill("下次做版本复盘时，把变更前后的例子放在一起。")
+    expect(card.get_by_text("原文、翻译一起存", exact=True)).to_be_visible()
     card.screenshot(path=evidence / "note.png")
     field.press("Control+Enter")
     expect(card.get_by_text("已保存到 Sip 笔记")).to_be_visible()
@@ -131,6 +132,7 @@ def test_notes(page, worker, fixture, evidence):
     note_button.click()
     expect(field).to_be_focused()
     expect(card.locator(".note-quote")).to_have_text(SHIFT_TEXT)
+    expect(card.get_by_text("原文、翻译一起存", exact=True)).to_be_visible()
     field.fill("这是第一段的笔记")
     card.get_by_role("button", name="保存到 Sip", exact=True).click()
     expect(card.get_by_text("已保存到 Sip 笔记")).to_be_visible()
@@ -176,6 +178,12 @@ def test_notes(page, worker, fixture, evidence):
     page.keyboard.press("Shift")
     expect(card.locator(".note-quote")).to_have_text("Another example")
     expect(field).to_have_value("")
+    chinese = "生活馈赠了许多意想不到的礼物。"
+    other.evaluate("(p, text) => p.textContent = text", chinese)
+    select_translated_range(other, 0, len(chinese))
+    page.keyboard.press("Shift")
+    expect(card.locator(".note-quote")).to_have_text(chinese)
+    expect(card.get_by_text("随原文一起保存", exact=True)).to_be_visible()
     print("PASS inline paragraph note, pinned follow, per-quote draft and typing protection")
 
 

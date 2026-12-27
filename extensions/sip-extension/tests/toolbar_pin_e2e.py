@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome MV3 产物、Playwright Chromium 和空白用户目录。
-[OUTPUT]: 实测侧栏注册、备用图解、提醒、双语试读、固定与取消、重载。
+[OUTPUT]: 核对 Chrome 识别的商店主页。实测侧栏注册、备用图解、提醒、双语试读、固定与取消、重载。
 [POS]: 只切换隔离配置中本扩展的工具栏开关。阻断外部连接。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -28,6 +28,8 @@ def run(extension, evidence):
         ctx.set_default_timeout(6500)
         try:
             worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+            homepage = worker.evaluate("async () => (await chrome.management.getSelf()).homepageUrl")
+            assert homepage == "https://chromewebstore.google.com/detail/cfaabjcpibgdbmpnceiffbaicpkdgljk"
             ext_id = urlsplit(worker.url).netloc
             base = f"chrome-extension://{ext_id}"
             url = base + "/welcome.html"

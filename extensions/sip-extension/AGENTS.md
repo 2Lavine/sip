@@ -5,7 +5,7 @@ README.md: 构建和安装双端扩展，说明悬浮球的开启和恢复、听
 package.json: 固定 markdown-it 与 highlight.js。声明扩展版本、Safari 构建修订号以及 Chrome、Safari 和 Node 测试入口。
 package-lock.json: 锁定 npm ci 的依赖版本和完整性摘要。
 tsconfig.json: 继承 WXT 类型，允许运行时导入 TypeScript 测试依赖。
-wxt.config.ts: 为 Safari 后台和内容脚本写入 UTF-8 BOM。允许网页抽屉加载随包的文楷。按浏览器声明权限和命令。只在 Chrome 声明侧边栏。
+wxt.config.ts: Chrome 工具栏右键标题指向 Sip 商店页。为 Safari 后台和内容脚本写入 UTF-8 BOM。允许网页抽屉加载随包的文楷。按浏览器声明权限和命令。只在 Chrome 声明侧边栏。
 src/entrypoints/: [浏览器入口](src/entrypoints/AGENTS.md)。连接网页、工具栏、原生侧边栏和后台。
 src/lib/: [扩展业务模块](src/lib/AGENTS.md)。负责正文、学习交互和本机桥接。
 public/about/: 随包分发与 Sip 桌面端一致的公众号与赞赏二维码（供关于页双卡片展示）。
@@ -15,10 +15,10 @@ public/reading-licenses.txt: 随包分发 Markdown 渲染与语法高亮依赖�
 public/icon/: 为浏览器提供 16 到 128 像素的橙底歪头猫。
 scripts/icons.mjs: 从 src/lib/sipMark.ts 导出图标并同步 Safari 引导图。只在更新图标时需要 librsvg。
 public/yt-hook.js: 从网页播放器向隔离内容脚本转发字幕数据。
-scripts/check-manifest.mjs: 校验 Safari 脚本编码标记。检查设置页与独立伴读窗入口。核对固定指南仅随 Chrome 打包。核对浏览器和 Safari 宿主的 manifest、工具栏倍率和 PNG 实际尺寸。
+scripts/check-manifest.mjs: 核对 Chrome 商店主页。校验 Safari 脚本编码标记。检查设置页与独立伴读窗入口。核对固定指南仅随 Chrome 打包。核对浏览器和 Safari 宿主的 manifest、工具栏倍率和 PNG 实际尺寸。
 scripts/package-chrome.mjs: 按固定顺序和时间戳打包 Chrome ZIP。
 scripts/package-safari.sh: 在支持的系统与 SDK 上验证内嵌脚本的原生消息回执。按版本和构建修订号生成宿主与扩展的统一构建号。核对桌面图标、引导图与 Safari 宿主。比对 WXT 产物与内嵌资源。显式选项启用公证或安装。
-scripts/build-chrome-fast.mjs: 基于 esbuild 的 Chrome MV3 增量快构器（热重构 ~12ms），支持 --watch / --if-stale / --check。
+scripts/build-chrome-fast.mjs: 同步 Chrome 商店主页。基于 esbuild 的 Chrome MV3 增量快构器（热重构 ~12ms），支持 --watch / --if-stale / --check。
 scripts/cdp-client.mjs: 零依赖 CDP WebSocket 客户端（Node 24 原生 WebSocket），供开发守护进程与控制 CLI 共用。
 scripts/chrome-dev.mjs: 常驻隔离 Chromium + 内置 Mock Sip 桥接/夹具服务 + 增量热重载守护进程。
 scripts/chrome-ctl.mjs: 零冷启直连常驻 Chromium 的控制 CLI（status / reload / open / eval / screenshot / stop）。
@@ -56,11 +56,11 @@ tests/youtubeTimeline.node.ts: 验证分屏、词级时间、译轨、单集链�
 tests/youtube_e2e.py: Chromium 模拟播放器与回环服务，核对切页、拖动、字号、保存和重试。
 tests/clipReceipt.node.ts: 验证新旧握手与连接失败。验证并发剪藏、原页重试和按已有编号打开。
 tests/companionShortcut.node.ts: 验证侧栏在命令回调内接收标签。覆盖 Safari 抽屉和失效标签。
-tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证侧栏路径、拼图、跳过、固定、试读与重载。
+tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证商店主页、侧栏路径、拼图、跳过、固定、试读与重载。
 tests/toolbarPin.node.ts: 覆盖升级、已固定、查询失败、提醒条件和 Safari 隔离。
 tests/icons_e2e.py: 从 Chromium 的扩展详情和弹窗检查图源。验证首屏操作、偏好折叠、默认隐藏、三种隐藏范围、站点恢复和写入失败重试。覆盖五档缩放、图标拖动、焦点和小窗边界。
 tests/command_shortcuts_macos.py: 只向临时 Chromium 发送原生组合键 ⌥⇧B 和 ⌥⇧S。核对伴读侧栏、原页回退与剪藏回执。
-tests/selection_answer_e2e.py: 检查记笔记入口、选文底栏、固定换段、草稿隔离、笔记增改和冲突。以受控事件流核对短答、复制、取消与模板。验证 Shift、字号和词典按需展开。
+tests/selection_answer_e2e.py: 检查中外文保存提示、记笔记入口、选文底栏、固定换段、草稿隔离、笔记增改和冲突。以受控事件流核对短答、复制、取消与模板。验证 Shift、字号和词典按需展开。
 tests/selection_keyboard_e2e.py: 整段笔记位于复制和保存之间。核对双击查词、拖选和禁用站点。核对移动、固定、关闭的顺序。用窄窗核验选文键盘焦点、批注草稿与滚动。
 tests/selection_recovery_e2e.py: 提供翻译夹具。验证翻译断网和重连、补译、过期写入和窄窗草稿。
 tests/selectionEngine.node.ts: 验证对比来源、选用译文、异步偏好写入与恢复。
