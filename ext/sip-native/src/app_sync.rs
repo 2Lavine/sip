@@ -1,9 +1,13 @@
 /**
  * [INPUT]: rss_unsubscribe 按本机源 ID 应用远端删除时间。depends on state::SipState, rss_db::{RssDb, PersonalFeed, HighlightItem, SyncedQiaomuOverride, SyncedArticleMeta}, webdav_client::SyncTransport, book_db::sha256_bytes, subcast_core::{db, model::Show, vocab}, rusqlite, serde_json, chrono
- * [OUTPUT]: 同步音频随听字幕开关。exports AppSyncScopes, AppSyncReport, sync_all_domains, clear_app_sync_marks, synced_settings_changed
+ * [OUTPUT]: 独立授权快捷提示词同步。同步音频随听字幕开关。exports AppSyncScopes, AppSyncReport, sync_all_domains, clear_app_sync_marks, synced_settings_changed
  * [POS]: Full-app multi-device synchronization engine in ext/sip-native syncing subscriptions, media shows, reading state/bookmarks, cross-modal highlights, FSRS vocabulary + known words, and AI reading memory (MEMORY.md) over zero-server SyncTransport (local cloud folder or WebDAV) with per-domain ETag fast-paths and conflict-free semantic merging
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+#[path = "prompt_sync.rs"]
+mod prompt_sync;
+#[path = "prompt_exchange.rs"]
+mod prompt_exchange;
 use crate::book_db::sha256_bytes;
 use crate::rss_db::{HighlightItem, PersonalFeed, SyncedArticleMeta, SyncedQiaomuOverride};
 use crate::state::SipState;
@@ -50,6 +54,8 @@ pub struct AppSyncScopes {
     pub memory: bool,
     #[serde(default = "default_true")]
     pub settings: bool,
+    #[serde(default)]
+    pub quick_prompts: bool,
 }
 
 impl Default for AppSyncScopes {
@@ -63,6 +69,7 @@ impl Default for AppSyncScopes {
             vocab: true,
             memory: true,
             settings: true,
+            quick_prompts: false,
         }
     }
 }
@@ -265,7 +272,8 @@ pub async fn sync_all_domains(
         || scopes.highlights
         || scopes.vocab
         || scopes.memory
-        || scopes.settings;
+        || scopes.settings
+        || scopes.quick_prompts;
     if !any_enabled {
         return Ok(AppSyncReport::default());
     }
@@ -323,6 +331,12 @@ pub async fn sync_all_domains(
         sync_settings(state, client, &mut marks, force, &mut report).await?;
     }
 
+    if scopes.quick_prompts {
+        let (changed, pushed) = prompt_exchange::run(state, client).await?;
+        report.settings_changed_local |= changed;
+        report.settings_synced |= changed || pushed;
+        report.any_pushed |= pushed;
+    }
     save_marks(state, &marks);
     Ok(report)
 }

@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 m5 提供本机朗读与音色用途。release059 预留 Mac 个人版说明。
+promptSync 与 release059 说明提示词同步及播客上下文。
 safariExtension 提供 Mac 内置扩展状态、入口和手动启用路径。
 pinterest 提供画板筛选、图库、登录和搜索操作。
 recall 和 imageAction 提供记忆、检索和图片操作文案。

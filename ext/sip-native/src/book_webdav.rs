@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on webdav_client::WebDavClient, book_db::{BookDb, BookItem, BookBookmark, BookChatSession, sha256_bytes, supported_book_format}, rss_db::{RssDb, HighlightItem}, state::SipState, chrono, serde_json
  * [OUTPUT]: exports WebDavConfig, WebDavStatus, WebDavSyncReport, webdav_get_status, webdav_get_status_with_detect, webdav_save_config, webdav_test_connection, webdav_sync_now, ensure_book_downloaded, and core merge/sync engine
- * [POS]: Bidirectional WebDAV book library synchronization engine syncing books, covers, progress, bookmarks, highlights, AI chats, and drafts with zero-conflict semantic merging and on-demand cloud downloads
+ * [POS]: 启用快捷提示词时单独检查移动端副本。 Bidirectional WebDAV book library synchronization engine syncing books, covers, progress, bookmarks, highlights, AI chats, and drafts with zero-conflict semantic merging and on-demand cloud downloads
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::app_sync::{self, AppSyncReport, AppSyncScopes};
@@ -961,8 +961,9 @@ pub async fn run_sync_with_client(
             || (now - cfg.last_remote_scan_at) >= REMOTE_SCAN_INTERVAL_MS);
     let app_local_dirty = app_sync::local_app_dirty(state, &cfg.scopes);
 
-    // Unified 1-HEAD fast path when both books and all enabled app domains are clean locally
+    // 手机只写自己的快捷提示词副本，不会改动书籍索引。
     if !force_scan
+        && !cfg.scopes.quick_prompts
         && !books_local_dirty
         && !app_local_dirty
         && !should_scan_remote_root

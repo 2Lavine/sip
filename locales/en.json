@@ -184,7 +184,12 @@
     "yuan": "知夏 · Stories, female",
     "qing": "晚宁 · Companion, female"
   },
+  "promptSync": {
+    "label": "Quick prompts"
+  },
   "release059": {
+    "podcast": "Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay.",
+    "prompts": "Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets.",
     "mac": "The private Mac test build reads aloud with M5 offline. Text stays on your Mac.",
     "voices": "Preview the same five voices in settings and the reader.",
     "buffer": "Read-ahead adapts to synthesis and playback speed. The model unloads when idle."

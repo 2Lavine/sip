@@ -1,11 +1,12 @@
 /**
  * [INPUT]: SIP_ACCENT、nsh 原语（Clipboard、openUrl）、Input、ArtToggle、SipButton、Icons 与 bookStore 的书籍云同步状态与接口。
- * [OUTPUT]: WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。
+ * [OUTPUT]: 快捷提示词单独选择，默认关闭。 WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。
  * [POS]: 书籍云同步配置卡片与后台调度钩子，支持「云盘文件夹（iCloud / 坚果云本地盘，免密码一键开启）」与「WebDAV（坚果云直达授权页 + 剪贴板填密 / NAS / Alist）」，已配置后默认收起表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { cleanup, Clipboard, effect, openUrl, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
+import { t } from "../utils/i18n";
 import { sipApi } from "../api/client";
 import { notify } from "../store/appStore";
 import {
@@ -163,6 +164,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
     vocab: true,
     memory: true,
     settings: true,
+    quickPrompts: false,
   });
 
   const hydrated = signal(false);
@@ -215,6 +217,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
       vocab: sc?.vocab !== false,
       memory: sc?.memory !== false,
       settings: sc?.settings !== false,
+      quickPrompts: sc?.quickPrompts === true,
     });
   }
 
@@ -927,6 +930,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
               ["vocab", "生词本与已认识词"],
               ["memory", "AI 阅读记忆"],
               ["settings", "阅读与界面设置"],
+              ["quickPrompts", t("promptSync.label")],
             ] as const
           ).map(([key, label]) => {
             const active = () => scopes()[key];
