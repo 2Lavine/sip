@@ -1,6 +1,6 @@
 """
 [INPUT]: 已构建的 Safari 网页产物和 Playwright WebKit。模拟两个浏览器窗口。
-[OUTPUT]: 验证无站点标记的 X 帖子从剪藏指令到入库请求。核对 256px 窄窗、系统组合键、方向键导航、跨页切换、草稿、跨窗口隔离、剪藏目标及独立窗口入口。
+[OUTPUT]: 验证 B 站字幕按钮的普通和全屏位置。验证无站点标记的 X 帖子从剪藏指令到入库请求。核对 256px 窄窗、系统组合键、方向键导航、跨页切换、草稿、跨窗口隔离、剪藏目标及独立窗口入口。
 [POS]: 只用内存网页和模拟的浏览器接口，不访问用户账户或外网。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
+from player_alignment import BILI_ROW, verify_bili_alignment
 
 FIXTURE = """
 window.active = 21;
@@ -57,6 +58,19 @@ window.browser = {
   }
 };
 """
+
+
+def verify_bili(page, root):
+    url = "https://www.bilibili.com/video/av1234"
+    html = f'<meta charset="utf-8"><main class="bpx-player-video-area"><video></video>{BILI_ROW}</main>'
+    page.route(url, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(url)
+    page.add_script_tag(path=root / "content-scripts/content.js")
+    button = page.locator("footer .sip-yt-entry")
+    expect(button).to_be_visible()
+    verify_bili_alignment(page)
+    button.click()
+    expect(page.locator(".sip-yt-settings")).to_be_visible()
 
 
 def verify_x_clip(page, root):
@@ -197,10 +211,11 @@ def main():
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         try:
+            verify_bili(page, root)
             verify_x_clip(page, root)
             verify(page, args.evidence)
             assert not errors, errors
-            print("WebKit：X 帖子剪藏、跨页草稿、跨窗隔离、剪藏来源、弹窗、快捷键和麦克风引导通过")
+            print("WebKit：B 站按钮居中、面板打开、X 帖子剪藏、跨页草稿、跨窗隔离、剪藏来源、弹窗、快捷键和麦克风引导通过")
         finally:
             if errors:
                 print(errors[:3])

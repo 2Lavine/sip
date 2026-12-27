@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 字幕控制器创建的播放器容器、字幕浮层和精简微岛控件。
- * [OUTPUT]: 三站字幕文字与极简微岛分层（180ms 悬停延迟、内联拖动手柄、字幕图标、AI 伴读暖橙按钮与状态感知退出胶囊），以及「🐱 双语」品牌控制栏胶囊样式。
+ * [OUTPUT]: B 站入口跟随右侧文字行高。三站字幕文字与极简微岛分层（180ms 悬停延迟、内联拖动手柄、字幕图标、AI 伴读暖橙按钮与状态感知退出胶囊），以及「🐱 双语」品牌控制栏胶囊样式。
  * [POS]: 集中维护字幕外观、微岛提示和品牌入口显隐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -306,6 +306,13 @@ export function ensureYtStyles(): void {
       min-height: 30px;
       line-height: 1;
       pointer-events: auto;
+    }
+    /* B 站控制栏下方留白。清晰度和倍速从顶端排版，普通行高 22px，全屏行高 32px。 */
+    .bpx-player-control-bottom-right > .sip-yt-entry[data-platform="bilibili"]:not(.floating) {
+      align-self: flex-start;
+      height: min(var(--bpx-control-line-height, 22px), 32px);
+      min-height: 0;
+      overflow: visible;
     }
     #movie_player .sip-yt-entry.ytp-button {
       display: inline-flex;

@@ -201,13 +201,15 @@ Chrome 和 Safari 的译图、划词和双语摘录卡片都可以拖动标题�
 - **独立窗口**　点工具栏 Sip →「独立窗口」。在原窗口切换标签，伴读会跟随当前网页。切回时可继续原来的提问。独立窗口按来源窗口打开，关掉原窗口时一并关闭。无法创建窗口时会尝试在网页内打开。
 - **权限**　只需允许访问想读的网站。若无法听写，请检查 Safari 的网站麦克风权限和系统设置中的麦克风权限。连接桌面端的入口在弹窗底部。
 
-用 `python3 tests/safari_companion_e2e.py` 检查 Safari 构建产物。需要 Playwright 与 WebKit。测试在 WebKit 中模拟扩展接口，覆盖不同宽度、跨页草稿和剪藏来源。Safari 网站授权、原生窗口和系统快捷键需在 Safari 中另验。
+Chrome 和 Safari 从同一提交生成。改动共用的播放器、弹窗或页面脚本后，在扩展目录运行 `npm run build:safari`，再用 `python3 tests/safari_companion_e2e.py` 检查 Safari 产物。B 站夹具会切换普通和全屏布局，对比双语按钮与清晰度、倍速的垂直中心。Mac 安装时由宿主重新构建和签名。更新 Chrome 固定目录不会更新已安装的 Safari。
+
+测试需要 Playwright 与 WebKit。测试在 WebKit 中模拟扩展接口，覆盖不同宽度、跨页草稿和剪藏来源。Safari 网站授权、原生窗口和系统快捷键需在 Safari 中另验。
 
 ## Safari 宿主
 
 桌面端通过仓库根目录的 `scripts/macos_safari.py` 构建并嵌入 `.appex`。下列独立宿主供单独调试。两者使用同一扩展标识符，避免同时安装。
 
-Safari 构建给后台和内容脚本加上 UTF-8 编码标记。macOS 与 SDK 均为 15.4 或更新版本时，打包脚本会在隔离的 WKWebExtension 中加载内嵌资源，检查扩展页能收到后台的设置回执。
+Safari 构建给后台和内容脚本加上 UTF-8 编码标记。macOS 与 SDK 均为 15.4 或更新版本时，打包脚本会在隔离的 WKWebExtension 中加载内嵌资源，检查后台设置回执和六项右键菜单的注册。
 
 同一扩展版本需要重新公证时，递增 `package.json` 中的 `safariBuildRevision`。宿主和插件共用构建号，例如 0.4.1 的第 1 次修订为 401.1。
 

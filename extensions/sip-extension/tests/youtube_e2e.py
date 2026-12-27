@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome 生产包。临时播放器页面与只接收测试视频的回环服务。
-[OUTPUT]: 验证「🐱 双语」品牌胶囊、5 图标极简微岛、Dark Glass 双页控制台（精学/样式）、快慢倍速与视频双向同步、拖动、剪藏与关停恢复。禁止发往日用书库。
+[OUTPUT]: 检查 B 站入口与相邻按钮对齐。验证「🐱 双语」品牌胶囊、5 图标极简微岛、Dark Glass 双页控制台（精学/样式）、快慢倍速与视频双向同步、拖动、剪藏与关停恢复。禁止发往日用书库。
 [POS]: 在独立 Chromium 通过真实内容脚本和后台验证 YouTube、B 站和 Netflix 的字幕入口、关停和恢复。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
 from reading_e2e import set_settings, TOKEN
+from player_alignment import BILI_ROW, verify_bili_alignment
 
 VIDEO = "https://www.youtube.com/watch?v=SiPTest0001"
 MEDIA = "/api/ext/media/transcribe-url"
@@ -46,13 +47,15 @@ def verify_shared_controls(page, ax_click, evidence):
         button = page.locator(".sip-yt-entry")
         page.mouse.move(100, 100)
         expect(page.locator(".sip-yt-entry.floating")).to_be_visible()
-        footer = f"""<footer class="{row}"><button data-uia="control-play-pause">Play</button>
+        footer = BILI_ROW if bili else f"""<footer class="{row}"><button data-uia="control-play-pause">Play</button>
         <div><button data-uia="control-audio-subtitle">CC</button></div></footer>"""
 
         def dock():
             page.evaluate("html=>document.querySelector('main').insertAdjacentHTML('beforeend',html)", footer)
             expect(page.locator("footer .sip-yt-entry")).to_have_count(1)
             expect(button).to_have_count(1)
+            if bili:
+                verify_bili_alignment(page)
 
         dock()
         expect(button).to_have_text("双语")

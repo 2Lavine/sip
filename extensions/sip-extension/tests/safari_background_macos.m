@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Safari MV2 构建目录。使用 macOS 15.4 以上的 WKWebExtension。
- * [OUTPUT]: 验证 WebKit 能加载真实后台脚本并回复设置请求。
+ * [OUTPUT]: 验证真实后台回复设置请求，检查选文菜单和网页开关的注册。
  * [POS]: 在临时副本中加入探针。使用独立的非持久上下文，不访问 Safari 用户资料。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,8 +21,8 @@ static void finish(BOOL passed, id detail) {
 static void checkReply(void) {
     [probe evaluateJavaScript:@"document.title" completionHandler:^(id result, NSError *error) {
         if (error || context.errors.count) finish(NO, error ?: context.errors);
-        if ([result isEqual:@"PASS"]) finish(YES, @"SIP_GET_SETTINGS");
-        if ([result isEqual:@"FAIL"]) finish(NO, @"未收到设置对象");
+        if ([result isEqual:@"PASS"]) finish(YES, @"设置与六项右键菜单");
+        if ([result isKindOfClass:NSString.class] && [result hasPrefix:@"FAIL"]) finish(NO, result);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
             checkReply();
         });
@@ -43,9 +43,18 @@ int main(int argc, const char **argv) {
         folder = temp;
         // -- 保留后台和清单原字节。只在临时目录加一个请求页。 --
         NSString *html = @"<!doctype html><meta charset='utf-8'><script src='probe.js'></script>";
-        NSString *js = @"browser.runtime.sendMessage({type:'SIP_GET_SETTINGS'}).then(r=>{"
-            "document.title=r&&typeof r==='object'&&typeof r.translateEngine==='string'?'PASS':'FAIL';"
-            "},()=>{document.title='FAIL'});";
+        // -- 菜单在 removeAll 的回调中注册。仅在临时上下文确认各项已存在。 --
+        NSString *js = @"(async()=>{"
+            "const r=await browser.runtime.sendMessage({type:'SIP_GET_SETTINGS'});"
+            "if(typeof r?.translateEngine!=='string') throw Error('未收到设置对象');"
+            "for(const id of ['sip-note','sip-process','sip-toolbar','sip-search-selection','sip-auto-toolbar','sip-floating-pill']){"
+            " for(let n=0;;n++){"
+            "   try{await browser.contextMenus.update(id,{enabled:true});break;}"
+            "   catch(e){if(n>=15)throw Error(id+' '+e);await new Promise(done=>setTimeout(done,100));}"
+            " }"
+            "}"
+            "document.title='PASS';"
+            "})().catch(e=>{document.title='FAIL '+e;});";
         if (![html writeToURL:[temp URLByAppendingPathComponent:@"probe.html"] atomically:YES encoding:NSUTF8StringEncoding error:&err]
             || ![js writeToURL:[temp URLByAppendingPathComponent:@"probe.js"] atomically:YES encoding:NSUTF8StringEncoding error:&err]) {
             finish(NO, err);

@@ -48,13 +48,14 @@ tests/siteAdapters.node.ts: 验证 X 两种帖子结构、元数据来源和连�
 tests/passage.node.ts: 核对署名、正文、公式去重和整页裸代码。验证重复引文定位、路径大小写、保留原文链接和正文清理。
 tests/companion_voice_e2e.py: 使用临时 Chromium、模拟识别服务和问答流式端口。核对选区替换、取消、切页、权限与手动提问。
 tests/companionWindow.node.ts: 验证窗口绑定、重复打开、麦克风引导、模型与抽屉回退。
-tests/safari_background_macos.m: WKWebExtension 在临时副本启动后台。用独立扩展页核对设置回执。
+tests/safari_background_macos.m: WKWebExtension 在临时副本启动后台。用独立扩展页核对设置回执和六项右键菜单。
 tests/floating_cards_e2e.py: 核对悬停译图偏好与右键入口。Chromium 和 WebKit 在合成网页中验证译图、划词与双语摘录的移动和固定。
-tests/safari_companion_e2e.py: WebKit 加载 Safari 产物。检查 X 帖子的剪藏内容。模拟标签切换。验证六种宽度、方向键、按键符号、剪藏来源和按页草稿。
+tests/safari_companion_e2e.py: WebKit 加载 Safari 产物。核对 B 站入口与原生文字中心线。检查 X 帖子的剪藏内容。模拟标签切换。验证六种宽度、方向键、按键符号、剪藏来源和按页草稿。
 tests/companion.node.ts: 核对记忆快捷操作和手动引用。验证抽屉换边时保留草稿。驱动侧栏和伴读按钮。验证对读与单句上下文隔离。核对抽屉的封闭影子树。验证跨页草稿、迟到应答、重试和笔记回链。
 tests/youtubeTimeline.node.ts: 验证分屏、词级时间、译轨、单集链接和剪藏回执。
 tests/popup_startup_e2e.py: 在隔离 Chromium 测量弹窗首屏绘制和按钮就绪。验证慢连接时立即翻译。
-tests/youtube_e2e.py: 验证 B 站与 Netflix 控制栏重建、关停后恢复和切集。Chromium 模拟播放器与回环服务，核对切页、拖动、字号、保存和重试。
+tests/player_alignment.py: 两端共用 B 站普通和全屏控制栏。对比三枚按钮的中心坐标。
+tests/youtube_e2e.py: 验证 B 站普通及全屏入口对齐。验证 B 站与 Netflix 控制栏重建、关停后恢复和切集。Chromium 模拟播放器与回环服务，核对切页、拖动、字号、保存和重试。
 tests/clipReceipt.node.ts: 验证右键菜单分组、来源与开关联动。验证新旧握手与连接失败。验证并发剪藏、原页重试和按已有编号打开。
 tests/companionShortcut.node.ts: 验证侧栏在命令回调内接收标签。覆盖 Safari 抽屉和失效标签。
 tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证商店主页、侧栏路径、拼图、跳过、固定、试读与重载。

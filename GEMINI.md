@@ -11,6 +11,12 @@ Native Shell (nsh 0.11.1) + TSX (Solid Signals) + Embedded WKWebView Book Engine
 6. 两仓共用 `~/.local/state/sip-work` 的进程锁。局部验证最多两份，每份 Cargo 4 路、NSH 2 路。全量回归、打包、安装和模拟器验收独占。缓存按平台和工具链隔离，禁止共享可写 runner。只清理自己确认闲置的临时目录。
 7. 验收报告列出提交、功能清单、通过及跳过项、设备、构建号、启动结果和未验证项。用户未明确要求时禁止对外发布。
 
+### Chrome 与 Safari 扩展同步
+
+- 两端共用 `extensions/sip-extension/src` 和 `package.json` 的版本。通用功能只改一处。按浏览器能力隔离侧栏、授权、商店和快捷键。Safari 保留网页抽屉与独立伴读窗口。
+- 扩展改动先在 Chrome 快速验证。按影响范围选测。只改扩展时跳过桌面全量回归和安装。共用入口或浏览器接口变更时，用同一提交的 Safari MV2 产物补测差异，步骤见 `extensions/sip-extension/README.md`。
+- 下一批 Mac 集成从干净主干通过 `scripts/macos_safari.py` 内嵌并核对扩展版本。Chrome 固定目录更新不会更新 Safari。禁止将 Chrome 产物直接复制到 Safari 或单独替换已签名的扩展。
+
 ### 桌面验收
 
 - 首次运行先用 `./scripts/prepare.sh`。主干使用 `./scripts/install-local.sh`。涉及 Rust 时附 `--verify-symbol <路由或字段>`，可重复。保留 PM-004 的双目录 runner、摘要、签名和权限检查。备份日用应用并沿用签名身份。启动后核对新增功能与连接。
