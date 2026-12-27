@@ -1,6 +1,6 @@
 /**
  * [INPUT]: threadLedger 将本地问题替换为持久化消息。AssistantStudy 提供两段对话、绘图请求和延迟麦克风回执。
- * [OUTPUT]: 核对问题保存前后的滚动锚点。在 macOS 和 Windows 验证原生窗口并截图。覆盖语义检索、来源回跳和图库菜单。验证上文绘图、历史切回、拒绝跨会话取材和首次允许后自动录音。
+ * [OUTPUT]: 核对首问前的建议卡与问题保存前后的滚动锚点。在 macOS 和 Windows 验证原生窗口并截图。覆盖语义检索、来源回跳和图库菜单。验证上文绘图、历史切回、拒绝跨会话取材和首次允许后自动录音。
  * [POS]: 覆盖学习助理的原生输入和请求边界。测试不调用外部模型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,6 +22,16 @@ test("对读问题入库后仍以发送时的行坐标返回，未排版时跳�
   expect(studyPositionAt(saved, positions, 228)).toEqual(anchor);
   expect(studyPositionAt(saved, positions, 265)).toEqual({ key: "u-tmp-1", offset: 25 });
   expect(studyPositionAt(saved, new Map(), 228)).toBeNull();
+});
+
+test("建议卡占据视口顶部时，首条问题保留与顶部的距离", () => {
+  const rows = [{ id: "question" }, { id: "answer" }];
+  const positions = new Map([["question", 340], ["answer", 460]]);
+  const saved = studyPositionAt(rows, positions, 34);
+  expect(saved).toEqual({ key: "question", offset: -306 });
+  expect(340 + saved!.offset).toBe(34);
+  expect(studyPositionAt(rows, positions, 0)).toEqual({ key: "question", offset: -340 });
+  expect(studyPositionAt(rows, positions, 470)).toEqual({ key: "answer", offset: 10 });
 });
 
 const options = { platform: "macos", width: 820, height: 740, locale: "zh-CN", storage: { "assistant.scenario": "session-image" } } as const;

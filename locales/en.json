@@ -181,7 +181,7 @@
     "safari": "Sip for Mac now includes the Safari extension. Open Safari Settings from Settings → Integrations to enable it. Drag or pin image translations, text lookups and bilingual excerpts.",
     "media": "Click the monitor icon on a podcast with timed captions to follow along while Sip is minimized. Hover to change the speed or text color. Thanks to @T-Programmer.",
     "sources": "Preview new sources in Discover, including BestBlogs AI Daily Brief, Cursor, Obsidian, JD Retail Tech and Fresh Air. Your subscriptions stay unchanged.",
-    "fluid": "Large groups open faster and highlights follow your selection. Long AI replies catch up faster after a pause. Fixed empty tooltips and enlarged the Windows icon. NSH 0.11.1 improves nested quotes and streamed code blocks.",
+    "fluid": "Large groups open faster and highlights follow your selection. Long AI replies catch up faster after a pause. Return from either source to the same spot in your discussion. Fixed empty tooltips and enlarged the Windows icon. NSH 0.11.1 improves nested quotes and streamed code blocks.",
     "cli": "The Mac CLI shares Sip’s engine, making the installer smaller. Scripts still work with the app closed. Thanks to @meritozh. We also fixed duplicate MCP tool names and stalled requests."
   },
   "release056": {
