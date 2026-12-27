@@ -1,6 +1,6 @@
 /**
  * [INPUT]: AssistantPersonaPicker 提供三位默认助理预览。assistant 保存选择并按编号上传本地头像。
- * [OUTPUT]: 首屏三选一即可开始阅读。切换保留各自的名字草稿。开始时只保存选中的名字。
+ * [OUTPUT]: 首屏默认选择小歪。三选一即可开始阅读。切换保留各自的名字草稿。开始时只保存选中的名字。
  * [POS]: 助理对话页首访卡。选择在开始阅读时生效。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -25,7 +25,7 @@ export function AssistantOnboarding(props: { compact: () => boolean }) {
   const initialId = () => {
     const active = assistantConfig().activePersonaId;
     const match = assistantPresets().find((p) => p.id === active);
-    return match ? match.id : assistantPresets()[0]?.id ?? "shiba-editor";
+    return match ? match.id : assistantPresets()[0]?.id ?? "cat-scholar";
   };
   const selected = signal(initialId());
   const names = signal<Record<string, string>>({});

@@ -1,5 +1,5 @@
 //! [INPUT]: 会话锁串行化索引切换、消息写入与任务取消。
-//! [OUTPUT]: 切换时生成摘要。旧目录按批补齐。switch_session 新建或恢复本机对话。目录只列有内容的历史。
+//! [OUTPUT]: 保留编号 0 给小歪，记住上次普通会话。切换时生成摘要。旧目录按批补齐。switch_session 新建或恢复本机对话。目录只列有内容的历史。
 //! [POS]: main 沿用旧文件。消息与摘录按会话隔离。偏好与阅读资料共享。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -28,6 +28,8 @@ pub(super) struct Entry {
 pub(super) struct Index {
     pub active: String,
     pub others: Vec<Entry>,
+    #[serde(default, rename = "returnSession", skip_serializing_if = "Option::is_none")]
+    pub return_session: Option<String>,
 }
 
 fn index_path(dir: &Path) -> PathBuf {
@@ -48,10 +50,11 @@ pub(super) fn read(dir: &Path) -> Result<Index> {
         Err(e) if e.kind() == ErrorKind::NotFound => Index {
             active: "main".into(),
             others: vec![],
+            return_session: None,
         },
         Err(e) => return Err(e.into()),
     };
-    for id in std::iter::once(&index.active).chain(index.others.iter().map(|row| &row.id)) {
+    for id in std::iter::once(&index.active).chain(index.others.iter().map(|row| &row.id)).chain(index.return_session.iter()) {
         ensure!(
             id == "main" || (1..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()),
             "Invalid assistant session"
@@ -129,7 +132,11 @@ pub fn switch_session(state: &SipState, payload: &Value) -> Result<Value> {
     let current = super::read_messages(&folder(dir, &index.active).join("messages.json"))?;
     let previous = entry(index.active.clone(), &current);
     let mut messages = current;
-    if target != index.active && !(target.is_empty() && previous.is_none()) {
+    // 普通会话使用纳秒编号。0 固定指向小歪，兼容旧版的纯数字校验。
+    if target != index.active && !(target.is_empty() && previous.is_none() && index.active != "0") {
+        if target == "0" {
+            index.return_session = Some(index.active.clone());
+        }
         if target.is_empty() {
             let id = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)?
@@ -140,15 +147,20 @@ pub fn switch_session(state: &SipState, payload: &Value) -> Result<Value> {
             messages.clear();
         } else {
             ensure!(
-                index.others.iter().any(|row| row.id == target),
+                target == "0" || index.others.iter().any(|row| row.id == target)
+                    || (index.active == "0" && index.return_session.as_deref() == Some(target)),
                 "Unknown session"
             );
             let path = folder(dir, target).join("messages.json");
+            if !index.others.iter().any(|row| row.id == target) && !path.try_exists()? {
+                atomic_write(&path, "[]")?;
+            }
             ensure!(path.is_file(), "Missing assistant messages");
             messages = super::read_messages(&path)?;
             index.active = target.to_owned();
             index.others.retain(|row| row.id != target);
         }
+        if index.active != "0" { index.return_session = None; }
         if let Some(row) = previous {
             index.others.push(row);
             index
@@ -170,6 +182,22 @@ mod tests {
     use super::super::{append_turn, begin_assistant_chat, clear_chat, get_state, update_config};
     use super::*;
     use crate::test_state::make_test_state;
+
+    #[test]
+    fn xiaowai_keeps_empty_return_slot_and_regular_persona() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path();
+        let state = make_test_state(dir);
+        let switch = |from: &str, target: &str| switch_session(&state, &json!({"from":from,"target":target}));
+        update_config(&state, &json!({"activePersonaId":"capybara-zen"}))?;
+        assert_eq!(switch("main","0")?["sessions"]["returnSession"], "main");
+        assert!(switch("0","12345").is_err());
+        append_turn(&state, &json!({"sessionId":"0","userContent":"请核对","assistantContent":"协作结论"}))?;
+        assert_eq!(switch("0","main")?["messages"], json!([]));
+        assert_eq!(super::super::load_config(dir).active_persona_id,"capybara-zen");
+        assert_eq!(switch("main","0")?["messages"][1]["content"], "协作结论");
+        Ok(())
+    }
 
     #[test]
     fn switch_isolates_messages_history_and_pending_turns() -> Result<()> {

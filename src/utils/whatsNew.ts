@@ -1,6 +1,6 @@
 /**
  * [INPUT]: i18n 提供四语说明。nsh/updater 提供运行包和外壳版本。updater 提供发布页地址。
- * [OUTPUT]: 0.5.9 记录播客伴读与提示词同步。记录 Mac 个人版 M5 试听与预读。0.5.8 说明 Safari 剪藏 X 帖子、媒体保留和来源核对。0.5.7 说明 Safari、桌面字幕、可选来源、长回复追平、对读回跳、交互修复、Mac CLI 与 MCP。changelogThrough 按版本筛选离线记录。安装提示和手动查看共用四语说明。
+ * [OUTPUT]: 0.5.9 记录播客伴读与提示词同步。记录 Mac 个人版 M5 试听与预读。0.5.9 保留四套配色与文章纸色说明。 0.5.9 说明小歪、协作与浏览器扩展入口。0.5.8 说明 Safari 剪藏 X 帖子、媒体保留和来源核对。0.5.7 说明 Safari、桌面字幕、可选来源、长回复追平、对读回跳、交互修复、Mac CLI 与 MCP。changelogThrough 按版本筛选离线记录。安装提示和手动查看共用四语说明。
  * [POS]: 设置页与 appStore 共用离线版本记录。热更缓存只覆盖匹配的更新提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

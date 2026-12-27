@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 用合成状态测试 Safari 跳转。固定简体中文。区分手动刷新和前台补查。用合成多款图标解锁与首次切换失败回执和模拟持久化验证选图。记录本机工具调用次数，不运行任何 CLI。真实启动接口与内存中模拟的本机 Agent（Claude Code 3 档 / OpenCode 30 档）及设置持久化。
+ * [INPUT]: 用合成端口和令牌验证连接码。用合成状态测试 Safari 跳转。固定简体中文。区分手动刷新和前台补查。用合成多款图标解锁与首次切换失败回执和模拟持久化验证选图。记录本机工具调用次数，不运行任何 CLI。真实启动接口与内存中模拟的本机 Agent（Claude Code 3 档 / OpenCode 30 档）及设置持久化。
  * [OUTPUT]: 为 SettingsRedesign.test.tsx 提供隔离的设置中心测试窗口。
  * [POS]: 验证大量模型折叠搜索、场景路由搜索与设置左栏全局搜索跳转。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -55,6 +55,11 @@ const MOCK_AGENTS: LocalAgentInfo[] = [
 ];
 
 let chosenIcon: AppIconId = "orange";
+sipApi.getMcpStatus = async () => ({
+  running: true, port: 42123, token: "fixture+code", endpointUrl: "http://127.0.0.1:42123/mcp",
+  configFile: "", tools: [], brainStats: { highlights: 0, articles: 0, books: 0 },
+});
+
 let safariOpens = 0;
 sipApi.safariExtension = async action => {
   if (action === "preferences") {

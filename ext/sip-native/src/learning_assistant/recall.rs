@@ -1,5 +1,5 @@
 //! [INPUT]: sessions 限定可访问目录。continuity 核对问答和隐私。semantic 只给候选排序。
-//! [OUTPUT]: 历史摘要、手动检索与本轮引用。回执保留原消息编号，不复制私密正文。
+//! [OUTPUT]: 自动检索排除私密对话。历史摘要、手动检索与本轮引用。回执保留原消息编号，不复制私密正文。
 //! [POS]: 本地摘要只用于导航。模型收到的旧对话均回查原始问答。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{
@@ -202,10 +202,13 @@ fn ranked(dir: &Path, question: &str, auto: bool) -> Result<Vec<Hit>> {
     if index.others.is_empty() {
         return Ok(Vec::new());
     }
+    let private = if auto { super::load_config(dir).private_sessions } else { Vec::new() };
+    if private.contains(&index.active) { return Ok(Vec::new()); }
     let q = Query::new(question);
     let mut entries = index
         .others
         .iter()
+        .filter(|e| !private.contains(&e.id))
         .map(|e| {
             let text = format!("{} {}", e.title, e.summary.as_deref().unwrap_or_default());
             (q.score(&text, false, false), e)

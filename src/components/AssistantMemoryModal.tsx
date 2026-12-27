@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 助理偏好、提醒配置、学习日志与本地 Markdown。复用阅读记忆分段和弹窗控件。
- * [OUTPUT]: 按来源打开对应页。保存时附记忆原文校验版本。单独设置过往学习记录的使用范围。保留本机输入框预测开关。提供兴趣录入、安静时段和提醒节奏。高级区域保留原 Markdown，保存时仅提交用户改动。
+ * [OUTPUT]: 可将当前对话设为私密，查看并清除搜索记录。按来源打开对应页。保存时附记忆原文校验版本。单独设置过往学习记录的使用范围。保留本机输入框预测开关。提供兴趣录入、安静时段和提醒节奏。高级区域保留原 Markdown，保存时仅提交用户改动。
  * [POS]: 学习助理的偏好与提醒入口。隔离每次开启的草稿，保护迟到的数据和并行写入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,8 @@ import { t } from "../utils/i18n";
 import { AssistantMemoryEntries } from "./AssistantMemoryEntries";
 import { SipButton } from "./SipButton";
 import { SipDialog, SipDialogFooter } from "./SipDialog";
+import { assistantSessionId } from "../store/assistant";
+import { xiaowaiSearches, clearSearches } from "../store/xiaowai";
 import { SipSwitch } from "./SipMotion";
 
 const tabs = [
@@ -75,6 +77,8 @@ export function AssistantMemoryModal() {
   const predictionDraft = signal<boolean | undefined>(undefined);
   const predictionOn = () => predictionDraft() ?? assistantPredictionsEnabled();
   const openedVersion = signal<string | undefined>(undefined);
+  const privateDraft = signal<boolean | undefined>(undefined);
+  const isPrivate = () => privateDraft() ?? assistantConfig().privateSessions?.includes(assistantSessionId()) ?? false;
   const crossDraft = signal<boolean | undefined>(undefined);
   const crossEnabled = () => historyEnabled() && (crossDraft() ?? assistantConfig().crossSessionEnabled ?? true);
   const historyDraft = signal<boolean | undefined>(undefined);
@@ -92,6 +96,7 @@ export function AssistantMemoryModal() {
     openedVersion.set(target?.version);
     tab.set(target?.kind === "profile" ? "user" : target?.kind === "rules" ? "heartbeat" : "memory");
     crossDraft.set(undefined);
+    privateDraft.set(undefined);
     advanced.set(target?.kind === "rules" ? "heartbeat" : null);
     files.set(null);
     topics.set({ more: "", less: "" });
@@ -145,6 +150,7 @@ export function AssistantMemoryModal() {
   async function save() {
     if (saving()) return;
     const patch: Parameters<typeof updateAssistantConfig>[0] = {};
+    if (privateDraft() !== undefined) { patch.sessionId = assistantSessionId(); patch.privateSession = isPrivate(); }
     if (crossDraft() !== undefined) patch.crossSessionEnabled = crossDraft();
     if (historyDraft() !== undefined) patch.learningHistoryEnabled = historyEnabled();
     if (enabledDraft() !== undefined) patch.heartbeatEnabled = heartbeatEnabled();
@@ -305,6 +311,23 @@ export function AssistantMemoryModal() {
               accessibilityLabel={t("recall.cross")} disabled={() => saving() || !historyEnabled()}
               onToggle={() => crossDraft.set(!crossEnabled())} />
           </View>
+          <View class="flex-row items-center gap-3 w-full min-w-0">
+            <View class="flex-1 min-w-0 gap-1">
+              <Text class={titleClass}>{t("xiaowai.private")}</Text>
+              <Text class={detailClass}>{t("xiaowai.privateHint")}</Text>
+            </View>
+            <SipSwitch testID="xiaowai-private" checked={isPrivate} accessibilityLabel={t("xiaowai.private")}
+              disabled={saving} onToggle={() => privateDraft.set(!isPrivate())} />
+          </View>
+          <If when={historyEnabled()}>
+            <View class="w-full gap-1">
+              <Text class={detailClass}>{t("xiaowai.local")}</Text>
+              <Text class={detailClass}>{xiaowaiSearches().join(" · ")}</Text>
+              <View class="flex-row">
+                <SipButton testID="xiaowai-clear" label={t("xiaowai.clear")} size="sm" variant="ghost" onPress={() => void clearSearches()} />
+              </View>
+            </View>
+          </If>
         </If>
         <If when={tab() === "memory" && !!files()}>
           <If when={!!openedVersion() && openedVersion() !== files()?.memoryVersion}>

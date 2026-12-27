@@ -1,6 +1,6 @@
 /**
  * [INPUT]: AssistantStudyChecks 保存图鉴与奖励截图。用旧版自动检查偏好验证新版本只接受手动操作。depends on expect, open, test from "nsh/test"
- * [OUTPUT]: 检查 Safari 搜索、用户授权和返回刷新。区分前台补查与手动刷新。在 macOS 和 Windows 验证原生窗口并截图。核对四种挑战进度、前后台切换、新图标提示队列、稍后、选用与重试。校验窄窗设置搜索和双击查词的键盘路径与落点。验证侧栏就地编辑。verifies collapsible searchable AgentModelSelector, searchable ScenarioPicker, and left-rail instant Settings Search navigation
+ * [OUTPUT]: 检查扩展排序、商店、配对与搜索展开。检查 Safari 搜索、用户授权和返回刷新。区分前台补查与手动刷新。在 macOS 和 Windows 验证原生窗口并截图。核对四种挑战进度、前后台切换、新图标提示队列、稍后、选用与重试。校验窄窗设置搜索和双击查词的键盘路径与落点。验证侧栏就地编辑。verifies collapsible searchable AgentModelSelector, searchable ScenarioPicker, and left-rail instant Settings Search navigation
  * [POS]: Regression suite for redesigned Sip Settings architecture & large model catalog UX
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -432,4 +432,65 @@ test("Safari · Windows 不显示 Safari 或调用 macOS 接口", async () => {
   await app.type("id:settings-search-input", "Safari");
   expect(app.shows("id:settings-search-hit-0")).toBe(false);
   expect(app.storage()["fixture.safariChecked"]).toBeUndefined();
+});
+
+test("浏览器扩展 · 主推 Sip，按平台排序，乔木剪藏可展开和收起", async () => {
+  using app = await open("./SettingsRedesign.tsx", {
+    platform: "macos", locale: "zh-CN", width: 1080, height: 760,
+  });
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-integrations");
+  await app.press("id:settings-nav-integrations");
+  await app.waitFor("id:settings-safari-open");
+  const chrome = app.layout("id:settings-chrome-card")!;
+  const safari = app.layout("id:settings-safari-card")!;
+  const clipper = app.layout("id:settings-clipper-card")!;
+  expect(chrome.y + chrome.height <= safari.y && safari.y + safari.height <= clipper.y).toBe(true);
+  expect(app.shows("id:clipper-open-store")).toBe(false);
+  expect(app.shows("id:clipper-card-copy-code")).toBe(false);
+  await shot(app, "browser-priority");
+  await app.press("id:clipper-toggle");
+  await app.waitFor("id:clipper-open-store");
+  await shot(app, "browser-expanded");
+  await app.press("id:clipper-toggle");
+  expect(app.shows("id:clipper-open-store")).toBe(false);
+});
+
+test("浏览器扩展 · 搜索定位到各自商店，复制本机连接码，文件夹返回首项", async () => {
+  using app = await open("./SettingsRedesign.tsx", {
+    platform: "windows", locale: "zh-CN", width: 1080, height: 720,
+  });
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-search-input");
+  async function search(query: string) {
+    await app.type("id:settings-search-input", query);
+    await app.waitFor("id:settings-search-hit-0");
+    await app.submit("id:settings-search-input");
+  }
+  await search("Chrome");
+  await app.waitFor("id:sip-chrome-open-store");
+  expect(app.shows("id:settings-safari-card")).toBe(false);
+  expect(app.shows("id:clipper-open-store")).toBe(false);
+  await app.press("id:sip-chrome-open-store");
+  await app.press("id:sip-chrome-copy-code");
+  const code = "sip://connect?url=http%3A%2F%2F127.0.0.1%3A42123&token=fixture%2Bcode";
+  await app.waitUntil(() => app.clipboard() === code);
+  await search("乔木剪藏");
+  await app.waitFor("id:clipper-open-store");
+  await app.press("id:clipper-open-store");
+  expect(app.openedUrls()).toEqual([
+    "https://chromewebstore.google.com/detail/cfaabjcpibgdbmpnceiffbaicpkdgljk",
+    "https://chromewebstore.google.com/detail/jniolfihillilkoajpnonlbkhfkiicoo",
+  ]);
+  await app.press("id:clipper-card-copy-code");
+  await app.waitFor("text:已复制连接码，打开 Chrome 乔木剪藏「设置 → Sip · 细品」粘贴即可");
+  expect(app.clipboard()).toBe(code);
+  await search("连接码");
+  await app.waitFor("id:sip-chrome-copy-code");
+  expect(app.shows("id:clipper-open-store")).toBe(false);
+  await app.press("id:settings-nav-folders");
+  await app.waitFor("id:folders-browser-extensions");
+  await app.press("id:folders-browser-extensions");
+  await app.waitFor("id:sip-chrome-open-store");
+  expect(app.shows("id:clipper-open-store")).toBe(false);
 });

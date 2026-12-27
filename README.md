@@ -72,11 +72,11 @@
 - **慢慢读长回答**。电子书伴读里上翻可暂停跟随。点会话栏右边的向上箭头看问题，向下箭头回到最新回答。
 - **顺着兴趣读下一篇**。在今日建议或五分钟选读里，点文章的心形「多看这类」。如果书库里有另一篇未读文章也写到了这段话的主题，原卡下方会直接显示原句和出处。比如读到候鸟，点「接着读『沿海湿地』」就能跳到另一篇讲潮水和觅食的段落。已连接模型时，点「对读两段」看看第二篇补充了什么。两篇都能单独看前后文、回原文。点「少推这类」减少相似推荐。在「偏好与提醒」里也可以写下主题、设置安静时段。
 
-## 用乔木剪藏保存网页和 X 书签
+## 在 Chrome 阅读网页
 
-1. 在同一台电脑上打开 Sip 0.4.1 或更高版本，安装或更新 [乔木剪藏](https://chromewebstore.google.com/detail/jniolfihillilkoajpnonlbkhfkiicoo) 至 1.20.0 或更高版本。若商店仍显示旧版，请等待新版上线。
-2. 在扩展设置中找到「Sip · 细品」，确认已配对，开启 X 书签同步。
-3. 在 X 点击收藏，看到保存提示后，在 Sip 中查看书签。也可以把网页和划线送入 Sip。关闭同步可停止后续自动保存。
+从 [Chrome 应用商店安装 Sip · 细品](https://chromewebstore.google.com/detail/cfaabjcpibgdbmpnceiffbaicpkdgljk)。在网页上点击扩展图标，就能双语对照、划词查义或打开 AI 伴读。
+
+打开桌面端，在扩展里点「连接本机 Sip」，即可把文章和划线保存到 Sip。若连接失败，在 Sip 的**设置 → 外部连接 → Sip · Chrome 扩展**复制连接码，再到扩展的「连接码」中粘贴并绑定。
 
 ## 在 Safari 阅读网页
 
@@ -88,6 +88,15 @@
 <summary>查看 Safari 工具栏里的翻译和伴读入口</summary>
 
 <img src="docs/images/safari-popup.png" width="340" alt="Safari 工具栏中的 Sip 弹窗，提供双语翻译、收藏、网页伴读和独立窗口">
+
+</details>
+
+<details>
+<summary>用乔木剪藏保存网页和 X 书签</summary>
+
+1. 在同一台电脑上打开 Sip 0.4.1 或更高版本，安装或更新 [乔木剪藏](https://chromewebstore.google.com/detail/jniolfihillilkoajpnonlbkhfkiicoo) 至 1.20.0 或更高版本。若商店仍显示旧版，请等待新版上线。
+2. 在扩展设置中找到「Sip · 细品」，确认已配对，开启 X 书签同步。
+3. 在 X 点击收藏，看到保存提示后，在 Sip 中查看书签。也可以把网页和划线送入 Sip。关闭同步可停止后续自动保存。
 
 </details>
 
@@ -205,10 +214,10 @@ Sip 是一款基于 **Native Shell（NSH 0.11.1）+ Rust** 的原生桌面 AI �
   <img src="docs/images/poster-forest.webp" width="23.5%" alt="墨绿书房 · 道德经金句海报">
 </p>
 
-### 跨模态学习统计、五套主题、全站云同步与本机 MCP
+### 跨模态学习统计、四套主题、全站云同步与本机 MCP
 
 - **知识食谱与学习生物钟**：自动把播客视频、电子书、文章博客、社交动态与生词复习汇成一份学习时间账本，展示沉浸时长、高频内容源、24 小时学习生物钟与 AI 学习画像。
-- **原生质感与多语言**：内置 **霜银琥珀 / 素纸纯墨 / 云石深靛 / 骨瓷朱印 / 雨霁天青** 5 套四字明暗主题（严格零左竖线与零悬停抖动），支持 **简体中文 / English / 繁體中文 / 日本語** 界面即时切换。
+- **原生质感与多语言**：内置 **霜银琥珀 / 素纸纯墨 / 云石深靛 / 骨瓷朱印** 4 套四字明暗主题（严格零左竖线与零悬停抖动），支持 **简体中文 / English / 繁體中文 / 日本語** 界面即时切换。
 - **全站多端云同步**：同时支持免密码本机云盘文件夹（iCloud / OneDrive / 坚果云本地盘）与 RFC 4918 WebDAV（格式 100% 互通），覆盖电子书、订阅分组、音视频节目、已读收藏、跨模态金句、生词本与 AI 阅读记忆 7 大数据域并支持按需开关。
 - **内嵌本机 MCP Server**：监听 `127.0.0.1:41937/mcp`（Streamable HTTP JSON-RPC 2.0，读写 Bearer 令牌分离），方便 Claude Code / Codex / Cursor 等工具直接检索与整理你的个人阅读资产。
 
@@ -410,9 +419,16 @@ Sip 自有代码使用 [AGPL-3.0-only](LICENSE)。第三方组件、字体、书
 
 **Keep captions on your desktop.** For a podcast with timed captions, click the monitor icon on the player. Drag the current lines to move them. Hover to control playback, change the speed, or pick a color.
 
+**Read in Chrome.** [Install Sip for Chrome](https://chromewebstore.google.com/detail/cfaabjcpibgdbmpnceiffbaicpkdgljk) to read bilingual pages, look up words and ask AI about a passage. Connect to the desktop app to save articles and highlights. For manual pairing, copy a connection code in Settings → Integrations → Sip for Chrome.
+
 **Read in Safari.** Sip for Mac 0.5.7 and later includes the Safari extension. In Sip, go to Settings → Integrations → Sip for Safari and open Safari Settings. Enable Sip, grant access to the sites you choose, then reload any open pages. Drag a translation card by its header, click the dots to switch sides, or pin it to keep it visible while you scroll.
 
-**Clip from Chrome.** Open Sip 0.4.1 or later and pair [Qiaomu Clipper](https://chromewebstore.google.com/detail/jniolfihillilkoajpnonlbkhfkiicoo) 1.20.0 or later in extension settings. Enable X bookmark sync to save new bookmarks locally. If the store lists an earlier version, wait for the update.
+<details>
+<summary>Save pages and X bookmarks with Qiaomu Clipper</summary>
+
+Open Sip 0.4.1 or later and pair [Qiaomu Clipper](https://chromewebstore.google.com/detail/jniolfihillilkoajpnonlbkhfkiicoo) 1.20.0 or later in extension settings. Enable X bookmark sync to save new bookmarks locally. If the store lists an earlier version, wait for the update.
+
+</details>
 
 **Set your lookup preference.** In Settings, search for “Double-click a word in a book” to pick the offline dictionary, quick translation or AI context. The word card remembers changes in both EPUB and PDF.
 
@@ -445,7 +461,7 @@ Sip 自有代码使用 [AGPL-3.0-only](LICENSE)。第三方组件、字体、书
 - **Ebooks & Academic PDFs.** Read EPUB, PDF, MOBI, AZW3, CBZ, TXT, and Markdown offline. PDFs offer four views (Original / Side-by-Side / Reflow / Translated), object-level dark mode preserving RGB images, hover citation previews, lossless annotated PDF export, and an optional 67MB local layout model. EPUBs add chapter-level inline bilingual reading, anchored lookup popovers, Read-Along audio sync, WeRead highlights, Calibre import, and bidirectional Kindle / KOReader sync.
 - **Source-Cited AI, Cards & Explainer Videos.** Chat alongside the text with `[S1]` clickable citations, collapsible `<think>` traces, interactive mindmap / SVG / HTML / Infographic artifacts, inline image generation, multi-ratio illustrated card decks, and pure-client 1080p AI explainer videos (6 palettes, TTS + ambient BGM ducking, VideoToolbox on macOS, WebView2 and FFmpeg on Windows). Route 9 AI workflows independently across local CLI agents (Claude Code, Codex, Kimi, Qwen, Antigravity) or cloud/local APIs (ChatGPT OAuth, DeepSeek, OpenRouter, Gemini, Ollama).
 - **Bilingual Mastery, Knowledge Hub & Posters.** Fast 6-engine free translation (Edge, Google, Google2, Yandex, DeepL Free) plus context-aware AI translation, 8-level difficult-word highlights, sentence grammar analysis, Word Atlas illustrated flashcards & spelling drills with AnkiConnect export, Active Recall pills, widescreen `⌘K` 4-way streaming search, and 48 offline Joka quote posters.
-- **Native Craft, Cloud Sync & Local MCP.** Five light/dark editorial themes, 4 UI languages (Simplified/Traditional Chinese, English, Japanese), cross-modal learning stats with a 24-hour clock, 7-domain sync over either local cloud-drive folders (iCloud / OneDrive / Nutstore) or WebDAV, and an embedded local MCP server (`127.0.0.1:41937/mcp`) with separated read/write Bearer tokens.
+- **Native Craft, Cloud Sync & Local MCP.** Four light/dark editorial themes, 4 UI languages (Simplified/Traditional Chinese, English, Japanese), cross-modal learning stats with a 24-hour clock, 7-domain sync over either local cloud-drive folders (iCloud / OneDrive / Nutstore) or WebDAV, and an embedded local MCP server (`127.0.0.1:41937/mcp`) with separated read/write Bearer tokens.
 
 Under **Settings → Reading, Bilingual & Export → Reading progress**, choose **Page footer**, **On scroll**, or **Hidden**. Select **Preview scroll** to try it. In articles, deep reads, and guides, click the percentage to jump to the top and click again to return.
 
