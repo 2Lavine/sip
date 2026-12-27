@@ -154,7 +154,10 @@ Release Notes 会直接展示在更新卡片和升级后的右下角「Sip 已�
 
 ### macOS 命令行验收
 
-Mac 整包只放 `Sip` 与轻量 `sip-cli`。两者须同架构。签名后用临时软链接调用本机架构的启动器。核验版本、用法错误、独立书库、MCP 回执与音频解码。交叉编译时先核对另一架构和签名。
+正式发版前保留已公证的日用应用时，运行 `./scripts/install-local.sh --check-only --verify-symbol sip_fetch_content`。
+它清理本地 runner，构建本机应用，验证产物和签名后停止。它保留日用版与 Safari 登记。最终安装另行复验过的公证包。
+
+Mac 整包只放 `Sip` 与轻量 `sip-cli`。两者须同架构。签名后用临时软链接调用本机架构的启动器。核验版本、用法错误、独立书库、MCP 工具去重、管道连续性与音频解码。交叉编译时先核对另一架构和签名。
 
 所有者从 main 手动派发 `copy-release-assets.yml`。计划 JSON 使用当前主干完整提交 `source`、Intel 版本镜像的附件编号 `asset` 与本机核验过的 `sha256`。附件和草稿编号都用整数。禁止传令牌或下载地址。
 

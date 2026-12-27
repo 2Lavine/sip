@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [INPUT]: release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码和可选的 --verify-symbol 参数。用 macos_sign.py 签名。
-# [OUTPUT]: 核对两个目录中最新 runner，编译 CLI 启动器后签名。复验两个程序的摘要与麦克风权限，再启动已安装的 Sip。
+# [OUTPUT]: --check-only 在签名验证后退出。核对两个目录中最新 runner，编译 CLI 启动器后签名。复验两个程序的摘要与麦克风权限，再启动已安装的 Sip。
 # [POS]: 默认临时签名。SIP_LOCAL_SIGN_IDENTITY 可沿用已装应用的签名身份。公证与发布由 release.sh 负责。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -euo pipefail
@@ -8,9 +8,14 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
+CHECK_ONLY=0
 VERIFY_SYMBOLS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --check-only)
+      CHECK_ONLY=1
+      shift
+      ;;
     --verify-symbol)
       if [[ $# -lt 2 || -z "${2:-}" ]]; then
         echo "❌ --verify-symbol 缺少符号名参数" >&2
@@ -20,7 +25,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      echo "用法: ./scripts/install-local.sh [--verify-symbol <symbol>]..."
+      echo "用法: ./scripts/install-local.sh [--check-only] [--verify-symbol <symbol>]..."
       exit 0
       ;;
     *)
@@ -96,6 +101,12 @@ PACKAGED_CLI="$APP_BUNDLE/Contents/MacOS/sip-cli"
 python3 -B scripts/macos_sign.py sign "$APP_BUNDLE" --identity "${SIP_LOCAL_SIGN_IDENTITY:-}"
 SIGNED_SHA="$(shasum -a 256 "$PACKAGED_BIN" | awk '{print $1}')"
 CLI_SHA="$(shasum -a 256 "$PACKAGED_CLI" | awk '{print $1}')"
+
+# 正式发版时继续使用已公证的日用版，直到公证归档通过复验。
+if [[ "$CHECK_ONLY" == 1 ]]; then
+  echo "✓ 本机验包通过，已保留当前安装和 Safari 扩展。"
+  exit 0
+fi
 
 echo "▶ 本机签名已验证，退出 Sip 并覆盖安装到 /Applications/Sip.app..."
 osascript -e 'quit app "Sip"' 2>/dev/null || true

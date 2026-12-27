@@ -104,7 +104,7 @@ pub enum Commands {
         command: export::VocabCommand,
     },
 
-    /// List or execute any of the 40 official Sip MCP capabilities directly
+    /// List or execute registered Sip MCP capabilities directly
     Cap {
         #[command(subcommand)]
         command: ops::CapCommand,

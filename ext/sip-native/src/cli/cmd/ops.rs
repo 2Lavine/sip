@@ -1,7 +1,7 @@
 /**
- * [INPUT]: crate::{APP_VERSION, capabilities, diagnostics, router, state::SipState}, content, resolver
- * [OUTPUT]: Off-runtime safe bridges (`run_capability_off_rt`, `run_rpc_off_rt`), `sip cap list/run`, `print_skill_doc`, deduplicated stdio `sip mcp` (40 official capabilities + `sip_fetch_content`), `sip rpc`, `sip doctor`
- * [POS]: Single-source-of-truth MCP ↔ CLI convergence layer for ext/sip-native/src/cli
+ * [INPUT]: capabilities 声明工具和权限。resolver 与 content 取正文。mcp_omni 提供分页。
+ * [OUTPUT]: 提供 cap、rpc、doctor、命令行指南和 stdio MCP。保留未分页调用的完整正文。
+ * [POS]: 复用应用能力。隔离运行时阻塞调用。协议消息独占标准输入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::cli::content::{acquire_content_bundle, AcquireOpts};
@@ -10,7 +10,7 @@ use crate::cli::output::Out;
 use crate::cli::resolver::resolve_target;
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
-use crate::{capabilities, diagnostics, router, state::SipState};
+use crate::{capabilities, diagnostics, mcp_omni, router, state::SipState};
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 use subcast_core::{ctx::NoopSink, settings};
@@ -32,7 +32,7 @@ pub struct RpcArgs {
 
 #[derive(Subcommand)]
 pub enum CapCommand {
-    /// List all 40 official Sip MCP/CLI capabilities
+    /// List registered Sip MCP/CLI capabilities
     List {
         /// Show read-only capabilities only
         #[arg(long)]
@@ -249,7 +249,7 @@ sip books search "Gödel" --source all
 sip books download <id> --source gutenberg --kindle
 ```
 
-### 5. Direct MCP Capability Parity (40 Tools, Zero Drift)
+### 5. List and Run MCP Tools
 ```bash
 sip cap list --json
 sip cap run sip_get_daily_briefing '{{"force": false}}'
@@ -261,21 +261,38 @@ sip mcp --write
     }
 }
 
-/// Complementary CLI-only tool exposed alongside the 40 official `capabilities.rs` tools.
-fn extra_cli_mcp_tools() -> Vec<Value> {
-    vec![json!({
-        "name": "sip_fetch_content",
-        "title": "Fetch Content Bundle",
-        "description": "CLI fast content waterfall returning subtitles/original text/Reddit thread enriched with notes, deep-read, guides, comments, and user highlights.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "target": { "type": "string", "description": "Episode (`Show:latest`, ID), Reddit/HN/social/web URL, article ID, or book ID" },
-                "no_enrich": { "type": "boolean", "default": false }
-            },
-            "required": ["target"]
-        }
-    })]
+// 普通 fetch 可从 stdin 读正文。stdio MCP 的输入流始终留给下一条协议消息。
+async fn fetch_stdio_content(state: &Arc<SipState>, args: &Value) -> Result<Value, CliError> {
+    let target = args["target"].as_str().unwrap_or("").trim();
+    if target.is_empty() || target == "-" {
+        return Err(CliError::usage("MCP 需要具体的内容目标。请提供链接、节目名、ID 或本地文件。"));
+    }
+    let resolved = resolve_target(state, target, false, true).await?;
+    let options = AcquireOpts {
+        no_enrich: args["no_enrich"].as_bool().unwrap_or(false),
+        omit_zh: args["include_zh"].as_bool() == Some(false),
+        ..Default::default()
+    };
+    let sink: Arc<dyn subcast_core::ctx::ProgressSink> = Arc::new(NoopSink);
+    let mut bundle = acquire_content_bundle(state, &resolved, &options, &sink).await?;
+
+    // 旧调用者直接取完整原文。显式分页或摘录时与 HTTP 共用切片规则。
+    if !["offset", "max_chars", "excerpt_mode"]
+        .iter()
+        .any(|key| args.get(*key).is_some())
+    {
+        return Ok(serde_json::to_value(bundle)?);
+    }
+    let (mode, offset, limit) = mcp_omni::fetch_page_options(args);
+    let (text, total, next, more) =
+        mcp_omni::format_text_slice(&bundle.primary_text, mode, offset, limit);
+    bundle.primary_text = text;
+    let mut result = serde_json::to_value(bundle)?;
+    result["offset"] = json!(offset.min(total));
+    result["totalChars"] = json!(total);
+    result["nextOffset"] = json!(next);
+    result["hasMore"] = json!(more);
+    Ok(result)
 }
 
 pub async fn run_mcp(state: &Arc<SipState>, args: McpArgs) -> Result<(), CliError> {
@@ -309,41 +326,18 @@ pub async fn run_mcp(state: &Arc<SipState>, args: McpArgs) -> Result<(), CliErro
             })),
             "notifications/initialized" | "notifications/cancelled" => None,
             "ping" => Some(json!({ "jsonrpc": "2.0", "id": id, "result": {} })),
-            "tools/list" => {
-                let mut tools = capabilities::mcp_tools_schema(args.write)
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default();
-                tools.extend(extra_cli_mcp_tools());
-                Some(json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": { "tools": tools }
-                }))
-            }
+            "tools/list" => Some(json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": { "tools": capabilities::mcp_tools_schema(args.write) }
+            })),
             "tools/call" => {
                 let name = params["name"].as_str().unwrap_or("");
                 let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
                 let call_res: Result<Value, String> = match name {
-                    "sip_fetch_content" => {
-                        let target = arguments["target"].as_str().unwrap_or("");
-                        let no_enrich = arguments["no_enrich"].as_bool().unwrap_or(false);
-                        match resolve_target(state, target, false, true).await {
-                            Ok(r) => {
-                                let sink: Arc<dyn subcast_core::ctx::ProgressSink> = Arc::new(NoopSink);
-                                acquire_content_bundle(
-                                    state,
-                                    &r,
-                                    &AcquireOpts { no_enrich, ..Default::default() },
-                                    &sink,
-                                )
-                                .await
-                                .and_then(|b| serde_json::to_value(b).map_err(Into::into))
-                                .map_err(|e| e.message)
-                            }
-                            Err(e) => Err(e.message),
-                        }
-                    }
+                    "sip_fetch_content" => fetch_stdio_content(state, &arguments)
+                        .await
+                        .map_err(|e| e.message),
                     _ => run_capability_off_rt(state, name, arguments, args.write)
                         .await
                         .map_err(|e| e.message),
