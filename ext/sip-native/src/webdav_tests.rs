@@ -1,6 +1,6 @@
 /**
  * [INPUT]: test_state 提供隔离数据库。同步测试共用 TEST_SYNC_LOCK，避免争用进程内同步标记。
- * [OUTPUT]: 验证独立书页授权与回读。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
+ * [OUTPUT]: 验证换目录时撤销书页和快捷提示词授权。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
  * [POS]: Test module included under #[cfg(test)] in book_webdav.rs
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1663,7 +1663,12 @@ fn reader_point_webdav_pair() -> anyhow::Result<()> {
         state.rt.block_on(webdav_sync_now(state,false))?;
     }
     assert_eq!(crate::page_points::rpc(other.book_db.lock().conn(),&json!({"url":link}))?["point"]["quote"],"桥上有风。");
+    let mut scopes = load_config(&other.book_db.lock()).scopes;
+    scopes.quick_prompts = true;
+    let saved = webdav_save_config(&other, &json!({"scopes": scopes}))?;
+    assert_eq!(saved["config"]["scopes"]["quickPrompts"], true);
     let changed=webdav_save_config(&other,&json!({"remoteDir":"/Private2"}))?;
+    assert_eq!(changed["config"]["scopes"]["quickPrompts"], false);
     assert_eq!(changed["config"]["scopes"]["pagePoints"],false);
     Ok(())
 }

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: depends on webdav_client::WebDavClient, book_db::{BookDb, BookItem, BookBookmark, BookChatSession, sha256_bytes, supported_book_format}, rss_db::{RssDb, HighlightItem}, state::SipState, chrono, serde_json
  * [OUTPUT]: 书页按设备交换。换目录撤销授权。播客听读随云盘同步，换目录清除授权。exports WebDavConfig, WebDavStatus, WebDavSyncReport, webdav_get_status, webdav_get_status_with_detect, webdav_save_config, webdav_test_connection, webdav_sync_now, ensure_book_downloaded, and core merge/sync engine
- * [POS]: 启用快捷提示词时单独检查移动端副本。 Bidirectional WebDAV book library synchronization engine syncing books, covers, progress, bookmarks, highlights, AI chats, and drafts with zero-conflict semantic merging and on-demand cloud downloads。Bidirectional WebDAV book library synchronization engine syncing books, covers, progress, bookmarks, highlights, AI chats, and drafts with zero-conflict semantic merging and on-demand cloud downloads
+ * [POS]: 换目录时撤销快捷提示词授权。启用时单独检查移动端副本。Bidirectional WebDAV book library synchronization engine syncing books, covers, progress, bookmarks, highlights, AI chats, and drafts with zero-conflict semantic merging and on-demand cloud downloads
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::app_sync::{self, AppSyncReport, AppSyncScopes};
@@ -412,6 +412,7 @@ pub fn webdav_save_config(state: &SipState, payload: &Value) -> Result<Value> {
         || cfg.local_folder != prev_local
     {
         if previous_target {
+            cfg.scopes.quick_prompts = false;
             cfg.scopes.page_points=false;
             cfg.scopes.podcast_continuity=false;
             cfg.scopes.podcast_lessons=false;

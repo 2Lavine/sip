@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-[INPUT]: check-build-cache.py 统一 NSH 和图标依赖。ci_runner.py 核验的主干回执、四语词典、两份相同提交的干净副本。
+[INPUT]: sip_work.py 与本机开发共用构建锁。check-build-cache.py 统一 NSH 和图标依赖。ci_runner.py 核验的主干回执、四语词典、两份相同提交的干净副本。
 [OUTPUT]: 并行进行三端备包与本机回归。限制 NSH 并发。测试仅发现隔离目录的工具。只在全部通过后记录可复验的清单。
 [POS]: 预备和发布均调用 release.sh。verify 只读复核，不能自行写入版本或公开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -216,7 +216,9 @@ def main(action, sha, target=None):
             == data["candidate"], "提交或版本与派发记录不符")
     env = environment()
     if action == "prepare":
-        prepare(data, env)
+        from sip_work import reserve
+        with reserve():
+            prepare(data, env)
     elif action == "verify":
         verify(data)
     elif action == "stage":

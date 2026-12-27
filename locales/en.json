@@ -1,13 +1,10 @@
 {
   "release059": {
-    "cat": "Click the sidebar cat to meet Xiaowai without losing your usual chat or draft.",
-    "memory": "Discover updates from your reading, listening and searches. Inspect sources, dismiss articles or exclude private chats.",
-    "team": "Ask two assistants to work in parallel while you read. Xiaowai compares their replies. Cancel at any time.",
-    "chrome": "Install Sip for Chrome from the Chrome Web Store via Settings → Integrations.",
-    "search": "Search settings for Chrome or connection code to find Sip’s installation and pairing options.",
-    "clipper": "Qiaomu Clipper starts collapsed. Expand it to install the extension or copy a connection code.",
-    "themes": "Preview four color palettes in Appearance.",
-    "article": "Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply."
+    "assistant": "Click the sidebar cat to meet Xiaowai without losing your usual chat or draft. Ask two assistants to work in parallel while you read. Xiaowai compares their replies. Cancel at any time.",
+    "books": "Find books by simplified or traditional Chinese, author pinyin and common English or Chinese names. Download the Gutenberg catalog on demand to search offline and see each edition’s language.",
+    "podcast": "Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets.",
+    "progress": "Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder.",
+    "paper": "Preview four color palettes in Appearance. Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply."
   },
   "xiaowai": {
     "open": "Open Xiaowai",
@@ -224,13 +221,6 @@
   "promptSync": {
     "label": "Quick prompts"
   },
-  "release059": {
-    "podcast": "Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay.",
-    "prompts": "Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets.",
-    "mac": "The private Mac test build reads aloud with M5 offline. Text stays on your Mac.",
-    "voices": "Preview the same five voices in settings and the reader.",
-    "buffer": "Read-ahead adapts to synthesis and playback speed. The model unloads when idle."
-  },
   "gutenbergShelf": {
     "heading": "Gutenberg picks",
     "tab": "Public domain",
@@ -273,14 +263,6 @@
     "update": "Update catalog",
     "building": "Downloading and indexing…",
     "failed": "Could not update the catalog. Check your connection and disk space and try again."
-  },
-  "release059": {
-    "progress": "Resume the same episode on Mac, iPhone or iPad.",
-    "study": "Reuse matching transcripts, translations and study notes through a private folder.",
-    "lesson": "Enable Q&A separately and review the latest exchange before adding it to an episode.",
-    "names": "Find books by simplified or traditional Chinese, author pinyin and common English or Chinese names.",
-    "catalog": "Download the Gutenberg catalog on demand to search offline and see each edition’s language.",
-    "aliases": "When a book search has no matches, a connected DeepSeek Flash account can suggest alternate titles."
   },
   "readerV2": {
     "pages": "Reading positions across devices",

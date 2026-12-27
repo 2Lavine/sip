@@ -1,6 +1,8 @@
 # scripts/
 > L2 | Parent: ../AGENTS.md
 
+sip_work.py - 以进程锁限制两仓并发。隔离测试目录。打包与安装前检查 Git 主干。
+test-sip-work.py - 临时 Git 仓库和命令替身核对排队、选测和过期构建拦截。
 verify-gutenberg.py: 用官方 RDF 归档检查五百个书号、标题、语种、许可标记和 EPUB 元数据。
 pack-book-search.py: 校验 Unicode 17.0 Unihan.zip 并重建简繁拼音表。
 perf-baseline.sh: 用合成数据复核查询计划，按需写入基准报告。
@@ -13,7 +15,7 @@ sip_m5.mm: 独立进程核对权重，从标准输入读取正文，返回 WAV�
 M5Install.inc: 固定 0718f4d8 文件清单。安装时断点续传、自动换源并逐文件核对。
 M5Model.inc: 与移动版共用分词、音色提示和三张推理图。
 M5-NOTICE.txt: ONNX Runtime 与 M5 模型许可，随私人安装包放入 Resources。
-install-local.sh: SIP_M5_KIT 指向含 M5.zip 的私有目录时编入 M5。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。本机安装先清理旧缓存。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
+install-local.sh: 编译与安装独占队列。退出前复验主干。SIP_M5_KIT 指向含 M5.zip 的私有目录时编入 M5。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。本机安装先清理旧缓存。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
 agent-startup-probe.rs: Windows CI 使用隔离程序记录助手是否被启动。只记动作类别和控制台状态。
 check-mcp.py: 从应用清单核对 MCP 初始化返回的版本。用隔离资料目录验证 480 次本机 MCP POST。覆盖长短连接、分段、分块、读写令牌和未鉴权请求。
 prepare-linux-appimage.sh: 核对固定打包工具与运行时的公开摘要。为 NSH 提供工具包装器。
@@ -23,7 +25,7 @@ check-video-pair.py: 运行 `python3 scripts/check-video-pair.py A.mp4 B.mp4`。
 test-video-pair.py: 用合成片检验时基换算、缺声与变调。验证静帧只产生复看建议。
 ci_dispatch.py: 从主干 Git 树确定下个补丁。记录两端任务编号。初次查询缺字段时只重读原编号。只取消过时的自动候选。
 ci_runner.py: 更新时等待旧服务退出并复核登录服务。客户端只接收所有者的主干回执。临时读取失败按原编号重试。隔离测试与打包副本。备包与人工公开互斥。
-ci_candidate.py: 构建前对齐 NSH 依赖。同一提交并行测试和打包。NSH 同时运行四个测试文件。仅允许测试目录的本机助手。按四语离线说明生成候选。通过验收后才委托 release.sh 预传。
+ci_candidate.py: 主干测试与预备包共用一个独占时段。构建前对齐 NSH 依赖。同一提交并行测试和打包。NSH 同时运行四个测试文件。仅允许测试目录的本机助手。按四语离线说明生成候选。通过验收后才委托 release.sh 预传。
 ci_verify.py: 核验三端任务、版本、架构、签名、公证和文件清单。复验签名缓存与已分发基准。
 verify-update.rs: 用客户端实际依赖选择并还原差分。ci_verify.py 比对完整签名归档。
 ci_draft.py: 记录私有草稿编号与摘要。只刷新自有的同版草稿。明确发版后同时写入版本标签和提交。核对后登记正式草稿。

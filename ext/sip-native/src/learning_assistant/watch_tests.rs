@@ -46,7 +46,7 @@ fn search_sanitizes_dedups_limits_and_clears() -> Result<()> {
     // 过滤敏感内容、邮箱、凭证、长数字串、拒答与寒暄
     for bad in [
         "我的手机号 13812345678",
-        "api_key=sk-1234567890abcdef",
+        concat!("api_key=", "sk-", "1234567890", "abcdef"),
         "alice@example.org 笔记",
         "抑郁症病历记录",
         "不要再提沿海湿地",

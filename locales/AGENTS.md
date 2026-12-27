@@ -1,18 +1,19 @@
 # locales/
 > L2 | Parent: ../AGENTS.md
 
-m5 提供本机朗读与音色用途。release059 预留 Mac 个人版说明。
-promptSync 与 release059 说明提示词同步及播客上下文。
+m5 提供本机朗读与音色用途。
+release059 提供小歪、搜书、伴读、接续和配色五项更新说明。
+promptSync 说明提示词同步及播客上下文。
 readerV2 提供限时阅读、接续原句、回顾与授权说明。
-podcastRelay 和 release059 说明听读交换与问答确认。
+podcastRelay 说明听读交换与问答确认。
 safariExtension 提供 Mac 内置扩展状态、入口和手动启用路径。
 pinterest 提供画板筛选、图库、登录和搜索操作。
 recall 和 imageAction 提供记忆、检索和图片操作文案。
 iconShelf 提供六款图标、挑战条件和解锁提示。
 media 提供桌面字幕的播放、调色、倍速和关闭提示。
-release059 和 xiaowai 提供小歪、线索依据、私密会话与协作进度与浏览器扩展入口。
+xiaowai 提供小歪、线索依据、私密会话与协作进度。
 gutenbergShelf 提供书城分类、筛选和下载文案。
-bookSearch 和 release059 提供书目下载、检索、语言与更新说明。
+bookSearch 提供书目下载、检索、语言与更新说明。
 release058 说明 X 帖子、媒体保留与来源核对。
 release057 说明 Safari、播客桌面字幕、可选来源、长回复追平、对读回跳、交互修复、Mac 命令行与 MCP。
 release056 提供图标、会话、图解、订阅和剪藏说明。
