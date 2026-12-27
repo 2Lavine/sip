@@ -1,9 +1,10 @@
 """
 [INPUT]: 已构建的 Safari 网页产物和 Playwright WebKit。模拟两个浏览器窗口。
-[OUTPUT]: 核对 256px 窄窗、系统组合键、方向键导航、跨页切换、草稿、跨窗口隔离、剪藏目标及独立窗口入口。
+[OUTPUT]: 验证无站点标记的 X 帖子从剪藏指令到入库请求。核对 256px 窄窗、系统组合键、方向键导航、跨页切换、草稿、跨窗口隔离、剪藏目标及独立窗口入口。
 [POS]: 只用内存网页和模拟的浏览器接口，不访问用户账户或外网。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
+import json
 from argparse import ArgumentParser
 from pathlib import Path
 from urllib.parse import urlparse
@@ -43,7 +44,7 @@ window.browser = {
   storage: {local:{get: async () => ({}),set: async () => {}},onChanged:{addListener:()=>{}}},
   runtime: {
     getURL: path => "safari-web-extension://sip/" + path,
-    getManifest: () => ({manifest_version:2,version:'0.4.1'}),
+    getManifest: () => (__TEST_MANIFEST__),
     onMessage: { addListener: fn => { onMessage=fn; } },
     sendMessage: async m => {
       sent.push([0,m]);
@@ -56,6 +57,44 @@ window.browser = {
   }
 };
 """
+
+
+def verify_x_clip(page, root):
+    # 在 Safari 产物中走工具栏使用的消息。合成页面不加载远程脚本或媒体。
+    url = "https://x.com/reader/status/12345"
+    html = """<meta charset="utf-8"><main>
+      <article><a href="/reader"><div dir="auto">读者</div></a>
+        <div dir="auto" lang="zh"><span>正文第一行
+
+第二段</span></div>
+        <video poster="https://pbs.twimg.com/amplify_video_thumb/1/img/cover.jpg"></video>
+        <a href="/reader/status/12345" aria-current="page">今天</a>
+        <form><div dir="auto" lang="zh">草稿</div></form></article>
+      <article><a href="/other/status/99">刚刚</a><div dir="auto" lang="zh">路人回复</div></article>
+    </main>"""
+    page.route(url, lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"))
+    page.goto(url)
+    page.evaluate("""() => {
+      window.listeners = [];
+      browser.runtime.onMessage.addListener = fn => listeners.push(fn);
+      browser.runtime.sendMessage = async msg => {
+        sent.push([0, msg]);
+        return msg.type === 'SIP_CLIP_INGEST' ? {ok:true,articleId:'test-x'} : {ok:false};
+      };
+    }""")
+    page.add_script_tag(path=root / "content-scripts/content.js")
+    page.wait_for_function("listeners.length > 0")
+    result = page.evaluate("""async () => {
+      for (const listener of listeners) {
+        const reply = listener({type:'CLIP_PAGE_WITH_RECEIPT', sourceUrl:location.href}, {}, () => {});
+        if (reply !== undefined) return await reply;
+      }
+    }""")
+    assert result and result.get("articleId") == "test-x", result
+    clip, = page.evaluate("sent.filter(([,m])=>m.type==='SIP_CLIP_INGEST').map(([,m])=>m.page)")
+    assert clip["url"] == url and clip["author"] == "读者 (@reader)"
+    assert clip["clipScope"] == "article" and "正文第一行<br><br>第二段" in clip["html"]
+    assert "cover.jpg" in clip["html"] and "路人回复" not in clip["html"] and "草稿" not in clip["html"]
 
 
 def verify(page, evidence):
@@ -138,6 +177,8 @@ def main():
     parser.add_argument("--webkit", type=Path)
     args = parser.parse_args()
     root = args.extension.resolve()
+    manifest = json.loads((root / "manifest.json").read_text())
+    assert manifest["manifest_version"] == 2
 
     def local_only(route):
         url = urlparse(route.request.url)
@@ -152,13 +193,14 @@ def main():
         page = browser.new_page(viewport={"width": 436, "height": 760}, locale="zh-CN")
         page.set_default_timeout(5000)
         page.route("**/*", local_only)
-        page.add_init_script(FIXTURE)
+        page.add_init_script(FIXTURE.replace("__TEST_MANIFEST__", json.dumps(manifest)))
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         try:
+            verify_x_clip(page, root)
             verify(page, args.evidence)
             assert not errors, errors
-            print("WebKit：跨页草稿、跨窗隔离、剪藏来源、弹窗、快捷键和麦克风引导通过")
+            print("WebKit：X 帖子剪藏、跨页草稿、跨窗隔离、剪藏来源、弹窗、快捷键和麦克风引导通过")
         finally:
             if errors:
                 print(errors[:3])

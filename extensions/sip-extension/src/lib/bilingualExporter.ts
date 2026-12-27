@@ -1,11 +1,11 @@
 /**
- * [INPUT]: 当前页正文和原文、译文节点。clipMetadata 核对文章署名和时间。siteAdapters 处理 X / 微信公众号 / 知乎等高频站点。
+ * [INPUT]: 当前页正文和原文、译文节点。站点适配器核对剪藏选区和摘要。clipMetadata 核对文章署名和时间。siteAdapters 处理 X / 微信公众号 / 知乎等高频站点。
  * [OUTPUT]: 剪藏标记正文范围并附上首发信息（站点适配器可附带 videoUrl / cover / xThreadReplies）。整页剪藏补全预格式代码。公式只保留一份表达式。伴读只读原文。双语朗读按段读取已完成的译文。打印与 EPUB 保留已完成的翻译。
  * [POS]: 统一正文提取，清理导航和扩展浮层，不改原页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { clipMetadata } from "./clipMetadata.ts";
-import { extractSiteClip, findSiteReadingRoot, type XThreadReply } from "./siteAdapters/index.ts";
+import { extractSiteClip, findSiteReadingRoot, type SiteClipResult } from "./siteAdapters/index.ts";
 import { sendBgMessage } from "./storage.ts";
 import type { EpubExportResponse } from "./types.ts";
 
@@ -114,35 +114,17 @@ function completeLinks(clone: HTMLElement): void {
   }
 }
 
-export function buildCleanBilingualHtml(mode: "original" | "bilingual" = "bilingual"): {
-  title: string;
-  author: string;
+export function buildCleanBilingualHtml(mode: "original" | "bilingual" = "bilingual"): SiteClipResult & {
   url: string;
-  html: string;
   clipScope?: "article";
-  published?: string;
-  siteName?: string;
-  videoUrl?: string;
-  cover?: string;
-  xThreadReplies?: XThreadReply[];
 } {
   if (mode === "original") {
     const selection = window.getSelection?.();
     const selected = selection?.anchorNode;
     const selEl = selected?.nodeType === 1 ? selected as Element : selected?.parentElement;
     const activeArticle = selected && !selection?.isCollapsed ? selEl?.closest("article") : null;
-    const siteRoot = findSiteReadingRoot(document, location.href);
-    const selectingOtherArticle = !!activeArticle && (!siteRoot || (activeArticle !== siteRoot && !siteRoot.contains(activeArticle)));
-    if (!selectingOtherArticle) {
-      const siteClip = extractSiteClip(document, location.href);
-      if (siteClip) {
-        return {
-          ...siteClip,
-          url: location.href,
-          clipScope: "article",
-        };
-      }
-    }
+    const siteClip = extractSiteClip(document, location.href, activeArticle);
+    if (siteClip) return { ...siteClip, url: location.href, clipScope: "article" };
   }
   const source = readingRoot();
   const clone = cloneWithShadowDom(source);

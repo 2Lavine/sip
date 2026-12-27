@@ -1,6 +1,6 @@
 /**
  * [INPUT]: X、微信公众号、知乎的合成网页 DOM Fixture。
- * [OUTPUT]: 验证 siteAdapters 精准提取 X 主帖+连续自回复、还原公众号语义排版、清理知乎直答注入链与赞同数，且均不改动原网页 DOM。
+ * [OUTPUT]: 核对两套 X 页面、同帖元数据与连续自回复、还原公众号语义排版、清理知乎直答注入链与赞同数，且均不改动原网页 DOM。
  * [POS]: 站点剪藏适配器离线单测（memory DOM via linkedom）。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -84,6 +84,152 @@ test("X 帖子适配器提取主帖与同作者连续自回复，过滤他人评
 
   assert.equal(cleanSiteDocumentTitle(url, "(3) X 上的 向阳乔木：“你好” / X"), "X 上的 向阳乔木：“你好”");
   assert.equal(doc.body.innerHTML, before);
+});
+
+test("Safari 的 X 视频帖没有测试标记和 time。只保留主帖正文、换行与视频封面", () => {
+  const url = "https://x.com/reader/status/12345";
+  const doc = setPage(url, `<html><head><title>(2) 帖子 / X</title>
+    <meta property="og:url" content="${url}">
+    <meta property="article:published_time" content="2026-12-27T00:23:15.000Z">
+    <meta property="og:description" content="只有摘要">
+    </head><body><main>
+      <article><a href="/reader"><img alt="@reader" src="https://pbs.twimg.com/profile_images/1/a.jpg"></a>
+        <a href="/reader"><div dir="auto">读者</div></a><a href="/reader"><span dir="ltr">@reader</span></a>
+        <div dir="auto" lang="zh"><span>第一段。\n\n第二段。\n\n第三段。\n\n第四段。</span></div>
+        <div role="group"><video poster="https://pbs.twimg.com/amplify_video_thumb/1/img/cover?format=webp&amp;name=medium" src="blob:https://x.com/local"></video>00:51</div>
+        <span>由 AI 生成</span>
+        <a href="/reader/status/12345" aria-current="page">16:23 · 12月26日</a>
+        <a href="/reader/status/12345/analytics">5,573 浏览</a>
+        <form><div lang="zh" dir="auto">未发表的草稿</div></form>
+      </article>
+      <article><a href="/other/status/45">10 分钟</a><div lang="zh" dir="auto">其他回复</div></article>
+    </main></body></html>`);
+  const before = doc.body.innerHTML;
+  const saved = buildCleanBilingualHtml("original");
+  assert.match(saved.html, /第一段。<br><br>第二段。<br><br>第三段。<br><br>第四段。/);
+  assert.equal(saved.title, "第一段。");
+  assert.equal(saved.author, "读者 (@reader)");
+  assert.equal(saved.published, "2026-12-27T00:23:15.000Z");
+  assert.equal(saved.url, url);
+  assert.equal(saved.clipScope, "article");
+  assert.match(saved.html, /amplify_video_thumb\/1\/img\/cover/);
+  assert.doesNotMatch(saved.html, /blob:|profile_images|草稿|其他回复|摘要|生成|00:51|浏览/);
+  assert.equal(doc.body.innerHTML, before);
+});
+
+test("X 混排时用原帖编号排除引用和外站链接，只接上同作者的连续自回复", () => {
+  setPage("https://mobile.twitter.com/i/web/status/77?lang=zh", `<html><body><main>
+    <article data-testid="tweet"><div data-testid="tweetText">上文<a href="/a/status/77">引用原帖</a></div>
+      <a href="https://example.com/a/status/77"><time>外站</time></a>
+      <a href="/b/status/70"><time>昨天</time></a></article>
+    <article><a href="/a"><span dir="ltr">@a</span></a><a href="/a/status/77" aria-current="page">今天</a>
+      <div dir="auto" lang="zh">主帖 <a href="/topics">链接</a><img alt="👍" src="https://abs.twimg.com/emoji/v2/72x72/1f44d.png"></div>
+      <img src="https://pbs.twimg.com/media/image?name=small" alt="原图">
+      <div role="link" tabindex="0"><div dir="auto" lang="en">引用卡片</div></div>
+      <div hidden><div dir="auto" lang="zh">隐藏翻译</div></div></article>
+    <article role="none"><a href="/a">@a</a><a href="/a/status/78">刚刚</a>
+      <div lang="zh" dir="auto">作者补充</div></article>
+    <article><a href="/b">@b</a><a href="/b/status/79">刚刚</a><div lang="zh" dir="auto">他人评论</div></article>
+    <article><a href="/a">@a</a><a href="/a/status/80">刚刚</a><div lang="zh" dir="auto">不连续</div></article>
+    </main></body></html>`);
+  const saved = buildCleanBilingualHtml("original");
+  assert.match(saved.html, /主帖 <a href="https:\/\/mobile.twitter.com\/topics">链接<\/a>👍/);
+  assert.match(saved.html, /pbs.twimg.com\/media\/image\?name=large/);
+  assert.deepEqual(saved.xThreadReplies, [{ statusUrl: "https://mobile.twitter.com/a/status/78", html: "<p>作者补充</p>" }]);
+  assert.doesNotMatch(saved.html, /上文|外站|引用卡片|隐藏翻译|他人评论|不连续/);
+});
+
+test("X 正文暂未挂载时只接受同一帖的页面说明，切帖期间不保存旧正文或评论区", () => {
+  const url = "https://x.com/a/status/777";
+  const doc = setPage(url, `<html><head>
+    <meta property="og:url" content="${url}">
+    <meta property="og:description" content="原帖 &lt;b&gt;文字&lt;/b&gt;">
+    <link rel="canonical" href="${url}">
+    </head><body><main>
+      <article><a href="/b/status/779">刚刚</a><div lang="zh" dir="auto">评论区</div></article>
+    </main></body></html>`);
+  assert.equal(buildCleanBilingualHtml("original").html, "<p>原帖 &lt;b&gt;文字&lt;/b&gt;</p>");
+  doc.querySelector("link")!.setAttribute("href", "https://x.com/a/status/778");
+  assert.equal(buildCleanBilingualHtml("original").html, "");
+  doc.querySelector("head")!.replaceChildren();
+  assert.equal(buildCleanBilingualHtml("original").html, "");
+});
+
+test("X 原帖中的编辑框、隐藏内容与展开按钮不能进入剪藏", () => {
+  setPage("https://x.com/reader/status/678", `<html><body><main>
+    <article><a href="/reader/status/678" aria-current="page">今天</a>
+      <div lang="zh" dir="auto" role="textbox" contenteditable="true">私人草稿</div>
+      <div lang="zh" dir="auto">可见正文<span aria-hidden="true">隐藏文字</span><button>展开</button><span role="button">翻译</span></div>
+      <article><div lang="zh" dir="auto">嵌套的回复</div></article>
+    </article></main></body></html>`);
+  assert.equal(buildCleanBilingualHtml("original").html, "<p>可见正文</p>");
+});
+
+test("X 纯图片帖不依赖 tweetPhoto 标记，头像、引用图和非站点资源不会混入", () => {
+  setPage("https://x.com/a/status/999/photo/1", `<html><body><main>
+    <article><a href="/a/status/999">今天</a>
+      <img src="https://pbs.twimg.com/profile_images/1/profile.png">
+      <div role="button">
+        <img src="https://pbs.twimg.com/media/one.jpg" alt="原图">
+        <img src="https://pbs.twimg.com/media/one.jpg">
+      </div>
+      <img src="https://pbs.twimg.com.invalid/media/fake.jpg">
+      <blockquote><img src="https://pbs.twimg.com/media/quoted.jpg"></blockquote>
+    </article></main></body></html>`);
+  const saved = buildCleanBilingualHtml("original");
+  assert.match(saved.html, /one.jpg/);
+  assert.doesNotMatch(saved.html, /profile|fake|quoted/);
+  assert.equal(saved.html.match(/<img/g)?.length, 1);
+});
+
+test("切换到另一条 X 帖子时，旧选区和上一帖的摘要不能覆盖当前正文", () => {
+  const url = "https://x.com/a/status/888";
+  const doc = setPage(url, `<html><head>
+    <meta property="og:url" content="https://x.com/b/status/887">
+    <meta property="og:description" content="上次浏览的摘要">
+    <meta property="article:published_time" content="2026-01-01T00:00:00Z"></head>
+    <body><main>
+      <article><a href="/b/status/887">旧帖</a><div lang="zh" dir="auto" id="selected">选中这条评论</div></article>
+      <article><a href="/a/status/888">现在</a><div lang="zh" dir="auto">本条正文</div></article>
+    </main></body></html>`);
+  const selection = { isCollapsed: false, anchorNode: doc.getElementById("selected") };
+  const previous = window.getSelection;
+  try {
+    Object.assign(window, { getSelection: () => selection });
+    const saved = buildCleanBilingualHtml("original");
+    assert.equal(saved.html, "<p>本条正文</p>");
+    assert.equal(saved.published, undefined);
+    assert.equal(saved.excerpt, "");
+  } finally {
+    Object.assign(window, { getSelection: previous });
+  }
+});
+
+test("X 在切帖过程中同时留下隐藏主帖和指向新帖的链接，优先当前时间链接", () => {
+  setPage("https://x.com/a/status/123", `<html><body><main>
+    <article hidden><a href="/a/status/123"><time>昨天</time></a><div lang="zh" dir="auto">旧的缓存</div></article>
+    <article><a href="/a/status/123">看看这条帖子</a><div lang="zh" dir="auto">路人链接</div></article>
+    <article><div lang="zh" dir="auto">当前帖子</div><a aria-current="page" href="/a/status/123">今天</a></article>
+  </main></body></html>`);
+  assert.equal(buildCleanBilingualHtml("original").html, "<p>当前帖子</p>");
+});
+
+test("旧版 X 主帖保留一个引用块，引用内的时间链接不改变当前帖子", () => {
+  setPage("https://x.com/a/status/11", `<html><body><main>
+    <article data-testid="tweet"><a href="/a/status/11"><time>今天</time></a>
+      <div data-testid="tweetText">原帖</div>
+      <div role="link" tabindex="0">
+        <div data-testid="User-Name"><a href="/b">乙</a><a href="/b">@b</a></div>
+        <a href="/b/status/22"><time>昨天</time></a><div data-testid="tweetText">引用内容</div>
+        <div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/media/quote.jpg"></div>
+      </div>
+    </article>
+    </main></body></html>`);
+  const saved = buildCleanBilingualHtml("original");
+  assert.equal(saved.author, "@a");
+  assert.match(saved.html, /^<p>原帖<\/p><blockquote>/);
+  assert.equal(saved.html.match(/引用内容/g)?.length, 1);
+  assert.equal(saved.html.match(/quote.jpg/g)?.length, 1);
 });
 
 test("公众号适配器还原小标题、引用卡片、无行号代码块、图注并清理噪声", () => {
