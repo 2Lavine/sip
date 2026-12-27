@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on sipApi from ../api/client and unifiedSettings from ../store/appStore
- * [OUTPUT]: exports cleanMarkdownForSpeech, cleanHtmlForSpeech, splitSpeechSentences, extractArticleSpeechSentences, detectDocumentIsEnglish, normalizeSpeechPronunciation, speechFingerprint, estimateWordMarks, markIndexAtTime, and persistent LRU ttsProgress helpers
+ * [OUTPUT]: M5 按标点切分，每段最多 62 字。exports cleanMarkdownForSpeech, cleanHtmlForSpeech, splitSpeechSentences, extractArticleSpeechSentences, detectDocumentIsEnglish, normalizeSpeechPronunciation, speechFingerprint, estimateWordMarks, markIndexAtTime, and persistent LRU ttsProgress helpers
  * [POS]: Shared speech text preparation, adaptive chunking (cloud 240 chars vs local 40-char clauses), fingerprint-verified progress resume, and word-timing estimation adapted from qiaomu-audio
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -257,6 +257,7 @@ export function cleanHtmlForSpeech(html: string): string {
 }
 
 export function chunkingForEngine(engine: string): { maxLength: number; clauses: boolean } {
+  if (engine === "m5") return { maxLength: 62, clauses: true };
   return engine === "local"
     ? { maxLength: 40, clauses: true }
     : { maxLength: 240, clauses: false };

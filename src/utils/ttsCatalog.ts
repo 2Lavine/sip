@@ -1,11 +1,12 @@
 /**
- * [INPUT]: desktopPlatform 统一系统识别。depends on sipApi from ../api/client, unifiedSettings from ../store/appStore, and MacOsVoiceItem from ../types
+ * [INPUT]: M5 可用性取自 Mac 原生预设。desktopPlatform 统一系统识别。depends on sipApi from ../api/client, unifiedSettings from ../store/appStore, and MacOsVoiceItem from ../types
  * [OUTPUT]: 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
  * [POS]: Single source of truth for TTS voice/model catalogs, active profile resolution, preview sample copy, and recent voice history across SettingsVoicePanel, TtsVoicePopover, and SipTtsController
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { isMacPlatform } from "./desktopPlatform";
 import { signal } from "nsh";
+import { t } from "./i18n";
 import { sipApi } from "../api/client";
 import { unifiedSettings } from "../store/appStore";
 import type { MacOsVoiceItem } from "../types";
@@ -202,6 +203,17 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
       { id: "21m00Tcm4TlvDq8ikWAM", label: "Rachel（经典叙事女声）" },
     ],
   },
+  m5: {
+    get voices() {
+      return [
+        { id: "joe", label: "向阳乔木" },
+        { id: "yun", label: t("m5.yun") },
+        { id: "night", label: t("m5.night") },
+        { id: "yuan", label: t("m5.yuan") },
+        { id: "qing", label: t("m5.qing") },
+      ];
+    },
+  },
   local: {
     models: [
       { id: "melo", label: "MeloTTS" },
@@ -242,6 +254,7 @@ export const TTS_ENGINE_LABELS: Record<string, string> = {
   edge: "Edge",
   macos: "Mac 本机",
   system: "系统语音",
+  m5: "M5",
   local: "本机模型",
   doubao: "豆包",
   deepseek: "DeepSeek",
@@ -265,6 +278,7 @@ const ENGLISH_VOICE_IDS = new Set([
 ]);
 
 export function ttsPreviewTextForVoice(engine: string, voice: string): string {
+  if (engine === "m5") return "傍晚，雨停了。我沿着河边的小路，走进一家旧书店。";
   const v = voice.trim();
   if (
     /^en[-_]/i.test(v) ||
@@ -339,6 +353,10 @@ export function resolveActiveTtsProfile(): TtsProfile {
   const isLegacyUnconfiguredDefault =
     savedEngine === "system" && savedVoice === "zh_female_vv_uranus_bigtts";
   const rawEngine = !savedEngine || isLegacyUnconfiguredDefault ? "edge" : savedEngine;
+  // 迁移设置后若目标电脑没有 M5，只用本机系统音色，正文不转发云端。
+  if (rawEngine === "m5" && !findTtsPreset("m5")) {
+    return { engine: SYSTEM_TTS_ENGINE, protocol: "system", voice: "" };
+  }
   const system = rawEngine === "system" || rawEngine === "macos";
   const engine = system ? SYSTEM_TTS_ENGINE : rawEngine;
   const preset = findTtsPreset(engine);
@@ -374,11 +392,12 @@ export function isTtsEngineReady(engine: string): boolean {
     return true;
   }
   const preset = findTtsPreset(engine);
-  if (!preset) return true;
+  if (!preset) return engine !== "m5";
   return !preset.needsKey || Boolean(preset.hasKey);
 }
 
 export function getTtsModelOptions(engine: string, currentModel?: string): TtsModelOption[] {
+  if (engine === "m5") return [];
   const base = TTS_VOICE_CATALOG[engine]?.models ? [...(TTS_VOICE_CATALOG[engine]?.models ?? [])] : [];
   const presetModel = findTtsPreset(engine)?.model?.trim();
   if (presetModel && !base.some((m) => m.id === presetModel)) {

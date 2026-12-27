@@ -1,15 +1,17 @@
 /**
  * [INPUT]: depends on expect, test from "nsh/test", ttsText, and ttsCatalog
- * [OUTPUT]: verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
+ * [OUTPUT]: 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
  * [POS]: Automated regression suite guarding Sip's unified read-aloud TTS architecture
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { expect, test } from "nsh/test";
+import { expect, open, test } from "nsh/test";
 import {
   cleanTtsChoice,
   formatTtsVoiceLabel,
   normalizeRecentChoices,
   prependRecentChoice,
+  TTS_VOICE_CATALOG,
+  getTtsModelOptions,
   TTS_PREVIEW_EN,
   TTS_PREVIEW_ZH,
   ttsPreviewTextForVoice,
@@ -144,4 +146,28 @@ test("ttsPreviewTextForVoice picks concise Chinese or English sample text by voi
   expect(ttsPreviewTextForVoice("edge", "zh-CN-YunxiNeural")).toBe(TTS_PREVIEW_ZH);
   expect(ttsPreviewTextForVoice("edge", "en-US-AriaNeural")).toBe(TTS_PREVIEW_EN);
   expect(ttsPreviewTextForVoice("elevenlabs", "JBFqnCBsd6RMkjVDRZzb")).toBe(TTS_PREVIEW_EN);
+});
+
+test("M5 使用手机端五个预设，不把版本号暴露成模型选项", () => {
+  const voices = TTS_VOICE_CATALOG.m5.voices;
+  expect(voices.map(v => v.id).join(",")).toBe("joe,yun,night,yuan,qing");
+  expect(voices[0].label).toBe("向阳乔木");
+  expect(new Set(voices.map(v => v.label)).size).toBe(5);
+  expect(getTtsModelOptions("m5", "0718f4d8").length).toBe(0);
+  expect(ttsPreviewTextForVoice("m5", "joe")).toBe("傍晚，雨停了。我沿着河边的小路，走进一家旧书店。");
+  expect(chunkingForEngine("m5").maxLength).toBe(62);
+  expect(chunkingForEngine("m5").clauses).toBe(true);
+});
+
+test("Mac 已有设置保持原样，手动选择 M5 后逐个试听并保存五个音色", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.waitFor("text:saved:edge/zh-CN-YunxiNeural");
+  await app.press("id:tts-engine-m5");
+  await app.waitFor("text:saved:m5/joe");
+  expect(app.shows("text:自定义音色 ID")).toBe(false);
+  for (const id of ["joe", "yun", "night", "yuan", "qing"]) {
+    await app.press("id:tts-voice-chip-" + id);
+    await app.waitFor("text:preview:m5/" + id);
+    await app.waitFor("text:saved:m5/" + id);
+  }
 });

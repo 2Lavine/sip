@@ -2,6 +2,7 @@
 > L2 | Parent: ../../AGENTS.md
 
 Member list
+src/m5.rs: Mac 专用子进程串行生成 WAV。空闲两分钟后回收。
 Cargo.toml: Independent core crate (`subcast-core` 0.3.3) vendored from SubCast commit `0622138` so Sip compiles standalone without external sibling repositories. 本机助手依赖内嵌 OAR 的 `local` 与 `text`。
 vendor/oar/: 向 Codex、Claude 与声明支持图片的 ACP 发送附件。内嵌本机客户端。Windows 把隐藏窗口与作业挂起标志一起传给 process-wrap。
 assets/logo.png: Bundled PNG watermark used by `src/render.rs` when rendering media cards.

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: desktopFiles 提供本机路径或文件操作文案。depends on AudioPlayer and signal from "nsh", sipApi from ../api/client, unifiedSettings and sipSettings from ../store/appStore, ttsCatalog, and ttsText
- * [OUTPUT]: exports singleton sipTts (SipTtsController) and onBeforeTtsStart hook providing single-active-session coordination, chapter-level language detection, pronunciation normalization, sleep timer (minutes / endOfChapter), Now Playing hook, LRU audio caching, concurrent deduplication, adaptive prefetching (1 cloud / 3 local), live rate adjustment, progress polling, paused seeking, and lossless voice audition/preview
+ * [OUTPUT]: M5 依据实测生成时长和倍速串行预读。exports singleton sipTts (SipTtsController) and onBeforeTtsStart hook providing single-active-session coordination, chapter-level language detection, pronunciation normalization, sleep timer (minutes / endOfChapter), Now Playing hook, LRU audio caching, concurrent deduplication, adaptive prefetching (1 cloud / 3 local), live rate adjustment, progress polling, paused seeking, and lossless voice audition/preview
  * [POS]: Central TTS playback controller shared by BookReaderWorkspace, DeepReader, ArticleReader, and TtsVoicePopover
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -123,6 +123,7 @@ export class SipTtsController {
 
   private player: AudioPlayer | null = null;
   private generation = 0;
+  private m5Cost = 0;
   private cache = new Map<string, string>();
   private pending = new Map<string, Promise<string>>();
   private callbacks: TtsOwnerCallbacks | undefined;
@@ -281,6 +282,7 @@ export class SipTtsController {
     const system = profile.engine === "macos" || profile.engine === "system";
     const resolvedVoice = profile.voice || (system ? this.pickDefaultSystemVoice() : "");
 
+    const started = Date.now();
     const promise = sipApi
       .synthesizeBookTts({
         text: spokenText,
@@ -298,6 +300,13 @@ export class SipTtsController {
         return sipApi.synthesizeBookTts({ engine: SYSTEM_TTS_ENGINE, text: spokenText, rate: 1.0 });
       })
       .then((res) => {
+        if (profile.engine === "m5" && res.seconds && res.seconds > 0) {
+          const elapsed = (Date.now() - started) / 1000;
+          if (elapsed > 0.1) {
+            const ratio = Math.min(2, elapsed / res.seconds);
+            this.m5Cost = this.m5Cost ? this.m5Cost * 0.65 + ratio * 0.35 : ratio;
+          }
+        }
         const rawPath = res.filePath || res.path;
         if (!rawPath) throw new Error("没有生成音频");
         const url = toFileUrl(rawPath);
@@ -398,6 +407,15 @@ export class SipTtsController {
     void this.playCurrent(this.generation);
   }
 
+  // 一次只提交一个未命中的段落。跳段或换音色后不再排入旧任务。
+  private async bufferM5(gen: number, from: number, count: number): Promise<void> {
+    const items = this.items();
+    for (let i = from; i < from + count && i < items.length; i++) {
+      if (gen !== this.generation || this.state() === "paused" || this.profile().engine !== "m5") break;
+      try { await this.synthesizeOne(this.profile(), items[i].text); } catch { break; }
+    }
+  }
+
   private async playCurrent(gen: number): Promise<void> {
     if (gen !== this.generation) return;
     this.releasePlayer();
@@ -439,9 +457,17 @@ export class SipTtsController {
     const prof = this.profile();
 
     try {
+      const start = Date.now();
       const url = await this.synthesizeOne(prof, item.text);
       if (gen !== this.generation) return;
 
+      const pressure = this.m5Cost * this.rate();
+      if (prof.engine === "m5" && activeOwner !== PREVIEW_OWNER_ID && Date.now() - start > 250) {
+        // 只在首播或缓存耗尽时补缓冲。命中缓存的连续句立即播放。
+        const lead = pressure >= 1.25 ? 2 : pressure >= 0.85 ? 1 : 0;
+        await this.bufferM5(gen, idx + 1, lead);
+        if (gen !== this.generation) return;
+      }
       // Pre-warm next sentence on local models at faster playback rates
       if (prof.engine === "local" && this.rate() > 1 && list[idx + 1]) {
         await this.synthesizeOne(prof, list[idx + 1].text).catch(() => {});
@@ -483,6 +509,10 @@ export class SipTtsController {
 
       // Adaptive speculative prefetch: 3 ahead for local models, 1 ahead for cloud/edge/macos
       if (this.ownerId() !== PREVIEW_OWNER_ID) {
+        if (prof.engine === "m5") {
+          void this.bufferM5(gen, idx + 1, pressure >= 0.9 ? 4 : 2);
+          return;
+        }
         const ahead = prof.engine === "local" ? 3 : 1;
         for (let offset = 1; offset <= ahead && list[idx + offset]; offset++) {
           void this.synthesizeOne(prof, list[idx + offset].text).catch(() => {});

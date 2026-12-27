@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [INPUT]: release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码和可选的 --verify-symbol 参数。用 macos_sign.py 签名。
+# [INPUT]: SIP_M5_KIT 仅用于五音色私人构建。release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码和可选的 --verify-symbol 参数。用 macos_sign.py 签名。
 # [OUTPUT]: --check-only 在签名验证后退出。核对两个目录中最新 runner，编译 CLI 启动器后签名。复验两个程序的摘要与麦克风权限，再启动已安装的 Sip。
 # [POS]: 默认临时签名。SIP_LOCAL_SIGN_IDENTITY 可沿用已装应用的签名身份。公证与发布由 release.sh 负责。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -98,6 +98,9 @@ fi
 echo "▶ 构建 sip-cli 启动器..."
 sip_build_cli_launcher "$APP_BUNDLE"
 PACKAGED_CLI="$APP_BUNDLE/Contents/MacOS/sip-cli"
+if [[ -n "${SIP_M5_KIT:-}" ]]; then
+  python3 -B scripts/macos_m5.py "$APP_BUNDLE" "$SIP_M5_KIT" "${SIP_LOCAL_SIGN_IDENTITY:-}"
+fi
 python3 -B scripts/macos_sign.py sign "$APP_BUNDLE" --identity "${SIP_LOCAL_SIGN_IDENTITY:-}"
 SIGNED_SHA="$(shasum -a 256 "$PACKAGED_BIN" | awk '{print $1}')"
 CLI_SHA="$(shasum -a 256 "$PACKAGED_CLI" | awk '{print $1}')"
@@ -108,6 +111,10 @@ if [[ "$CHECK_ONLY" == 1 ]]; then
   exit 0
 fi
 
+if [[ -n "${SIP_M5_KIT:-}" ]]; then
+  M5_DIR="${SUBCAST_DATA_DIR:-${SIP_DATA_DIR:-$HOME/Library/Application Support/ai.qiaomu.sip}/media-core}/tts-models/m5"
+  "$APP_BUNDLE/Contents/Helpers/sip-m5" --install "$M5_DIR"
+fi
 echo "▶ 本机签名已验证，退出 Sip 并覆盖安装到 /Applications/Sip.app..."
 osascript -e 'quit app "Sip"' 2>/dev/null || true
 sleep 1

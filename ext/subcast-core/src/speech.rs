@@ -1,4 +1,4 @@
-//! [INPUT]: 系统音色、本机语音模型和远程语音引擎。
+//! [INPUT]: Mac M5 专用子进程、系统音色、本机语音模型和远程语音引擎。
 //! [OUTPUT]: list_system_voices 返回系统音色。synthesize 返回音频路径和时长。
 //! [POS]: 朗读、试听和旁白共用缓存。Windows 通过 SAPI 按文本语言选音色。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -328,6 +328,8 @@ pub async fn synthesize(data: &Path, mut req: TtsRequest) -> Result<TtsResult> {
             used_fallback = fb;
             (b, e)
         }
+        #[cfg(target_os = "macos")]
+        "m5" => (crate::m5::synthesize(data, &req.voice, &text).await?, "wav"),
         "system" => (system_tts(&req.voice, &text, rate).await?, "wav"),
         "local" => (local_tts::synthesize(data, req.model.as_deref().unwrap_or("melo"), &req.voice, &text, rate).await?, "wav"),
         "doubao" => (doubao_tts(&req, &text, rate).await?, "wav"),

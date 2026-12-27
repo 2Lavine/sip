@@ -1,6 +1,6 @@
 /**
  * [INPUT]: desktopFiles 提供本机路径或文件操作文案。recognition 读取本机默认模型。SIP_ACCENT 提供品牌橙。SettingsSegmentedTabs 与 SettingsSecretField 提供子标签切换与已保存密钥安全态。depends on nsh primitives (AudioPlayer, cleanup, computed, effect, signal, Text, View), Input from "nsh/base", sipApi, appStore, ttsCatalog (TTS_VOICE_CATALOG, persistTtsProfile, ttsPreviewTextForVoice), Icons, SipArt (SipSpinner), SipButton, SipTooltip
- * [OUTPUT]: exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
+ * [OUTPUT]: M5 试听只在播放器应用倍速。exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
  * [POS]: Mounted as Settings › 语音与朗读 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -490,6 +490,7 @@ export function SettingsAsrSection() {
 }
 
 export function SettingsTtsSection() {
+  const m5Label = () => t("m5.label");
   const sub = computed(() => (unifiedSettings()?.subcast ?? {}) as Record<string, unknown>);
   const selectedEngine = signal<string>("edge");
   const selectedVoice = signal<string>("zh-CN-YunxiNeural");
@@ -584,6 +585,7 @@ export function SettingsTtsSection() {
       selectedVoice.set(p?.voice || "");
     }
     if (id === "system") loadSystemVoices();
+    if (id === "m5") void autoSaveTts(id, selectedVoice(), ttsRate());
     ttsKeyInput.set("");
     editingTtsKey.set(false);
   }
@@ -671,12 +673,12 @@ export function SettingsTtsSection() {
         model: p?.model,
         baseUrl: p?.baseUrl,
         resource: p?.resource ?? undefined,
-        rate,
+        rate: engine === "m5" ? 1 : rate,
         text: ttsPreviewTextForVoice(engine, targetVoice),
       });
       if (mySeq !== previewSeq) return;
       const fileUrl = toFileUrl(res.path);
-      const audio = new AudioPlayer(fileUrl, { rate: 1 });
+      const audio = new AudioPlayer(fileUrl, { rate: engine === "m5" ? rate : 1 });
       previewAudio = audio;
       audio.on("end", () => {
         if (mySeq !== previewSeq) return;
@@ -771,6 +773,7 @@ export function SettingsTtsSection() {
               const active = () => selectedEngine() === t().id;
               return (
                 <View
+                  testID={`tts-engine-${t().id}`}
                   onPress={() => pickEngine(t().id)}
                   role="button"
                   style={{ cursor: "pointer" }}
@@ -787,9 +790,9 @@ export function SettingsTtsSection() {
                         : "text-[12px] text-muted-foreground"
                     }
                   >
-                    {t().name}
+                    {t().id === "m5" ? m5Label() : t().name}
                   </Text>
-                  <If when={!t().needsKey || t().hasKey}>
+                  <If when={t().id !== "m5" && (!t().needsKey || t().hasKey)}>
                     <Ico
                       icon={Check}
                       size={11}
@@ -841,6 +844,7 @@ export function SettingsTtsSection() {
             <View class="flex-row flex-wrap gap-1.5">
               <Each of={voiceSuggestions()}>
                 {(v) => {
+                  const voiceLabel = () => selectedEngine() === "m5" ? v().label : v().id;
                   const isSelected = () => selectedVoice() === v().id;
                   const isLoading = () => previewBusy() && previewTargetVoice() === v().id;
                   const isPlaying = () => playingPreview() && previewTargetVoice() === v().id;
@@ -853,11 +857,11 @@ export function SettingsTtsSection() {
                         <SipTooltip
                           label={() =>
                             isPlaying()
-                              ? `点击停止试听 · ${v().id}`
+                              ? `点击停止试听 · ${voiceLabel()}`
                               : isLoading()
-                                ? `正在合成试听 · ${v().id}`
+                                ? `正在合成试听 · ${voiceLabel()}`
                                 : engineReady()
-                                  ? `点击试听并选用 · ${v().id}`
+                                  ? `点击试听并选用 · ${voiceLabel()}`
                                   : `音色 ID: ${v().id}`
                           }
                         />
@@ -897,17 +901,19 @@ export function SettingsTtsSection() {
           </If>
 
           <View class="flex-row items-center gap-3">
-            <View class="flex-1 gap-1">
-              <Text class="text-[11px] text-muted-foreground">自定义音色 ID</Text>
-              <View class="rounded-lg border border-border bg-card px-3 py-1.5">
-                <Input
-                  value={selectedVoice()}
-                  placeholder="输入音色 ID（支持复刻音色）"
-                  onChange={(e) => selectedVoice.set(e.value)}
-                  class="text-[12px] text-foreground"
-                />
+            <If when={selectedEngine() !== "m5"}>
+              <View class="flex-1 gap-1">
+                <Text class="text-[11px] text-muted-foreground">自定义音色 ID</Text>
+                <View class="rounded-lg border border-border bg-card px-3 py-1.5">
+                  <Input
+                    value={selectedVoice()}
+                    placeholder="输入音色 ID（支持复刻音色）"
+                    onChange={(e) => selectedVoice.set(e.value)}
+                    class="text-[12px] text-foreground"
+                  />
+                </View>
               </View>
-            </View>
+            </If>
             <View class="gap-1">
               <Text class="text-[11px] text-muted-foreground">默认语速</Text>
               <View class="flex-row items-center gap-1">
@@ -955,8 +961,8 @@ export function SettingsTtsSection() {
           <View class="flex-row items-center justify-end gap-3">
             <If when={autoSavedNotice()}>
               <View class="flex-row items-center gap-1">
-                <Ico icon={Check} size={12} class="text-emerald-600 dark:text-emerald-400" />
-                <Text class="text-[11.5px] font-medium text-emerald-700 dark:text-emerald-400">
+                <Ico icon={Check} size={12} class={SIP_ACCENT.icon} />
+                <Text class={`text-[11.5px] font-medium ${SIP_ACCENT.text}`}>
                   已自动保存
                 </Text>
               </View>

@@ -158,7 +158,8 @@ OrcaAbsorption.test.tsx: 验证交互组件和按条目订阅的状态。
 AiErrorGuidanceFixture.tsx: 向错误引导测试提供可复现的失败场景。
 NotesUx.test.tsx: 验证笔记与记忆卡片的点击、关闭和返回。
 HnSummaryV2.test.ts: 验证讨论速读及列表文本解码。
-TtsUnified.test.ts: 验证跨阅读场景的朗读行为。
+M5Voices.tsx: 在合成设置下核对五个音色的试听请求与保存结果。
+TtsUnified.test.ts: 核对 M5 音色与文本边界。验证跨阅读场景的朗读行为。
 highlightAnchor.test.ts: 交叉、空格、换色、移动和替换文档不复用过时位置。验证选文锚点的重定位。
 I18n.test.ts: 验证界面语言切换和翻译。
 articleContextMenu.test.ts: 验证文章右键菜单。
