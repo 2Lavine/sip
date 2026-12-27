@@ -181,12 +181,12 @@ SocialMorePlatformsTab.tsx: [更多平台] tab in SettingsSocialPanel covering z
 SocialPlatformSubsCard.tsx: Shared inline per-platform subscription manager with instant link/@handle add, live search, clean `formatDisplaySocialHandle` display, group switching, mute toggle, unsubscribe, and jump to SubscriptionManager.
 SettingsAnkiCard.tsx: 注册搜索定位点 anki。AnkiConnect URL/deck configuration, connection test, and vocabulary batch sync card mounted inside SettingsIntegrationsPanel.
 SettingsSafariCard.tsx: 仅在 Mac 设置页查询启用状态。回到前台后刷新。仅由用户打开 Safari 设置。
-SettingsIntegrationsPanel.tsx: Mac 首行展示内置的 Safari 扩展。剪藏与 Anki 卡片先挂载。MCP 工具列表异步加载时不推移它们。
+SettingsIntegrationsPanel.tsx: 先展示 Sip Chrome 扩展。Mac 再展示 Safari。乔木剪藏排在 Anki 前。MCP 工具列表异步加载时不推移它们。
 SettingsFeedsPanel.tsx: 复用 FeedGroups 与 SubscriptionManager，提供 860×620 订阅整理台与分组管理双标签弹窗（`FeedGroupDialog`）及设置页全类型订阅清单与 OPML / 订阅列表导入与文件导出。 Settings › Subscriptions & Folders CRUD panel.
 SubscriptionManager.tsx: 更换筛选取消确认。失败项保持选中。仅成功且可恢复的项目进入撤销。跨模态订阅整理台组件（搜索、模态与平台筛选、24h新增/高频未读/已静默/异常沉寂智能筛选、多维排序、整行勾选、全选/反选、就近结果反馈、批量移组/新建分组/标已读/静默/确认退订与一键撤销恢复）。
 SubscriptionManagerParts.tsx: BatchAction 决定忙碌反馈。确认区提示不可撤销的订阅。SubscriptionManager 的单行视图（`SubscriptionRow`）、筛选项（`FilterChip`）与底部批量操作坞/撤销条（`SubscriptionBatchDock`）。
 subscriptionManagerModel.ts: createRowSearch 在筛选或排序变化后重建索引。输入只做匹配。SubscriptionManager 的纯数据建模、健康分桶与多维排序模块。
-SettingsObsidianPanel.tsx: 发现页可传入筛选后的文件夹。发现、侧栏「本地文件夹」和设置共用本地文件夹弹窗，支持连续添加多个 Obsidian 仓库或 Markdown 目录，选择后确认并按来源编辑别名和写入偏好。
+SettingsObsidianPanel.tsx: 网页剪藏入口跳到外部连接。发现页可传入筛选后的文件夹。发现、侧栏「本地文件夹」和设置共用本地文件夹弹窗，支持连续添加多个 Obsidian 仓库或 Markdown 目录，选择后确认并按来源编辑别名和写入偏好。
 WeReadSettings.tsx: 书架弹窗与设置复用同步配置。列出暂停和隐藏的书并提供恢复。
 SettingsBrainMcpPanel.tsx: 诊断卡片集成 Rearview 本地足迹账本（封闭词表计数、最近 5 条匿名路点与一键导出脱敏快照）。诊断卡片展示外部请求计数。展示回环连接和工具查询的实际结果。注册搜索定位点 mcp、doctor。先显示三项可复制示例。展开后显示全部工具。手动配置和测试默认收起。
 SettingsAboutPanel.tsx: 版本标签只展示已知的应用与外壳版本。自定义网络书源由实验开关和口令控制。进入下载时立即显示忙碌按钮，避免延迟改变宽度。下载状态独占一行。后台下载失败显示原因。Windows 手动查询正式版，使用 ZIP 完整包。按设置返回的真实路径打开数据目录。注册搜索定位点 youtube、bilibili、storage。显示图片与书籍资料占用。分开清理。快捷键入口卡跳转至独立「快捷键」分页。支持连点应用图标 5 次解锁「实验功能（Labs）」开关卡片、点击版本号徽标弹出本版更新说明浮窗并在下载/重启前缓存 OTA Release Notes。Standalone Settings › 网络与通用 (proxy, RSS origin, live network diagnostics, optional YouTube WKWebView sign-in/sign-out card, shortcuts link, cache, data paths with Finder links) and About (native-first dual-track auto-updater with live byte progress bar, disabled 45s stall timeout, AbortController cancel, GitHub fallback, changelog, 使用指南, WeChat & Coffee Reward QR cards).
@@ -199,8 +199,8 @@ UpdateWhatsNewCard.tsx: 显示可滚动的本版说明。标题、版本标记�
 OnboardingArt.tsx: 原生画布叠加热气、水光、银杏叶和窗外雪。WGSL 绘制翻页。
 OnboardingPodcast.tsx: AudioPlayer 播放本地英文示例。字幕点按定位。离页释放。
 OnboardingOverlay.tsx: 关于页手动打开四季指南。提供播客试听、海外资讯双语试读、AI 伴读与主题对照。仅点击下载时获取离线模型。
-SettingsJump.ts: safari 定位内置扩展。icons 定位图标图鉴。支持定位到书内查词、阅读进度预览、文章和音视频标签组。注册当前设置卡片。取消过期定位。在布局提交后显示目标卡片或页首。
-SettingsView.tsx: 仅 Mac 提供 Safari 搜索结果。设置搜索可直达应用图标。搜索双击查词直达书内偏好。按浏览器名称、翻译和连接码检索扩展。支持搜索阅读进度显示和三种样式。搜索文章或音视频标签直达对应开关。Mod+F 查找，方向键浏览，回车定位到卡片。Esc 先清空查询。窄窗用临时侧栏。返回按钮展示原文、节目或原栏目的标题。搜索框回车直达首项。4 组 12 项全屏设置中心（外观与阅读 / 内容与书库 / AI 与连接 / 系统，含独立「快捷键」分页），顶部内置全局设置搜索索引与一键跳转。
+SettingsJump.ts: chrome、safari 和 clipper 分别定位三款扩展。icons 定位图标图鉴。支持定位到书内查词、阅读进度预览、文章和音视频标签组。注册当前设置卡片。取消过期定位。在布局提交后显示目标卡片或页首。
+SettingsView.tsx: 搜索 Chrome 首推 Sip。乔木剪藏结果展开详情。仅 Mac 提供 Safari 搜索结果。设置搜索可直达应用图标。搜索双击查词直达书内偏好。按浏览器名称、翻译和连接码检索扩展。支持搜索阅读进度显示和三种样式。搜索文章或音视频标签直达对应开关。Mod+F 查找，方向键浏览，回车定位到卡片。Esc 先清空查询。窄窗用临时侧栏。返回按钮展示原文、节目或原栏目的标题。搜索框回车直达首项。4 组 12 项全屏设置中心（外观与阅读 / 内容与书库 / AI 与连接 / 系统，含独立「快捷键」分页），顶部内置全局设置搜索索引与一键跳转。
 SipShell.tsx: 活动、图表、灯箱和登录宿主首次使用时挂载。剪贴板提示与浮层共用过渡。监听图标挑战。专注和弹窗期间延后提示。按灯箱当前页传入原帖。挂载学习助理与主动提醒。播放页专注时隐藏导航和节目列表。Esc 先收起画面。全局不展示本机工具升级提示。全局挂载视频下载窗口。书架接管本页查找与退出。承载侧栏与发现页的退订确认。发现页优先处理本地查找与清空。侧栏编辑优先响应 Esc。设置栏使用独立查找焦点。后退优先返回关联阅读、设置、预览和漫步。前进恢复栏目。统一分栏操作与命令面板。专注阅读不改列宽，切换频道时退出。重复按查找键可重新聚焦列表搜索。窄窗按需显示订阅侧栏。Esc 先关弹层，再收起侧栏或伴读栏。文章列表用 ⌘F 查找。弹窗接管最上层的操作提示。节目页用 ⌘F 搜索字幕，非编辑态支持 ⌘V 一键直读/预览剪贴板链接，并在窗口回到前台时展示无感剪贴板智能胶囊。裸单键快捷键严格按活跃视图作用域隔离（文章阅读 / 音视频 / 电子书 / 漫步 / 灯箱 / 动态卡片），知识本（含生词拼写）、书架、发现与设置页屏蔽文章/媒体单字母快捷键。全局挂载统一图片 `MediaLightbox`（Esc 最优先退出，支持 `←`/`→`/`H`/`L`/`Home`/`End` 翻页、`=`/`-`/`0` 缩放、`O` 在浏览器打开）。弹窗与全屏灯箱优先于播放器/列表快捷键。`T` 键在阅读与动态页循环切换双语对照模式。漫步视频进入全屏时保留原视图。提示不加装饰圆点。 直接进入阅读，测试窗口可注入海报渲染器。挂载词卡、工具设置、译文、分组管理与统一重命名移组弹窗（`SubscriptionActionDialog`）以及按需触发的全局 `SocialLoginDialog`。弹窗关闭后漫步页响应 `←`/`→`、`J`/`K` 与空格双向切换，阅读器可返回。提示避开翻阅按钮。Borderless desktop workspace shell.
 
 WatchFolders.tsx: 浏览并选择多个目录（支持递归扫描子文件夹）。SipShell 启动定时检查，手动扫描共用去重逻辑。
@@ -237,7 +237,7 @@ XBookmarkDeleteDialog.tsx: 移除原文后刷新 X 书签与站内收藏。基�
 MediaStreamDialogs.tsx: 视听流管理弹窗集合（`MediaLinkImportDialog`、`MediaRenameDialog`、`MediaDeleteDialog`），基于统一 `SipDialog` + `SipDialogFooter`、带边框与剪贴板一键粘贴/清空的链接输入框、实时平台识别微标与支持站点卡片。
 
 SettingsLibraryTransferCard.tsx: 注册搜索定位点 transfer。在订阅设置中导入其他稍后读服务的书库。
-SettingsClipperCard.tsx: 展示乔木剪藏 Chrome 扩展推荐、商店入口与备用连接码复制。
+SettingsBrowserExtensions.tsx: Sip 与乔木剪藏分别打开各自商店页。共用本机连接码。clipper 子页展开乔木剪藏。
 EpubMakerDialog.tsx: 编排文章和转写章节。预览封面后导出 EPUB。
 
 BookSourceManagerModal.tsx: 由 Labs 口令开关门控。方案 A Legado 3.0 书源管理与导入弹窗（Picker-First 本地 `.json` + 订阅 URL 预检、四象限健康度雷达、测速/停用/移除、原生 WebKit 人工验证同步 Cookie 闭环）。

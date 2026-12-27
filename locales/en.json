@@ -177,6 +177,11 @@
     "story_straw": "Three flavors, one perfect blend. Take a sip?",
     "story_blocks": "Seven pieces light up the S at night."
   },
+  "release059": {
+    "chrome": "Install Sip for Chrome from the Chrome Web Store via Settings → Integrations.",
+    "search": "Search settings for Chrome or connection code to find Sip’s installation and pairing options.",
+    "clipper": "Qiaomu Clipper starts collapsed. Expand it to install the extension or copy a connection code."
+  },
   "release058": {
     "safari": "Fixed a “no readable content” error when clipping some X posts with the Safari extension included in Sip for Mac. Reload open posts after updating.",
     "media": "X clips preserve paragraph breaks, photos and video thumbnails. The first line of the post becomes the title.",
@@ -1290,6 +1295,14 @@
     "companionTitle": "AI Companion Q&A",
     "shufflePrompts": "More Ideas"
   },
+  "chromeExtension": {
+    "title": "Sip for Chrome",
+    "badge": "Recommended",
+    "description": "Read bilingual pages, look up words and ask AI about a passage. Save articles and highlights to Sip to pick up later.",
+    "guide": "Open the extension and connect to Sip on this computer. If that fails, copy the connection code to pair manually.",
+    "copiedNotice": "Code copied. Paste it under Connection code in the Sip extension.",
+    "folders": "Clip pages from your browser"
+  },
   "safariExtension": {
     "title": "Sip for Safari",
     "enabled": "Enabled",
@@ -1302,16 +1315,10 @@
   },
   "browserExtension": {
     "title": "Qiaomu Clipper · Chrome Extension",
-    "badge": "Auto-discover · Zero-config",
-    "connect": "Send articles, logged-in long reads, and X bookmarks from Chrome straight into Sip with one click—no copy-pasting, no cloud relay.",
-    "paywallTitle": "Capture logged-in & long-form articles",
-    "paywallDesc": "Extract rendered content directly from WeChat, Zhihu, Substack, and X Articles with images saved locally.",
-    "highlightTitle": "Sync web highlights to your notebook",
-    "highlightDesc": "Chrome highlights arrive alongside the article in Sip for bilingual reading, word lookup, and quote posters.",
-    "bookmarkTitle": "Live X bookmarks sync",
-    "bookmarkDesc": "Automatically discovers and pairs with local Sip after install—bookmark posts on X to archive them locally.",
-    "manual": "Connects strictly over localhost (127.0.0.1). The official extension pairs automatically after install.",
-    "copy": "Copy connection code (fallback)",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "connect": "Save pages and highlights with Qiaomu Clipper, or turn on X bookmark sync in its settings.",
+    "copy": "Copy connection code",
     "copied": "Code copied",
     "copying": "Loading…",
     "copiedNotice": "Connection code copied. Paste it in Qiaomu Clipper under Settings → Sip.",

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: sipApi.safariExtension 查询 Safari。lifecycle 通知应用返回前台。
  * [OUTPUT]: 展示启用状态。由用户打开 Safari 设置完成授权。
- * [POS]: Mac 外部连接的首张卡片。不读取网站列表，不更改浏览器权限。
+ * [POS]: Mac 外部连接中排在 Sip Chrome 之后。不读取网站列表，不更改浏览器权限。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { cleanup, effect, lifecycle, signal, Text, View } from "nsh";
