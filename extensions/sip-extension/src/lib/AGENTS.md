@@ -17,8 +17,8 @@ sipBridge.ts: 握手支持 scopedClipV1 才传已选范围。语音请求限回�
 domainRules.ts: 规范域名并匹配站点开关。
 bilingualPage.ts: 找出可译原文，优先翻译视口内段落。校验导航和原文变化后再写回译文。
 clipMetadata.ts: 校验文章网址和首发标记。多篇同页时排除其他署名，回退标题经 siteAdapters 清洗。
-bilingualExporter.ts: 优先站点适配器（X / 微信公众号 / 知乎）。标记正文范围。保留代码行。整页补全裸代码。MathML 优先保留 TeX 原式。双语朗读按段读取已有译文。提取原文供剪藏和伴读。打印与 EPUB 可保留双语。
-siteAdapters/: 可扩展站点剪藏适配器注册表（x.ts 提取主帖+连续自回复并去评论/UI 噪声；wechat.ts 方案 A 还原公众号小标题/引用卡片/无行号代码块/图注/视频封面；zhihu.ts 解开知乎直答注入链、去赞同数、保留公式与原图）。
+bilingualExporter.ts: 由站点适配器核对选区。优先站点适配器（X / 微信公众号 / 知乎）。标记正文范围。保留代码行。整页补全裸代码。MathML 优先保留 TeX 原式。双语朗读按段读取已有译文。提取原文供剪藏和伴读。打印与 EPUB 可保留双语。
+siteAdapters/: [站点剪藏适配器](siteAdapters/AGENTS.md)。x.ts 核对帖子编号，提取两种布局的原文、图片、视频封面和连续回复。wechat.ts 方案 A 还原公众号小标题/引用卡片/无行号代码块/图注/视频封面；zhihu.ts 解开知乎直答注入链、去赞同数、保留公式与原图。
 translationLine.ts: 逐段提交译文，保留原文和译文的对应快照。缺译保留原文并提供重试。
 translationCache.ts: 按文本、语言、引擎和翻译偏好复用内存与 IndexedDB 结果。
 standaloneTranslate.ts: 独立 Google 翻译客户端和响应解析。扩展运行时未接入。

@@ -177,6 +177,11 @@
     "story_straw": "Three flavors, one perfect blend. Take a sip?",
     "story_blocks": "Seven pieces light up the S at night."
   },
+  "release058": {
+    "safari": "Fixed a “no readable content” error when clipping some X posts with the Safari extension included in Sip for Mac. Reload open posts after updating.",
+    "media": "X clips preserve paragraph breaks, photos and video thumbnails. The first line of the post becomes the title.",
+    "source": "Sip checks the post link to avoid saving comments when switching between posts. Consecutive replies by the author stay with the original post."
+  },
   "release057": {
     "safari": "Sip for Mac now includes the Safari extension. Open Safari Settings from Settings → Integrations to enable it. Drag or pin image translations, text lookups and bilingual excerpts.",
     "media": "Click the monitor icon on a podcast with timed captions to follow along while Sip is minimized. Hover to change the speed or text color. Thanks to @T-Programmer.",

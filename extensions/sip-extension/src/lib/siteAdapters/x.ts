@@ -1,6 +1,6 @@
 /**
- * [INPUT]: X / Twitter 状态页 URL 与 Document。
- * [OUTPUT]: 定位主帖并提取同作者连续自回复（Thread），剥离评论区、头像、互动栏、回复框、未读数标题及短链包裹。
+ * [INPUT]: X / Twitter 状态页 URL、帖子容器和标注了原帖地址的页面元数据。
+ * [OUTPUT]: 按编号定位主帖。兼容带站点标记和仅有语义标签的正文、图片、视频封面与连续自回复。
  * [POS]: 站点适配器之一，供阅读伴读与原文剪藏共用，不改动原网页 DOM。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -31,6 +31,9 @@ const RESERVED_HANDLES = new Set([
 ]);
 
 const MAX_THREAD_REPLIES = 20;
+// 编辑框和控件可出现在正文旁、正文内，或本身带有正文的语言属性。
+const NON_CONTENT = 'form,button,[role="textbox"],[contenteditable]:not([contenteditable="false"]),' +
+  '[hidden],[aria-hidden="true"],.sip-ext-tr,.sip-ext-root';
 
 export function parseXStatusUrl(rawUrl: string): { handle?: string; tweetId: string } | null {
   let u: URL;
@@ -39,7 +42,7 @@ export function parseXStatusUrl(rawUrl: string): { handle?: string; tweetId: str
   } catch {
     return null;
   }
-  if (!X_HOSTS.has(u.hostname.toLowerCase())) return null;
+  if (!/^https?:$/.test(u.protocol) || !X_HOSTS.has(u.hostname.toLowerCase())) return null;
   const webMatch = u.pathname.match(/^\/i\/web\/status\/(\d+)(?:\/|$)/);
   if (webMatch) return { tweetId: webMatch[1]! };
   const match = u.pathname.match(/^\/([^/]+)\/status\/(\d+)(?:\/|$)/);
@@ -59,9 +62,11 @@ export function cleanXDocumentTitle(rawTitle: string): string {
     .trim();
 }
 
-function isQuotedContainer(el: Element, article: HTMLElement): boolean {
+function outsidePost(el: Element, article: HTMLElement): boolean {
   let cur: Element | null = el.parentElement;
   while (cur && cur !== article) {
+    if (cur.matches("article,blockquote,aside,nav," + NON_CONTENT)) return true;
+    if (cur.matches('[role="link"]:not(a)') && cur.querySelector('[lang][dir],a[href*="/status/"]')) return true;
     if (
       (cur.getAttribute("role") === "link" || cur.getAttribute("tabindex") === "0") &&
       (cur.querySelector('[data-testid="User-Name"]') || cur.querySelector('[data-testid="Tweet-User-Avatar"]'))
@@ -96,111 +101,98 @@ function findQuotedContainer(article: HTMLElement): HTMLElement | null {
 
 function getTweetArticles(doc: Document): HTMLElement[] {
   const scope = doc.querySelector<HTMLElement>('main, [role="main"]') ?? doc;
-  const typed = Array.from(scope.querySelectorAll<HTMLElement>('article[data-testid="tweet"]'));
-  if (typed.length > 0) return typed;
-  return Array.from(scope.querySelectorAll<HTMLElement>("article"));
+  // 同一页可以混排两种帖子。仅保留时间线的顶层容器。
+  return Array.from(scope.querySelectorAll<HTMLElement>("article"))
+    .filter(el => !el.parentElement?.closest("article") && !el.closest('aside,nav,form,[hidden],[aria-hidden="true"]'));
 }
 
-function getArticleStatusUrl(article: HTMLElement, baseUrl: string): string | undefined {
-  const timeLinks = Array.from(article.querySelectorAll("time"))
-    .filter((t) => !isQuotedContainer(t, article))
-    .map((t) => t.closest("a[href]"))
-    .filter((a): a is HTMLAnchorElement => !!a);
-  for (const a of timeLinks) {
-    const href = a.getAttribute("href")?.trim();
-    if (!href) continue;
+type PostLink = { tweetId: string; handle?: string; url: string; primary: boolean };
+
+function postLink(article: HTMLElement, baseUrl: string): PostLink | undefined {
+  let direct: PostLink | undefined;
+  for (const a of article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')) {
+    if (outsidePost(a, article) || a.closest('[data-testid="tweetText"],div[lang][dir],[data-testid="card.wrapper"]')) continue;
     try {
-      const resolved = new URL(href, baseUrl);
-      if (/\/status\/\d+(?:[/?#]|$)/.test(resolved.pathname)) {
-        return `${resolved.origin}${resolved.pathname}`;
-      }
-    } catch { /* ignore invalid href */ }
+      const u = new URL(a.getAttribute("href")!, baseUrl);
+      const parsed = parseXStatusUrl(u.href);
+      if (!parsed || !/\/status\/\d+\/?$/.test(u.pathname)) continue;
+      const primary = !!a.querySelector("time") || a.getAttribute("aria-current") === "page";
+      const link = { ...parsed, url: u.origin + u.pathname, primary };
+      if (primary) return link;
+      direct ??= link;
+    } catch { /* 跳过无效链接。 */ }
   }
-  const directLinks = Array.from(article.querySelectorAll("a[href]"))
-    .filter((a) => !isQuotedContainer(a, article));
-  for (const a of directLinks) {
-    const href = a.getAttribute("href")?.trim();
-    if (!href) continue;
-    try {
-      const resolved = new URL(href, baseUrl);
-      const pathMatch = resolved.pathname.match(/^\/([^/]+)\/status\/(\d+)$/);
-      if (pathMatch) {
-        return `${resolved.origin}${resolved.pathname}`;
-      }
-    } catch { /* ignore invalid href */ }
+  return direct;
+}
+
+function locatePost(articles: HTMLElement[], url: string, tweetId: string) {
+  // 时间链接或当前页标记比普通链接更可靠。后者也会出现在上文中。
+  let fallback: { index: number; link: PostLink } | undefined;
+  for (const [index, article] of articles.entries()) {
+    const link = postLink(article, url);
+    if (link?.tweetId !== tweetId) continue;
+    if (link.primary) return { index, link };
+    fallback ??= { index, link };
   }
-  return undefined;
+  return fallback;
 }
 
 export function findFocalXArticle(doc: Document, url: string): HTMLElement | null {
   const parsed = parseXStatusUrl(url);
   if (!parsed) return null;
-  const targetRe = new RegExp(`/status/${parsed.tweetId}(?:[/?#]|$)`);
   const articles = getTweetArticles(doc);
-  if (articles.length === 0) return null;
-
-  // 第一轮：优先匹配 <time> 的父链接（最准确，不会命中引用推文或回复）
-  for (const article of articles) {
-    const times = Array.from(article.querySelectorAll("time")).filter(
-      (t) => !isQuotedContainer(t, article),
-    );
-    for (const t of times) {
-      const href = t.closest("a[href]")?.getAttribute("href") ?? "";
-      if (targetRe.test(href)) return article;
-    }
-  }
-  // 第二轮：退回非引用区域的精确 /status/<id> 链接
-  for (const article of articles) {
-    const links = Array.from(article.querySelectorAll("a[href]")).filter(
-      (a) => !isQuotedContainer(a, article),
-    );
-    for (const a of links) {
-      const href = a.getAttribute("href") ?? "";
-      if (targetRe.test(href) && !/\/(?:analytics|quotes|retweets|likes|photo|video)(?:\/|$)/.test(href)) {
-        return article;
-      }
-    }
-  }
-  return null;
+  const post = locatePost(articles, url, parsed.tweetId);
+  return post ? articles[post.index]! : null;
 }
 
-function extractTweetAuthor(root: HTMLElement): { name: string; handle: string } {
-  const userNameEl = root.querySelector<HTMLElement>('[data-testid="User-Name"]');
+// 新版页面的昵称和账号各用一个个人主页链接。只读取与时间链接同一账号的昵称。
+function profileAuthor(root: HTMLElement, handle?: string) {
+  if (!handle) return { name: "", handle: "" };
+  for (const a of root.querySelectorAll("a[href]")) {
+    if (a.getAttribute("href")?.toLowerCase() !== "/" + handle || outsidePost(a, root)) continue;
+    const name = a.textContent?.trim();
+    if (name && !name.startsWith("@") && !a.closest("div[lang][dir]")) return { name, handle };
+  }
+  return { name: "", handle };
+}
+
+function extractTweetAuthor(root: HTMLElement, statusHandle?: string): { name: string; handle: string } {
+  const userNameEl = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="User-Name"]'))
+    .find(el => !outsidePost(el, root));
+  if (!userNameEl) return profileAuthor(root, statusHandle);
   let handle = "";
   let name = "";
-  if (userNameEl) {
-    for (const a of Array.from(userNameEl.querySelectorAll("a[href]"))) {
-      const href = a.getAttribute("href")?.trim() ?? "";
-      const m = href.match(/^(?:https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com)?\/([A-Za-z0-9_]{1,20})\/?$/);
-      if (m) {
-        const cand = m[1]!;
-        if (!RESERVED_HANDLES.has(cand.toLowerCase())) {
-          handle = cand;
-          break;
-        }
+  for (const a of Array.from(userNameEl.querySelectorAll("a[href]"))) {
+    const href = a.getAttribute("href")?.trim() ?? "";
+    const m = href.match(/^(?:https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com)?\/([A-Za-z0-9_]{1,20})\/?$/);
+    if (m) {
+      const cand = m[1]!;
+      if (!RESERVED_HANDLES.has(cand.toLowerCase())) {
+        handle = cand;
+        break;
       }
     }
-    if (!handle) {
-      const atMatch = (userNameEl.textContent ?? "").match(/@([A-Za-z0-9_]{1,20})/);
-      if (atMatch) handle = atMatch[1]!;
-    }
-    const walker = (node: Node): void => {
-      if (name) return;
-      if (node.nodeType === 3) {
-        const t = (node.nodeValue ?? "").replace(/\s+/g, " ").trim();
-        if (t && !t.startsWith("@") && t !== "·" && t !== "•") {
-          name = t;
-        }
-        return;
-      }
-      if (node.nodeType === 1) {
-        const el = node as Element;
-        if (el.matches?.("svg, time, [aria-hidden='true']")) return;
-        for (const c of Array.from(el.childNodes)) walker(c);
-      }
-    };
-    walker(userNameEl);
   }
+  if (!handle) {
+    const atMatch = (userNameEl.textContent ?? "").match(/@([A-Za-z0-9_]{1,20})/);
+    if (atMatch) handle = atMatch[1]!;
+  }
+  const walker = (node: Node): void => {
+    if (name) return;
+    if (node.nodeType === 3) {
+      const t = (node.nodeValue ?? "").replace(/\s+/g, " ").trim();
+      if (t && !t.startsWith("@") && t !== "·" && t !== "•") {
+        name = t;
+      }
+      return;
+    }
+    if (node.nodeType === 1) {
+      const el = node as Element;
+      if (el.matches?.("svg, time, [aria-hidden='true']")) return;
+      for (const c of Array.from(el.childNodes)) walker(c);
+    }
+  };
+  walker(userNameEl);
   return { name: name.trim(), handle: handle.trim() };
 }
 
@@ -229,7 +221,8 @@ function upgradeTwitterImageUrl(raw: string): string {
 
 function cleanTweetTextElement(src: HTMLElement, baseUrl: string, doc: Document): HTMLElement {
   const clone = src.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll(".sip-ext-tr, .sip-ext-root, .sip-ext-gloss, script, style, [hidden]").forEach((el) => el.remove());
+  // 可点开的图片也用 role=button，仅在文字内部丢弃这类控件。
+  clone.querySelectorAll('.sip-ext-gloss,script,style,[role="button"],' + NON_CONTENT).forEach(el => el.remove());
   clone.querySelectorAll(".sip-ext-orig").forEach((wrap) => {
     while (wrap.firstChild) wrap.parentNode?.insertBefore(wrap.firstChild, wrap);
     wrap.remove();
@@ -290,24 +283,34 @@ function cleanTweetTextElement(src: HTMLElement, baseUrl: string, doc: Document)
   return p;
 }
 
-function appendPhotos(container: HTMLElement, root: HTMLElement, doc: Document, baseUrl: string, excludeQuoted: boolean): void {
+function postImage(src: string): boolean {
+  return /^https:\/\/pbs\.twimg\.com\/(?:media|amplify_video_thumb|ext_tw_video_thumb|tweet_video_thumb)\//i.test(src);
+}
+
+function appendPhotos(
+  container: HTMLElement, root: HTMLElement, doc: Document, baseUrl: string, fallback?: string,
+): void {
   const seen = new Set<string>();
-  const imgs = Array.from(root.querySelectorAll<HTMLImageElement>('[data-testid="tweetPhoto"] img'));
-  for (const img of imgs) {
-    if (excludeQuoted && isQuotedContainer(img, root)) continue;
-    const raw = (img.getAttribute("src") || img.getAttribute("data-src") || "").trim();
-    if (!raw || raw.startsWith("data:") || raw.includes("profile_images")) continue;
+  function append(raw: string, alt = "") {
     const resolved = upgradeTwitterImageUrl(resolveAbsoluteUrl(raw, baseUrl));
-    if (!/^https?:\/\//i.test(resolved) || seen.has(resolved)) continue;
+    if (!/^https?:\/\//i.test(resolved) || seen.has(resolved)) return;
     seen.add(resolved);
     const p = doc.createElement("p");
     const out = doc.createElement("img");
     out.setAttribute("src", resolved);
-    const alt = img.getAttribute("alt")?.trim();
     if (alt && alt.toLowerCase() !== "image") out.setAttribute("alt", alt);
     p.appendChild(out);
     container.appendChild(p);
   }
+  // 不保存播放器的 blob 地址。正文只有媒体时仍可保留原图或视频封面。
+  for (const el of root.querySelectorAll("img,video[poster]")) {
+    const raw = (el.getAttribute(el.tagName === "VIDEO" ? "poster" : "src") || el.getAttribute("data-src") || "").trim();
+    if (!raw || raw.includes("profile_images") || outsidePost(el, root)) continue;
+    if (!postImage(raw) && !(el.tagName === "IMG" && el.closest('[data-testid="tweetPhoto"]'))) continue;
+    if (el.closest('[data-testid="card.wrapper"]')) continue;
+    append(raw, el.getAttribute("alt")?.trim());
+  }
+  if (!seen.size && fallback && postImage(fallback)) append(fallback);
 }
 
 function extractSpacedText(root: Element): string {
@@ -330,7 +333,7 @@ function extractSpacedText(root: Element): string {
 
 function appendLinkCard(container: HTMLElement, root: HTMLElement, doc: Document, baseUrl: string): void {
   const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-testid="card.wrapper"]'))
-    .filter((c) => !isQuotedContainer(c, root));
+    .filter((c) => !outsidePost(c, root));
   for (const card of cards) {
     const a = card.querySelector<HTMLAnchorElement>("a[href]");
     if (!a) continue;
@@ -360,13 +363,30 @@ function appendLinkCard(container: HTMLElement, root: HTMLElement, doc: Document
   }
 }
 
-function serializeCleanTweetHtml(article: HTMLElement, doc: Document, baseUrl: string): string {
+// X 在切帖时可短暂保留上一条的元数据。所有已声明的来源必须指向当前编号。
+function postMetadata(doc: Document, tweetId: string) {
+  const meta = (name: string) =>
+    doc.head?.querySelector('meta[property="' + name + '"]')?.getAttribute("content")?.trim();
+  const urls = [meta("og:url"), doc.head?.querySelector('link[rel="canonical"]')?.getAttribute("href")]
+    .filter((url): url is string => !!url);
+  if (!urls.length || !urls.every(url => parseXStatusUrl(url)?.tweetId === tweetId)) return;
+  const published = meta("article:published_time");
+  return {
+    description: meta("og:description"),
+    image: meta("og:image"),
+    published: published && Number.isFinite(Date.parse(published)) ? published : undefined,
+  };
+}
+
+function serializeCleanTweetHtml(
+  article: HTMLElement, doc: Document, baseUrl: string, meta?: ReturnType<typeof postMetadata>,
+): string {
   const container = doc.createElement("div");
 
   // X Long-form Article 视图
-  const readView = article.querySelector<HTMLElement>(
+  const readView = Array.from(article.querySelectorAll<HTMLElement>(
     '[data-testid="twitterArticleReadView"], [data-testid="longformRichTextComponent"]',
-  );
+  )).find(el => !outsidePost(el, article));
   if (readView) {
     const clone = readView.cloneNode(true) as HTMLElement;
     clone.querySelectorAll(".sip-ext-tr, .sip-ext-root, .sip-ext-gloss, script, style, button, [hidden], [aria-hidden='true']").forEach((el) => el.remove());
@@ -390,18 +410,24 @@ function serializeCleanTweetHtml(article: HTMLElement, doc: Document, baseUrl: s
     return container.innerHTML.trim();
   }
 
-  // 主推文正文（跳过引用推文里的 tweetText）
-  const texts = Array.from(article.querySelectorAll<HTMLElement>('[data-testid="tweetText"]'))
-    .filter((el) => !isQuotedContainer(el, article));
-  for (const t of texts) {
-    const cleanedP = cleanTweetTextElement(t, baseUrl, doc);
-    if ((cleanedP.textContent ?? "").trim() || cleanedP.querySelector("img")) {
-      container.appendChild(cleanedP);
-    }
+  // X 的新布局没有 tweetText。只在原帖内读取带语言和方向的正文块。
+  const texts = (selector: string) => Array.from(article.querySelectorAll<HTMLElement>(selector))
+    .filter(el => !el.matches(NON_CONTENT) && !outsidePost(el, article));
+  const primary = texts('[data-testid="tweetText"]');
+  const blocks = primary.length ? primary : texts("div[dir][lang]").filter(el =>
+    !el.closest('a,[role="button"],[data-testid="card.wrapper"]') && !el.parentElement?.closest("div[dir][lang]"));
+  for (const block of blocks) {
+    const p = cleanTweetTextElement(block, baseUrl, doc);
+    if (p.textContent?.trim()) container.appendChild(p);
+  }
+  if (!container.childNodes.length && meta?.description) {
+    const source = doc.createElement("span");
+    source.textContent = meta.description;
+    container.appendChild(cleanTweetTextElement(source, baseUrl, doc));
   }
 
   // 图片与外链卡片（跳过引用推文内资源）
-  appendPhotos(container, article, doc, baseUrl, true);
+  appendPhotos(container, article, doc, baseUrl, meta?.image);
   appendLinkCard(container, article, doc, baseUrl);
 
   // 引用推文 -> semantic blockquote
@@ -420,7 +446,7 @@ function serializeCleanTweetHtml(article: HTMLElement, doc: Document, baseUrl: s
       const qp = cleanTweetTextElement(qt, baseUrl, doc);
       if ((qp.textContent ?? "").trim()) bq.appendChild(qp);
     }
-    appendPhotos(bq, quoted, doc, baseUrl, false);
+    appendPhotos(bq, quoted, doc, baseUrl);
     if (bq.childNodes.length > 0) container.appendChild(bq);
   }
 
@@ -430,6 +456,7 @@ function serializeCleanTweetHtml(article: HTMLElement, doc: Document, baseUrl: s
 function buildXTitle(focalHtml: string, doc: Document): string {
   const tmp = doc.createElement("div");
   tmp.innerHTML = focalHtml;
+  tmp.querySelectorAll("br").forEach(br => br.replaceWith(doc.createTextNode("\n")));
   const firstLine = (tmp.querySelector("p")?.textContent ?? tmp.textContent ?? "")
     .replace(/https?:\/\/t\.co\/\S+/gi, "")
     .split(/\n+/)
@@ -444,7 +471,7 @@ function buildXTitle(focalHtml: string, doc: Document): string {
 
 function extractPublished(article: HTMLElement): string | undefined {
   const times = Array.from(article.querySelectorAll("time[datetime]")).filter(
-    (t) => !isQuotedContainer(t, article),
+    (t) => !outsidePost(t, article),
   );
   const raw = times[0]?.getAttribute("datetime")?.trim();
   if (!raw || !Number.isFinite(Date.parse(raw))) return undefined;
@@ -467,37 +494,28 @@ export const xAdapter: SiteClipAdapter = {
   extractClip(doc: Document, url: string): SiteClipResult | null {
     const parsed = parseXStatusUrl(url);
     if (!parsed) return null;
-    const focalArticle = findFocalXArticle(doc, url);
-    if (!focalArticle) return null;
-
-    const focalAuthor = extractTweetAuthor(focalArticle);
+    // 未定位主帖时只用同一编号的元数据。禁止通用提取器回退到整页评论。
+    const articles = getTweetArticles(doc);
+    const post = locatePost(articles, url, parsed.tweetId);
+    const meta = postMetadata(doc, parsed.tweetId);
+    const root = post ? articles[post.index]! : doc.createElement("article");
+    const focalAuthor = extractTweetAuthor(root, post?.link.handle ?? parsed.handle);
     const focalHandle = (focalAuthor.handle || parsed.handle || "").toLowerCase();
-    const focalHtml = serializeCleanTweetHtml(focalArticle, doc, url);
+    const focalHtml = serializeCleanTweetHtml(root, doc, url, meta);
 
     const xThreadReplies: XThreadReply[] = [];
-    const seenUrls = new Set<string>();
-    const focalStatusUrl = getArticleStatusUrl(focalArticle, url);
-    if (focalStatusUrl) seenUrls.add(focalStatusUrl);
-
-    if (focalHandle) {
-      const articles = getTweetArticles(doc);
-      const focalIdx = articles.indexOf(focalArticle);
-      if (focalIdx >= 0) {
-        for (let i = focalIdx + 1; i < articles.length && xThreadReplies.length < MAX_THREAD_REPLIES; i += 1) {
-          const candidate = articles[i]!;
-          const candAuthor = extractTweetAuthor(candidate);
-          const candHandle = candAuthor.handle.toLowerCase();
-          if (!candHandle || candHandle !== focalHandle) {
-            break;
-          }
-          const statusUrl = getArticleStatusUrl(candidate, url);
-          if (statusUrl && seenUrls.has(statusUrl)) continue;
-          if (statusUrl) seenUrls.add(statusUrl);
-          const replyHtml = serializeCleanTweetHtml(candidate, doc, url);
-          if (replyHtml) {
-            xThreadReplies.push({ statusUrl, html: replyHtml });
-          }
-        }
+    if (post && focalHandle && focalHtml) {
+      const seenIds = new Set([parsed.tweetId]);
+      for (let i = post.index + 1; i < articles.length && xThreadReplies.length < MAX_THREAD_REPLIES; i++) {
+        const candidate = articles[i]!;
+        const link = postLink(candidate, url);
+        if (!link || (link.handle && link.handle !== focalHandle)) break;
+        const candAuthor = extractTweetAuthor(candidate, link.handle);
+        if (candAuthor.handle.toLowerCase() !== focalHandle) break;
+        if (seenIds.has(link.tweetId)) continue;
+        seenIds.add(link.tweetId);
+        const replyHtml = serializeCleanTweetHtml(candidate, doc, url);
+        if (replyHtml) xThreadReplies.push({ statusUrl: link.url, html: replyHtml });
       }
     }
 
@@ -513,8 +531,9 @@ export const xAdapter: SiteClipAdapter = {
     return {
       title: buildXTitle(focalHtml, doc),
       author,
-      published: extractPublished(focalArticle),
+      published: extractPublished(root) ?? meta?.published,
       siteName: "X",
+      excerpt: meta?.description ?? "",
       html,
       xThreadReplies,
     };

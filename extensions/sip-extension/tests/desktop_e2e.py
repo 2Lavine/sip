@@ -1,6 +1,6 @@
 """
 [INPUT]: Rust 隔离剪藏用例通过标准输入发来临时回环端口和令牌。复用 reading_e2e 的合成文章和鼠标操作。
-[OUTPUT]: 可选回放公开快照。验证正文范围握手和公式去重。轻按 Shift、对比、改译、剪藏后练同一句。Rust 对照 SQLite、Markdown 和待打开队列。
+[OUTPUT]: 可选回放公开快照。验证正文范围握手和公式去重。验证 Shift 翻译、双引擎选译、改译和剪藏回读。Rust 对照 SQLite、Markdown 和待打开队列。
 [POS]: 仅显式验收时加载已构建的 MV3 包。只模拟段落和选文译文，禁用自动配对和外部网络。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -143,16 +143,24 @@ def check_article(page, cdp, url, committed, opened, evidence):
     drag_text(page, page.locator("#quote-second"), QUOTE)
     card = page.get_by_role("dialog", name="Sip 语境查词与高亮")
     expect(card.locator(".main-tr")).to_have_text(CHOSEN)
-    card.get_by_role("button", name="对比", exact=True).click()
-    adopt = card.get_by_role("button", name="用这版", exact=True)
+    card.locator("[data-act='toggle-engine-menu']").click()
+    menu = card.get_by_role("menu", name="选择翻译引擎")
+    menu.get_by_role("menuitemcheckbox", name="谷歌").click()
+    expect(menu.get_by_role("menuitemcheckbox", name="谷歌")).to_have_attribute("aria-checked", "true")
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    microsoft = card.locator("[data-engine-block='microsoft']")
+    google = card.locator("[data-engine-block='google']")
+    expect(microsoft.get_by_text(CHOSEN, exact=True)).to_be_visible()
+    expect(google.get_by_text(ALTERNATIVE, exact=True)).to_be_visible()
     page.screenshot(path=evidence / "00b-compare.png")
-    adopt.click()
-    expect(card.locator(".main-tr")).to_have_text(ALTERNATIVE)
+    card.locator("[data-adopt-engine='google']").click()
+    expect(google.locator(".main-tr")).to_have_text(ALTERNATIVE)
     page.keyboard.press("h")
     note = card.get_by_role("textbox", name="批注", exact=True)
     note.fill(NOTE)
-    adopt.click()
-    expect(card.locator(".main-tr")).to_have_text(CHOSEN)
+    card.locator("[data-adopt-engine='microsoft']").click()
+    expect(microsoft.locator(".main-tr")).to_have_text(CHOSEN)
     expect(card.get_by_text(f"已存译文 · {ALTERNATIVE}", exact=True)).to_be_visible()
     card.get_by_role("button", name="更新划线译文", exact=True).click()
     expect(card.get_by_text("划线译文已更新", exact=True)).to_be_visible()
@@ -281,7 +289,7 @@ def run(port, token, directory=None):
         try:
             worker = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
             assert worker.url.startswith("chrome-extension://")
-            set_settings(worker, bridge, token=token)
+            set_settings(worker, bridge, token=token, translateEngine="microsoft")
             if directory is not None:
                 return check_snapshots(page, events, committed, directory)
             expected_versions = check_article(page, context.new_cdp_session(page), origin + "/article", committed, opened, evidence)
