@@ -1,6 +1,6 @@
 """
 [INPUT]: 已构建的 Chrome MV3、合成网页和回环测试服务。
-[OUTPUT]: 核对窄窗选区卡的键盘导航、快捷键和批注草稿。
+[OUTPUT]: 核对移动、固定、关闭的键盘顺序和窄窗选区卡的键盘导航、快捷键和批注草稿。
 [POS]: 复用阅读测试服务和窗口隔离，执行真实扩展的选区流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -188,6 +188,12 @@ def test_selection_action_modes(extension, evidence, shared_context=None, shared
             context.close()
 
 
+def tab_through_header(page, card):
+    for name in ("移动弹窗", "固定弹窗", "关闭 (Esc)"):
+        page.keyboard.press("Tab")
+        expect(card.get_by_role("button", name=name, exact=True)).to_be_focused()
+
+
 def run(extension, evidence, include_action_modes=False):
     install_fast_screenshot_patch()
     evidence.mkdir(parents=True, exist_ok=True)
@@ -224,8 +230,7 @@ def run(extension, evidence, include_action_modes=False):
             select_translated_range(translation, ONE_ZH.index(selected), len(selected))
             card = page.get_by_role("dialog", name="保存双语段落")
             expect(card).to_be_visible()
-            page.keyboard.press("Tab")
-            expect(card.get_by_role("button", name="关闭 (Esc)")).to_be_focused()
+            tab_through_header(page, card)
             page.keyboard.press("Tab")
             expect(card.get_by_role("button", name="复制所选文字")).to_be_focused()
             page.keyboard.press("Tab")
@@ -272,8 +277,7 @@ def run(extension, evidence, include_action_modes=False):
             expect(translation).to_have_text(LONG_ZH)
             select_translated_range(translation, len(LONG_ZH) - 240, 240)
             expect(card).to_be_visible()
-            page.keyboard.press("Tab")
-            expect(card.get_by_role("button", name="关闭 (Esc)")).to_be_focused()
+            tab_through_header(page, card)
             page.keyboard.press("Tab")
             content = card.get_by_role("region", name="卡片内容")
             expect(content).to_be_focused()
