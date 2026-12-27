@@ -1,5 +1,5 @@
 # [INPUT]: release.sh 给出的固定提交、草稿编号、已通过的 Actions 任务和八份本地摘要。
-# [OUTPUT]: intel 仅验收指定签名镜像。默认只读验收。copy 只向原草稿补齐两份镜像别名和六个桌面文件。
+# [OUTPUT]: intel 查公开镜像。intel-draft 仅下载预传的 Intel 版本镜像。默认只读验收。copy 只向原草稿补齐两份镜像别名和六个桌面文件。
 # [POS]: 仓库所有者从 main 派发。预传只使用下个候选版本。工作流不能公开草稿，也不持有签名凭证。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: Verify or copy Sip draft assets
@@ -11,9 +11,9 @@ on:
         required: true
         type: choice
         default: audit
-        options: [audit, copy, intel]
+        options: [audit, copy, intel, intel-draft]
       plan:
-        description: Release plan or Intel image JSON with source, asset and sha256
+        description: Release plan or Intel image JSON with source, asset and sha256. For intel-draft also provide draft_id and notes_sha
         required: true
         type: string
 
@@ -61,7 +61,7 @@ jobs:
       contents: read
     runs-on: macos-15-intel
     timeout-minutes: 10
-    steps:
+    steps: &intel_steps
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -69,18 +69,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIP_PLAN: ${{ inputs.plan }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = x86_64
-          test "$(jq -er .source <<<"$SIP_PLAN")" = "$GITHUB_SHA"
-          asset=$(jq -er '.asset | tostring | select(test("^[1-9][0-9]*$"))' <<<"$SIP_PLAN")
-          sha=$(jq -er '.sha256 | select(test("^[a-f0-9]{64}$"))' <<<"$SIP_PLAN")
-          cd "$RUNNER_TEMP"
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset" -H 'Accept: application/octet-stream' > Sip.dmg
-          printf '%s  Sip.dmg\n' "$sha" | shasum -a 256 -c -
+          python3 -B scripts/release_transfer.py "$MODE"
       - name: Verify Developer ID, notarization, Safari and CLI on native Intel
         run: |
           set -euo pipefail
+          test -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}"
           dmg="$RUNNER_TEMP/Sip.dmg"
           codesign --verify --strict "$dmg"
           xcrun stapler validate "$dmg"
@@ -94,3 +91,15 @@ jobs:
           spctl -a -t exec -vv "$app"
           python3 -B scripts/macos_sign.py verify "$app"
           python3 -B scripts/macos_cli.py "$app"
+
+  intel-draft:
+    if: >-
+      inputs.mode == 'intel-draft' && github.repository == 'joeseesun/sip' &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    # 草稿下载要求推送权限。令牌只传给下载步骤。验证镜像时无令牌和 Git 凭据。
+    permissions:
+      contents: write
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps: *intel_steps
