@@ -1,6 +1,6 @@
 /**
  * [INPUT]: appStore 提供排版偏好。voiceInputActive 标明听写占用。输入框用当前会话标识隔离听写。assistantStudySession 提供建议卡、草稿与滚动锚点。threadLedger 提供稳定的发送键。对话与选读共用原文导航和滚动控制器。
- * [OUTPUT]: 按原消息编号查找。按发送键恢复行内偏移。绘图完成后提交素材来源。新建和恢复独立对话。绘图追问优先取选文或上一条回答。顶栏可调整字体、字号和宽度。支持 /画图、画图模式、自然语言直出生图与内联进度/重画弹窗。切换助理关闭弹窗后在对话流底部呈现接班问候与 2 个可点话题按钮。支持选中 AI 回复弹出引用追问 / 存笔记 / 复制浮条。仅在读者发起后插入练习。听写、编辑和题卡作答时取消在途自动提醒。原文往返恢复聊天位置和作答。Tab 填入建议，发送前可编辑。用户气泡支持复制、填回输入框和重新发送。
+ * [OUTPUT]: 小歪单独开聊。协作入口随草稿和原文切换。按原消息编号查找。按发送键恢复行内偏移。绘图完成后提交素材来源。新建和恢复独立对话。绘图追问优先取选文或上一条回答。顶栏可调整字体、字号和宽度。支持 /画图、画图模式、自然语言直出生图与内联进度/重画弹窗。切换助理关闭弹窗后在对话流底部呈现接班问候与 2 个可点话题按钮。支持选中 AI 回复弹出引用追问 / 存笔记 / 复制浮条。仅在读者发起后插入练习。听写、编辑和题卡作答时取消在途自动提醒。原文往返恢复聊天位置和作答。Tab 填入建议，发送前可编辑。用户气泡支持复制、填回输入框和重新发送。
  * [POS]: SipShell 的学习助理页面。角色、偏好和输入框独立于对话滚动区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -102,6 +102,9 @@ import {
   X,
 } from "./Icons";
 import { assistantImageSource } from "../utils/assistantImage";
+import { bindAssistantNav, inXiaowai, openLearningAssistant } from "../store/assistant";
+import { cancelTeam, startTeam, task, xiaowaiItem } from "../store/xiaowai";
+import { XiaowaiPanel } from "./XiaowaiPanel";
 import { AssistantSessionsMenu } from "./AssistantSessionsMenu";
 import { SipButton } from "./SipButton";
 import { SipSegmentedControl } from "./SipChrome";
@@ -109,7 +112,7 @@ import { SipTooltip } from "./SipTooltip";
 import { PreviewDrawer } from "./PreviewDrawer";
 
 let pendingStudyPosition: StudyPosition | null = null;
-let retainedDraft = "";
+
 const sessionDrafts = new Map<string, string>();
 const studySession = createAssistantStudySession();
 const relatedSession = createAssistantRelatedPassageSession();
@@ -130,14 +133,15 @@ export function resetAssistantChatScrollForTest(): void {
   singletonAssistantScroll?.dispose();
   singletonAssistantScroll = null;
   pendingStudyPosition = null;
-  retainedDraft = "";
+
   sessionDrafts.clear();
   studySession.reset();
   relatedSession.reset();
 }
 
 export function LearningAssistantView() {
-  const draft = signal(retainedDraft);
+  const draft = signal(sessionDrafts.get(assistantSessionId()) ?? "");
+  cleanup(bindAssistantNav(selectSession));
   const available = signal(680);
   const compact = () => available() < 630;
   const tiny = () => available() < 395;
@@ -192,7 +196,8 @@ export function LearningAssistantView() {
   cleanup(() => {
     setAssistantWriting(false);
     mounted = false;
-    retainedDraft = draft();
+    if (draft()) sessionDrafts.set(assistantSessionId(), draft());
+    else sessionDrafts.delete(assistantSessionId());
   });
 
   const chatScroll = getAssistantChatScroll();
@@ -283,7 +288,7 @@ export function LearningAssistantView() {
     void markAssistantSeen();
   });
 
-  const needsOnboarding = computed(() => !assistantConfig().onboarded);
+  const needsOnboarding = computed(() => !inXiaowai() && !assistantConfig().onboarded);
   let studyPanel: ViewRef | null = null;
   let revealStudy = false;
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
@@ -411,7 +416,7 @@ export function LearningAssistantView() {
       return;
     }
     if (voiceInputActive() || assistantImageGen.busy() || openingStep()
-        || studySession.hasAnswerDraft(studyStep()) || (!assistantMessages().length && draft().trim())) {
+        || studySession.hasAnswerDraft(studyStep()) || (!target && !inXiaowai() && !assistantMessages().length && draft().trim())) {
       notify(t("assistant.sessionBusy"));
       return;
     }
@@ -419,8 +424,7 @@ export function LearningAssistantView() {
     if (!await switchAssistantSession(target) || from === assistantSessionId()) return;
     if (draft()) sessionDrafts.set(from, draft());
     else sessionDrafts.delete(from);
-    retainedDraft = sessionDrafts.get(assistantSessionId()) ?? "";
-    draft.set(retainedDraft);
+    draft.set(sessionDrafts.get(assistantSessionId()) ?? "");
     assistantAttachedQuote.set(null);
     assistantAnswerSelection.dismiss();
     studySession.reset();
@@ -444,9 +448,24 @@ export function LearningAssistantView() {
     }
   }
 
+  function delegateDraft() {
+    if (voiceInputActive() || task() || !inXiaowai() || assistantBusy() || switchingSession() || !draft().trim()) return;
+    const raw = draft().trim().replace(/^\/(?:team|协作|協作)\s+/i, "");
+    const quote = assistantAttachedQuote();
+    void startTeam(raw, quote ?? "");
+    draft.set("");
+    assistantAttachedQuote.set(null);
+    chatScroll.jumpToBottom(true);
+  }
+
   async function submitPrompt(override?: string, intent?: "five" | "compare" | AssistantStudy) {
     const rawQ = (override ?? draft()).trim();
     if (!rawQ || assistantBusy() || switchingSession()) return;
+    if (inXiaowai() && !override && /^\/(?:team|协作|協作)\s+./i.test(rawQ)) {
+      if (task()) { notify(t("xiaowai.pending")); return; }
+      delegateDraft();
+      return;
+    }
     const attached = override ? null : assistantAttachedQuote();
     const q = attached ? formatQuotedFollowUp(attached, rawQ) : rawQ;
     const image = intent || (!override && textOnly() && composerMode() === "ask")
@@ -869,10 +888,10 @@ export function LearningAssistantView() {
 
           <View
             testID="assistant-header-persona-btn"
-            onPress={() => assistantPersonaModalOpen.set(true)}
+            onPress={() => inXiaowai() ? void openLearningAssistant() : assistantPersonaModalOpen.set(true)}
             role="button"
-            accessibilityLabel={t("assistant.switchPersona")}
-            tooltip={<SipTooltip label={() => t("assistant.switchPersona")} />}
+            accessibilityLabel={inXiaowai() ? t("xiaowai.return") : t("assistant.switchPersona")}
+            tooltip={<SipTooltip label={() => inXiaowai() ? t("xiaowai.return") : t("assistant.switchPersona")} />}
             style={{ cursor: "pointer" }}
             class="flex-row items-center gap-2 rounded-lg px-2 py-1 hover:bg-accent active:opacity-75"
           >
@@ -1100,7 +1119,7 @@ export function LearningAssistantView() {
           </If>
 
           {/* Quiet intro when timeline is empty */}
-          <If when={!needsOnboarding() && !studyStep() && !studyNotice() && assistantMessages().length === 0 && !assistantBusy() && !assistantHeartbeatBusy() && !assistantHandoverGreeting()}>
+          <If when={!(inXiaowai() && (task() || xiaowaiItem())) && !needsOnboarding() && !studyStep() && !studyNotice() && assistantMessages().length === 0 && !assistantBusy() && !assistantHeartbeatBusy() && !assistantHandoverGreeting()}>
             <View class="w-full items-center py-8 gap-4" style={{ maxWidth: maxWidth() }}>
               <View
                 style={{ width: 64, height: 64 }}
@@ -1207,6 +1226,14 @@ export function LearningAssistantView() {
             </View>
           </If>
 
+          <If when={inXiaowai()}>
+            <XiaowaiPanel hasDraft={() => !!draft().trim() && composerMode() === "ask"} quickRead={() => void submitPrompt(t("assistant.quickFive"), "five")} maxWidth={maxWidth} open={() => {
+              const hit = xiaowaiItem();
+              if (!hit) return;
+              void openPickCard({id:hit.articleId, title:hit.title, kind:"article", startQuote:hit.quote,
+                sourceId:"",sourceName:"",summary:"",publishedTs:0,progress:0,reasonTag:"",reasonDetail:"",isExternal:false});
+            }}/>
+          </If>
           <If when={assistantImageGen.busy()}>
             <View class="w-full" style={{ maxWidth: maxWidth() }}>
               <ImageGenProgressBar
@@ -1254,6 +1281,14 @@ export function LearningAssistantView() {
       {/* Bottom Centered Composer (Reusing AiUnifiedComposer) */}
       <View class={`items-center px-5 pb-4 pt-2 border-t border-border/60 ${surface()}`}>
         <View class="w-full" style={{ maxWidth: maxWidth() }}>
+          <If when={inXiaowai() && !!draft().trim() && !task() && composerMode() === "ask"}>
+            <View class={tiny() ? "gap-1 items-start pb-2" : "flex-row items-center gap-2 px-3 pb-2"}>
+              <SipButton size="sm" variant="secondary" testID="xiaowai-delegate"
+                disabled={() => assistantBusy() || switchingSession() || voiceInputActive()}
+                label={t("xiaowai.delegate")} onPress={delegateDraft} />
+              <Text class={`${tiny() ? "w-full" : "flex-1 min-w-0"} text-[12px] leading-[18px] text-muted-foreground`}>{t("xiaowai.hint")}</Text>
+            </View>
+          </If>
           <AiUnifiedComposer
             inputRef={(r) => { composerInputRef = r; }}
             imageChoice={{ label: imageLabel, disabled: textOnly, toggle: () => textOnly.update(v => !v) }}
@@ -1289,6 +1324,7 @@ export function LearningAssistantView() {
               assistantImageGen.dismissError();
               assistantAttachedQuote.set(null);
               assistantAnswerSelection.dismiss();
+              if (inXiaowai()) cancelTeam();
               await clearLearningAssistant();
               if (!assistantMessages().length) {
                 studySession.reset();

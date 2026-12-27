@@ -1,5 +1,5 @@
 //! [INPUT]: 各用例独立的临时书库、会话和提醒配置。
-//! [OUTPUT]: 核验剪藏出处变更后的退回行为。核验前后文与原句的持久化、缺省兼容和推荐去重。验证首次导入本地笔记即可读到原句。喜欢后保留原卡。核对同名文章换主题、原句反馈、正文证据与历史转载。复验主动推荐和五分钟选读、主动提醒、会话取消、偏好与工具写入。
+//! [OUTPUT]: 验证默认小歪和已选角色。核验剪藏出处变更后的退回行为。核验前后文与原句的持久化、缺省兼容和推荐去重。验证首次导入本地笔记即可读到原句。喜欢后保留原卡。核对同名文章换主题、原句反馈、正文证据与历史转载。复验主动推荐和五分钟选读、主动提醒、会话取消、偏好与工具写入。
 //! [POS]: 覆盖助理各入口共享的状态约束。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::dialogue::detect_recommend_intent;
@@ -854,9 +854,9 @@ fn custom_persona_crud_default_model_and_limit() -> Result<()> {
     );
     assert!(overflow.is_err());
 
-    // Deleting active custom persona falls back cleanly to shiba-editor.
+    // 删除当前自定义助理时恢复默认主助理。
     let after_del = update_config(&state, &json!({ "deletePersonaId": new_id }))?;
-    assert_eq!(after_del["activePersona"]["id"], "shiba-editor");
+    assert_eq!(after_del["activePersona"]["id"], "cat-scholar");
     assert_eq!(
         after_del["config"]["customPersonas"]
             .as_array()
@@ -983,4 +983,17 @@ fn ask_assistant_uses_persona_default_model_when_request_omits_provider() -> Res
         assert_eq!(out["model"], "persona-model");
         Ok::<(), anyhow::Error>(())
     })
+}
+
+#[test]
+fn xiaowai_is_default_and_existing_choices_survive() {
+    let cfg = AssistantConfig::default();
+    assert_eq!(cfg.active_persona_id, "cat-scholar");
+    assert_eq!(resolve_persona(&cfg, None).name, "小歪");
+    let saved: AssistantConfig = serde_json::from_value(serde_json::json!({
+        "activePersonaId": "shiba-editor",
+        "personas": {"cat-scholar": {"name": "我的书友"}}
+    })).unwrap();
+    assert_eq!(resolve_persona(&saved, None).name, "柴主编");
+    assert_eq!(resolve_persona(&saved, Some("cat-scholar")).name, "我的书友");
 }

@@ -1,4 +1,41 @@
 {
+  "release059": {
+    "cat": "Click the sidebar cat to meet Xiaowai without losing your usual chat or draft.",
+    "memory": "Discover updates from your reading, listening and searches. Inspect sources, dismiss articles or exclude private chats.",
+    "team": "Ask two assistants to work in parallel while you read. Xiaowai compares their replies. Cancel at any time.",
+    "chrome": "Install Sip for Chrome from the Chrome Web Store via Settings → Integrations.",
+    "search": "Search settings for Chrome or connection code to find Sip’s installation and pairing options.",
+    "clipper": "Qiaomu Clipper starts collapsed. Expand it to install the extension or copy a connection code.",
+    "themes": "Preview four color palettes in Appearance.",
+    "article": "Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply."
+  },
+  "xiaowai": {
+    "open": "Open Xiaowai",
+    "notice": "Xiaowai has news",
+    "return": "Return to your assistant",
+    "none": "No new connections yet",
+    "empty": "The team returned an incomplete result. Try again.",
+    "request": "Review the evidence and limitations of “%{title}”. Separate facts from inferences.",
+    "read": "Read in context",
+    "why": "Why this?",
+    "ignore": "Dismiss this article",
+    "delegate": "Ask the team",
+    "check": "Check together",
+    "find": "Find new connections",
+    "hint": "Two assistants review, Xiaowai summarizes. Up to three model calls with your question and relevant excerpts.",
+    "working": "Two assistants are reviewing. You can keep reading.",
+    "synthesis": "Xiaowai is comparing both replies…",
+    "save": "Save to chat",
+    "workers": "See both replies",
+    "retry": "Retry",
+    "cancel": "Cancel task",
+    "close": "Discard",
+    "pending": "Save or close the previous task first.",
+    "private": "Private chat",
+    "privateHint": "Exclude this chat from automatic recall in both directions. Manual search still works.",
+    "local": "With learning history on, Xiaowai uses reading, listening and submitted searches on this device to find updates.",
+    "clear": "Clear Xiaowai’s search history"
+  },
   "brand": {
     "name": "Sip",
     "windowTitle": "Sip"
@@ -176,13 +213,6 @@
     "story_porcelain": "Five colors, one little cat fresh from the kiln.",
     "story_straw": "Three flavors, one perfect blend. Take a sip?",
     "story_blocks": "Seven pieces light up the S at night."
-  },
-  "release059": {
-    "chrome": "Install Sip for Chrome from the Chrome Web Store via Settings → Integrations.",
-    "search": "Search settings for Chrome or connection code to find Sip’s installation and pairing options.",
-    "clipper": "Qiaomu Clipper starts collapsed. Expand it to install the extension or copy a connection code.",
-    "themes": "Preview four color palettes in Appearance.",
-    "article": "Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply."
   },
   "release058": {
     "safari": "Fixed a “no readable content” error when clipping some X posts with the Safari extension included in Sip for Mac. Reload open posts after updating.",
