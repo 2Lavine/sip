@@ -1,6 +1,6 @@
 /**
  * [INPUT]: companionReading 提供共用对话排版和实时设置。读取侧栏或网页抽屉提供的当前网页，接收 Sip 后台回包（模型目录、问答、划线、闪电关联、生词、查词、剪藏与发音）。
- * [OUTPUT]: 输入框可原位展开。伴读设置只展示排版、全局指令和完整设置入口。渲染素白极简 + 橙色主提交按钮的常驻 3 Tab 伴读界面（AI 助手 / 笔记 / 学英语）：顶部无重复 Logo 与多余上下文条、当前网页清洗后作为胶囊收进 Codex/Claude Code/Cindy 风格多行输入舱顶部、左下幽灵胶囊切换本机 CLI/云端模型、语音输入紧挨发送键左侧、强命中记忆单行轻提示且过滤自引用，所有浮层支持点击外部与 Esc 关闭。
+ * [OUTPUT]: 输入框可原位展开。伴读设置只展示排版、全局指令和完整设置入口。渲染素白极简 + 橙色主提交按钮的常驻 3 Tab 伴读界面（AI 助手 / 笔记 / 学英语）：顶部无重复 Logo 与多余上下文条、当前网页清洗后作为胶囊收进 Codex/Claude Code/Cindy 风格多行输入舱顶部、左下幽灵胶囊切换本机 CLI/云端模型、语音输入紧挨发送键左侧、通过 @ 主动引用其他来源的记忆，所有浮层支持点击外部与 Esc 关闭。
  * [POS]: Chrome 侧栏、Safari 伴读窗和网页抽屉共用控制器。剪藏前核对来源。会话按网页地址隔离，DOM 仅显示当前来源。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1500,9 +1500,6 @@ export function mountCompanionBrainUI(opts: CompanionBrainOptions): {
     const questions = session.questions ?? [];
     const askLoading = questions.some((item) => item.pending);
     const p = currentPersona();
-    const amb = filteredAmbient(pageCtx);
-    const connCount = amb.connections.length + amb.hits.length;
-    const firstTitle = amb.connections[0]?.sourceTitle || amb.hits[0]?.title || "";
     const prompts = currentPrompts(pageCtx);
 
     if (questions.length === 0) {
@@ -1532,18 +1529,6 @@ export function mountCompanionBrainUI(opts: CompanionBrainOptions): {
             )
             .join("")}
         </div>
-
-        ${
-          connCount > 0
-            ? `<div class="cb-mem-strip">
-                <button type="button" class="cb-mem-strip-main" data-act="open-mention">
-                  <span style="color:var(--cb-pub);display:inline-flex;flex-shrink:0;">${cbIcon("zap", 12)}</span>
-                  <span class="cb-truncate">命中 <strong>${connCount}</strong> 条 Sip 记忆${firstTitle ? `（${escapeHtml(firstTitle)}）` : ""}</span>
-                </button>
-                <button type="button" class="cb-chip" style="height:21px;font-size:10px;padding:0 7px;flex-shrink:0;" data-inject-top="1">+ 引用</button>
-              </div>`
-            : ""
-        }
       `;
     }
 
@@ -2737,22 +2722,6 @@ export function mountCompanionBrainUI(opts: CompanionBrainOptions): {
         render();
       }),
     );
-    opts.root.querySelector("[data-inject-top]")?.addEventListener("click", () => {
-      const amb = filteredAmbient(pageCtx);
-      const c = amb.connections[0];
-      if (c) {
-        if (!extraContexts.some((x) => x.id === c.highlightId)) {
-          extraContexts.push({ id: c.highlightId, label: `${kindBadge(c.sourceKind)}: ${(c.sourceTitle || "").slice(0, 10)}`, quote: c.quoteOrig || c.note || c.sourceTitle });
-        }
-        renderedStatus("已引用到对话上下文");
-        return;
-      }
-      const h = amb.hits[0];
-      if (h && !extraContexts.some((x) => x.id === h.id)) {
-        extraContexts.push({ id: h.id, label: `${kindBadge(h.kind)}: ${(h.title || "").slice(0, 10)}`, quote: h.snippet || h.title });
-        renderedStatus("已引用到对话上下文");
-      }
-    });
 
     // 对话发送 / 重试 / 保存 / 复制
     opts.root.querySelectorAll<HTMLButtonElement>("[data-q]").forEach((btn) =>

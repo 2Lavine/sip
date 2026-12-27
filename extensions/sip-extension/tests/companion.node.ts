@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 使用 WXT 的 DOM 解析依赖挂载伴读界面。模拟标签事件、Sip 模型目录与后台应答。
- * [OUTPUT]: 核对跨页草稿隔离、迟到回答丢弃、原位重试、保存回链、Chrome 侧栏导航、抽屉换边与草稿隔离、Sip 本机 CLI 模型透传与网页划线自动切笔记 Tab 并聚焦输入框。
+ * [OUTPUT]: 核对空白对话隐藏命中条、手动引用和跨页草稿隔离、迟到回答丢弃、原位重试、保存回链、Chrome 侧栏导航、抽屉换边与草稿隔离、Sip 本机 CLI 模型透传与网页划线自动切笔记 Tab 并聚焦输入框。
  * [POS]: 执行实际侧栏入口和伴读按钮，无需启动浏览器或连接 Sip。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -500,7 +500,7 @@ test("笔记 Tab 划线列表断线可重试，SPA 切页后丢弃旧页显示�
   ui.dispose();
 });
 
-test("清洗网页标题、过滤自身 URL 闪电关联并确保按钮样式使用零特异性重置", async (t) => {
+test("首页保留对照记忆快捷操作，手动引用排除当前网页", async (t) => {
   assert.equal(
     cleanPageTitle('(1) X 上的 向阳乔木：“AI 阅读工具 Sip，截止今天已有 5000 多次下载…”'),
     '向阳乔木：“AI 阅读工具 Sip，截止今天已有 5000 多次下载…”',
@@ -535,10 +535,14 @@ test("清洗网页标题、过滤自身 URL 闪电关联并确保按钮样式使
   await settle();
   await settle();
 
-  assert.match(root.textContent ?? "", /命中 1 条 Sip 记忆/);
+  assert.doesNotMatch(root.textContent ?? "", /命中.*条 Sip 记忆|Next Token EP/);
+  assert.match(root.textContent ?? "", /对照 Sip 记忆/);
+  assert.equal(root.querySelector("[data-inject-top]"), null);
+  click(".cb-composer [data-act='open-mention']");
+  assert.equal(root.querySelectorAll("[data-mention-idx]").length, 1);
   assert.match(root.textContent ?? "", /Next Token EP\.42/);
   assert.equal((root.textContent ?? "").includes("当前页自己"), false);
-  click("[data-inject-top='1']");
+  click("[data-mention-idx='0']");
   assert.match(root.querySelector(".cb-ctx-row")?.textContent ?? "", /Next Token/);
 });
 
@@ -626,8 +630,8 @@ test("斜杠菜单、@记忆菜单与各浮层支持点击外部、Esc、切换�
   click("[data-act='open-slash']");
   assert.equal(root.querySelector(".cb-slash-menu"), null);
 
-  // 2. composer @ button works even when .cb-mem-strip-main[data-act='open-mention'] is rendered above it
-  assert.ok(root.querySelector(".cb-mem-strip-main[data-act='open-mention']"));
+  // 2. 仅输入框保留 @ 入口。
+  assert.equal(root.querySelectorAll("[data-act='open-mention']").length, 1);
   const composerMention = element<HTMLButtonElement>(".cb-composer [data-act='open-mention']");
   mouseDown(composerMention);
   composerMention.click();

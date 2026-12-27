@@ -51,7 +51,7 @@ tests/companionWindow.node.ts: 验证窗口绑定、重复打开、麦克风引�
 tests/safari_background_macos.m: WKWebExtension 在临时副本启动后台。用独立扩展页核对设置回执。
 tests/floating_cards_e2e.py: 核对悬停译图偏好与右键入口。Chromium 和 WebKit 在合成网页中验证译图、划词与双语摘录的移动和固定。
 tests/safari_companion_e2e.py: WebKit 加载 Safari 产物。检查 X 帖子的剪藏内容。模拟标签切换。验证六种宽度、方向键、按键符号、剪藏来源和按页草稿。
-tests/companion.node.ts: 验证抽屉换边时保留草稿。驱动侧栏和伴读按钮。验证对读与单句上下文隔离。核对抽屉的封闭影子树。验证跨页草稿、迟到应答、重试和笔记回链。
+tests/companion.node.ts: 核对记忆快捷操作和手动引用。验证抽屉换边时保留草稿。驱动侧栏和伴读按钮。验证对读与单句上下文隔离。核对抽屉的封闭影子树。验证跨页草稿、迟到应答、重试和笔记回链。
 tests/youtubeTimeline.node.ts: 验证分屏、词级时间、译轨、单集链接和剪藏回执。
 tests/youtube_e2e.py: Chromium 模拟播放器与回环服务，核对切页、拖动、字号、保存和重试。
 tests/clipReceipt.node.ts: 验证新旧握手与连接失败。验证并发剪藏、原页重试和按已有编号打开。
