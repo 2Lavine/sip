@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 原网页、可视区域、术语偏好与翻译缓存。
- * [OUTPUT]: Shift 单段译文提供整段笔记入口。首屏和动态内容按需翻译，原位对照和恢复。
+ * [OUTPUT]: Shift 单段译文提供「记笔记」入口。首屏和动态内容按需翻译，原位对照和恢复。
  * [POS]: 整页与单段共用翻译控制器，按当前页面与请求代次提交结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -353,7 +353,7 @@ function ensureBilingualStyles(): void {
       padding: .12em .55em; border-radius: 6px; color: inherit; background: #8c807722;
       font: 500 12px/1.55 -apple-system, "PingFang SC", sans-serif; cursor: pointer; user-select: none;
     }
-    .${TR_CLASS} > .sip-paragraph-note::before { content: "笔记"; }
+    .${TR_CLASS} > .sip-paragraph-note::before { content: "记笔记"; }
     .${TR_CLASS} > .sip-paragraph-note:hover { background: #e96f1a24; }
     .${TR_CLASS} > .sip-paragraph-note:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
     .${TR_CLASS}[data-sip-style="subtle"] { opacity: 0.78; }
@@ -705,7 +705,7 @@ export class BilingualPageController {
     const button = document.createElement("button");
     button.className = "sip-paragraph-note";
     button.type = "button";
-    button.setAttribute("aria-label", "给整段写笔记");
+    button.setAttribute("aria-label", "给整段记笔记");
     button.onclick = event => {
       event.preventDefault();
       event.stopPropagation();

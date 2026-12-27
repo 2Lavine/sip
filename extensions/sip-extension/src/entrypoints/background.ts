@@ -59,7 +59,6 @@ import {
 import {
   getRuntimeStatus,
   invalidateBridgeCache,
-  routedAnalyze,
   routedAsk,
   routedAskStream,
   routedClipIngest,
@@ -1112,13 +1111,6 @@ const selectionEngineOnly =
         typeof msg.sentence === "string" ? msg.sentence : "",
         Boolean(msg.force),
       );
-    case "SIP_ANALYZE":
-      return await routedAnalyze({
-        sentence: String(msg.sentence ?? ""),
-        context: typeof msg.context === "string" ? msg.context : undefined,
-        title: typeof msg.title === "string" ? msg.title : undefined,
-        force: Boolean(msg.force),
-      });
     case "SIP_SCAN_DIFFICULT":
       return await scanDifficultWords(
         String(msg.text ?? ""),

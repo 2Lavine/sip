@@ -60,7 +60,7 @@ tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证侧栏路径、拼图、跳�
 tests/toolbarPin.node.ts: 覆盖升级、已固定、查询失败、提醒条件和 Safari 隔离。
 tests/icons_e2e.py: 从 Chromium 的扩展详情和弹窗检查图源。验证首屏操作、偏好折叠、默认隐藏、三种隐藏范围、站点恢复和写入失败重试。覆盖五档缩放、图标拖动、焦点和小窗边界。
 tests/command_shortcuts_macos.py: 只向临时 Chromium 发送原生组合键 ⌥⇧B 和 ⌥⇧S。核对伴读侧栏、原页回退与剪藏回执。
-tests/selection_answer_e2e.py: 检查固定换段、草稿隔离、笔记增改和冲突。以受控事件流核对短答、复制、取消与模板。验证 Shift、字号和词典按需展开。
+tests/selection_answer_e2e.py: 检查记笔记入口、选文底栏、固定换段、草稿隔离、笔记增改和冲突。以受控事件流核对短答、复制、取消与模板。验证 Shift、字号和词典按需展开。
 tests/selection_keyboard_e2e.py: 整段笔记位于复制和保存之间。核对双击查词、拖选和禁用站点。核对移动、固定、关闭的顺序。用窄窗核验选文键盘焦点、批注草稿与滚动。
 tests/selection_recovery_e2e.py: 提供翻译夹具。验证翻译断网和重连、补译、过期写入和窄窗草稿。
 tests/selectionEngine.node.ts: 验证对比来源、选用译文、异步偏好写入与恢复。

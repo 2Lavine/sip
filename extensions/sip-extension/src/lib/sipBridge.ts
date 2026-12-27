@@ -18,7 +18,6 @@ import type {
   PageSummaryResponse,
   QuickPromptItem,
   ScannedWordItem,
-  SentenceAnalysisResponse,
   SpotlightSearchResponse,
   TranslateEngine,
   TranslatePersona,
@@ -301,18 +300,6 @@ export async function lookupText(payload: {
     }
     throw err;
   }
-}
-
-export async function analyzeSentence(payload: {
-  sentence: string;
-  context?: string;
-  title?: string;
-  force?: boolean;
-}): Promise<SentenceAnalysisResponse> {
-  return await sipFetch("/api/ext/analyze", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
 }
 
 export async function scanDifficultWords(
