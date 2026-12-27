@@ -53,7 +53,8 @@ tests/floating_cards_e2e.py: 核对悬停译图偏好与右键入口。Chromium 
 tests/safari_companion_e2e.py: WebKit 加载 Safari 产物。检查 X 帖子的剪藏内容。模拟标签切换。验证六种宽度、方向键、按键符号、剪藏来源和按页草稿。
 tests/companion.node.ts: 核对记忆快捷操作和手动引用。验证抽屉换边时保留草稿。驱动侧栏和伴读按钮。验证对读与单句上下文隔离。核对抽屉的封闭影子树。验证跨页草稿、迟到应答、重试和笔记回链。
 tests/youtubeTimeline.node.ts: 验证分屏、词级时间、译轨、单集链接和剪藏回执。
-tests/youtube_e2e.py: Chromium 模拟播放器与回环服务，核对切页、拖动、字号、保存和重试。
+tests/popup_startup_e2e.py: 在隔离 Chromium 测量弹窗首屏绘制和按钮就绪。验证慢连接时立即翻译。
+tests/youtube_e2e.py: 验证 B 站与 Netflix 控制栏重建、关停后恢复和切集。Chromium 模拟播放器与回环服务，核对切页、拖动、字号、保存和重试。
 tests/clipReceipt.node.ts: 验证右键菜单分组、来源与开关联动。验证新旧握手与连接失败。验证并发剪藏、原页重试和按已有编号打开。
 tests/companionShortcut.node.ts: 验证侧栏在命令回调内接收标签。覆盖 Safari 抽屉和失效标签。
 tests/toolbar_pin_e2e.py: 在隔离 Chromium 验证商店主页、侧栏路径、拼图、跳过、固定、试读与重载。

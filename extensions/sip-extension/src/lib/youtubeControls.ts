@@ -1,10 +1,11 @@
 /**
- * [INPUT]: 播放器传入字幕层、偏好、精学状态与回调。storage 负责持久化，sipMark 提供歪头橘猫矢量标志。
- * [OUTPUT]: 在 YouTube 控制栏渲染「🐱 双语」品牌胶囊，点击展开 Dark Glass 双页控制台（精学 / 样式），支持慢快倍速与 0.05× 微调、真实色点色板、超细滑块与实时预览。提供可嵌入微岛的持久拖动手柄。
+ * [INPUT]: videoPlayerMount 定位三站入口。播放器传入字幕层、偏好、精学状态与回调。storage 负责持久化，sipMark 提供歪头橘猫矢量标志。
+ * [OUTPUT]: 在 YouTube、B 站和 Netflix 控制栏渲染「🐱 双语」品牌胶囊，点击展开 Dark Glass 双页控制台（精学 / 样式），支持慢快倍速与 0.05× 微调、真实色点色板、超细滑块与实时预览。提供可嵌入微岛的持久拖动手柄。
  * [POS]: 播放器持有一份控件。字幕换句不重建面板与手柄，保留焦点和拖动状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import type { ExtSettings } from "./types.ts";
+import { mountSubtitleButton } from "./videoPlayerMount.ts";
+import type { ExtSettings, VideoPlatform } from "./types.ts";
 import { cbIcon } from "./companionPresentation.ts";
 import { loadWenKai } from "./companionReading.ts";
 import { sipMark } from "./sipMark.ts";
@@ -565,6 +566,7 @@ export class YoutubeControls {
   private readonly actions: YoutubeLearningActions;
 
   constructor(
+    platform: VideoPlatform,
     player: HTMLElement,
     overlay: HTMLElement,
     actions: YoutubeLearningActions,
@@ -580,25 +582,14 @@ export class YoutubeControls {
     this.root.innerHTML = panel;
     player.append(this.host);
 
-    const place = () => {
-      const controls =
-        player.querySelector(".ytp-right-controls-left") ?? player.querySelector(".ytp-right-controls");
-      const target = controls ?? player;
-      if (this.button.parentElement === target) return;
-      this.button.className = "sip-ext-root sip-yt-entry " + (controls ? "ytp-button" : "floating");
-      target.prepend(this.button);
-    };
-    place();
-
+    this.observer = mountSubtitleButton(platform, player, this.button);
     this.bounds = new ResizeObserver(() =>
       this.overlay.style.setProperty("--yt-toolbar-width", Math.max(100, player.clientWidth - 32) + "px"),
     );
     this.bounds.observe(player);
-    this.observer = new MutationObserver(() => {
-      if (!this.button.isConnected || this.button.parentElement === player) place();
-    });
-    this.observer.observe(player, { childList: true, subtree: true });
-
+    for (const event of ["pointerdown", "mousedown", "dblclick", "keydown", "keyup"]) {
+      this.button.addEventListener(event, (e) => e.stopPropagation());
+    }
     this.button.onclick = (e) => {
       e.stopPropagation();
       if (e.isTrusted) this.toggle();

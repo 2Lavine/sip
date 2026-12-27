@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 工具栏固定状态、扩展连接状态、当前标签、页面语言探测、本地偏好与多倍率图标。
- * [OUTPUT]: 操作条预览保留末项。Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
+ * [INPUT]: storage 直读本地设置。videoPlayerMount 识别播放页。工具栏固定状态、扩展连接状态、当前标签、页面语言探测、本地偏好与多倍率图标。
+ * [OUTPUT]: 先显示可用操作。异步补齐连接、朗读和页面信息。操作条预览保留末项。Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
  * [POS]: 工具栏弹窗入口。保留打开弹窗时的标签编号供伴读、剪藏与语音使用；低频设置统一去完整设置页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,11 +13,12 @@ import {
   PERSONA_LABELS,
   STYLE_LABELS,
   resolvePopupScene,
+  classifyPageLanguage,
   type PageLang,
 } from "../../lib/popupModel";
 import { detectPdfOrArxivUrl } from "../../lib/readability";
 import { formatShortcut, parseCommandShortcut } from "../../lib/shortcuts";
-import { getBrowserRuntime, sendBgMessage } from "../../lib/storage";
+import { getBrowserRuntime, loadSettings, sendBgMessage } from "../../lib/storage";
 import {
   DEFAULT_EXT_SETTINGS,
   SELECTION_TOOLBAR_CATALOG,
@@ -36,7 +37,7 @@ import {
   type VocabHighlightStyle,
 } from "../../lib/types";
 import type { TtsStatus } from "../../lib/voiceClient.ts";
-import { filePage } from "../../lib/voicePanel";
+import { videoPlatformFor } from "../../lib/videoPlayerMount.ts";
 
 interface TabState {
   host: string;
@@ -49,8 +50,6 @@ interface TabState {
   isYouTube: boolean;
   videoPlatform?: string | null;
   pdfInfo?: PdfDetectResult | null;
-  isAutoDomain: boolean;
-  isDisabledDomain: boolean;
   pageLang: PageLang;
   probedMedia?: {
     platform: string;
@@ -77,11 +76,11 @@ let tabState: TabState = {
   isYouTube: false,
   videoPlatform: null,
   pdfInfo: null,
-  isAutoDomain: false,
-  isDisabledDomain: false,
   pageLang: "non-zh",
 };
 
+let checkingConnection = true;
+let translationChanged = false;
 let readerStatus: TtsStatus | null = null;
 let pillSaveError = false;
 let pairingOpen = false;
@@ -155,8 +154,7 @@ function escapeHtml(raw: string): string {
 async function queryActiveTab(msg: Record<string, unknown>): Promise<Record<string, unknown> | null> {
   const api = getBrowserRuntime();
   if (!api?.tabs?.query || !api?.tabs?.sendMessage) return null;
-  const tabs = await api.tabs.query({ active: true, currentWindow: true });
-  const id = sourceTabId ?? tabs[0]?.id;
+  const id = sourceTabId ?? (await api.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   if (typeof id !== "number") return null;
   return (await api.tabs.sendMessage(id, msg).catch(() => null)) as Record<string, unknown> | null;
 }
@@ -493,10 +491,10 @@ function render(): void {
     pageLang: tabState.pageLang,
   });
 
-  const connLabel = status.connected
+  const connLabel = checkingConnection ? "正在检查 Sip 连接" : status.connected
     ? "已连接本机 Sip"
     : status.runtimeLabel || "未连接本机 Sip";
-  const connClass = status.connected
+  const connClass = checkingConnection ? "pending" : status.connected
     ? "ok"
     : status.runtimeMode && status.runtimeMode !== "browser-only"
       ? "ok"
@@ -514,11 +512,12 @@ function render(): void {
     );
   }
   if (safari && !metaButtons.length) {
-    metaButtons.push(escapeHtml(status.connected ? "已连接 Sip" : status.runtimeLabel || "独立阅读"));
+    metaButtons.push(escapeHtml(checkingConnection ? connLabel : status.connected ? "已连接 Sip" : status.runtimeLabel || "独立阅读"));
   }
   const pageMetaHtml = metaButtons.join(`<span class="site-sub-sep" aria-hidden="true">·</span>`);
 
   const focusId = document.activeElement?.id;
+  const code = app.querySelector<HTMLInputElement>("#pair-code")?.value;
 
   let heroHtml = "";
   let menuHtml = "";
@@ -553,7 +552,7 @@ function render(): void {
     `;
   } else if (scene === "video") {
     const subOn = Boolean(settings.youtubeDualSubEnabled);
-    const hasCloudMedia = !status.connected && Boolean(tabState.probedMedia?.mediaUrl);
+    const hasCloudMedia = !checkingConnection && !status.connected && Boolean(tabState.probedMedia?.mediaUrl);
     heroHtml = `
       <button type="button" id="btn-video-sub" class="${subOn ? "btn-pri-soft" : "btn-pri"}" aria-pressed="${subOn}">
         <span>${subOn ? "关闭视频双语字幕" : "开启视频双语字幕"}</span>
@@ -570,7 +569,7 @@ function render(): void {
             : `<button type="button" id="btn-video-asr" class="menu-row" data-voice-action="media" ${status.connected ? "" : "disabled"}>
                 <span class="mr-icon">${ICONS.captions}</span>
                 <span class="mr-label">生成视频字幕</span>
-                ${status.connected ? "" : `<span class="mr-meta">需连接 Sip</span>`}
+                ${checkingConnection || status.connected ? "" : `<span class="mr-meta">需连接 Sip</span>`}
               </button>`
         }
         ${renderClipRow("收藏视频到 Sip")}
@@ -620,7 +619,7 @@ function render(): void {
         ${renderCompanionRow()}
         ${readRow}
         ${
-          !status.connected && tabState.probedMedia?.mediaUrl
+          !checkingConnection && !status.connected && tabState.probedMedia?.mediaUrl
             ? `<button type="button" id="btn-cloud-asr" class="menu-row" ${busyCloudAsr ? "disabled" : ""}>
                 <span class="mr-icon">${ICONS.captions}</span>
                 <span class="mr-label">${busyCloudAsr ? "正在云端转写…" : "云端转写本页音频"}</span>
@@ -656,7 +655,7 @@ function render(): void {
       </div>
 
       ${
-        status.connected || safari
+        checkingConnection || status.connected || safari
           ? ""
           : `<div class="notice-card">
               <div class="notice-desc">${
@@ -752,12 +751,12 @@ function render(): void {
 
       ${feedbackMsg ? `<div class="msg ${feedbackErr ? "err" : ""}" role="status"></div>` : ""}
 
-      ${safari && !status.connected ? renderSafariConnection() : ""}
+      ${safari && !checkingConnection && !status.connected ? renderSafariConnection() : ""}
       <div class="popup-footer">
         <span data-pin-guide hidden></span>
         <button type="button" id="btn-popup-about" class="popup-foot-link">关于 Sip</button>
         ${
-          status.connected
+          checkingConnection || status.connected
             ? ""
             : `<a class="popup-foot-link" href="https://sip.qiaomu.ai/download/" target="_blank" rel="noopener noreferrer">下载桌面端 →</a>`
         }
@@ -765,6 +764,8 @@ function render(): void {
     </div>
   `;
 
+  const pairInput = app.querySelector<HTMLInputElement>("#pair-code");
+  if (pairInput && code) pairInput.value = code;
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   const feedback = app.querySelector<HTMLElement>(".msg[role=status]");
   if (feedback) feedback.textContent = feedbackMsg;
@@ -889,6 +890,7 @@ function bindEvents(hiddenRules: string[]): void {
   });
 
   document.getElementById("btn-bilingual")?.addEventListener("click", async () => {
+    translationChanged = true;
     const res = await queryActiveTab({ type: "TOGGLE_BILINGUAL" });
     if (res && typeof res.active === "boolean") {
       tabState.bilingualActive = res.active;
@@ -900,6 +902,7 @@ function bindEvents(hiddenRules: string[]): void {
 
   app.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      translationChanged = true;
       const mode = btn.dataset.mode as BilingualDisplayMode | "off";
       if (mode === "off") {
         const res = await queryActiveTab({ type: "SET_DISPLAY_MODE", mode: "off" });
@@ -1133,6 +1136,7 @@ function bindEvents(hiddenRules: string[]): void {
 
   document.getElementById("tog-auto-domain")?.addEventListener("change", async (ev) => {
     const checked = (ev.target as HTMLInputElement).checked;
+    translationChanged = true;
     const currentlyAuto = matchesDomain(tabState.host, settings.autoBilingualDomains);
     if (checked === currentlyAuto) return;
     const nextList = toggleDomainInList(tabState.host, settings.autoBilingualDomains);
@@ -1153,6 +1157,7 @@ function bindEvents(hiddenRules: string[]): void {
   });
 
   const setSiteEnabled = async (enable: boolean) => {
+    translationChanged = true;
     const currentlyDisabled = matchesDomain(tabState.host, settings.disabledDomains);
     if (enable && !currentlyDisabled) return;
     if (!enable && currentlyDisabled) return;
@@ -1192,76 +1197,108 @@ if (safariExtension()) {
 async function init(): Promise<void> {
   const api = getBrowserRuntime();
   const commandsApi = (getBrowserRuntime() as { commands?: { getAll?: () => Promise<Array<{ name?: string; shortcut?: string }>> } } | undefined)?.commands;
-  const [st, cfg, tabs, cmds, tts] = await Promise.all([
-    sendBgMessage<BridgeStatus>({ type: "SIP_STATUS", force: true }).catch(() => ({
-      connected: false,
-      bridgeUrl: "http://127.0.0.1:41937",
-      error: "后台服务暂未就绪",
-    })),
-    sendBgMessage<ExtSettings>({ type: "SIP_GET_SETTINGS" }).catch(() => settings),
-    api?.tabs?.query ? api.tabs.query({ active: true, currentWindow: true }) : Promise.resolve([]),
-    typeof commandsApi?.getAll === "function" ? commandsApi.getAll().catch(() => null) : Promise.resolve(null),
-    sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" }).catch(() => null),
+  // 首屏仅读取浏览器本地数据。后台冷启动、桌面握手和网页脚本都不阻塞操作。
+  const [cfg, tabs] = await Promise.all([
+    loadSettings(),
+    api?.tabs?.query?.({ active: true, currentWindow: true }).catch(() => []) ?? [],
   ]);
-  readerStatus = tts;
-  if (Array.isArray(cmds)) {
+  settings = cfg;
+  const tab = tabs[0] as { id?: number; windowId?: number; url?: string; title?: string } | undefined;
+  sourceTabId = tab?.id;
+  activeWindowId = tab?.windowId;
+  const url = tab?.url ?? "";
+  const title = tab?.title ?? "";
+  let location: URL | null = null;
+  try {
+    if (/^https?:\/\//i.test(url)) location = new URL(url);
+  } catch { /* 无有效地址的标签仍可打开设置。 */ }
+  tabState = {
+    ...tabState, url, title,
+    host: location ? normalizeHost(location.hostname) : "",
+    videoPlatform: location ? videoPlatformFor(location) : null,
+    pdfInfo: detectPdfOrArxivUrl(url),
+    pageLang: classifyPageLanguage(title),
+    displayMode: settings.bilingualDisplayMode,
+  };
+  render();
+
+  // 同一帧合并更新。按下到松开之间保留按钮节点，避免吞掉点击。
+  let frame = 0;
+  let pressed = false;
+  let dirty = false;
+  const refresh = () => {
+    dirty = true;
+    if (frame || pressed) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (pressed || document.activeElement?.id === "pair-code") return;
+      dirty = false;
+      render();
+    });
+  };
+  document.addEventListener("pointerdown", () => { pressed = true; }, true);
+  const release = () => {
+    pressed = false;
+    if (dirty) refresh();
+  };
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
+  window.addEventListener("blur", release);
+  app.addEventListener("focusout", event => {
+    if ((event.target as HTMLElement).id === "pair-code" && dirty) refresh();
+  });
+
+  if (typeof sourceTabId === "number" && api?.tabs?.sendMessage) {
+    void api.tabs.sendMessage(sourceTabId, { type: "GET_TAB_STATE" }).then(result => {
+      const ts = result as Partial<TabState> | null;
+      if (!ts) return;
+      if (!translationChanged) {
+        tabState.bilingualActive = Boolean(ts.bilingualActive);
+        tabState.displayMode = ts.displayMode ?? settings.bilingualDisplayMode;
+      }
+      tabState.host = String(ts.host || tabState.host);
+      tabState.highlightCount = Number(ts.highlightCount ?? 0);
+      tabState.vocabHitCount = Number(ts.vocabHitCount ?? 0);
+      tabState.isYouTube = Boolean(ts.isYouTube);
+      tabState.videoPlatform = ts.videoPlatform ?? tabState.videoPlatform;
+      tabState.pdfInfo = ts.pdfInfo ?? tabState.pdfInfo;
+      tabState.pageLang = ts.pageLang === "zh" ? "zh" : "non-zh";
+      refresh();
+    }).catch(() => {});
+  }
+  void commandsApi?.getAll?.().then(cmds => {
+    if (!Array.isArray(cmds)) return;
     commandsApiAvailable = true;
-    liveShortcuts = {};
     for (const c of cmds) {
       if (!c?.name) continue;
       const shortcut = (c.shortcut || "").trim();
       const parsed = safariExtension() ? parseCommandShortcut(shortcut, true) : null;
       liveShortcuts[c.name] = parsed ? formatShortcut(parsed, true) : shortcut;
     }
-  }
-  status = st;
-  settings = { ...DEFAULT_EXT_SETTINGS, ...cfg };
-  const activeTab = (tabs as Array<{ id?: number; url?: string; title?: string; windowId?: number }>)[0];
-  sourceTabId = activeTab?.id;
-  activeWindowId = activeTab?.windowId;
-  const url = activeTab?.url ?? "";
-  const title = activeTab?.title ?? "";
-  const urlPdf = detectPdfOrArxivUrl(url);
-
-  let ts: Record<string, unknown> | null = null;
-  let probedMedia: TabState["probedMedia"] = null;
-  if (typeof activeTab?.id === "number" && api?.tabs?.sendMessage) {
-    const [tabStateRes, mediaRes] = await Promise.all([
-      api.tabs.sendMessage(activeTab.id, { type: "GET_TAB_STATE" }).catch(() => null),
-      api.tabs.sendMessage(activeTab.id, { type: "PROBE_PAGE_MEDIA" }).catch(() => null),
-    ]);
-    ts = tabStateRes as Record<string, unknown> | null;
-    probedMedia = (mediaRes as { media?: TabState["probedMedia"] } | null)?.media ?? null;
-  }
-
-  let fallbackHost = "";
-  if (url && /^https?:\/\//i.test(url)) {
-    try {
-      fallbackHost = normalizeHost(new URL(url).hostname);
-    } catch {
-      fallbackHost = "";
+    refresh();
+  }).catch(() => {});
+  void sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" }).then(st => {
+    status = st;
+  }).catch(() => {
+    status = { connected: false, bridgeUrl: settings.bridgeUrl, error: "后台服务暂未就绪" };
+  }).finally(() => {
+    checkingConnection = false;
+    refresh();
+    // 媒体地址只用于未连接时的云端转写。
+    if (!status.connected && typeof sourceTabId === "number" && api?.tabs?.sendMessage) {
+      void api.tabs.sendMessage(sourceTabId, { type: "PROBE_PAGE_MEDIA" }).then(result => {
+        const media = (result as { media?: TabState["probedMedia"] } | null)?.media;
+        if (!media?.mediaUrl || status.connected) return;
+        tabState.probedMedia = media;
+        refresh();
+      }).catch(() => {});
     }
-  }
-
-  const rawLang = ts?.pageLang;
-  tabState = {
-    host: String(ts?.host || fallbackHost),
-    url,
-    title,
-    bilingualActive: Boolean(ts?.bilingualActive),
-    displayMode: (ts?.displayMode as BilingualDisplayMode) ?? settings.bilingualDisplayMode,
-    highlightCount: Number(ts?.highlightCount ?? 0),
-    vocabHitCount: Number(ts?.vocabHitCount ?? 0),
-    isYouTube: Boolean(ts?.isYouTube),
-    videoPlatform: (ts?.videoPlatform as string | null) ?? null,
-    pdfInfo: (ts?.pdfInfo as PdfDetectResult | null) ?? urlPdf,
-    isAutoDomain: Boolean(ts?.isAutoDomain),
-    isDisabledDomain: Boolean(ts?.isDisabledDomain),
-    pageLang: rawLang === "zh" ? "zh" : "non-zh",
-    probedMedia,
-  };
-  render();
+  });
+  void sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" }).then(tts => {
+    readerStatus = tts;
+    if (tts.configured || tts.cloud?.label) refresh();
+  }).catch(() => {});
 }
 
-if (location.search === "?files") filePage();
+if (location.search === "?files") void import("../../lib/voicePanel").then(({ filePage }) => filePage());
 else void init();

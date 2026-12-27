@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 字幕控制器创建的播放器容器、字幕浮层和精简微岛控件。
- * [OUTPUT]: YouTube 文字与极简微岛分层（180ms 悬停延迟、内联拖动手柄、字幕图标、AI 伴读暖橙按钮与状态感知退出胶囊），以及「🐱 双语」品牌控制栏胶囊样式。
+ * [OUTPUT]: 三站字幕文字与极简微岛分层（180ms 悬停延迟、内联拖动手柄、字幕图标、AI 伴读暖橙按钮与状态感知退出胶囊），以及「🐱 双语」品牌控制栏胶囊样式。
  * [POS]: 集中维护字幕外观、微岛提示和品牌入口显隐。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -141,52 +141,6 @@ export function ensureYtStyles(): void {
     }
     .sip-yt-pill-active:hover { background: #e96f1a; }
 
-    /* B 站 / Netflix 兜底更多菜单 */
-    .sip-yt-more-menu {
-      position: absolute;
-      bottom: calc(100% + 6px);
-      right: 0;
-      min-width: 146px;
-      padding: 5px;
-      border-radius: 11px;
-      background: rgba(18, 18, 22, 0.9);
-      backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      text-align: left;
-      z-index: 65;
-    }
-    .sip-yt-more-menu button {
-      width: 100%;
-      padding: 5px 8px;
-      border: 0;
-      border-radius: 7px;
-      background: transparent;
-      color: rgba(255, 255, 255, 0.88);
-      font: 500 11.5px/1.3 "Noto Sans SC", system-ui, sans-serif;
-      text-align: left;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      cursor: pointer;
-    }
-    .sip-yt-more-menu button:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
-    .sip-yt-more-menu button.active { color: #ffab6e; background: rgba(233, 111, 26, 0.16); }
-    .sip-yt-more-row {
-      display: flex;
-      gap: 3px;
-      padding: 2px 4px;
-    }
-    .sip-yt-more-row button {
-      justify-content: center;
-      padding: 4px 2px;
-      font-size: 11px;
-      background: rgba(255, 255, 255, 0.06);
-    }
-
     /* 挖空听写输入框 */
     .sip-yt-cloze {
       display: inline-block; width: 88px; margin: 0 2px; padding: 0 5px;
@@ -197,7 +151,7 @@ export function ensureYtStyles(): void {
     .sip-yt-cloze.ok { border-color: #4ade80; background: rgba(74, 222, 128, 0.25); color: #bbf7d0; }
     .sip-yt-cloze.err { border-color: #f87171; background: rgba(248, 113, 113, 0.24); }
 
-    /* YouTube 舞台分层：字幕文字独立更新，微岛内嵌拖动手柄，彻底去掉底部黑耳朵 */
+    /* 三站舞台分层：字幕文字独立更新，微岛内嵌拖动手柄，彻底去掉底部黑耳朵 */
     #sip-ext-yt-overlay.sip-yt-stage {
       width: max-content;
       max-width: calc(100% - 32px);
@@ -341,6 +295,18 @@ export function ensureYtStyles(): void {
       vertical-align: top;
       padding: 0;
     }
+    .sip-yt-entry[data-platform]:not(.floating):not(.ytp-button) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      align-self: center;
+      flex: none;
+      margin: 0 6px;
+      width: auto;
+      min-height: 30px;
+      line-height: 1;
+      pointer-events: auto;
+    }
     #movie_player .sip-yt-entry.ytp-button {
       display: inline-flex;
       align-items: center;
@@ -404,7 +370,11 @@ export function ensureYtStyles(): void {
       z-index: 62;
       padding: 0;
     }
-    .ytp-autohide .sip-yt-entry.floating:not(:focus) { opacity: 0; }
+    .ytp-autohide .sip-yt-entry.floating:not(:focus),
+    :not(:hover) > .sip-yt-entry.floating:not(:focus):not([aria-expanded=true]) {
+      opacity: 0;
+      pointer-events: none;
+    }
 
     .sip-yt-settings {
       position: absolute;

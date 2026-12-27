@@ -58,10 +58,11 @@ floatingPill.ts: 显示阅读入口和快捷菜单。左键可直达网页工具
 readability.ts: 估算阅读量，识别 PDF 与 arXiv 入口。
 pdfBanner.ts: 在网页显示 PDF 导入入口，交给后台打开。
 youtubeTimeline.ts: 依词级时间和停顿切短句。用二分查找切换字幕。按视频编号和时间对齐译轨。
-youtubeControls.ts: 挂载 YouTube「🐱 双语」品牌胶囊与 Dark Glass 双页控制台（精学 / 样式），支持慢快倍速与 0.05× 微调、真实色点色板、超细滑块与实时预览，提供内嵌微岛的持久拖动手柄。
-youtubeSubtitles.ts: 维护持久 5 图标微岛（内嵌拖动手柄，不丢拖拽捕获）与状态感知退出胶囊，并与视频倍速双向同步；迟到译文就地更新以免重建原文节点。被动采集字幕轨、提供 HTML/转写面板/DOM 多层字幕兜底与字幕生词计数；本机结果优先于迟到的站点字幕。
+videoPlayerMount.ts: 识别三站播放页。定位视频和全屏容器。控制栏重建时迁回同一枚按钮。
+youtubeControls.ts: 在 YouTube、B 站和 Netflix 共用「🐱 双语」品牌胶囊与 Dark Glass 双页控制台（精学 / 样式），支持慢快倍速与 0.05× 微调、真实色点色板、超细滑块与实时预览，提供内嵌微岛的持久拖动手柄。
+youtubeSubtitles.ts: 关闭字幕保留入口。切集和分 P 时清空旧轨道。维护持久 5 图标微岛（内嵌拖动手柄，不丢拖拽捕获）与状态感知退出胶囊，并与视频倍速双向同步；迟到译文就地更新以免重建原文节点。被动采集字幕轨、提供 HTML/转写面板/DOM 多层字幕兜底与字幕生词计数；本机结果优先于迟到的站点字幕。
 videoCaptionFormats.ts: 保留词级时间和查词截图。解析 JSON3、XML、VTT、TTML 和 B 站字幕。提供轨道选择规则、括号平衡 JSON 提取、去时间戳与词元去重匹配。
-videoSubtitleStyles.ts: 定义「🐱 双语」品牌控制栏胶囊、5 图标极简微岛（180ms 悬停延迟、内嵌拖动手柄）、状态感知橙色退出胶囊、非 YouTube 兜底菜单与字幕浮层样式。
+videoSubtitleStyles.ts: 定义「🐱 双语」品牌控制栏胶囊、5 图标极简微岛（180ms 悬停延迟、内嵌拖动手柄）、状态感知橙色退出胶囊、控制栏缺失时的浮动入口与三站字幕浮层样式。
 captionMerger.ts: 合并相邻字幕碎片，从字幕词汇里挑选练习词。
 videoTranscriptPanel.ts: 展示和筛选字幕，调用播放器定位并交给原位查词。
 youtubeFallback.ts: 读取和兜底展开 YouTube 自渲染转写面板（兼容新版 PAmodern_transcript_view）。

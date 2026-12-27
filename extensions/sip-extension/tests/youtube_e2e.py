@@ -1,7 +1,7 @@
 """
 [INPUT]: Chrome 生产包。临时播放器页面与只接收测试视频的回环服务。
 [OUTPUT]: 验证「🐱 双语」品牌胶囊、5 图标极简微岛、Dark Glass 双页控制台（精学/样式）、快慢倍速与视频双向同步、拖动、剪藏与关停恢复。禁止发往日用书库。
-[POS]: 在独立 Chromium 通过真实内容脚本和后台验证 YouTube 操作。
+[POS]: 在独立 Chromium 通过真实内容脚本和后台验证 YouTube、B 站和 Netflix 的字幕入口、关停和恢复。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
 import json
@@ -27,7 +27,66 @@ document.querySelector("video").currentTime=89;
 </script>"""
 
 
-def run(extension, evidence):
+def verify_shared_controls(page, ax_click, evidence):
+    for site in ("bilibili", "netflix"):
+        bili = site == "bilibili"
+        url = "https://www.bilibili.com/video/av1234" if bili else "https://www.netflix.com/watch/1234"
+        stage = "bpx-player-video-area" if bili else "watch-video"
+        native = "bpx-player-subtitle-panel-major-group" if bili else "player-timedtext-text-container"
+        row = "bpx-player-control-bottom-right" if bili else "watch-video--bottom-controls-container"
+        template = f"""<!doctype html><meta charset=utf-8>
+        <style>body{{margin:0;background:#23212b;color:white}}
+        main{{width:100vw;height:100vh;position:relative}}
+        footer{{position:absolute;bottom:8px;right:32px;display:flex;align-items:center;gap:8px}}
+        section{{position:absolute;bottom:25%;left:20%}}</style>
+        <main class="{stage}"><div class="watch-video--player-view"><video></video>
+        <section class="{native}">Native subtitles</section></div></main>"""
+        page.route(url, lambda route: route.fulfill(body=template, content_type="text/html"))
+        page.goto(url)
+        button = page.locator(".sip-yt-entry")
+        page.mouse.move(100, 100)
+        expect(page.locator(".sip-yt-entry.floating")).to_be_visible()
+        footer = f"""<footer class="{row}"><button data-uia="control-play-pause">Play</button>
+        <div><button data-uia="control-audio-subtitle">CC</button></div></footer>"""
+
+        def dock():
+            page.evaluate("html=>document.querySelector('main').insertAdjacentHTML('beforeend',html)", footer)
+            expect(page.locator("footer .sip-yt-entry")).to_have_count(1)
+            expect(button).to_have_count(1)
+
+        dock()
+        expect(button).to_have_text("双语")
+        body = json.dumps({"body": [{"from": 0, "to": 4, "content": "Look closer."}]}) if bili else (
+            "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nLook closer.\n")
+        page.evaluate("""([type,body])=>window.postMessage({source:'sip-yt-hook',type,body},'*')""",
+                      ["BILI_SUBTITLE" if bili else "NETFLIX_SUBTITLE", body])
+        expect(page.locator(".sip-yt-en")).to_have_text("Look closer.")
+        expect(page.locator("section")).to_have_css("opacity", "0")
+        button.click()
+        expect(page.locator(".sip-yt-settings")).to_be_visible()
+        ax_click("样式", "tab")
+        ax_click("精学", "tab")
+        page.screenshot(path=evidence / (site + "-controls.png"))
+        ax_click("原文", "button")
+        expect(button).to_have_text("原文")
+        ax_click("关闭", "button")
+        expect(page.locator("section")).to_have_css("opacity", "1")
+        expect(button).to_have_text("字幕")
+        expect(page.locator(".sip-yt-settings")).to_be_hidden()
+        page.locator("footer").evaluate("el => el.remove()")
+        expect(page.locator(".sip-yt-entry.floating.off")).to_have_count(1)
+        dock()
+        button.click()
+        ax_click("双语", "button")
+        expect(button).to_have_text("双语")
+        expect(page.locator(".sip-yt-en")).to_have_text("Look closer.")
+        page.evaluate("history.pushState(null,'',location.pathname.replace('1234','4321'))")
+        expect(page.locator(".sip-yt-en")).to_have_count(0)
+        expect(button).to_have_count(1)
+    print("PASS: Bilibili and Netflix, late controls, shared panel, off, reattach, resume, next video")
+
+
+def run(extension, evidence, shared_only=False):
     evidence.mkdir(parents=True, exist_ok=True)
     clips = []
 
@@ -83,6 +142,10 @@ def run(extension, evidence):
                 box = cdp.send("DOM.getBoxModel", {"backendNodeId": matches[-1]["backendDOMNodeId"]})["model"]["border"]
                 page.mouse.click((box[0] + box[4]) / 2, (box[1] + box[5]) / 2)
 
+            verify_shared_controls(page, ax_click, evidence)
+            if shared_only:
+                context.close()
+                return
             page.route("https://www.youtube.com/**", lambda route: route.fulfill(body=PAGE, content_type="text/html"))
             page.goto(VIDEO + "&list=test&t=89s")
 
@@ -305,5 +368,6 @@ if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument("--extension", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--shared-only", action="store_true")
     args = parser.parse_args()
-    run(args.extension.resolve(), args.evidence)
+    run(args.extension.resolve(), args.evidence, args.shared_only)
