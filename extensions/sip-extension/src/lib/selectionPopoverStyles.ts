@@ -1,6 +1,6 @@
 /**
  * [INPUT]: cardControls 统一输入与焦点。floatingCard 的通用手势和图钉样式。
- * [OUTPUT]: 四项选文操作、流式短答与字号菜单。选区卡与短驻操作条共用的影子树样式。
+ * [OUTPUT]: 选文笔记和短答操作、流式短答与字号菜单。选区卡与短驻操作条共用的影子树样式。
  * [POS]: 仅控制网页选区界面。数据和事件留在控制器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -231,9 +231,22 @@ export const SELECTION_POPOVER_CSS = `
       .font-btn[aria-expanded=true] { color: var(--action); background: var(--picked); opacity: 1; }
       .font-btn[aria-expanded=true][data-tip]::after { display: none; }
       .pill { max-width: calc(100vw - 16px); flex-wrap: wrap; justify-content: center; border-radius: 16px; }
+      .note-active .quick-content { display: none; }
+      .selection-note { display: grid; gap: 12px; margin-top: 12px; min-width: 0; }
+      .selection-note .note-quote, .selection-note .note-conflict {
+        color: var(--subtle); font-size: calc(13px * var(--pop-fs)); line-height: 1.65;
+        max-height: 5em; overflow: auto; scrollbar-width: thin; overflow-wrap: anywhere;
+      }
+      .selection-note textarea {
+        width: 100%; padding: 11px 12px; font-size: calc(14px * var(--pop-fs)); line-height: 1.65;
+        min-height: 92px; max-height: 180px; field-sizing: content; overflow-wrap: anywhere;
+      }
+      .selection-note .muted { flex: 1; min-width: 90px; overflow-wrap: anywhere; }
+      .selection-note .btn-pri { font-size: 12px; padding: 7px 12px; background: #ba500f; }
+      .selection-note .btn-pri:disabled { background: var(--field-bg); color: var(--subtle); opacity: 1; }
       .quick-tools { flex: none; min-width: 0; }
       .quick-tabs, .quick-row, .word-tools { display: flex; align-items: center; gap: 4px; }
-      .quick-tabs { border-bottom: 1px solid #8883; padding-bottom: 6px; }
+      .quick-tabs { flex-wrap: wrap; border-bottom: 1px solid #8883; padding-bottom: 6px; }
       .quick-tabs button, .quick-row button:not(.btn-pri), .word-tools button, .known-link {
         background: transparent; border: 0; border-radius: 7px; cursor: pointer; color: inherit;
         padding: 5px 9px; font: inherit; font-size: calc(12px * var(--pop-fs)); line-height: 1.45; opacity: .78;

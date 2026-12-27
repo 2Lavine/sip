@@ -1,10 +1,11 @@
 /**
- * [INPUT]: selectionMenu 自绘菜单、选文快照、companionSessions 流式问答和已有快捷提示词。
- * [OUTPUT]: 选文卡内的总结、解释和自定义短答。切换问题或关闭时停止旧流。
+ * [INPUT]: SelectionNote 隔离笔记。selectionMenu 自绘菜单、选文快照、companionSessions 流式问答和已有快捷提示词。
+ * [OUTPUT]: 笔记页不调用模型。选文卡内的总结、解释和自定义短答。切换问题或关闭时停止旧流。
  * [POS]: 只在用户点击时请求。每次只读选文，回答不进入伴读历史。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { createCompanionSessions, type CompanionQuestion } from "./companionSessions.ts";
+import type { SelectionNote } from "./selectionNote.ts";
 import { toggleSelectionMenu } from "./selectionMenu.ts";
 import { filterQuickPrompts } from "./quickPrompts.ts";
 import { sendBgMessage } from "./storage.ts";
@@ -15,7 +16,7 @@ const instructions = {
   summary: "用一到三句话总结选文。先写结论，再给最重要的依据。保留数字和限定条件。",
   explain: "用简明的语言解释选文的意思。说明关键概念，有必要时举一个短例子。",
 };
-type Mode = "translate" | "choose" | "summary" | "explain" | "custom";
+type Mode = "note" | "translate" | "choose" | "summary" | "explain" | "custom";
 
 export function shortAnswer(text: string): string {
   const chars = Array.from(text.trim());
@@ -34,6 +35,7 @@ export function selectionQuestion(instruction: string): string {
 }
 
 export class SelectionAnswer {
+  private readonly note: SelectionNote;
   private readonly panel = document.createElement("div");
   private readonly output = document.createElement("div");
   private readonly status = document.createElement("span");
@@ -57,7 +59,8 @@ export class SelectionAnswer {
   private readonly translate: () => void;
   private readonly resize: () => void;
 
-  constructor(text: string, direct: boolean, translate: () => void, resize: () => void) {
+  constructor(text: string, direct: boolean, translate: () => void, resize: () => void, note: SelectionNote) {
+    this.note = note;
     this.text = text;
     this.translate = translate;
     this.resize = resize;
@@ -67,7 +70,7 @@ export class SelectionAnswer {
     tabs.className = "quick-tabs";
     tabs.setAttribute("role", "group");
     tabs.setAttribute("aria-label", "选文操作");
-    for (const [mode, label] of [["translate", "翻译"], ["summary", "总结"], ["explain", "解释"], ["custom", "自定义"]] as const) {
+    for (const [mode, label] of [["translate", "翻译"], ["summary", "总结"], ["explain", "解释"], ["custom", "自定义"], ["note", "笔记"]] as const) {
       const button = document.createElement("button");
       button.textContent = label;
       button.dataset.quick = mode;
@@ -133,7 +136,7 @@ export class SelectionAnswer {
     foot.className = "quick-row quick-foot";
     foot.append(this.status, this.control, this.copy);
     content.append(excerpt, this.editor, this.output, foot);
-    this.panel.append(tabs, content);
+    this.panel.append(tabs, content, this.note.panel);
     this.show("", "请选择操作 · 最多 200 字");
   }
 
@@ -145,13 +148,19 @@ export class SelectionAnswer {
 
   private sync() {
     this.card?.classList.toggle("quick-active", this.active);
+    this.note.panel.hidden = this.mode !== "note";
+    this.panel.classList.toggle("note-active", this.mode === "note");
     this.editor.hidden = this.mode !== "custom";
     for (const button of this.panel.querySelectorAll<HTMLButtonElement>("[data-quick]")) {
       button.setAttribute("aria-pressed", String(button.dataset.quick === this.mode));
     }
   }
 
+  get writingNote() { return this.mode === "note"; }
+
   get active() { return this.mode !== "translate"; }
+
+  openNote() { this.choose("note"); }
 
   private choose(mode: Mode) {
     if (this.mode === mode) return;
@@ -160,6 +169,7 @@ export class SelectionAnswer {
     this.lastInstruction = "";
     this.sync();
     if (mode === "translate") this.translate();
+    else if (mode === "note") void this.note.open();
     else if (mode === "custom") {
       const draft = this.draft.value.trim();
       const previous = this.results.get(draft);
@@ -272,6 +282,7 @@ export class SelectionAnswer {
 
   dispose() {
     this.disposed = true;
+    this.note.dispose();
     this.cancel();
     if (this.copyTimer !== undefined) window.clearTimeout(this.copyTimer);
   }

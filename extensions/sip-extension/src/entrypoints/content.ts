@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 网页正文、浏览器选区、键鼠事件和本地偏好。
- * [OUTPUT]: 轻按 Shift 优先翻译选文。右键加工不预取译文。Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
+ * [OUTPUT]: 固定时 Shift 只更新卡片。选区与 Shift 段落共用笔记卡。轻按 Shift 优先翻译选文。右键加工不预取译文。Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
  * [POS]: 页面入口。停用的网站不向伴读窗交付正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -43,7 +43,7 @@ import type {
   SelectionAskPayload,
   VocabIndexResponse,
 } from "../lib/types";
-import { MAX_ANCHORED_QUOTE, readSelectionAnchor, readTranslatedSelection } from "../lib/selectionAnchor";
+import { MAX_ANCHORED_QUOTE, readParagraphAnchor, readSelectionAnchor, readTranslatedSelection } from "../lib/selectionAnchor";
 import { VocabHighlighter, wordAtPoint } from "../lib/vocabHighlighter";
 import { WebHighlighter } from "../lib/webHighlighter";
 import {readLocal} from "../lib/voicePanel";
@@ -93,6 +93,14 @@ export default defineContentScript({
 
     const requestClip = installClipReceipt(extractPageHtmlForClip);
     const bilingual = new BilingualPageController();
+    bilingual.onParagraphNote = (line, rect) => {
+      if (isDisabledOnHost()) return;
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const selection = readTranslatedSelection(range);
+      if (selection?.kind !== "paragraph") return;
+      void popover.open(selectionOptions(null, selection, rect), "note");
+    };
     const highlighter = new VocabHighlighter();
     const webHighlights = new WebHighlighter();
     const imageOverlay = new ImageOverlay();
@@ -433,10 +441,17 @@ export default defineContentScript({
       const translatedSelection = readTranslatedSelection(range);
       const anchor = translatedSelection ? null : readSelectionAnchor(range, maxLength);
       if (!translatedSelection && (!anchor || anchor.text.length < 2)) return null;
-      const text = translatedSelection?.selected ?? anchor?.text ?? "";
       const rect = range.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return null;
+      return selectionOptions(anchor, translatedSelection, rect);
+    }
 
+    function selectionOptions(
+      anchor: ReturnType<typeof readSelectionAnchor>,
+      translatedSelection: ReturnType<typeof readTranslatedSelection>,
+      rect: DOMRect,
+    ): PopoverOpenOptions {
+      const text = translatedSelection?.selected ?? anchor?.text ?? "";
       return {
         text,
         sentence: anchor?.sentence,
@@ -664,13 +679,23 @@ export default defineContentScript({
     function translateHoveredParagraph(): void {
       if (!lastPointer || !document.hasFocus() || isDisabledOnHost() || !settings.shiftHoverParagraph) return;
       const focused = document.activeElement;
-      if (focused && focused !== document.body && focused !== document.documentElement) return;
-      if (window.getSelection()?.isCollapsed === false) return;
+      const fixed = popover.pinnedForReading;
+      if (focused && focused !== document.body && focused !== document.documentElement &&
+          !(fixed && focused.id === "sip-ext-popover-host")) return;
+      if (!fixed && window.getSelection()?.isCollapsed === false) return;
       const target = document.elementFromPoint(lastPointer.x, lastPointer.y);
       if (!target || target.closest(".sip-ext-root")) return;
-      const block = findTranslatableBlockFromTarget(target, settings.targetLang);
+      const block = findTranslatableBlockFromTarget(target, settings.targetLang)
+        ?? (popover.pinnedNote && !target.closest(selectionExcluded)
+          ? target.closest<HTMLElement>("p,li,blockquote,dd,figcaption") : null);
       if (!block || block === lastShiftBlock || translatingShiftBlocks.has(block)) return;
       lastShiftBlock = block;
+      if (fixed) {
+        if (isCodeOrFormElement(block)) return;
+        const anchor = readParagraphAnchor(block);
+        if (anchor) popover.followShift(selectionOptions(anchor, null, block.getBoundingClientRect()));
+        return;
+      }
       translatingShiftBlocks.add(block);
       void bilingual.translateSingleElement(block).finally(() => translatingShiftBlocks.delete(block));
     }
@@ -746,9 +771,10 @@ export default defineContentScript({
       if (ev.repeat || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
       if (!settings.shiftHoverParagraph || isDisabledOnHost()) return;
       const sel = window.getSelection();
-      if (sel?.rangeCount && !sel.isCollapsed) {
+      if (sel?.rangeCount && !sel.isCollapsed && !(popover.pinnedForReading && popover.showingSelection(buildSelectionOptions(MAX_ANCHORED_QUOTE)))) {
         const active = document.activeElement;
-        if (active?.closest(".sip-ext-root,input,textarea,select,[contenteditable],[role=textbox]")) return;
+        if (active?.closest(".sip-ext-root,input,textarea,select,[contenteditable],[role=textbox]") &&
+            !(popover.pinnedForReading && active.id === "sip-ext-popover-host")) return;
         shiftSelection = { range: sel.getRangeAt(0).cloneRange(), at: performance.now(), url: location.href };
         return;
       }
@@ -771,7 +797,10 @@ export default defineContentScript({
         if (current && !current.collapsed && current.compareBoundaryPoints(Range.START_TO_START, snapshot.range) === 0 &&
             current.compareBoundaryPoints(Range.END_TO_END, snapshot.range) === 0) {
           cancelSelectionTimer();
-          openFromSelection(MAX_ANCHORED_QUOTE);
+          if (popover.pinnedForReading) {
+            const opts = buildSelectionOptions(MAX_ANCHORED_QUOTE);
+            if (opts) popover.followShift(opts);
+          } else openFromSelection(MAX_ANCHORED_QUOTE);
         }
       }
       if (shiftPressTimer !== null) translateHoveredParagraph();
@@ -780,7 +809,11 @@ export default defineContentScript({
       lastShiftBlock = null;
     });
 
-    document.addEventListener("pointerdown", () => { shiftSelection = null; }, true);
+    document.addEventListener("pointerdown", () => {
+      shiftSelection = null;
+      shiftForReading = false;
+      cancelShiftTimers();
+    }, true);
     const resetReadingPointer = () => {
       shiftSelection = null;
       lastPointer = null;
@@ -946,12 +979,15 @@ export default defineContentScript({
           void promise.then((res) => sendResponse(res));
           return true;
         }
+        case "OPEN_SELECTION_NOTE":
         case "OPEN_SELECTION_PROCESS": {
           cancelSelectionTimer();
           const opts = buildSelectionOptions(MAX_ANCHORED_QUOTE);
           const selected = String(msg.text ?? "");
-          if (!opts || opts.translatedSelection || selected.replace(/\s/g, "") !== opts.text.replace(/\s/g, "")) return reply(sendResponse, {ok:false});
-          void popover.open(opts, true);
+          const note = msg.type === "OPEN_SELECTION_NOTE";
+          if (!opts || (opts.translatedSelection && (!note || opts.translatedSelection.kind !== "paragraph")) ||
+              selected.replace(/\s/g, "") !== opts.text.replace(/\s/g, "")) return reply(sendResponse, { ok: false });
+          void popover.open(opts, note ? "note" : true);
           return reply(sendResponse, {ok:true});
         }
         case "OPEN_SELECTION_LOOKUP": {

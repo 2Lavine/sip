@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 页面、后台和 Sip 桌面桥接的消息约定。
- * [OUTPUT]: 声明选文加工操作。Chrome 默认开启双击单词翻译，关闭悬停译图。约定字幕时间标记与播放器样式。声明伴读字体、字号、行高和段距。声明本机语音偏好、默认隐藏的悬浮球、默认关闭的划词操作条、独立划词引擎和桥接响应。网页划线带回外部编号，区分可改译的原文。
+ * [OUTPUT]: 声明选文笔记和加工操作。Chrome 默认开启双击单词翻译，关闭悬停译图。约定字幕时间标记与播放器样式。声明伴读字体、字号、行高和段距。声明本机语音偏好、默认隐藏的悬浮球、默认关闭的划词操作条、独立划词引擎和桥接响应。网页划线带回外部编号，区分可改译的原文。
  * [POS]: 为扩展入口和业务模块提供共享类型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,9 +27,9 @@ export function normalizeSelectionActionMode(value: unknown): SelectionActionMod
   return SELECTION_ACTION_MODES.find((mode) => mode === value) ?? "off";
 }
 
-export type SelectionToolbarAction = "highlight" | "process" | "translate" | "ask" | "search-sip" | "search-web" | "copy";
+export type SelectionToolbarAction = "note" | "highlight" | "process" | "translate" | "ask" | "search-sip" | "search-web" | "copy";
 
-export const DEFAULT_SELECTION_TOOLBAR_ITEMS: SelectionToolbarAction[] = ["highlight", "translate", "process", "ask"];
+export const DEFAULT_SELECTION_TOOLBAR_ITEMS: SelectionToolbarAction[] = ["highlight", "translate", "process", "note", "ask"];
 
 export const SELECTION_TOOLBAR_CATALOG: ReadonlyArray<{
   id: SelectionToolbarAction;
@@ -39,6 +39,7 @@ export const SELECTION_TOOLBAR_CATALOG: ReadonlyArray<{
   { id: "highlight", label: "划线", desc: "一键高亮并可选写想法存入 Sip 笔记" },
   { id: "translate", label: "翻译", desc: "弹出语境查词与多引擎翻译卡" },
   { id: "process", label: "加工", desc: "在卡片中总结、解释或运行自定义提示词" },
+  { id: "note", label: "笔记", desc: "为选中原文写笔记，保存到 Sip" },
   { id: "ask", label: "AI 问答", desc: "带入所选内容打开侧边栏伴读" },
   { id: "search-sip", label: "搜 Sip", desc: "用所选文字检索本地 Sip 知识库" },
   { id: "search-web", label: "搜谷歌", desc: "新标签页用 Google 搜索所选文字" },

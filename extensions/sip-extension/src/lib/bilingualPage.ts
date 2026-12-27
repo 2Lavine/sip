@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 原网页、可视区域、术语偏好与翻译缓存。
- * [OUTPUT]: 首屏和动态内容按需翻译，原位对照和恢复。
+ * [OUTPUT]: Shift 单段译文提供整段笔记入口。首屏和动态内容按需翻译，原位对照和恢复。
  * [POS]: 整页与单段共用翻译控制器，按当前页面与请求代次提交结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -348,6 +348,14 @@ function ensureBilingualStyles(): void {
       opacity: 0.88;
       transition: opacity 0.16s ease, filter 0.16s ease, background-color 0.16s ease;
     }
+    .${TR_CLASS} > .sip-paragraph-note {
+      all: unset; display: inline-flex; align-items: center; vertical-align: 1px; margin-inline-start: .65em;
+      padding: .12em .55em; border-radius: 6px; color: inherit; background: #8c807722;
+      font: 500 12px/1.55 -apple-system, "PingFang SC", sans-serif; cursor: pointer; user-select: none;
+    }
+    .${TR_CLASS} > .sip-paragraph-note::before { content: "笔记"; }
+    .${TR_CLASS} > .sip-paragraph-note:hover { background: #e96f1a24; }
+    .${TR_CLASS} > .sip-paragraph-note:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
     .${TR_CLASS}[data-sip-style="subtle"] { opacity: 0.78; }
     .${TR_CLASS}[data-sip-style="tint"] {
       background: rgba(233, 111, 26, 0.075);
@@ -386,6 +394,7 @@ function ensureBilingualStyles(): void {
 }
 
 export class BilingualPageController {
+  onParagraphNote?: (line: HTMLElement, rect: DOMRect) => void;
   private active = false;
   private style: BilingualStyle = "subtle";
   private displayMode: BilingualDisplayMode = "bilingual";
@@ -691,6 +700,18 @@ export class BilingualPageController {
       if (single) void this.translateSingleElement(el);
       else if (this.active) this.enqueue(el);
     }, error);
+    if (!this.onParagraphNote || el.dataset.sipSingle !== "1" || !value.trim() || !node.isConnected) return;
+    // 按钮文字用样式绘制，保持译文快照和可复制正文一致。
+    const button = document.createElement("button");
+    button.className = "sip-paragraph-note";
+    button.type = "button";
+    button.setAttribute("aria-label", "给整段写笔记");
+    button.onclick = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.isTrusted) this.onParagraphNote?.(node, button.getBoundingClientRect());
+    };
+    node.append(button);
   }
 
   private enqueue(el: HTMLElement): void {

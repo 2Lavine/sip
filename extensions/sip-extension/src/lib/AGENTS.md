@@ -9,13 +9,13 @@ popupModel.ts: 纯逻辑页面中/外文判定、方案 1 弹窗场景推导与�
 voicePanel.ts: 在来源页控制本机与云端朗读和本机转写。独立扩展页读取用户选取的文件。
 localMic.ts: 录音结束后交给本机识别，支持实时音量电平与原始 DOMException 回调。取消或切页时释放设备与音频节点。
 micPermission.ts: Safari 指向网站和系统权限。统一检测浏览器与系统级麦克风权限状态，分类错误并给出侧栏授权弹窗、Chrome 设置或系统隐私页等就近修复动作。
-types.ts: 声明加工按钮及默认操作条顺序。Chrome 默认开启双击单词翻译，关闭悬停译图。声明 ShortcutActionId 与 customShortcuts 偏好类型。声明 QuickPromptItem / QuickPromptsResponse 快捷提示词互通类型。声明字幕样式与时间。声明伴读排版和语音偏好。声明默认关闭的网页悬浮球和划词操作条、选区追问交接载荷、正文上下文和桥接响应。外部编号标识网页划线。
+types.ts: 声明笔记、加工按钮及默认操作条顺序。Chrome 默认开启双击单词翻译，关闭悬停译图。声明 ShortcutActionId 与 customShortcuts 偏好类型。声明 QuickPromptItem / QuickPromptsResponse 快捷提示词互通类型。声明字幕样式与时间。声明伴读排版和语音偏好。声明默认关闭的网页悬浮球和划词操作条、选区追问交接载荷、正文上下文和桥接响应。外部编号标识网页划线。
 shortcuts.ts: 以 KeyboardEvent.code 为主的跨平台快捷键规范化、录制解析、实时修饰键回显、Chrome 命令字符串解析、冲突检测、匹配、格式化与手动选键工具（保护 macOS Option 死键与 IME 组合态）。
 quickPrompts.ts: 与 Sip 桌面端一致的默认快捷提示词、清洗/分类/斜杠模糊检索/展开/离线合并与 local 存储订阅工具。
 storage.ts: 双击单词翻译保留主动关闭值。Chrome 忽略旧版悬停译图值。Safari 保留旧偏好。向已打开的伴读界面广播偏好变更。串行合并浏览器本地设置。忽略旧版自动保存的悬浮球默认值并规范划词操作条模式。统一运行时消息发送。
 sipBridge.ts: 握手支持 scopedClipV1 才传已选范围。语音请求限回环地址，不跟随重定向。按旧值更新划线译文。配对和认证 Sip 回环服务，调用学习与剪藏接口。剪藏按文章编号打开。
 domainRules.ts: 规范域名并匹配站点开关。
-bilingualPage.ts: 找出可译原文，优先翻译视口内段落。校验导航和原文变化后再写回译文。
+bilingualPage.ts: Shift 段落译文附加笔记入口，按钮不写入译文。找出可译原文，优先翻译视口内段落。校验导航和原文变化后再写回译文。
 clipMetadata.ts: 校验文章网址和首发标记。多篇同页时排除其他署名，回退标题经 siteAdapters 清洗。
 bilingualExporter.ts: 由站点适配器核对选区。优先站点适配器（X / 微信公众号 / 知乎）。标记正文范围。保留代码行。整页补全裸代码。MathML 优先保留 TeX 原式。双语朗读按段读取已有译文。提取原文供剪藏和伴读。打印与 EPUB 可保留双语。
 siteAdapters/: [站点剪藏适配器](siteAdapters/AGENTS.md)。x.ts 核对帖子编号，提取两种布局的原文、图片、视频封面和连续回复。wechat.ts 方案 A 还原公众号小标题/引用卡片/无行号代码块/图注/视频封面；zhihu.ts 解开知乎直答注入链、去赞同数、保留公式与原图。
@@ -26,16 +26,17 @@ inputTranslator.ts: 在可编辑字段识别三次空格。按输入语言请求
 cardControls.ts: 选区、译图与划线卡共用焦点、输入边线和明暗色值。
 floatingCard.ts: 共用标题栏、图钉和关闭。拖动、按键和调整尺寸共用视口约束。
 imageOverlay.ts: 复用按钮键盘焦点。悬停开关只控制按钮。右键译图独立可用。译图结果支持原位更新。保留图钉并隔离迟到回执。只在保存成功后确认。
-selectionAnchor.ts: 自动触发上限为 600。显式加工与 Shift 沿用 8192 的摘录上限。用原文选区钩住重复引文。把同段译文选区还原为整段原文锚点。
+selectionAnchor.ts: 整段与双语摘录共用前后文。自动触发上限为 600。显式加工与 Shift 沿用 8192 的摘录上限。用原文选区钩住重复引文。把同段译文选区还原为整段原文锚点。
 inlineTtsPlayer.ts: 选区卡内联朗读控制器。使用所选朗读服务。仅本机模式回退浏览器 speechSynthesis，提供播放/暂停/进度/停止而不弹出悬浮窗。
 selectionEngineChoice.ts: 支持 Bob 式多引擎并行勾选与持久化。对比避开本次引擎和实际来源。只有显式保存会改划词默认。
 selectionMenu.ts: 字号与快捷提示词共用卡内菜单。约束高度，支持方向键、首尾跳转和焦点返回。
-selectionAnswer.ts: 复用伴读流和快捷提示词。按选文与指令隔离短答。切换时停止旧请求。只复制 200 字内的正文。
-selectionToolbar.ts: 点击才执行翻译或加工。选择新原文时独立显示操作条。批注和复制不收起固定卡片。
-selectionPopoverStyles.ts: 定义自绘菜单与指令编辑区。对齐词头与标签。切换短答与译文布局。共用选区卡和操作条的明暗两套样式。
-selectionPopover.ts: 打开加工卡不翻译。搭配和记忆技巧互斥展开，按需查询。新选区保留固定卡片。新增 currentText() 供选区翻译快捷键做可逆收起判断。渲染可扩展的划词操作条（支持自定义划线/翻译/加工/AI 问答/搜 Sip/搜谷歌/复制）与一键划线轻胶囊（已划线/写点想法/撤销，输入框聚焦后不自动隐藏，点外部/按 Enter/Esc 关闭）。支持固定图钉原位复用、头部拖拽定位、防滚动穿透、iframe 失焦关闭、单行折叠原文、Bob 式多引擎勾选并行翻译与选用、卡片内联朗读与快速追问直达侧栏/抽屉。
-selectionPopoverModel.ts: 记录搭配、记忆技巧与追问的展开状态。统一选区查询、多引擎并行槽位、内联朗读状态、追问载荷回调和可用译文。记录固定、拖拽、原文展开、引擎菜单、追问草稿。计算卡片位置和稳定划线编号。
-selectionPopoverView.ts: 字号直接选择。恢复焦点前挂载短答。双语摘录和查词共用移动手柄、图钉和关闭按钮。无蓝框暖白纸面卡片。原文默认单行可点击展开。提供显示服务名称的内联朗读条、多引擎并行对照堆叠卡片与复选引擎菜单，以及底部可展开的追问输入框。重绘保留焦点与滚动。
+selectionNote.ts: 按选文位置保留本页草稿。首次提交原文与笔记，重复保存前核对旧批注。
+selectionAnswer.ts: 笔记与短答共用选项栏。复用伴读流和快捷提示词。按选文与指令隔离短答。切换时停止旧请求。只复制 200 字内的正文。
+selectionToolbar.ts: 选文可直接写笔记。点击才执行翻译或加工。选择新原文时独立显示操作条。批注和复制不收起固定卡片。
+selectionPopoverStyles.ts: 笔记原文与输入区分开滚动。定义自绘菜单与指令编辑区。对齐词头与标签。切换短答与译文布局。共用选区卡和操作条的明暗两套样式。
+selectionPopover.ts: 固定后 Shift 原位换段并保留笔记模式。打开加工卡不翻译。搭配和记忆技巧互斥展开，按需查询。新选区保留固定卡片。新增 currentText() 供选区翻译快捷键做可逆收起判断。渲染可扩展的划词操作条（支持自定义划线/翻译/加工/AI 问答/搜 Sip/搜谷歌/复制）与一键划线轻胶囊（已划线/写点想法/撤销，输入框聚焦后不自动隐藏，点外部/按 Enter/Esc 关闭）。支持固定图钉原位复用、头部拖拽定位、防滚动穿透、iframe 失焦关闭、单行折叠原文、Bob 式多引擎勾选并行翻译与选用、卡片内联朗读与快速追问直达侧栏/抽屉。
+selectionPopoverModel.ts: 整段笔记携带译文和原文有效性检查。记录搭配、记忆技巧与追问的展开状态。统一选区查询、多引擎并行槽位、内联朗读状态、追问载荷回调和可用译文。记录固定、拖拽、原文展开、引擎菜单、追问草稿。计算卡片位置和稳定划线编号。
+selectionPopoverView.ts: 双语摘录可写整段笔记。字号直接选择。恢复焦点前挂载短答。双语摘录和查词共用移动手柄、图钉和关闭按钮。无蓝框暖白纸面卡片。原文默认单行可点击展开。提供显示服务名称的内联朗读条、多引擎并行对照堆叠卡片与复选引擎菜单，以及底部可展开的追问输入框。重绘保留焦点与滚动。
 selectionSavedEdits.ts: 对比选择和手动改译都按已存值核对。批注独立写入，回执保留未提交的修改。
 webHighlighter.ts: 复用批注与改译输入样式。恢复并定位网页原文划线。在批注卡校订译文。重排、滚动和换页时重算可见位置。
 vocabHighlighter.ts: 在原文中匹配已存词形和短语，精确读取命中位置的语境，支持下划线（默认）/淡底/波浪强调即时换肤。
@@ -68,6 +69,6 @@ bilibiliCaptions.ts: 可靠抓取 B 站字幕轨道，拦截旧版 player/v2?bvi
 mediaProbe.ts: 识别小宇宙、TED、YouTube/B 站及通用网页直链音视频资源。
 chatImages.ts: 提取正文图片并执行等比压缩与超长图重叠切分（1280×1600）。
 tripleKey.ts: 可选单手三连击快捷键（默认关闭，默认 t/b/s/h 避开乔木剪藏 a/e/q/i），支持单键校验与自定义，排除输入框与 IME 组合态。
-standalone/: Safari 为 OpenRouter 和 TokenDance 提供密钥入口。独立运行核心层（providers 支持 fetchedModels / oauth / llmClient 支持多协议拉取模型列表 / dict / localStore / markdownClip / cloudAsr 支持多配置增删并兼容旧版 / runtimeRouter 支持按场景路由），无 Sip 时按 OAuth → 主流 API → 折叠本机模型 → 显式授权免费翻译/离线词典/Markdown 剪藏优雅降级。
+standalone/: runtimeRouter 标明笔记保存在本机时的回执。Safari 为 OpenRouter 和 TokenDance 提供密钥入口。独立运行核心层（providers 支持 fetchedModels / oauth / llmClient 支持多协议拉取模型列表 / dict / localStore / markdownClip / cloudAsr 支持多配置增删并兼容旧版 / runtimeRouter 支持按场景路由），无 Sip 时按 OAuth → 主流 API → 折叠本机模型 → 显式授权免费翻译/离线词典/Markdown 剪藏优雅降级。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

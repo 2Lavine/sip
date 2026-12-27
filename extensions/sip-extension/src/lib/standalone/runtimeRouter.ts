@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 后台请求参数、Sip 桥接状态、独立账号配置、本地存储与词典。
- * [OUTPUT]: 统一能力路由：连上 Sip 优先走桌面端（并按需触发 offlineSync）；离线时按「OAuth → 主流 API → 折叠本机模型 → 显式授权免费翻译/本地词典/Markdown 剪藏」优雅降级。
+ * [OUTPUT]: 本地笔记写入回执标明独立存储。统一能力路由：连上 Sip 优先走桌面端（并按需触发 offlineSync）；离线时按「OAuth → 主流 API → 折叠本机模型 → 显式授权免费翻译/本地词典/Markdown 剪藏」优雅降级。
  * [POS]: background.ts 唯一的能力分发层，严禁后台轮询或多端口扫描，严格守住零静默外发红线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -750,13 +750,13 @@ export async function routedHighlightsByUrl(url: string): Promise<{ ok: boolean;
 export async function routedHighlightAdd(payload: Parameters<typeof addHighlight>[0]) {
   const status = await getRuntimeStatus();
   if (status.connected) return await addHighlight(payload);
-  return await localAddHighlight(payload);
+  return { ...await localAddHighlight(payload), standalone: true };
 }
 
 export async function routedHighlightUpdate(id: string, note: string) {
   const status = await getRuntimeStatus();
   if (status.connected) return await updateHighlightNote(id, note);
-  return await localUpdateHighlightNote(id, note);
+  return { ...await localUpdateHighlightNote(id, note), standalone: true };
 }
 
 export async function routedHighlightTranslation(id: string, previousQuoteZh: string, quoteZh: string) {

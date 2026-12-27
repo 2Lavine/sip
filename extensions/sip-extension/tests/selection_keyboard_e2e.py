@@ -1,6 +1,6 @@
 """
 [INPUT]: 已构建的 Chrome MV3、合成网页和回环测试服务。
-[OUTPUT]: 验证双击查词开关与拖选互不干扰。核对移动、固定、关闭的键盘顺序和窄窗选区卡的键盘导航、快捷键和批注草稿。
+[OUTPUT]: 核对整段笔记的键盘入口。验证双击查词开关与拖选互不干扰。核对移动、固定、关闭的键盘顺序和窄窗选区卡的键盘导航、快捷键和批注草稿。
 [POS]: 复用阅读测试服务和窗口隔离，执行真实扩展的选区流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -305,6 +305,8 @@ def run(extension, evidence, include_action_modes=False):
             tab_through_header(page, card)
             page.keyboard.press("Tab")
             expect(card.get_by_role("button", name="复制所选文字")).to_be_focused()
+            page.keyboard.press("Tab")
+            expect(card.get_by_role("button", name="整段笔记")).to_be_focused()
             page.keyboard.press("Tab")
             save_excerpt = card.get_by_role("button", name="保存整段双语")
             expect(save_excerpt).to_be_focused()

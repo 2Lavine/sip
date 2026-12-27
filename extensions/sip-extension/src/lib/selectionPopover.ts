@@ -1,10 +1,11 @@
 /**
- * [INPUT]: selectionMenu 统一字号与模板菜单。SelectionAnswer 复用伴读流。floatingCard、selectionToolbar、原文和译文选区、卡片模板、多引擎并行勾选与 Sip 学习服务。
- * [OUTPUT]: 点击加工不触发翻译。搭配和记忆技巧按需查询，同一时间只展开一项。选区操作条与固定卡片并存。在同一卡片内联朗读（不再弹出悬浮窗）。支持单行折叠原文点击展开、Bob 式多引擎勾选并行对照与选用，以及快速追问并将原文、译文与问题一并交给侧边栏/抽屉。复制、划线和重试使用选用结果。
+ * [INPUT]: SelectionNote 保存选文笔记。selectionMenu 统一字号与模板菜单。SelectionAnswer 复用伴读流。floatingCard、selectionToolbar、原文和译文选区、卡片模板、多引擎并行勾选与 Sip 学习服务。
+ * [OUTPUT]: 固定后 Shift 原位换段并保留笔记模式。点击加工不触发翻译。搭配和记忆技巧按需查询，同一时间只展开一项。选区操作条与固定卡片并存。在同一卡片内联朗读（不再弹出悬浮窗）。支持单行折叠原文点击展开、Bob 式多引擎勾选并行对照与选用，以及快速追问并将原文、译文与问题一并交给侧边栏/抽屉。复制、划线和重试使用选用结果。
  * [POS]: 网页与字幕共用的选区卡控制器，负责焦点、菜单关闭、并行请求、内联朗读与追问交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { closeSelectionMenu, toggleSelectionMenu } from "./selectionMenu.ts";
+import { SelectionNote } from "./selectionNote.ts";
 import { SelectionAnswer } from "./selectionAnswer.ts";
 import { speakEnglishWithBestVoice } from "./companionPresentation.ts";
 import { createInlineTtsPlayer } from "./inlineTtsPlayer.ts";
@@ -144,7 +145,7 @@ export class SelectionPopover {
   private answer?: SelectionAnswer;
   private readonly toolbar = new SelectionToolbar({
     open: opts => void this.open(opts),
-    process: opts => void this.open(opts, true),
+    process: (opts, note) => void this.open(opts, note ? "note" : true),
     dismiss: () => { if (!this.cardEl) this.hide(); },
   });
   private engineSeqs = new Map<TranslateEngine, number>();
@@ -264,6 +265,25 @@ export class SelectionPopover {
     return Boolean(this.host?.isConnected);
   }
 
+  get pinnedForReading() {
+    return this.pinned && Boolean(this.cardEl) && !this.shadow?.activeElement?.closest("input,textarea,select,[contenteditable],.selection-menu");
+  }
+
+  get pinnedNote() { return this.pinnedForReading && this.answer?.writingNote; }
+
+  showingSelection(opts: PopoverOpenOptions | null) {
+    return opts && this.currentOpts?.text === opts.text && this.currentOpts.prefix === opts.prefix &&
+      this.currentOpts.suffix === opts.suffix && this.openedUrl === location.href;
+  }
+
+  followShift(opts: PopoverOpenOptions) {
+    if (!this.pinnedForReading || this.showingSelection(opts)) return;
+    const note = this.pinnedNote;
+    void this.open(opts, note ? "note" : false);
+    // 连续移读时不抢占键盘。点进编辑区后，Shift 只用于打字。
+    if (note) this.cardEl?.focus({ preventScroll: true });
+  }
+
   currentText(): string {
     return (this.toolbar.text ?? this.currentOpts?.text ?? "").trim();
   }
@@ -310,7 +330,12 @@ export class SelectionPopover {
     this.toolbar.show(this.ensureHost(), opts);
   }
 
-  async open(opts: PopoverOpenOptions, processOnly = false): Promise<void> {
+  async open(opts: PopoverOpenOptions, processOnly: boolean | "note" = false): Promise<void> {
+    if (processOnly === "note" && opts.translatedSelection?.kind === "paragraph") {
+      const source = opts.translatedSelection;
+      opts = { ...opts, translatedSelection: undefined, text: source.original, prefix: source.prefix,
+        suffix: source.suffix, noteSource: source };
+    }
     this.answer?.dispose();
     this.answer = undefined;
     const keepPinned = this.pinned && Boolean(this.cardEl);
@@ -388,6 +413,9 @@ export class SelectionPopover {
     card.addEventListener("mousedown", (ev) => {
       const target = ev.target as HTMLElement | null;
       if (!target?.closest(".selection-menu, .card-menu-trigger")) closeSelectionMenu(card);
+      if (this.pinned && target && !target.closest("input, textarea, button, .selection-menu")) {
+        card.focus({ preventScroll: true });
+      }
       if (target && !target.closest("input, textarea, .quick-answer")) {
         ev.preventDefault();
       }
@@ -404,7 +432,10 @@ export class SelectionPopover {
       pin: pinned => {
         this.pinned = pinned;
         this.cardState = { ...this.cardState, pinned };
-        if (pinned) this.customPos = { left: card.offsetLeft, top: card.offsetTop };
+        if (pinned) {
+          this.customPos = { left: card.offsetLeft, top: card.offsetTop };
+          if (this.shadow?.activeElement?.matches("textarea,input")) card.focus({ preventScroll: true });
+        }
       },
       close: () => this.hide(),
       resize: () => {
@@ -443,18 +474,22 @@ export class SelectionPopover {
     shadow.appendChild(card);
     this.cardEl = card;
     if (!opts.translatedSelection) {
-      this.answer = new SelectionAnswer(opts.text, processOnly, () => {
+      const resize = () => {
+        if (this.cardEl === card) this.reposition(card, opts.rect);
+      };
+      const note = new SelectionNote(opts, () => this.cardState,
+        () => currentTranslation(this.currentData, this.cardState), resize);
+      this.answer = new SelectionAnswer(opts.text, Boolean(processOnly), () => {
         this.renderCard(card);
         if (processOnly) {
           processOnly = false;
           void this.fetchLookup(card, opts);
         }
-      }, () => {
-        if (this.cardEl === card) this.reposition(card, opts.rect);
-      });
+      }, resize, note);
     }
     this.renderCard(card);
     card.focus({ preventScroll: true });
+    if (processOnly === "note") this.answer?.openNote();
     if (!opts.translatedSelection && !processOnly) await this.fetchLookup(card, opts);
   }
 
@@ -877,6 +912,7 @@ export class SelectionPopover {
     replacePopoverCardHtml(card, translatedCardHtml(this.cardState, selection));
     this.reposition(card, opts.rect);
     this.bindSavedActions(card, opts);
+    card.querySelector("[data-act='paragraph-note']")?.addEventListener("click", () => void this.open(opts, "note"));
     card.querySelector("[data-act='save-quote']")?.addEventListener("click", () => void this.saveHighlightAction(card));
     card.querySelector("[data-act='copy']")?.addEventListener("click", async () => {
       try {

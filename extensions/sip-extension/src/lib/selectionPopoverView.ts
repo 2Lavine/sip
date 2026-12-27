@@ -1,6 +1,6 @@
 /**
  * [INPUT]: floatingCard 提供拖动和图钉按钮。选区卡状态、查询响应、多引擎并行槽位与内联朗读状态。
- * [OUTPUT]: 菜单直接选择字号。词条按需展开搭配和记忆。选文与双语摘录共用标题栏操作。原文默认单行可点击展开。提供 Bob 式多引擎勾选并行对照与选用，以及标明本机或云端服务的卡片内联朗读控制条。底部展开追问后可直达侧边栏。恢复焦点前挂载选文操作。
+ * [OUTPUT]: 双语摘录可写整段笔记。菜单直接选择字号。词条按需展开搭配和记忆。选文与双语摘录共用标题栏操作。原文默认单行可点击展开。提供 Bob 式多引擎勾选并行对照与选用，以及标明本机或云端服务的卡片内联朗读控制条。底部展开追问后可直达侧边栏。恢复焦点前挂载选文操作。
  * [POS]: 展示查词、多引擎并行翻译、内联朗读、追问与笔记状态。快捷键和桥接写入由控制器负责。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -123,6 +123,7 @@ export function translatedCardHtml(state: CardUiState, selection: TranslatedSele
     <div class="foot">
       <div class="foot-row">
         <button type="button" class="btn-sec" data-act="copy">复制所选文字</button>
+        ${selection.kind === "paragraph" ? '<button class="btn-ghost" data-act="paragraph-note">整段笔记</button>' : ""}
         ${selection.kind === "paragraph" && !state.saved
           ? `<button type="button" class="btn-pri" data-act="save-quote" ${state.savingHighlight ? "disabled" : ""}>
               ${state.savingHighlight ? "保存中…" : "保存整段双语"}
