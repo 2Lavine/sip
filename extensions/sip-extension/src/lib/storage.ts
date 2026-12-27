@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 浏览器扩展运行时、local 存储和默认设置。
- * [OUTPUT]: watchSettings 监听本地偏好更新。Chrome 默认开启双击单词翻译。忽略旧版自动写入的悬停译图选项。串行合并设置补丁，规范默认关闭的悬浮球与划词操作条。
+ * [OUTPUT]: 描述右键开关的选中状态与更新接口。watchSettings 监听本地偏好更新。Chrome 默认开启双击单词翻译。忽略旧版自动写入的悬停译图选项。串行合并设置补丁，规范默认关闭的悬浮球与划词操作条。
  * [POS]: 统一处理 Chrome 与 Safari 的存储和消息接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -146,6 +146,16 @@ export function saveSettings(patch: Partial<ExtSettings>): Promise<ExtSettings> 
   return write;
 }
 
+interface MenuApi {
+  removeAll: (cb?: () => void) => void;
+  create: (opts: unknown) => void;
+  update?: (id: string, change: { checked: boolean }) => Promise<void> | void;
+  onClicked: { addListener: (cb: (
+    info: { menuItemId: string | number; selectionText?: string; checked?: boolean },
+    tab?: { id?: number; url?: string; title?: string },
+  ) => void) => void };
+}
+
 export function getBrowserRuntime() {
   const g = globalThis as {
     browser?: typeof globalThis & {
@@ -157,11 +167,7 @@ export function getBrowserRuntime() {
         query: (q: unknown) => Promise<Array<{ id?: number; url?: string; title?: string }>>;
         sendMessage: (tabId: number, msg: unknown) => Promise<unknown>;
       };
-      contextMenus?: {
-        removeAll: (cb?: () => void) => void;
-        create: (opts: unknown) => void;
-        onClicked: { addListener: (cb: (info: { menuItemId: string | number; selectionText?: string }, tab?: { id?: number; url?: string; title?: string }) => void) => void };
-      };
+      contextMenus?: MenuApi;
       commands?: {
         onCommand: { addListener: (cb: (command: string) => void) => void };
       };
@@ -178,11 +184,7 @@ export function getBrowserRuntime() {
         query: (q: unknown) => Promise<Array<{ id?: number; url?: string; title?: string }>>;
         sendMessage: (tabId: number, msg: unknown) => Promise<unknown>;
       };
-      contextMenus?: {
-        removeAll: (cb?: () => void) => void;
-        create: (opts: unknown) => void;
-        onClicked: { addListener: (cb: (info: { menuItemId: string | number; selectionText?: string }, tab?: { id?: number; url?: string; title?: string }) => void) => void };
-      };
+      contextMenus?: MenuApi;
       commands?: {
         onCommand: { addListener: (cb: (command: string) => void) => void };
       };

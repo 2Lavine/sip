@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Chrome 安装事件、浏览器命令、右键菜单和扩展页消息。
- * [OUTPUT]: 选文笔记和加工菜单仅打开来源页卡片。翻译或剪藏成功后标记一次性固定提醒。校验朗读消息来源。仅按已选配置合成。校验 YouTube 视频来源后导入单集，不启动听写。仅扩展弹窗可请求下载模型。划线译文和批注分开更新。剪藏和伴读抽屉跟随来源标签。Chrome 侧栏在浏览器手势内打开。单独广播划词引擎补丁。按来源窗口复用 Safari 独立伴读窗。管理侧栏麦克风授权弹窗与设置跳转。
+ * [OUTPUT]: 右键开关同步划词操作条与悬浮球。页面动作发往原标签。选文笔记和加工菜单仅打开来源页卡片。翻译或剪藏成功后标记一次性固定提醒。校验朗读消息来源。仅按已选配置合成。校验 YouTube 视频来源后导入单集，不启动听写。仅扩展弹窗可请求下载模型。划线译文和批注分开更新。剪藏和伴读抽屉跟随来源标签。Chrome 侧栏在浏览器手势内打开。单独广播划词引擎补丁。按来源窗口复用 Safari 独立伴读窗。管理侧栏麦克风授权弹窗与设置跳转。
  * [POS]: 分派内容脚本和扩展弹窗请求，复用本机桥接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -82,7 +82,7 @@ import {
   syncLocalStoreWithSip,
 } from "../lib/standalone/runtimeRouter.ts";
 import { youtubeWatchUrl, type ClipDocument, type ClipResult } from "../lib/clipReceipt.ts";
-import { getBrowserRuntime, loadSettings, saveSettings } from "../lib/storage.ts";
+import { getBrowserRuntime, loadSettings, saveSettings, watchSettings } from "../lib/storage.ts";
 import type { CapturedHighlightPayload, GlossaryEntry, QuickPromptItem, TranslatePersona, VocabIndexResponse } from "../lib/types";
 
 let vocabCache: { ts: number; data: VocabIndexResponse } | null = null;
@@ -596,52 +596,54 @@ async function clipSourceTab(source?: SourceTab): Promise<ClipResult> {
 
 function registerMenusAndCommands(): void {
   const api = getBrowserRuntime();
-  if (api?.contextMenus?.removeAll && api?.contextMenus?.create) {
-    api.contextMenus.removeAll(() => {
-      api.contextMenus?.create({
-        id: "sip-lookup",
-        title: "用 Sip 查词 / 语境翻译",
-        contexts: ["selection"],
-      });
-      api.contextMenus?.create({
-        id: "sip-note",
-        title: "用 Sip 记笔记",
-        contexts: ["selection"],
-      });
-      api.contextMenus?.create({
-        id: "sip-process",
-        title: "用 Sip 总结、解释或加工选文",
-        contexts: ["selection"],
-      });
-      api.contextMenus?.create({
-        id: "sip-ask-selection",
-        title: "用 Sip AI 问答选中文本",
-        contexts: ["selection"],
-      });
-      api.contextMenus?.create({
-        id: "sip-note-selection",
-        title: "在 Sip 侧栏打开选文",
-        contexts: ["selection"],
-      });
-      api.contextMenus?.create({
-        id: "sip-vision-image",
-        title: "用 Sip 译图 / 解读图表",
-        contexts: ["image"],
-      });
-      api.contextMenus?.create({
-        id: "sip-companion",
-        title: "打开 Sip 伴读大脑",
-        contexts: ["page"],
-      });
-      api.contextMenus?.create({
-        id: "sip-clip-page",
-        title: "剪藏当前网页到 Sip 精读",
-        contexts: ["page"],
-      });
+  if (api?.contextMenus) {
+    const menus = api.contextMenus;
+    const syncChecks = (prefs: { selectionActionMode?: string; showFloatingPill?: boolean }) => {
+      void menus.update?.("sip-auto-toolbar", { checked: prefs.selectionActionMode === "toolbar" });
+      void menus.update?.("sip-floating-pill", { checked: !!prefs.showFloatingPill });
+    };
+    menus.removeAll(() => {
+      const add = (id: string, title: string, context: "page" | "selection" | "image", type = "normal") =>
+        menus.create({ id, title, contexts: [context], type });
+      add("sip-bilingual", "切换网页双语翻译", "page");
+      add("sip-companion", "打开 Sip 伴读", "page");
+      add("sip-clip-page", "剪藏当前网页到 Sip 精读", "page");
+      add("sip-search", "搜 Sip 知识库", "page");
+      menus.create({ id: "sip-page-divider", type: "separator", contexts: ["page"] });
+      add("sip-auto-toolbar", "划词时显示操作条", "page", "checkbox");
+      add("sip-floating-pill", "显示网页悬浮球", "page", "checkbox");
+
+      add("sip-toolbar", "打开划词操作条", "selection");
+      add("sip-lookup", "用 Sip 查词 / 语境翻译", "selection");
+      add("sip-note", "用 Sip 记笔记", "selection");
+      add("sip-process", "用 Sip 总结、解释或加工选文", "selection");
+      add("sip-ask-selection", "用 Sip AI 问答选中文本", "selection");
+      add("sip-search-selection", "用选文搜 Sip 知识库", "selection");
+      add("sip-note-selection", "在 Sip 侧栏打开选文", "selection");
+      add("sip-vision-image", "用 Sip 译图 / 解读图表", "image");
+      void loadSettings().then(syncChecks);
+      watchSettings(syncChecks);
     });
-    api.contextMenus.onClicked.addListener((info, tab) => {
+    menus.onClicked.addListener((info, tab) => {
       if (typeof tab?.id !== "number") return;
-      if (info.menuItemId === "sip-lookup") {
+      if (info.menuItemId === "sip-auto-toolbar" || info.menuItemId === "sip-floating-pill") {
+        if (typeof info.checked !== "boolean") return;
+        const patch = info.menuItemId === "sip-auto-toolbar"
+          ? { selectionActionMode: info.checked ? "toolbar" : "off" }
+          : { showFloatingPill: info.checked };
+        void handleMessage({ type: "SIP_SAVE_SETTINGS", patch }).catch(() => loadSettings().then(syncChecks));
+        return;
+      }
+      if (info.menuItemId === "sip-bilingual") {
+        void sendToTab({ type: "TOGGLE_BILINGUAL", fromMenu: true }, tab);
+      } else if (info.menuItemId === "sip-search") {
+        void sendToTab({ type: "TOGGLE_SPOTLIGHT", fromMenu: true }, tab);
+      } else if (info.menuItemId === "sip-toolbar" || info.menuItemId === "sip-search-selection") {
+        void sendToTab({
+          type: info.menuItemId === "sip-toolbar" ? "OPEN_SELECTION_TOOLBAR" : "SEARCH_SELECTION_SIP",
+          text: info.selectionText ?? "",
+        }, tab);
+      } else if (info.menuItemId === "sip-lookup") {
         void api.tabs?.sendMessage(tab.id, {
           type: "OPEN_SELECTION_LOOKUP",
           text: info.selectionText ?? "",

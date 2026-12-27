@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 网页正文、浏览器选区、键鼠事件和本地偏好。
- * [OUTPUT]: 固定时 Shift 只更新卡片。选区与 Shift 段落共用笔记卡。轻按 Shift 优先翻译选文。右键加工不预取译文。Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
+ * [OUTPUT]: 右键临时打开操作条或按选文检索，不改变拖选偏好。固定时 Shift 只更新卡片。选区与 Shift 段落共用笔记卡。轻按 Shift 优先翻译选文。右键加工不预取译文。Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
  * [POS]: 页面入口。停用的网站不向伴读窗交付正文。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -924,6 +924,7 @@ export default defineContentScript({
             highlightCount: webHighlights.getItems().length,
           });
         case "TOGGLE_BILINGUAL": {
+          if (msg.fromMenu && isDisabledOnHost()) return reply(sendResponse, { ok: false });
           if (msg.preferSelection === true && !isDisabledOnHost() && toggleFromSelection()) {
             return reply(sendResponse, { ok: true, active: bilingual.isActive(), selectionOpened: true });
           }
@@ -979,15 +980,27 @@ export default defineContentScript({
           void promise.then((res) => sendResponse(res));
           return true;
         }
+        case "OPEN_SELECTION_TOOLBAR":
+        case "SEARCH_SELECTION_SIP":
         case "OPEN_SELECTION_NOTE":
         case "OPEN_SELECTION_PROCESS": {
           cancelSelectionTimer();
           const opts = buildSelectionOptions(MAX_ANCHORED_QUOTE);
           const selected = String(msg.text ?? "");
           const note = msg.type === "OPEN_SELECTION_NOTE";
-          if (!opts || (opts.translatedSelection && (!note || opts.translatedSelection.kind !== "paragraph")) ||
-              selected.replace(/\s/g, "") !== opts.text.replace(/\s/g, "")) return reply(sendResponse, { ok: false });
-          void popover.open(opts, note ? "note" : true);
+          if (!opts || selected.replace(/\s/g, "") !== opts.text.replace(/\s/g, "")) {
+            return reply(sendResponse, { ok: false });
+          }
+          if (msg.type === "OPEN_SELECTION_TOOLBAR") {
+            popover.showTriggerPill(opts);
+          } else if (msg.type === "SEARCH_SELECTION_SIP") {
+            spotlight.open(opts.text);
+          } else {
+            if (opts.translatedSelection && (!note || opts.translatedSelection.kind !== "paragraph")) {
+              return reply(sendResponse, { ok: false });
+            }
+            void popover.open(opts, note ? "note" : true);
+          }
           return reply(sendResponse, {ok:true});
         }
         case "OPEN_SELECTION_LOOKUP": {
@@ -1051,6 +1064,7 @@ export default defineContentScript({
           return reply(sendResponse, { ok: true, open: true, quoted: Boolean(text) });
         }
         case "TOGGLE_SPOTLIGHT": {
+          if (msg.fromMenu && isDisabledOnHost()) return reply(sendResponse, { ok: false });
           spotlight.toggle();
           return reply(sendResponse, { ok: true });
         }
