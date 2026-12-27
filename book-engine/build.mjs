@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 相邻的 qiaomu-reader 源码、依赖和 Sip 阅读器入口。Binaryen 将 OpenJPEG 转为标准 SIMD。
- * [OUTPUT]: 构建时阻止 Foliate 在正文就绪前分页。离线阅读页面、脚本（含 book-engine.js.gz）、样式和 Kindle 转换器。校验阅读脚本语法。
+ * [INPUT]: SIP_READER_ROOT 可指定已有源码目录。相邻的 qiaomu-reader 源码、依赖和 Sip 阅读器入口。Binaryen 将 OpenJPEG 转为标准 SIMD。
+ * [OUTPUT]: 支持指定阅读器源码根目录。构建时阻止 Foliate 在正文就绪前分页。离线阅读页面、脚本（含 book-engine.js.gz）、样式和 Kindle 转换器。校验阅读脚本语法。
  * [POS]: 只在更新阅读引擎时运行。普通构建使用已提交的产物。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,7 +16,7 @@ import { createPdfjsPatchPlugin } from "./pdfjs-patch-plugin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const qiaomuReaderRoot = path.resolve(repoRoot, "..", "qiaomu-reader");
+const qiaomuReaderRoot = process.env.SIP_READER_ROOT || path.resolve(repoRoot, "..", "qiaomu-reader");
 const qiaomuNodeModules = path.join(qiaomuReaderRoot, "node_modules");
 const requireFromQiaomu = createRequire(path.join(qiaomuReaderRoot, "package.json"));
 const esbuild = requireFromQiaomu("esbuild");
@@ -29,6 +29,9 @@ fs.mkdirSync(outDir, { recursive: true });
 const foliateLayout = {
   name: "sip-foliate-layout",
   setup(build) {
+    build.onResolve({ filter: /^\.\.\/\.\.\/\.\.\/qiaomu-reader\/src\// }, args => ({
+      path: path.join(qiaomuReaderRoot, "src", path.basename(args.path)),
+    }));
     build.onLoad({ filter: /[\\/]foliate-js[\\/]paginator\.js$/ }, ({ path: source }) => {
       const code = fs.readFileSync(source, "utf8");
       const before = /if \(!this\.#view\) return(?=\s+this\.#view\.render\()/;

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: rss_unsubscribe 按本机源 ID 应用远端删除时间。depends on state::SipState, rss_db::{RssDb, PersonalFeed, HighlightItem, SyncedQiaomuOverride, SyncedArticleMeta}, webdav_client::SyncTransport, book_db::sha256_bytes, subcast_core::{db, model::Show, vocab}, rusqlite, serde_json, chrono
- * [OUTPUT]: 播客接续和问答默认关闭。同步音频随听字幕开关。exports AppSyncScopes, AppSyncReport, sync_all_domains, clear_app_sync_marks, synced_settings_changed
+ * [OUTPUT]: 书页同步默认关闭。播客接续和问答默认关闭。同步音频随听字幕开关。exports AppSyncScopes, AppSyncReport, sync_all_domains, clear_app_sync_marks, synced_settings_changed
  * [POS]: Full-app multi-device synchronization engine in ext/sip-native syncing subscriptions, media shows, reading state/bookmarks, cross-modal highlights, FSRS vocabulary + known words, and AI reading memory (MEMORY.md) over zero-server SyncTransport (local cloud folder or WebDAV) with per-domain ETag fast-paths and conflict-free semantic merging
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -43,6 +43,8 @@ pub struct AppSyncScopes {
     #[serde(default = "default_true")]
     pub reading_state: bool,
     #[serde(default)]
+    pub page_points: bool,
+    #[serde(default)]
     pub podcast_continuity: bool,
     #[serde(default)]
     pub podcast_lessons: bool,
@@ -63,6 +65,7 @@ impl Default for AppSyncScopes {
             subscriptions: true,
             media_shows: true,
             reading_state: true,
+            page_points: false,
             podcast_continuity: false,
             podcast_lessons: false,
             highlights: true,

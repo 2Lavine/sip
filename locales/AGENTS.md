@@ -1,6 +1,7 @@
 # locales/
 > L2 | Parent: ../AGENTS.md
 
+readerV2 提供限时阅读、接续原句、回顾与授权说明。
 podcastRelay 和 release059 说明听读交换与问答确认。
 safariExtension 提供 Mac 内置扩展状态、入口和手动启用路径。
 pinterest 提供画板筛选、图库、登录和搜索操作。

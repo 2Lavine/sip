@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on webdav_client::WebDavClient, book_db::{BookDb, BookItem, BookBookmark, BookChatSession, sha256_bytes, supported_book_format}, rss_db::{RssDb, HighlightItem}, state::SipState, chrono, serde_json
- * [OUTPUT]: 播客听读随云盘同步，换目录清除授权。exports WebDavConfig, WebDavStatus, WebDavSyncReport, webdav_get_status, webdav_get_status_with_detect, webdav_save_config, webdav_test_connection, webdav_sync_now, ensure_book_downloaded, and core merge/sync engine
+ * [OUTPUT]: 书页按设备交换。换目录撤销授权。播客听读随云盘同步，换目录清除授权。exports WebDavConfig, WebDavStatus, WebDavSyncReport, webdav_get_status, webdav_get_status_with_detect, webdav_save_config, webdav_test_connection, webdav_sync_now, ensure_book_downloaded, and core merge/sync engine
  * [POS]: Bidirectional WebDAV book library synchronization engine syncing books, covers, progress, bookmarks, highlights, AI chats, and drafts with zero-conflict semantic merging and on-demand cloud downloads
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -412,6 +412,7 @@ pub fn webdav_save_config(state: &SipState, payload: &Value) -> Result<Value> {
         || cfg.local_folder != prev_local
     {
         if previous_target {
+            cfg.scopes.page_points=false;
             cfg.scopes.podcast_continuity=false;
             cfg.scopes.podcast_lessons=false;
         }
@@ -980,6 +981,7 @@ pub async fn run_sync_with_client(
 
     // Unified 1-HEAD fast path when both books and all enabled app domains are clean locally
     if !force_scan
+        && !cfg.scopes.page_points
         && !cfg.scopes.podcast_continuity
         && !books_local_dirty
         && !app_local_dirty
@@ -1018,6 +1020,12 @@ pub async fn run_sync_with_client(
         if changed>0 {report.up_to_date=false;report.app.podcast_changed_local=true;}
         let summary=format!("播客 · 其他设备 {} 台，本机 {} 集，收到断点 {}、字幕 {}、精读 {}、待查看问答 {}，跳过 {} 项",p.peers,p.sent,p.positions,p.captions,p.studies,p.lessons,p.skipped);
         report.summary=if books_up_to_date && !app_had_activity {summary}else{format!("{} · {}",report.summary,summary)};
+    }
+
+    if cfg.scopes.page_points {
+        let n=crate::page_points::exchange(state,client).await?;
+        if n>0 {report.up_to_date=false;}
+        report.summary.push_str(&format!(" · 接收阅读位置 {n} 处"));
     }
 
     // Bump index.json app_revision when any app domain pushed changes so other devices invalidate their 1-HEAD fast path

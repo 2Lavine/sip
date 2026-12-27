@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ReaderScale 和 Player 提供侧栏、阅读器与播放器。测试存储区分文章侧栏缺省和空数组。模拟手动检查或正在升级时的阅读视图。
- * [OUTPUT]: 验证文章侧栏的独立开关、对话回退与临时笔记。核对换栏后的页脚数字与切文归零。通过文章菜单核对中英文字体。区分更新建议与进行中的任务。验证长文换栏、专注模式、伴读和字幕命令、分组检索、跨设备标记已读后连续翻页、输入焦点、订阅行复用与窄窗列宽。
+ * [OUTPUT]: 验证回顾开合与舒适版心。验证文章侧栏的独立开关、对话回退与临时笔记。核对换栏后的页脚数字与切文归零。通过文章菜单核对中英文字体。区分更新建议与进行中的任务。验证长文换栏、专注模式、伴读和字幕命令、分组检索、跨设备标记已读后连续翻页、输入焦点、订阅行复用与窄窗列宽。
  * [POS]: 用可重复的渲染工作量检查退化。耗时留给单独的性能对照。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -478,3 +478,18 @@ test("文章 PDF · 通过更多菜单导出当前中英文字体",async()=>{
   await app.waitUntil(()=>Boolean(app.storage()["audit.pdf.fonts"]));
   expect(app.storage()["audit.pdf.fonts"]).toBe("Noto Sans SC/Charter");
 });
+
+test("回顾与对照可关闭，原文和自定义排版仍可用",async()=>{
+  using app=await openReader({"audit.size":"5","audit.long":"1"})
+  await app.waitFor("id:article-more")
+  await app.press("id:article-more")
+  await app.waitFor("id:article-recap")
+  await app.press("id:article-recap")
+  await app.waitFor("id:recap-copy")
+  await app.press("id:recap-close")
+  await app.waitUntil(()=>!app.shows("id:reading-recap"))
+  await app.press("id:article-more")
+  await app.press("id:article-measure")
+  await app.waitFor("id:article-document")
+  expect(app.shows("id:article-document")).toBe(true)
+})

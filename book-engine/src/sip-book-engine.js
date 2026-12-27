@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDF.js TextLayer 读取缓存的文本、字体与页坐标。qiaomu-reader 提供 CMaps 和 WASM。Foliate、Marked 与文本解析器加载其他书籍。book-engine.css 和系统滚动条决定可视范围。
- * [OUTPUT]: PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
+ * [OUTPUT]: 可见原句随位置回传。只有同书唯一匹配时跳转到接续原句。PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
  * [POS]: WKWebView 与 WebView2 的离线阅读画布。支持 EPUB、PDF、MOBI、AZW3、FB2、CBZ、Markdown、TXT 和 HTML。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -922,6 +922,7 @@ class SipBookController {
     this.destroyCurrent();
     setError("");
     setLoading(true, "正在加载书籍…");
+    this.userSearch = false;
     this.bookId = cmd.bookId;
     this.fileName = cmd.fileName || "book.epub";
     if (cmd.appearance) this.appearance = { ...this.appearance, ...cmd.appearance };
@@ -971,7 +972,10 @@ class SipBookController {
       if (this.foliateView !== view) return;
       const d = e.detail || {};
       const reason = this.ttsNavigating ? "tts-follow" : (d.reason || "");
+      this.readingGeneration = (this.readingGeneration || 0) + 1;
       postToHost("relocate", {
+        bookId: this.bookId,
+        visibleText: d.range?.toString().trim().slice(0, 96) || "",
         cfi: d.cfi || "",
         fraction: Number.isFinite(d.fraction) ? d.fraction : 0,
         page: d.location?.current ? d.location.current + 1 : (d.pageItem?.label ? Number(d.pageItem.label) || 1 : 1),
@@ -3125,7 +3129,39 @@ class SipBookController {
     }
   }
 
+  async resumeQuote(cmd) {
+    const view = this.foliateView;
+    const current = this.readingGeneration;
+    const query = String(cmd.quote || "").replace(/\s+/g, " ").trim().slice(0, 64);
+    if (!view || cmd.bookId !== this.bookId || query.length < 6) return;
+    const active = () => view === this.foliateView && current === this.readingGeneration && this.bookId === cmd.bookId;
+    let location;
+    try {
+      for await (const res of view.search({ query })) {
+        if (!active()) return;
+        if (res === "done") break;
+        for (const hit of res?.subitems || []) {
+          if (!hit.cfi) continue;
+          if (location && location !== hit.cfi) {
+            if (active()) postToHost("resumeMiss", { bookId: cmd.bookId });
+            return;
+          }
+          location = hit.cfi;
+        }
+      }
+      if (!active()) return;
+      if (location) await view.goTo(location);
+      else postToHost("resumeMiss", { bookId: cmd.bookId });
+    } catch {
+      if (active()) postToHost("resumeMiss", { bookId: cmd.bookId });
+    } finally {
+      if (view === this.foliateView && !this.userSearch) view.clearSearch?.();
+    }
+  }
+
   async searchBook(query, requestId) {
+    this.readingGeneration = (this.readingGeneration || 0) + 1;
+    this.userSearch = true;
     const q = String(query || "").trim();
     if (!q) {
       postToHost("searchResults", { requestId, hits: [], done: true });
@@ -3765,6 +3801,9 @@ class SipBookController {
     switch (msg.type) {
       case "openBook":
         void this.openBook(msg);
+        break;
+      case "resumeQuote":
+        void this.resumeQuote(msg);
         break;
       case "navigate":
         void this.navigate(msg);

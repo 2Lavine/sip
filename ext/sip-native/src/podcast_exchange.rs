@@ -1,5 +1,5 @@
 //! [INPUT]: 私人云盘、媒体库实际播放时钟、原译字幕、精读与可选的最近一轮问答。
-//! [OUTPUT]: 统计上次同步以后的本机节目变更。按音频匹配，补空字幕和精读。问答先预览再接入本机伴读。
+//! [OUTPUT]: 与书页共用设备编号。统计上次同步以后的本机节目变更。按音频匹配，补空字幕和精读。问答先预览再接入本机伴读。
 //! [POS]: 与书籍和订阅共用云盘传输。持锁时不请求网络。接收时保留来源时间。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{listening::*, state::SipState, webdav_client::SyncTransport};
@@ -22,7 +22,7 @@ pub fn pending_count(c:&Connection,since:i64,lessons:bool)->Result<usize>{
     }
     Ok(count)
 }
-fn device(c: &Connection) -> Result<String> {
+pub(crate) fn device(c: &Connection) -> Result<String> {
     let key = "sip_listening_device";
     if let Some(id) = db::get_setting(c, key)?.filter(|s| token(s)) {
         return Ok(id);

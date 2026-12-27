@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SIP_ACCENT、nsh 原语（Clipboard、openUrl）、Input、ArtToggle、SipButton、Icons 与 bookStore 的书籍云同步状态与接口。
- * [OUTPUT]: 展示三端接续与问答独立授权。WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。
+ * [OUTPUT]: 独立授权三端阅读位置。展示三端接续与问答独立授权。WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。
  * [POS]: 书籍云同步配置卡片与后台调度钩子，支持「云盘文件夹（iCloud / 坚果云本地盘，免密码一键开启）」与「WebDAV（坚果云直达授权页 + 剪贴板填密 / NAS / Alist）」，已配置后默认收起表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -160,6 +160,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
     subscriptions: true,
     mediaShows: true,
     readingState: true,
+    pagePoints: false,
     podcastContinuity: false,
     podcastLessons: false,
     highlights: true,
@@ -214,6 +215,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
       subscriptions: sc?.subscriptions !== false,
       mediaShows: sc?.mediaShows !== false,
       readingState: sc?.readingState !== false,
+      pagePoints: sc?.pagePoints === true,
       podcastContinuity: sc?.podcastContinuity === true,
       podcastLessons: sc?.podcastLessons === true,
       highlights: sc?.highlights !== false,
@@ -928,7 +930,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
         <View class="flex-row items-center justify-between">
           <Text class="text-[12px] font-medium text-foreground">同步内容</Text>
           <Text class="text-[11px] text-muted-foreground">
-            {t("podcastRelay.policy")}
+            {t("readerV2.privacy")} {t("podcastRelay.policy")}
           </Text>
         </View>
         <View class="flex-row flex-wrap gap-1.5">
@@ -938,6 +940,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
               ["subscriptions", "订阅源与分组"],
               ["mediaShows", "播客与视频节目"],
               ["readingState", "已读与收藏"],
+              ["pagePoints", t("readerV2.pages")],
               ["podcastContinuity", t("podcastRelay.title")],
               ["podcastLessons", t("podcastRelay.lesson")],
               ["highlights", "跨模态金句"],
