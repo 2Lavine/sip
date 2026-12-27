@@ -1,6 +1,6 @@
 /**
- * [INPUT]: appStore 提供排版偏好。voiceInputActive 标明听写占用。输入框用当前会话标识隔离听写。assistantStudySession 提供建议卡和草稿。对话与选读共用原文导航和滚动控制器。
- * [OUTPUT]: 按原消息定位。绘图完成后提交素材来源。新建和恢复独立对话。绘图追问优先取选文或上一条回答。顶栏可调整字体、字号和宽度。支持 /画图、画图模式、自然语言直出生图与内联进度/重画弹窗。切换助理关闭弹窗后在对话流底部呈现接班问候与 2 个可点话题按钮。支持选中 AI 回复弹出引用追问 / 存笔记 / 复制浮条。仅在读者发起后插入练习。听写、编辑和题卡作答时取消在途自动提醒。原文往返恢复聊天位置和作答。Tab 填入建议，发送前可编辑。用户气泡支持复制、填回输入框和重新发送。
+ * [INPUT]: appStore 提供排版偏好。voiceInputActive 标明听写占用。输入框用当前会话标识隔离听写。assistantStudySession 提供建议卡、草稿与滚动锚点。threadLedger 提供稳定的发送键。对话与选读共用原文导航和滚动控制器。
+ * [OUTPUT]: 按原消息编号查找。按发送键恢复行内偏移。绘图完成后提交素材来源。新建和恢复独立对话。绘图追问优先取选文或上一条回答。顶栏可调整字体、字号和宽度。支持 /画图、画图模式、自然语言直出生图与内联进度/重画弹窗。切换助理关闭弹窗后在对话流底部呈现接班问候与 2 个可点话题按钮。支持选中 AI 回复弹出引用追问 / 存笔记 / 复制浮条。仅在读者发起后插入练习。听写、编辑和题卡作答时取消在途自动提醒。原文往返恢复聊天位置和作答。Tab 填入建议，发送前可编辑。用户气泡支持复制、填回输入框和重新发送。
  * [POS]: SipShell 的学习助理页面。角色、偏好和输入框独立于对话滚动区。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -58,7 +58,8 @@ import { createAssistantRelatedPassageSession } from "./AssistantRelatedPassage"
 import { AssistantOnboarding } from "./AssistantOnboarding";
 import { AssistantStudyCard } from "./AssistantStudyCard";
 import { voiceInputActive } from "./voiceInput";
-import { createAssistantStudySession, localStudyRequest } from "./assistantStudySession";
+import { createAssistantStudySession, localStudyRequest, studyPositionAt, type StudyPosition } from "./assistantStudySession";
+import { sendKeyOf } from "../utils/threadLedger";
 import { resolveAssistantAvatarSource } from "../utils/assistantPersonas";
 import type { AssistantHandoverTopic } from "../utils/assistantHandover";
 import { resolveFontFamily } from "../utils/fonts";
@@ -107,7 +108,6 @@ import { SipSegmentedControl } from "./SipChrome";
 import { SipTooltip } from "./SipTooltip";
 import { PreviewDrawer } from "./PreviewDrawer";
 
-type StudyPosition = { messageId: string; offset: number };
 let pendingStudyPosition: StudyPosition | null = null;
 let retainedDraft = "";
 const sessionDrafts = new Map<string, string>();
@@ -228,22 +228,19 @@ export function LearningAssistantView() {
   }
 
   function conversationPosition(): StudyPosition | null {
-    // 第一轮问题会停在顶部留白下方。以同一留白找回它，保留像素取整的余量。
-    const edge = offsetY + TOP_ANCHOR_PADDING_PX + 1;
-    const message = assistantMessages().findLast((entry) => (messagePositions.get(entry.id) ?? Infinity) <= edge);
-    return message ? { messageId: message.id, offset: offsetY - messagePositions.get(message.id)! } : null;
+    return studyPositionAt(assistantMessages(), messagePositions, offsetY);
   }
 
-  function rememberMessagePosition(id: string, y: number) {
-    messagePositions.set(id, y);
-    if (resumePosition?.messageId !== id) return;
+  function rememberMessagePosition(key: string, y: number) {
+    messagePositions.set(key, y);
+    if (resumePosition?.key !== key) return;
     if (resumeTimer !== undefined) clearTimeout(resumeTimer);
     resumeTimer = setTimeout(() => {
       const next = resumePosition;
-      if (!next || !viewport) return;
+      if (next?.key !== key || !viewport) return;
       resumePosition = null;
       chatScroll.pauseForJump();
-      viewport.scrollTo({ y: Math.max(0, (messagePositions.get(id) ?? y) + next.offset), animated: false });
+      viewport.scrollTo({ y: Math.max(0, (messagePositions.get(key) ?? y) + next.offset), animated: false });
     }, 100);
   }
 
@@ -439,7 +436,7 @@ export function LearningAssistantView() {
     const match = messageId && assistantMessages().find(m => m.id === messageId);
     if (mounted && match) {
       chatScroll.pauseForJump();
-      resumePosition = { messageId: match.id, offset: -TOP_ANCHOR_PADDING_PX };
+      resumePosition = { key: sendKeyOf(match), offset: -TOP_ANCHOR_PADDING_PX };
       chatScroll.scrollToTurn(assistantMessages().indexOf(match), false);
     } else if (mounted) {
       if (messageId) notify(t("recall.unavailable"));

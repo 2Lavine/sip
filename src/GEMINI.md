@@ -48,7 +48,7 @@ utils/youtubePlayer.ts: YouTube 内嵌播放器 URL/HTML 生成器（`strict-ori
 utils/streamingMarkdown.ts: 流式 Markdown 实时自愈纯函数（自动闭合未完成代码块、表格、行内代码、粗体/斜体/删除线、残缺链接/图片与块级公式），供 `AiArtifactMessage` 全端流式问答复用。
 utils/markdownTable.ts: GFM Markdown 表格拆分与单元格规范化纯函数（忽略代码围栏、兼容转义/行内代码竖线、`\<br\>` 换行与流式未完成表头保护），供 `AiArtifactMessage` 与 `ChatMarkdownTable` 消除横向滚动条。
 utils/motion.ts: 统一按钮、弹窗、阅读和音视频专注过渡。尊重减少动态效果。
-utils/streamingReveal.ts: 短追加即时显示。大分片在末次追加后至多四次追平。CJK 边界自适应流式吐字平滑控制器（`createStreamingReveal` / `advanceRevealLength`）与输入框打字降频信号（`markComposerTyping` / `isComposerTypingRecently`）。
+utils/streamingReveal.ts: 短追加即时显示。大分片至多四次追平。按实际等待时间合并错过的帧。CJK 边界自适应流式吐字平滑控制器（`createStreamingReveal` / `advanceRevealLength`）与输入框打字降频信号（`markComposerTyping` / `isComposerTypingRecently`）。
 utils/scrollFollowIntent.ts: 程序滚动保护窗、NSH/DOM 滚轮归一化（`extractWheelDelta`）、顶部锚定留白与 Cindy 首屏可见保护（`computeAnchorSpacerHeight` + `MIN_VISIBLE_REPLY_OPENING_PX`）、阅读位置恢复目标（`resolveReadingRestoreTarget`）、刻度轨激活轮次（`computeActiveTurnIndex`）、悬浮回底胶囊迟滞阈值（`shouldShowJumpToBottomPill`）与垂直滚轮/拖拽意图判定工具，防止字幕跟随与流式问答抢占用户手动滚动。
 utils/chatInteractions.ts: 跨模态 AI 对话共享状态与纯函数工具（`createChatQueueState` 生成中排队与停止暂停队列、`formatQuotedFollowUp`/`clampQuotePreview` 回答划词引用拼接、`findChatMatches` 对话内检索、`createChatDraftStore` LRU 草稿表、`buildInterruptedReplyMarkdown`/`isInterruptedReply`/`CONTINUE_GENERATION_PROMPT` 中断与一键继续、长粘贴折叠 `shouldFoldPastedText`/`createPastedTextBlock`/`composeFinalPrompt`、`estimateChatContextUsage` 上下文容量估算、`buildMultiSelectPosterDraft` 多选长图草稿、`createPromptHistoryNav` 空框历史提问回溯、跨重启未完成恢复 `markChatInFlight`/`getInterruptedRecovery`）。
 utils/auxiliaryModelHealth.ts: 后台轻量 AI 任务健康监控与熔断冷却器（区分配置错误立即熔断与运行时滑窗 3 次提醒/5 次 60s 冷却/单次成功清零，并提供 `resolveLightestEffort` 轻量思考档降级）。
