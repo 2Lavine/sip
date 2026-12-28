@@ -19,7 +19,8 @@ bilingualPage.ts: Shift 段落译文附加「记笔记」入口，按钮不写�
 clipMetadata.ts: 校验文章网址和首发标记。多篇同页时排除其他署名，回退标题经 siteAdapters 清洗。
 bilingualExporter.ts: 由站点适配器核对选区。优先站点适配器（X / 微信公众号 / 知乎）。标记正文范围。保留代码行。整页补全裸代码。MathML 优先保留 TeX 原式。双语朗读按段读取已有译文。提取原文供剪藏和伴读。打印与 EPUB 可保留双语。
 siteAdapters/: [站点剪藏适配器](siteAdapters/AGENTS.md)。x.ts 核对帖子编号，提取两种布局的原文、图片、视频封面和连续回复。wechat.ts 方案 A 还原公众号小标题/引用卡片/无行号代码块/图注/视频封面；zhihu.ts 解开知乎直答注入链、去赞同数、保留公式与原图。
-translationLine.ts: 逐段提交译文，保留原文和译文的对应快照。缺译保留原文并提供重试。
+translationLayout.ts: 按网页可见换行拆分原文。批量翻译非空文字行，按原位置还原空行。
+translationLine.ts: 注入保留换行的译文样式。按 DOM 文字坐标保存笔记快照。缺译保留原文并提供重试。
 translationCache.ts: 按文本、语言、引擎和翻译偏好复用内存与 IndexedDB 结果。
 standaloneTranslate.ts: 独立 Google 翻译客户端和响应解析。扩展运行时未接入。
 inputTranslator.ts: 在可编辑字段识别三次空格。按输入语言请求翻译后替换文本。
