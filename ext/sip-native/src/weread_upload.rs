@@ -148,12 +148,13 @@ fn build_http_client(timeout_secs: u64) -> Result<Client> {
 }
 
 fn load_creds(state: &SipState) -> Option<WeReadWebCreds> {
-    let raw = state
+    // Release the cache lock before reload_local_api_key(), which locks local_keys itself.
+    let cached = state
         .local_keys
         .lock()
         .get(SESSION_KEY_SLOT)
-        .cloned()
-        .or_else(|| state.reload_local_api_key(SESSION_KEY_SLOT))?;
+        .cloned();
+    let raw = cached.or_else(|| state.reload_local_api_key(SESSION_KEY_SLOT))?;
     let creds: WeReadWebCreds = serde_json::from_str(&raw).ok()?;
     creds.valid().then_some(creds)
 }

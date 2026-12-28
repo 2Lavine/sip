@@ -76,6 +76,7 @@ const NAV_ITEMS: NavItem[] = [
 
 interface SearchEntry {
   macOnly?: boolean;
+  desktopOnly?: boolean;
   section: SettingsPrimarySectionId;
   subTab?: string;
   target?: SettingAnchor;
@@ -183,7 +184,7 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
     section: "reading",
     subTab: "typography",
     target: "reading-progress",
-    macOnly: true,
+    desktopOnly: true,
     get title() { return t("articleWheel.title"); },
     get desc() { return t("articleWheel.hint"); },
     keywords: "mouse wheel speed smooth scrolling inertia 鼠标 滚轮 速度 惯性 平滑滚动 滑鼠 滾輪 慣性 平滑捲動 マウス ホイール 慣性",
@@ -461,12 +462,14 @@ export function SettingsView(props: {
   let input: InputRef | null = null;
   const rows = new Map<number, ViewRef>();
   const mac = platform.os === "macos";
+  const desktop = mac || platform.os === "windows";
   const searchHits = computed(() => {
     const q = searchQuery().trim().toLowerCase();
     if (!q) return [];
     const tokens = q.split(/\s+/).filter(Boolean);
     return SETTINGS_SEARCH_INDEX.filter(item => {
-      if (!mac && item.macOnly) return false;
+      if (item.macOnly && !mac) return false;
+      if (item.desktopOnly && !desktop) return false;
       const hay = `${item.title} ${item.desc} ${item.keywords}`.toLowerCase();
       return tokens.every(term => hay.includes(term));
     }).sort((a, b) => Number(b.title.toLowerCase().includes(q)) - Number(a.title.toLowerCase().includes(q)));

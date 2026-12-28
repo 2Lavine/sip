@@ -1471,7 +1471,7 @@
     "hint": "Try the wheel over the sample. Only standard mouse wheels in articles are affected. Trackpads are unchanged.",
     "reduced": "Reduce Motion is on. Wheel scrolling is immediate.",
     "saveError": "Could not save mouse wheel settings",
-    "news": "On Mac, adjust mouse wheel speed and smooth scrolling for articles."
+    "news": "On Mac and Windows, adjust mouse wheel speed and smooth scrolling for articles."
   },
   "readingProgress": {
     "title": "Reading progress",

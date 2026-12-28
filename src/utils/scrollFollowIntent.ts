@@ -16,11 +16,11 @@ export const JUMP_PILL_HIDE_PX = 20;
 
 export type ArticleWheelSpeed = "slow" | "normal" | "fast";
 
-// NSH 只对普通滚轮应用行步长。Mac 默认 10pt，标准档提高到约一行正文。
+// NSH 只对普通滚轮应用行步长。Mac 默认 10pt、Windows 默认 16pt，标准档统一提高到约一行正文。
 // 触控板与精确滚轮按系统点数移动，不经过这里的倍率换算。
 const wheelPoints = { slow: 20, normal: 40, fast: 60 };
 export function articleWheelSettings(os: string, speed: ArticleWheelSpeed, smooth: boolean) {
-  if (os !== "macos") return { smoothWheel: true, wheelLineHeight: 0 };
+  if (os !== "macos" && os !== "windows") return { smoothWheel: true, wheelLineHeight: 0 };
   return { smoothWheel: smooth, wheelLineHeight: wheelPoints[speed] };
 }
 
