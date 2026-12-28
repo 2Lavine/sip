@@ -1,5 +1,5 @@
 """
-[INPUT]: 只读的三端安装文件、NSH 签名清单、两端 CI 记录和上一版正式归档。
+[INPUT]: 当前 NSH 更新器的位码或原生对象、只读的三端安装文件、NSH 签名清单、两端 CI 记录和上一版正式归档。
 [OUTPUT]: 核对 Windows 正式版基准、补丁还原与完整 ZIP。生成候选验收记录。公开前重验所有摘要、签名、票据和有效的云端任务。
 [POS]: release.sh 可取上一版 ZIP。ci_candidate.py 验收候选。没有上传、签名、打标签或修改版本的权限入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -186,10 +186,19 @@ def build_probe(tmp):
     require(candidates, "没有找到当前 NSH 的已编译更新器")
     lib = max(candidates, key=lambda path: path.stat().st_mtime_ns)
     probe = tmp / "verify-update"
-    # 由同版 rustc 合并 runner 的 LLVM 位码，避免 Apple ld 无法读取新版位码。
-    subprocess.run(["rustc", "--edition=2024", "-Cpanic=abort", "-Clto=fat", "-Copt-level=1",
-                    "-L", f"dependency={deps}",
-                    "--extern", f"nsh_updater={lib}", ROOT / "scripts/verify-update.rs", "-o", probe], check=True)
+    # 优先让同版 rustc 读取位码。Apple ld 无法读取部分新版位码。
+    args = ["rustc", "--edition=2024", "-Cpanic=abort", "-Copt-level=1",
+            "-L", f"dependency={deps}", "--extern", f"nsh_updater={lib}",
+            ROOT / "scripts/verify-update.rs", "-o", probe]
+    try:
+        subprocess.run([*args, "-Clto=fat"], check=True, stderr=subprocess.PIPE, text=True)
+    except subprocess.CalledProcessError as error:
+        if "failed to get bitcode from object file for LTO" not in (error.stderr or ""):
+            print(error.stderr, file=sys.stderr)
+            raise
+        # 缓存含无位码的原生对象时，仍链接同一更新器。还原和验签步骤不变。
+        print("更新器依赖缺少位码，改用原生对象链接校验工具", flush=True)
+        subprocess.run([*args, "-Clto=off"], check=True)
     return probe
 
 

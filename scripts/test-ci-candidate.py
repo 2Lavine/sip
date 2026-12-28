@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
 [INPUT]: 独立测试目录、合成四语词典和模拟的构建回执。
-[OUTPUT]: 检查 Windows 正式版基准、清单与还原的文件。验证本机助手隔离、引擎并发、全量测试、失败隔离、四语说明、验收记录与只读复核。
+[OUTPUT]: 验证更新器缺少位码时的链接路径。检查 Windows 正式版基准、清单与还原的文件。验证本机助手隔离、引擎并发、全量测试、失败隔离、四语说明、验收记录与只读复核。
 [POS]: 不调用打包器、签名服务或 GitHub。配合 test-ci-draft.py 覆盖预传前的本机流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
 import io
 import json
+import subprocess
 from contextlib import redirect_stdout
 from pathlib import Path
 import tarfile
@@ -43,6 +44,30 @@ class Candidate(unittest.TestCase):
             obj = patch.object(module, key, value)
             obj.start()
             self.addCleanup(obj.stop)
+
+    def test_probe_keeps_same_updater_and_only_retries_missing_bitcode(self):
+        deps = self.base / "target/runner/deps"
+        deps.mkdir(parents=True)
+        lib = deps / "libnsh_updater-a.rlib"
+        lib.touch()
+        (deps / "nsh_updater-a.d").write_text("/deps/nsh-updater-1.2.3/lib.rs")
+        missing = subprocess.CalledProcessError(
+            1, "rustc", stderr="error: failed to get bitcode from object file for LTO")
+        with patch.object(ci_verify, "ROOT", self.base), patch.object(
+                ci_verify.mac, "run", return_value="nsh 1.2.3"):
+            run = subprocess.run
+            run.side_effect = [missing, None]
+            self.assertEqual(ci_verify.build_probe(self.base), self.base / "verify-update")
+            first, second = [call.args[0] for call in run.call_args_list]
+            self.assertIn(f"nsh_updater={lib}", first)
+            self.assertEqual(first[-1], "-Clto=fat")
+            self.assertEqual(second, [*first[:-1], "-Clto=off"])
+            self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
+            run.reset_mock()
+            run.side_effect = subprocess.CalledProcessError(1, "rustc", stderr="syntax error")
+            with patch("sys.stderr", io.StringIO()), self.assertRaises(subprocess.CalledProcessError):
+                ci_verify.build_probe(self.base)
+            run.assert_called_once()
 
     def test_windows_base_must_match_public_asset(self):
         path = self.base / "Sip-0.5.7-windows-x86_64.zip"
