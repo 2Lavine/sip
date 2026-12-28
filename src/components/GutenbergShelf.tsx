@@ -1,13 +1,14 @@
 /**
  * [INPUT]: DiscoverBooksPanel 提供查询词、下载动作和书架状态。gutenbergShelf 筛选随包书目。
- * [OUTPUT]: GutenbergShelf 展示书单、荐语与版本详情。保留进入书单前的筛选和页码。
+ * [OUTPUT]: GutenbergShelf 保留本期书单、语种和分类。展示荐语与版本详情。保留进入书单前的筛选和页码。
  * [POS]: 公版书库浏览页。每页显示十二本，点书预览，明确下载才入架。索引更新由父级控制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, linkedSignal, openUrl, signal, Text, View } from "nsh";
+import { resolveFontFamily } from "../utils/fonts";
 import { resolvedUiLocale, t } from "../utils/i18n";
 import { collectionBooks, type Collection, genreOf, genres, matchingPicks, pageSize, type Genre, type PickLanguage, type GutenbergPick } from "../utils/gutenbergShelf";
-import { BookOpen, ChevronLeft, ChevronRight, Download, ExternalLink, Ico } from "./Icons";
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, Ico } from "./Icons";
 import { GutenbergCollections } from "./GutenbergCollections";
 import { SipDialog } from "./SipDialog";
 import { ShelfJacket } from "./ShelfJacket";
@@ -27,6 +28,8 @@ function fileSize(kib: number) {
 }
 
 export function GutenbergShelf(p: Props) {
+  const feature = signal(0);
+  const showGenres = signal(false);
   const language = signal<PickLanguage>("all");
   const category = signal<Genre | "all">("all");
   const page = linkedSignal(() => {
@@ -41,7 +44,7 @@ export function GutenbergShelf(p: Props) {
   });
   const preview = signal<GutenbergPick | null>(null);
   const width = signal(0);
-  const columns = () => Math.min(4, Math.max(1, Math.floor((width() + 16) / 312)));
+  const columns = () => width() >= 620 ? 2 : 1;
   const cellWidth = () => Math.floor((width() + 16) / columns()) - 16;
   const rows = computed(() => matchingPicks(p.query(), language(), category()));
   const pages = () => Math.ceil(rows().length / pageSize);
@@ -74,7 +77,13 @@ export function GutenbergShelf(p: Props) {
     );
   }
 
+  function chooseGenre(value: Genre | "all") {
+    category.set(value);
+    showGenres.set(false);
+  }
+
   function reset() {
+    showGenres.set(false);
     language.set("all");
     category.set("all");
     p.clear();
@@ -113,19 +122,21 @@ export function GutenbergShelf(p: Props) {
     <View testID="gutenberg-picks" class="gap-3">
       <If when={!list()}>
         <If when={!p.query().trim()}>
-          <GutenbergCollections width={width} select={item => list.set(item)} />
+          <GutenbergCollections width={width} index={feature} change={i => feature.set(i)} select={item => list.set(item)} />
         </If>
         <View class="flex-row items-center flex-wrap gap-2 justify-between">
-          <View class="flex-row gap-2 items-center">
-            <Text class="text-[18px] font-semibold text-foreground">{t("gutenbergShelf.heading")}</Text>
-            <Text testID="pick-total" class="text-[13px] text-muted-foreground">{t("gutenbergShelf.total", { n: rows().length })}</Text>
-          </View>
           <View class="flex-row items-center flex-wrap gap-2">
             <View class="flex-row items-center bg-muted rounded-xl p-0.5">
               {option("languages", () => t("gutenbergShelf.all"), () => language() === "all", () => language.set("all"))}
-              {option("zh", () => t("bookSearch.chinese"), () => language() === "zh", () => language.set("zh"))}
-              {option("en", () => t("bookSearch.english"), () => language() === "en", () => language.set("en"))}
+              {option("zh", () => t("gutenbergShelf.chinese"), () => language() === "zh", () => language.set("zh"))}
+              {option("en", () => t("gutenbergShelf.english"), () => language() === "en", () => language.set("en"))}
             </View>
+            <SipButton testID="pick-genres" size="sm" variant="ghost" icon={ChevronDown}
+              label={() => category() === "all" ? t("gutenbergShelf.allGenres") : t(`gutenbergShelf.${category()}`)}
+              onPress={() => showGenres.set(!showGenres())} />
+          </View>
+          <View class="flex-row items-center gap-2">
+            <Text testID="pick-total" class="text-[13px] text-muted-foreground">{t("gutenbergShelf.total", { n: rows().length })}</Text>
             <If when={pages() > 1}>
               <View class="flex-row items-center">
                 {turn(-1)}
@@ -137,10 +148,12 @@ export function GutenbergShelf(p: Props) {
             </If>
           </View>
         </View>
-        <View class="flex-row flex-wrap items-center gap-1">
-          {option("genres", () => t("gutenbergShelf.allGenres"), () => category() === "all", () => category.set("all"))}
-          {genres.map(genre => option(genre, () => t(`gutenbergShelf.${genre}`), () => category() === genre, () => category.set(genre)))}
-        </View>
+        <If when={showGenres()}>
+          <View class="flex-row flex-wrap items-center gap-1">
+            {option("genres", () => t("gutenbergShelf.allGenres"), () => category() === "all", () => chooseGenre("all"))}
+            {genres.map(genre => option(genre, () => t(`gutenbergShelf.${genre}`), () => category() === genre, () => chooseGenre(genre)))}
+          </View>
+        </If>
       </If>
       <If when={list()}>
         {current => (
@@ -169,21 +182,22 @@ export function GutenbergShelf(p: Props) {
             const title = () => displayTitle(row());
             const show = () => preview.set(row());
             return (
-              <View testID={"pick-item-" + row().id} class="flex-row gap-3 py-2"
+              <View testID={"pick-item-" + row().id} class="flex-row gap-4 py-2"
                 style={{ width: width() ? cellWidth() : 272 }}>
                 <View testID={"pick-preview-" + row().id} role="button"
                   accessibilityLabel={t("gutenbergShelf.preview", { title: title() })}
                   class="rounded-md overflow-hidden active:opacity-75" onPress={show}
-                  style={{ width: 90, height: 126, flexShrink: 0, cursor: "pointer" }}>
-                  <ShelfJacket id={"pg-" + row().id} width={90} title={row().title}
+                  style={{ width: 100, height: 140, flexShrink: 0, cursor: "pointer" }}>
+                  <ShelfJacket id={"pg-" + row().id} width={100} title={row().title}
                     author={row().language === "zh" || row().title.length < 14 ? row().author : ""} />
                 </View>
                 <View class="flex-1 min-w-0 justify-between gap-2">
                   <View class="gap-1" role="button" style={{ cursor: "pointer" }} onPress={show}
                     accessibilityLabel={t("gutenbergShelf.preview", { title: title() })}>
-                    <Text class="text-foreground text-[15px] leading-[19px] font-semibold line-clamp-2">{title()}</Text>
-                    <Text class="text-muted-foreground text-[12px] line-clamp-1">{row().author} · {languageName(row())}</Text>
-                    <Text testID={"pick-intro-" + row().id} class="text-[13px] leading-[19px] text-foreground/80 line-clamp-3">{row().intro}</Text>
+                    <Text class="text-foreground text-[18px] leading-[24px] font-semibold line-clamp-2"
+                      style={{ fontFamily: resolveFontFamily("Noto Serif SC") }}>{title()}</Text>
+                    <Text class="text-muted-foreground text-[12px] line-clamp-1">{languageName(row())} · {row().author}</Text>
+                    <Text testID={"pick-intro-" + row().id} class="text-[14px] leading-[22px] text-foreground/80 line-clamp-3">{row().intro}</Text>
                   </View>
                   <View class="flex-row items-center gap-2 flex-wrap">
                     {action(row, "pick-")}

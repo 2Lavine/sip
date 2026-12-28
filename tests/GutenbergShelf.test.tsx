@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本地精选元数据、书架合成窗口和下载回执。
- * [OUTPUT]: 核对书单次序、版本详情、荐语检索、单本导入、分页和窗口布局。
+ * [OUTPUT]: 核对明暗切换、默认插画、书单切换、语种统计、书单次序、版本详情、荐语检索、单本导入、分页和窗口布局。
  * [POS]: 通过 Shelf.tsx 隔离网络。真实版本核验由 scripts/verify-gutenberg.py 执行。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -57,7 +57,7 @@ test("古腾堡精选按语种和类别浏览、检索、下载与重新进入",
   await app.press("id:shelf-discover");
   const tab = "id:discover-tab-gutenberg";
   await app.waitFor(tab);
-  await app.press(tab);
+  await app.waitFor("id:pick-feature");
   await app.waitFor("id:pick-item-24264");
   await app.waitFor("text:500 本");
   const next = matchingPicks("", "all", "all")[pageSize];
@@ -65,7 +65,24 @@ test("古腾堡精选按语种和类别浏览、检索、下载与重新进入",
   const first = app.layout("id:pick-item-24264")!;
   const second = app.layout("id:pick-item-1342")!;
   expect(second.x >= first.x + first.width).toBe(true);
-  expect(app.shows("id:pick-list-69087")).toBe(true);
+  expect(app.shows("text:古人下班以后")).toBe(true);
+  expect(app.shows("text:中文 8 本")).toBe(true);
+  const paper = () => app.viewStyle("id:pick-feature")?.backgroundColor?.toUpperCase();
+  await app.setColorScheme("light");
+  expect(paper()).toBe("#EFF1F5FF");
+  await app.setColorScheme("dark");
+  expect(paper()).toBe("#1C2028FF");
+  await app.setColorScheme("light");
+  const art = app.layout("id:feature-art")!;
+  expect(art.width).toBeGreaterThan(280);
+  expect(art.height).toBeGreaterThan(140);
+  const title = app.layout("id:feature-title")!;
+  expect(title.x + title.width <= art.x).toBe(true);
+  await app.press("id:feature-next");
+  await app.waitFor("text:谁在说谎？");
+  expect(app.shows("text:英文 8 本")).toBe(true);
+  await app.press("id:feature-prev");
+  await app.waitFor("text:古人下班以后");
   expect(app.layout("id:pick-intro-24264")!.height).toBeGreaterThan(18);
   await snapshot(app, "wide");
   await app.press("id:pick-preview-24264");
@@ -78,14 +95,17 @@ test("古腾堡精选按语种和类别浏览、检索、下载与重新进入",
   await app.wait(250);
   await app.press("id:pick-next");
   await app.waitFor("id:pick-item-" + next.id);
-  await app.press("id:pick-list-25192");
+  await app.press("id:feature-open");
   await app.waitFor("id:pick-item-25192");
   expect(app.shows("id:pick-next")).toBe(false);
   await app.press("id:pick-back");
   await app.waitFor("id:pick-item-" + next.id);
   await app.press("id:pick-filter-en");
   await app.waitFor("text:340 本");
+  await app.press("id:pick-genres");
+  await app.waitFor("id:pick-filter-fantasy");
   await app.press("id:pick-filter-fantasy");
+  expect(app.shows("id:pick-filter-fantasy")).toBe(false);
   await app.waitFor("id:pick-item-84");
   expect(app.shows("id:pick-item-23962")).toBe(false);
   const field = "id:discover-book-query";
@@ -107,6 +127,11 @@ test("古腾堡精选按语种和类别浏览、检索、下载与重新进入",
   const action = app.layout("id:pick-read-24264")!;
   expect(action.x + action.width <= narrow.x + narrow.width + 1).toBe(true);
   await snapshot(app, "narrow");
+  await app.setViewport(450, 740);
+  await app.waitUntil(() => !app.shows("id:feature-art"));
+  expect(app.shows("id:feature-open")).toBe(true);
+  await app.press("id:feature-next");
+  await app.waitFor("text:谁在说谎？");
 });
 
 test("窄窗选书单、预览英文原版和入架后保留书单", async () => {
@@ -117,7 +142,14 @@ test("窄窗选书单、预览英文原版和入架后保留书单", async () =>
   await app.waitFor("id:discover-tab-gutenberg");
   await app.press("id:discover-tab-gutenberg");
   await app.waitFor("id:pick-lists");
-  expect(app.shows("id:pick-list-69087")).toBe(false);
+  await app.waitFor("id:feature-open");
+  const hero = app.layout("id:pick-feature")!;
+  const turn = app.layout("id:feature-next")!;
+  expect(turn.x + turn.width <= hero.x + hero.width).toBe(true);
+  await app.press("id:feature-prev");
+  await app.waitFor("text:重读鲁迅");
+  await app.press("id:feature-next");
+  await app.waitFor("text:古人下班以后");
   await app.press("id:pick-lists");
   await app.waitFor("id:pick-directory-1342");
   await app.wait(260);
@@ -140,8 +172,10 @@ test("窄窗选书单、预览英文原版和入架后保留书单", async () =>
   expect(app.shows("id:pick-back")).toBe(true);
   await app.press("id:pick-back");
   await app.waitFor("id:pick-item-24264");
-  await app.press("id:pick-list-25192");
+  await app.waitFor("text:她自己选");
+  await app.press("id:feature-open");
   await app.waitFor("id:pick-back");
+  expect(app.shows("id:pick-item-1342")).toBe(true);
   await app.type("id:discover-book-query", "黛玉第一次进贾府");
   await app.waitFor("id:pick-item-24264");
   expect(app.shows("id:pick-back")).toBe(false);

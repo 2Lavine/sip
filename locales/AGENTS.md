@@ -14,7 +14,7 @@ recall 和 imageAction 提供记忆、检索和图片操作文案。
 iconShelf 提供六款图标、挑战条件和解锁提示。
 media 提供桌面字幕的播放、调色、倍速和关闭提示。
 xiaowai 提供小歪的推荐依据、全文与摘录分析确认、正文范围和错误提示、私密会话与协作进度。
-gutenbergShelf 提供书单目录、版本预览、分类筛选和下载文案。
+gutenbergShelf 提供翻阅书单、语种计数、书单目录、版本预览、分类筛选和下载文案。
 publicBooks 提供公共书库、选版下载和主动补搜提示。
 bookSearch 提供书目下载、检索、语言与更新说明。
 release058 说明 X 帖子、媒体保留与来源核对。

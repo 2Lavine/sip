@@ -1,5 +1,5 @@
 /**
- * [INPUT]: BookEditionResults 展示跨库合并版本。GutenbergShelf 提供主题书单与版本预览。bookEditions 关联同书号的荐语。公版书目按需安装。bookSearch 共享简繁别名与按需补搜。BookSearchState 按书源隔离查询与反馈。depends on nsh primitives (Clipboard, Image, openUrl, Scroll, computed, effect, signal, Text, View, InputRef), Input from "nsh/base", sipApi, appStore, bookStore, hackerBooks, labs (isQiaomuEbookEnabled), DiscoverNetSourcesTab, Icons, SipButton, SipSpinner
+ * [INPUT]: BookEditionResults 展示跨库合并版本。GutenbergShelf 首屏展示编辑书单与荐语。离线书目入口跟在书格后。bookEditions 关联同书号的荐语。公版书目按需安装。bookSearch 共享简繁别名与按需补搜。BookSearchState 按书源隔离查询与反馈。depends on nsh primitives (Clipboard, Image, openUrl, Scroll, computed, effect, signal, Text, View, InputRef), Input from "nsh/base", sipApi, appStore, bookStore, hackerBooks, labs (isQiaomuEbookEnabled), DiscoverNetSourcesTab, Icons, SipButton, SipSpinner
  * [OUTPUT]: exports DiscoverBooksPanel — search-first unified book discovery panel with hero search bar, clipboard book-source import banner, scoped multi-source search results (user-added Legado network sources, Project Gutenberg public-domain EPUBs, Hacker Books rankings/HN reviews, and Labs-gated Qiaomu Ebook Library), and clean browse tabs
  * [POS]: 书架内的「发现好书」与全局发现页共用书源和搜索。详情在书目下展开。导航由宿主提供。BookSourceManagerModal 由 SipShell 统一挂载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -98,11 +98,11 @@ export function DiscoverBooksPanel() {
   // Keep Qiaomu & NetBookSources completely hidden/inactive when Labs flags are off
   effect(() => {
     if (!qiaomuVisible()) {
-      if (sourceTab() === "qiaomu") sourceTab.set("hackerbooks");
+      if (sourceTab() === "qiaomu") sourceTab.set("gutenberg");
       if (searchScope() === "qiaomu") searchScope.set("all");
     }
     if (!netSourcesVisible()) {
-      if (sourceTab() === "net") sourceTab.set("hackerbooks");
+      if (sourceTab() === "net") sourceTab.set("gutenberg");
       if (searchScope() === "net") searchScope.set("all");
       clipUrl.set("");
     }
@@ -1629,9 +1629,10 @@ export function DiscoverBooksPanel() {
         <View class="gap-4">
           {/* Clean Segmented Tab Bar */}
           <View class="flex-row items-center">
-            <View class="flex-row items-center rounded-xl bg-muted p-0.5">
+            <View class="flex-row flex-wrap items-center gap-1 rounded-xl bg-muted p-0.5">
               {(
                 [
+                  { id: "gutenberg" as const, label: t("gutenbergShelf.tab"), badge: () => "" },
                   { id: "hackerbooks" as const, label: "精选书单", badge: () => "" },
                   ...(netSourcesVisible()
                     ? [
@@ -1643,7 +1644,6 @@ export function DiscoverBooksPanel() {
                         },
                       ]
                     : []),
-                  { id: "gutenberg" as const, label: t("gutenbergShelf.tab"), badge: () => "500" },
                   ...(qiaomuVisible()
                     ? [{ id: "qiaomu" as const, label: "乔木书库", badge: () => "" }]
                     : []),
@@ -1653,6 +1653,7 @@ export function DiscoverBooksPanel() {
                 return (
                   <View
                     testID={`discover-tab-${tab.id}`}
+                    accessibilityState={{ selected: active() }}
                     onPress={() => {
                       sourceTab.set(tab.id);
                       if (tab.id === "qiaomu") void ensureQiaomuStatus();
@@ -1832,10 +1833,10 @@ export function DiscoverBooksPanel() {
           {/* ── BROWSE 3: 公版书库 (Project Gutenberg) ─────────────────────── */}
           <If when={sourceTab() === "gutenberg"}>
             <View class="gap-4">
-              {renderIndex()}
               <GutenbergShelf query={sharedQuery} clear={clearSearchAndBrowse}
                 imported={id => gutImportedMap().get(id)} busy={gutDownloadingId}
                 download={downloadGutenberg} read={id => void openBookReader(id)} />
+              {renderIndex()}
               <View class="gap-3">
                 <View class="gap-2 pt-1 border-t border-border/70">
                   <Text class="text-[11.5px] font-medium text-muted-foreground">
