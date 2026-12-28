@@ -202,7 +202,7 @@ def mac_first(action, number, version, build, source):
         for arch in ci_verify.CPUS:
             ci_verify.verify_mac(arch, candidate, files)
         ci_verify.signed_inputs(candidate)
-        ci_verify.verify_deltas(version)
+        ci_verify.verify_deltas(version, mac_only=True)
         transfer.ensure_main(tag, source)
         write(proof, json.dumps(dict(source=source, files=files)).encode())
         return

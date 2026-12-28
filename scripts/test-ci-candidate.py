@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 [INPUT]: 独立测试目录、合成四语词典和模拟的构建回执。
-[OUTPUT]: 验证更新器缺少位码时的链接路径。以真实子进程验证云端等待让锁和签名恢复。检查 Windows 正式版基准、清单与还原的文件。验证本机助手隔离、引擎并发、全量测试、失败隔离、四语说明、验收记录与只读复核。
+[OUTPUT]: 验证独立 Mac 差分与三端清单隔离。验证更新器缺少位码时的链接路径。以真实子进程验证云端等待让锁和签名恢复。检查 Windows 正式版基准、清单与还原的文件。验证本机助手隔离、引擎并发、全量测试、失败隔离、四语说明、验收记录与只读复核。
 [POS]: 不调用打包器、签名服务或 GitHub。配合 test-ci-draft.py 覆盖预传前的本机流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -52,6 +52,26 @@ class Candidate(unittest.TestCase):
             obj = patch.object(module, key, value)
             obj.start()
             self.addCleanup(obj.stop)
+
+    def test_mac_first_restores_both_deltas_and_full_release_still_requires_windows(self):
+        (self.base / "nsh.json").write_text('{"version":"0.5.8"}')
+        platforms = {"macos-aarch64": {}, "macos-x86_64": {}}
+        (self.base / "latest.json").write_text(json.dumps(dict(platforms=platforms)))
+        assets = []
+        for platform in platforms:
+            path = self.base / f"Sip-0.5.8-{platform}.tar.gz"
+            path.write_bytes(platform.encode())
+            size, digest = ci_verify.signature(path)
+            assets.append(dict(name=path.name, state="uploaded", size=size, digest=digest))
+        live = dict(tag_name="v0.5.8", draft=False, prerelease=False, assets=assets)
+        with patch.multiple(ci_verify, ROOT=self.base, OUT=self.base, ARCHIVES=self.base,
+                            github=Mock(return_value=live), build_probe=Mock(),
+                            check_restored=Mock(), check_windows_restored=Mock()):
+            ci_verify.verify_deltas("0.5.9", mac_only=True)
+            self.assertEqual([c.args[-1] for c in ci_verify.check_restored.call_args_list], list(platforms))
+            ci_verify.check_windows_restored.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "差分平台"):
+                ci_verify.verify_deltas("0.5.9")
 
     def test_probe_keeps_same_updater_and_only_retries_missing_bitcode(self):
         deps = self.base / "target/runner/deps"

@@ -253,7 +253,7 @@ def check_windows_restored(probe, previous, version, tmp):
     print("Windows 从正式包还原，逐文件核对通过", flush=True)
 
 
-def verify_deltas(version):
+def verify_deltas(version, *, mac_only=False):
     previous = json.loads((ROOT / "nsh.json").read_bytes())["version"]
     live = github("releases/tags/v" + previous)
     require(live["tag_name"] == "v" + previous and not live["draft"] and not live["prerelease"],
@@ -261,7 +261,9 @@ def verify_deltas(version):
     assets = {entry["name"]: entry for entry in live["assets"] if entry["state"] == "uploaded"}
     with tempfile.TemporaryDirectory() as work:
         probe = build_probe(Path(work))
-        if json.loads((OUT / "latest.json").read_bytes())["platforms"]["windows-x86_64"].get("deltas"):
+        platforms = json.loads((OUT / "latest.json").read_bytes())["platforms"]
+        require(("windows-x86_64" in platforms) != mac_only, "差分平台与发布方式不符")
+        if not mac_only and platforms["windows-x86_64"].get("deltas"):
             path = ARCHIVES / f"Sip-{previous}-windows-x86_64.zip"
             old = assets[path.name]
             require(signature(path) == [old["size"], old["digest"]], "Windows 基准与正式版不同")
