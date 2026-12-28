@@ -1,5 +1,5 @@
 //! [INPUT]: book_plugins 的已保存目录、Atom 链接和 OPDS 客户端。
-//! [OUTPUT]: 为 CLI 和 MCP 合并公共书库。合入默认书库。保留停用和移除。按来源选择检索模板、凭据和可读文件。
+//! [OUTPUT]: 为 CLI 和 MCP 合并公共书库。合入默认书库。保留停用和移除。按来源选择读取时限、检索模板、凭据和可读文件。
 //! [POS]: 只在用户查书或下载时联网。此模块不写入个人目录。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Client, OpdsCatalog, apply_basic_auth, opds_ext_from_mime, resolve_relative_url};
@@ -33,6 +33,15 @@ pub(super) fn defaults(mut list: Vec<OpdsCatalog>, removed: bool) -> Vec<OpdsCat
         );
     }
     list
+}
+
+// Unglue.it 返回响应头后仍可能慢速传输。只放宽此目录的整页读取时限。
+pub(super) fn catalog_timeout(url: &str, default_secs: u64) -> u64 {
+    if url.trim_end_matches('/') == "https://unglue.it/api/opds/epub" {
+        default_secs.max(60)
+    } else {
+        default_secs
+    }
 }
 
 pub(super) fn template(url: &str) -> Option<&'static str> {
@@ -158,6 +167,16 @@ mod tests {
         );
         opds_delete(&state, "fireside").unwrap();
         assert!(load_opds(&state).is_empty());
+    }
+
+    #[test]
+    fn public_opds_unglue_timeout_is_scoped() {
+        let url = "https://unglue.it/api/opds/epub";
+        assert_eq!(catalog_timeout(url, 20), 60);
+        assert_eq!(catalog_timeout(&format!("{url}/"), 25), 60);
+        assert_eq!(catalog_timeout(url, 120), 120);
+        assert_eq!(catalog_timeout(FIRESIDE, 25), 25);
+        assert_eq!(catalog_timeout(&format!("{url}/other"), 20), 20);
     }
 
     #[test]

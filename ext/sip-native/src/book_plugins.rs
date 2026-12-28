@@ -1,5 +1,5 @@
 /**
- * [INPUT]: public_opds 负责默认项、目录地址和版本选择。book_search 提供带联系方式的客户端标识。depends on state::SipState, book_db, book_import, desktop_process, reqwest, flate2, tar, zip, roxmltree, sha2, serde_json
+ * [INPUT]: public_opds 负责默认项、目录地址、读取时限和版本选择。book_search 提供带联系方式的客户端标识。depends on state::SipState, book_db, book_import, desktop_process, reqwest, flate2, tar, zip, roxmltree, sha2, serde_json
  * [OUTPUT]: exports neutral OPDS 1.2 catalog client & generic CLI-JSON book provider plugin engine (sip-book-plugin/v1)
  * [POS]: 书库插件和 OPDS 目录共用候选类型。公共预设不包含第三方可执行文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -1591,7 +1591,7 @@ pub async fn opds_test(state: &SipState, payload: &Value) -> Result<Value> {
                 String::new()
             }
         });
-    let client = http_client(20)?;
+    let client = http_client(public_opds::catalog_timeout(url, 20))?;
     let resp = apply_basic_auth(client.get(url), user, &pass)
         .send()
         .await
@@ -1706,7 +1706,7 @@ pub async fn opds_search(state: &SipState, catalog_id: &str, query: &str) -> Res
         .find(|c| c.enabled && c.id == catalog_id)
         .ok_or_else(|| anyhow!("未找到 OPDS 书库"))?;
     let pass = get_opds_password(state, &cat.id);
-    let client = http_client(25)?;
+    let client = http_client(public_opds::catalog_timeout(&cat.url, 25))?;
     let q = query.trim();
     let (mut root_items, mut tpl, os_url) = if let Some(template) = public_opds::template(&cat.url).filter(|_| !q.is_empty()) {
         (Vec::new(), Some(template.to_string()), None)
