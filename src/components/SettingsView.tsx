@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SettingsReadingPanel 注册文章侧栏和音视频伴读标签。 SettingsJump 定位卡片。SipShell 分派快捷键并展开侧栏。appStore 保存返回目标。
- * [OUTPUT]: Mac 可搜索文章滚轮设置。可按协议搜索模型，按 DeepSeek 和音色名搜索朗读。Mac 可直达内置 Safari 扩展。支持搜索定位图标图鉴。搜索双击查词直达电子书偏好。Chrome 搜索首推 Sip。点乔木剪藏结果时展开。按内容类型直达对应的标签设置。 SettingsView 提供四组设置与原位编辑。方向键选择搜索结果。回车直达卡片。
+ * [OUTPUT]: Mac 与 Windows 可搜索文章滚轮设置。可按协议搜索模型，按 DeepSeek 和音色名搜索朗读。Mac 可直达内置 Safari 扩展。支持搜索定位图标图鉴。搜索双击查词直达电子书偏好。Chrome 搜索首推 Sip。点乔木剪藏结果时展开。按内容类型直达对应的标签设置。 SettingsView 提供四组设置与原位编辑。方向键选择搜索结果。回车直达卡片。
  * [POS]: 设置占据主内容区。搜索阅读进度直达排版下的试读区。Esc 先清空搜索。离开后恢复原浏览位置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */

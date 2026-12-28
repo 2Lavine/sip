@@ -163,11 +163,10 @@ fn bili_page_cid(data: &Value, page: u32) -> Result<i64> {
 }
 
 fn bili_page_duration(data: &Value, page: u32) -> Option<f64> {
-    if page > 1 {
-        if let Ok(Some(p)) = bili_page(data, page) {
-            if let Some(d) = p["duration"].as_f64() {
-                return Some(d);
-            }
+    // 多 P 视频的顶层 duration 是各分 P 之和；P1 与 P2+ 都优先取所选分 P 的时长。
+    if let Ok(Some(p)) = bili_page(data, page) {
+        if let Some(d) = p["duration"].as_f64() {
+            return Some(d);
         }
     }
     data["duration"].as_f64()
@@ -1721,7 +1720,7 @@ mod tests {
         });
         assert_eq!(bili_page_cid(&data, 1).unwrap(), 44262295185);
         assert_eq!(bili_page_cid(&data, 2).unwrap(), 44262361679);
-        assert_eq!(bili_page_duration(&data, 1), Some(300.0));
+        assert_eq!(bili_page_duration(&data, 1), Some(120.0));
         assert_eq!(bili_page_duration(&data, 2), Some(180.0));
         assert!(bili_page_cid(&data, 3).is_err());
         assert_eq!(
