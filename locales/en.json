@@ -74,10 +74,11 @@
     "addedBatch": "Import batch"
   },
   "syncV2": {
-    "enableAll": "Turn on automatic sync across devices",
-    "allOn": "Automatic sync across devices is on",
-    "allHint": "Choose the same private folder on iPhone and iPad. Sync books, subscriptions, notes, vocabulary, bookmarks, full clips, reading positions and excerpts, podcast progress, transcripts and study notes. Files are stored in plain text. Keys, chats and quick prompts require separate consent.",
-    "customize": "Customize what syncs",
+    "customOnly": "Enable selected content only",
+    "enableAll": "Enable and sync now",
+    "allOn": "Reading and listening sync is on",
+    "allHint": "Merge books, feeds, positions, excerpts, saved items, notes, vocabulary, clips, podcast progress, captions and studies in this private folder. Files are stored in plain text. Keys, conversations and prompts require separate permission.",
+    "customize": "Sync content and advanced settings",
     "transcripts": "Transcripts and translations",
     "clips": "Clipped articles",
     "ai": "AI models and prompts",
@@ -94,7 +95,24 @@
     "shared": "Cross-device backup",
     "restore": "Decrypt and restore",
     "restoring": "Restoring…",
-    "restored": "Added %{added} keys and skipped %{skipped} existing keys"
+    "restored": "Added %{added} keys and skipped %{skipped} existing keys",
+    "onceHint": "Merge selected data including books, feeds, progress and notes. Files are stored in plain text. Use a private folder.",
+    "running": "Syncing. The first sync can take a few minutes.",
+    "ready": "Connected. First sync has not finished.",
+    "resume": "Resume sync",
+    "verify": "Check device connection",
+    "result": "View result",
+    "abort": "End check",
+    "wait": "Sent 25% test progress. Run the same check in advanced settings on your phone within 15 minutes, then view the result here.",
+    "verified": "Received 75% from your phone. Two-way check passed and test files were removed.",
+    "cancelled": "Check ended and test files were removed.",
+    "checkFailed": "Check the connection, folder and write permissions, then try again.",
+    "choose": "Choose the same private folder as your phone",
+    "found": "Sip data found",
+    "create": "Create /Sip",
+    "target": "Selected",
+    "discover": "Find sync folders",
+    "connect": "Connect to folder"
   },
   "customApi": {
     "protocol": "API protocol",
@@ -151,7 +169,7 @@
     "assistant": "Ask for books, revisit related highlights, resume reading or download public-domain editions. Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
     "books": "Browse illustrated lists first and check the language counts before opening a list. Explore 500 Gutenberg picks with Chinese introductions and 10 reading lists. Search Gutenberg and Fireside Folio together and choose an edition. Use Chinese variants, author pinyin, aliases or optional AI help with original titles. Download the Gutenberg catalog for offline search. Queue books, build lists and link WeRead to local editions. Fixed a freeze in WeRead settings and a bug that restarted audiobook narration at chapter boundaries.",
     "podcast": "Podcasts can load timed transcripts directly from episode and reading pages. Read along as captions become available. Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets. YouTube can use a recent local yt-dlp on first play and prefers original audio. Linux diagnostics flag missing codecs. Bilibili links open the selected part. Long videos resume from the same position when links expire.",
-    "progress": "Press Space to page down in an article or Shift + Space to go back. Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder. Follow highlighted sentences during playback. In bilingual articles, switch between the original and Chinese next to the speed control. On Mac and Windows, adjust mouse wheel speed and smooth scrolling for articles. DeepSeek reads with Stella or Tide using a model, transcription or dedicated key. Custom models now offer Anthropic Messages.",
+    "progress": "Press Space to page down in an article or Shift + Space to go back. Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder. Follow highlighted sentences during playback. In bilingual articles, switch between the original and Chinese next to the speed control. On Mac and Windows, adjust mouse wheel speed and smooth scrolling for articles. DeepSeek reads with Stella or Tide using a model, transcription or dedicated key. Custom models now offer Anthropic Messages. Find existing Nutstore folders and verify two-way sync with a sample reading position.",
     "paper": "Preview four color palettes in Appearance. Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply. Reading and export actions are grouped in the More menu. Windows can download incremental updates in the background and install them on exit. You can also restart to update immediately."
   },
   "xiaowai": {

@@ -7,6 +7,7 @@ crypto.rs - 提供同步密钥和加密数据接口。
 hlc.rs - 混合逻辑时钟对齐跨设备写入。
 merge.rs - 各类型快照合并。
 paths.rs - 构造和校验同步目录路径。
+roundtrip.rs - 用隔离的阅读进度检查跨设备往返。
 schema.rs - 定义设备清单与版本化字段。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md
