@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 响应专注与换栏。knowledge 按当前来源提供划线。wantsDerivedImage 识别读图后创作。输入框用当前会话标识隔离听写。companionPrefs.articleTabs 决定文章伴读栏的可选标签。inspectorTab 接收快捷键与笔记跳转。ReadingProgress 提供页脚与右侧位置。导出 PDF 取当前中文与英文阅读字体。articleImages 依据阅读主题调整原文字色。activity 记录 A4 导出与文件位置。globalShortcuts 显示本机组合键。desktopFiles 提供本机路径或文件操作文案。exportPdfHtml 生成 A4 排版和导出提示。外链正文统一通过 applyHydratedArticle 回填，保留阅读器收藏状态。空划线列表直接复用正文。ArticleFlow 提供标题、阅读估时和相邻文章。navigation 按文章 ID 接收当前阅读偏移。Scroll 与正文上报布局。SipShell 提供专注状态及切换操作。workspaceLayout 提供正文最小宽度。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。Popup 在根层显示菜单。SelectionBar 传递原始文章、上下文和选区起点。MarkdownNoteView 渲染多行 Markdown 批注。WordCard 提供选词与语境收藏。WalkView 提供漫步返回按钮。SipTooltip 提供自定义图标悬停提示。SIP_ACCENT 提供品牌橙。bilingual 分批翻译长文。articlePrefetch 按文章缓存成功译文，articleImages 提供文档内联图片归一化与全屏灯箱入口，AdaptiveMediaGrid 提供自适应自然比例画廊，SocialVideoPlayer 提供行内视频播放，HnReaderPane 提供 Hacker News 原文×速读×评论双核阅读。depends on nsh primitives (AudioPlayer, Clipboard, openUrl, Overlay), TextView/Input from "nsh/base", appStore, fonts, socialMeta (incl. formatDisplaySocialHandle), textHighlights, Icons, MediaCardDeckPanel, SipPixelFriend, ReadingType
- * [OUTPUT]: 文章纸色同时用于正文、进度条和字色检查。 从助理或扩展回看时，定位当前正文中的原句。恢复原句，保存选句，打开回顾并切换舒适版心。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
+ * [OUTPUT]: 朗读匹配版本，双语按原段号切换。 文章纸色同时用于正文、进度条和字色检查。 从助理或扩展回看时，定位当前正文中的原句。恢复原句，保存选句，打开回顾并切换舒适版心。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
  * [POS]: 信息流或正文加载时先显示骨架。加载结束仍未选文时显示阅读提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -45,11 +45,11 @@ import { MarkdownNoteView } from "./MarkdownNoteView";
 import { FirstTouchQuickBar } from "./FirstTouchShowcase";
 import { TtsTransportBar } from "./TtsTransportBar";
 import { t } from "../utils/i18n";
-import { resolveActiveTtsProfile } from "../utils/ttsCatalog";
+import { speechHighlight, saveSpeechOption, speechSide, resolveActiveTtsProfile } from "../utils/ttsCatalog";
 import { sipTts } from "../utils/ttsController";
 import {
   extractArticleSpeechSentences,
-  getSavedTtsIndex,
+  articleSpeechBlocks, getSavedTtsIndex,
   speechFingerprint,
   splitSpeechSentences,
   chunkingForEngine,
@@ -1102,7 +1102,16 @@ export function ArticleReader(props: {
       .catch(() => {});
   });
 
-  function startArticleReadAloud(opts: { selectionText?: string; fromStart?: boolean; fromPosition?:number } = {}) {
+  const readSide = () => bilingualMode() === "zh" || (bilingualMode() === "bilingual" &&
+    speechSide(sipSettings().bilingualOrder === "zh-first") === "zh");
+  let readingBlocks: number[] = [];
+  let readingSide: boolean | undefined;
+  function swapReadSide(zh:boolean) {
+    if (zh === readSide()) return;
+    if (zh && !Object.keys(bilingualMap()).length) return notify(t("speech.wait"));
+    void saveSpeechOption({sipSpeechSide:zh ? "zh":"orig"}).catch(() => notify(t("speech.failed"),"error"));
+  }
+  function startArticleReadAloud(opts: { block?:number; paused?:boolean; selectionText?: string; fromStart?: boolean; fromPosition?:number } = {}) {
     const art = activeArticle();
     if (!art) return;
     const prof = resolveActiveTtsProfile();
@@ -1111,11 +1120,39 @@ export function ArticleReader(props: {
     let progressKey: string | undefined;
     let fingerprint: string | undefined;
     let startIdx = 0;
+    let blocks: number[] = [];
+    let side: boolean | undefined;
 
     if (opts.selectionText && opts.selectionText.trim()) {
       const { maxLength, clauses } = chunkingForEngine(prof.engine);
       sentences = splitSpeechSentences(opts.selectionText.trim(), { maxLength, clauses });
       selectionOnly = true;
+    } else if (articleVersion() === "translation" && !art.translationMd?.trim()) {
+      return notify(t("speech.wait"));
+    } else if (isForeignBody()) {
+      side = readSide();
+      const source = extractTranslatableBlocks(rawOriginalHtml(),rawBodyFormat()).blocks;
+      const {rows,missing} = articleSpeechBlocks(source,bilingualMap(),side,prof.engine);
+      if (!rows.length) {
+        if (opts.block != null) stopTts();
+        return notify(t("speech.wait"));
+      }
+      if (missing) notify(t("speech.partial"));
+      sentences = rows.map(row => row.text);
+      blocks = rows.map(row => row.block);
+      const title = side ? art.titleZh || translatedTitles()[art.id] : art.title;
+      if (title && sentences[0] !== title) { sentences.unshift(title); blocks.unshift(-1); }
+      progressKey = "article:"+art.id+":original:"+(side ? "zh":"orig");
+      fingerprint = speechFingerprint(sentences.join("\n"));
+      if (opts.block != null) {
+        const at = blocks.findIndex(i => i >= opts.block!);
+        if (at < 0) { stopTts(); return notify(t("speech.wait")); }
+        startIdx = at;
+      } else if (opts.fromPosition != null) {
+        const target = plainReading().slice(opts.fromPosition,opts.fromPosition+18).trim();
+        const at = target && source.findIndex(b => b.plainText.includes(target));
+        if (typeof at === "number" && at >= 0) startIdx = Math.max(0,blocks.findIndex(i=>i>=at));
+      } else if (!opts.fromStart) startIdx = getSavedTtsIndex(progressKey,fingerprint,sentences.length);
     } else {
       const isRewrite = articleVersion() === "rewrite" && Boolean(art.rewriteBody);
       const isTranslation = articleVersion() === "translation" && Boolean(art.translationMd);
@@ -1127,7 +1164,8 @@ export function ArticleReader(props: {
           : isSocialArticle()
             ? socialPrepared()?.plainBody || art.summary
             : art.contentHtml || art.summary;
-      const title = isSocialArticle()
+      const title = isTranslation ? art.titleZh || translatedTitles()[art.id] || "" :
+        articleVersion() === "original" && !isSocialArticle() ? art.title : isSocialArticle()
         ? socialPrepared()?.hasDistinctHeadline
           ? displayTitle()
           : ""
@@ -1158,9 +1196,13 @@ export function ArticleReader(props: {
       return;
     }
 
+    if (opts.block != null) sipTts.stop(ARTICLE_TTS_OWNER);
+    readingBlocks = blocks;
+    readingSide = side;
     ttsOpen.set(true);
     sipTts.start({
       ownerId: ARTICLE_TTS_OWNER,
+      paused:opts.paused,
       items: sentences.map((text) => ({ text })),
       index: startIdx,
       profile: prof,
@@ -1169,6 +1211,18 @@ export function ArticleReader(props: {
       selectionOnly,
     });
   }
+
+  effect(() => {
+    const zh = readSide();
+    if (!ttsOpen() || !sipTts.isOwner(ARTICLE_TTS_OWNER)) return;
+    untracked(() => {
+      if (readingSide != null && isForeignBody() && zh !== readingSide) {
+        const block = readingBlocks[sipTts.index()];
+        if (block == null) stopTts();
+        else startArticleReadAloud({block,paused:sipTts.state()==="paused"});
+      }
+    });
+  });
 
   function toggleReadAloud() {
     if (ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) {
@@ -1459,6 +1513,7 @@ export function ArticleReader(props: {
   effect(() => {
     const v = articleVersion();
     if (v !== lastScrollVersion) {
+      if (ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) untracked(stopTts);
       lastScrollVersion = v;
       articleBox = null;
       progress.reset();
@@ -1603,7 +1658,41 @@ export function ArticleReader(props: {
 
   // 临时查看原文，不改全局双语偏好。等 TextView 挂载后让原句落在视口中央。
   let passageRef: TextViewRef | null = null;
+  // 仅在文稿或播放列表变化后建立索引。同文重复出现时，从上次命中末尾继续。
+  const dualDoc = signal<ReturnType<typeof TextView.parse> | undefined>(undefined);
+  const dual = () => isForeignBody() && bilingualMode() !== "orig";
+  let dualRef: TextViewRef | null = null;
+  const readingOffsets = computed(() => {
+    if (!ttsOpen() || !sipTts.isOwner(ARTICLE_TTS_OWNER) || !speechHighlight()) return [];
+    const doc = dual() ? dualDoc() : highlightedDoc();
+    if (!doc) return [];
+    const plain = TextView.plainText(doc);
+    let from = 0;
+    return sipTts.items().map(item => {
+      const at = plain.indexOf(item.text,from);
+      if (at >= 0) from = at+item.text.length;
+      return at;
+    });
+  });
+  const playingMatches = computed(() => {
+    const at = readingOffsets()[sipTts.index()];
+    const text = sipTts.items()[sipTts.index()]?.text;
+    return at >= 0 && text && (sipTts.state()==="playing" || sipTts.state()==="paused")
+      ? [{ start:at, end:at+text.length }] : [];
+  });
+  const playingSentence = computed(() => sipTts.state() === "playing" ? readingOffsets()[sipTts.index()] : -1);
+  effect(() => {
+    const at = playingSentence();
+    if (!(at >= 0) || !sipTts.follow()) return;
+    const target = dual() ? dualRef : passageRef;
+    const timer = setTimeout(() => target?.revealRange({start:at,end:at+1}),30);
+    cleanup(() => clearTimeout(timer));
+  });
   const passageMatch = signal<{ articleId: string; start: number; end: number } | null>(null);
+  const bodyMatches = computed(() => {
+    const hit = passageMatch();
+    return hit ? [{start:hit.start,end:hit.end}] : playingMatches();
+  });
   effect(() => {
     const target = pendingPassage();
     const id = activeArticle()?.id;
@@ -3556,6 +3645,16 @@ export function ArticleReader(props: {
       </If>
 
       {/* Unified Zero-Jitter Article Read-Aloud Bar */}
+      <If when={isForeignBody() && bilingualMode() === "bilingual" && Boolean(activeArticle())}>
+        <View class="flex-row justify-center gap-1 py-1">
+          <Each of={["orig","zh"]}>{side => (
+            <View role="button" testID={"speech-side-"+side()} onPress={() => swapReadSide(side()==="zh")}
+              style={{cursor:"pointer"}} class={readSide()===(side()==="zh") ? "px-3 py-1 rounded-full bg-sip-dot/15" : "px-3 py-1 rounded-full hover:bg-accent"}>
+              <Text class={readSide()===(side()==="zh") ? SIP_ACCENT.text : "text-muted-foreground"}>{side()==="zh" ? t("speech.zh") : t("speech.orig")}</Text>
+            </View>
+          )}</Each>
+        </View>
+      </If>
       <If when={ttsOpen() && Boolean(activeArticle())}>
         <TtsTransportBar
           onClose={stopTts}
@@ -3583,7 +3682,7 @@ export function ArticleReader(props: {
             : readerWidth() < 640 ? (readingProgressMode() === "scroll" ? "pl-4 pr-12 py-8 items-center" : "px-8 py-8 items-center")
             : "px-12 py-10 items-center"
         }
-        onScrollDragStart={relay.drag}
+        onScrollDragStart={()=>{relay.drag();if(ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) sipTts.markManualScroll()}}
         onScroll={e => {
           // 节流的滚动回调可能晚于新布局。避免用旧尺寸覆盖重排结果。
           const content = articleBox ? laidOutHeight(articleBox) : e.contentSize.height;
@@ -4040,8 +4139,8 @@ export function ArticleReader(props: {
                         <TextView
                           document={highlightedDoc()}
                           ref={(ref: TextViewRef) => { passageRef = ref; }}
-                          searchMatches={passageMatch() ? [{ start: passageMatch()!.start, end: passageMatch()!.end }] : []}
-                          currentSearchMatch={passageMatch() ? 0 : null}
+                          searchMatches={bodyMatches()}
+                          currentSearchMatch={bodyMatches().length ? 0 : null}
                           selectable
                           links="open"
                           contextMenu={articleContextMenu()}
@@ -4099,6 +4198,9 @@ export function ArticleReader(props: {
                           const prepared = preparedArticleDoc();
                           return prepared ? extractDocumentPlainText(prepared.doc) : "";
                         }}
+                        onSpeechRef={ref=>{dualRef=ref}}
+                        speechDocument={doc=>dualDoc.set(doc)}
+                        speechMatch={playingMatches}
                         translations={bilingualMap}
                         mode={bilingualMode}
                         order={() => sipSettings().bilingualOrder ?? "orig-first"}

@@ -86,8 +86,8 @@ PublicBooks.test.tsx: 在发现页核对同书号荐语、主动补搜、一键�
 BookSearch.test.ts: 核对字段组合、版本排序和镜像去重。验证简繁、别名、拼音、模型共享、鉴权中止与请求上限。
 WhatsNew.test.ts: 核对 0.5.5 五条说明与发布清单一致。验证四语离线说明与词典顺序一致。关于页隐藏后续版本。覆盖手动查看与关闭、静默首装、升级去重及热更缓存。
 AiMemory.test.ts: 验证记忆模板、表单回读与主题评分。覆盖四语标题、跨级继承和多行注释。
-Bilingual.tsx: 用合成长文挂载真实阅读器。记录逐批请求并控制首批响应。
-Bilingual.test.ts: 覆盖并排图片、图后链接和未闭合地址。 验证分批边界、漏译重试、预取缓存与切文后停止请求。
+Bilingual.tsx: 展示真实播放器当前原句。用合成长文挂载真实阅读器。记录逐批请求并控制首批响应。
+Bilingual.test.ts: 校验朗读侧与文章视图。覆盖并排图片、图后链接和未闭合地址。 验证分批边界、漏译重试、预取缓存与切文后停止请求。
 ArticleFulltext.test.ts: 验证纯图 RSS 载荷的可见文本长度判定、跨 `personal`/`newsletter_pool`/`qiaomu` 来源的自动全文补抓策略、截断摘要识别以及防正文降级保护。
 Ted.test.ts: 验证 TED 演讲/主题 URL 识别、剪贴板分类标签及官方 `auth.ted.com/session/new` 登录入口契约。
 ClipsHub.tsx: 可投递一次浏览器打开请求。在 SipShell 中打开剪藏混排的文章和单集。
@@ -164,8 +164,8 @@ OrcaAbsorption.test.tsx: 验证交互组件和按条目订阅的状态。
 AiErrorGuidanceFixture.tsx: 向错误引导测试提供可复现的失败场景。
 NotesUx.test.tsx: 验证笔记与记忆卡片的点击、关闭和返回。
 HnSummaryV2.test.ts: 验证讨论速读及列表文本解码。
-M5Voices.tsx: 在合成设置下核对五个音色的试听请求与保存结果。
-TtsUnified.test.ts: 核对 M5 音色与文本边界。验证跨阅读场景的朗读行为。
+M5Voices.tsx: 显示回写的高亮开关。在合成设置下核对五个音色的试听请求与保存结果。
+TtsUnified.test.ts: 验证读法、标点、双语缺段与设置回写。核对 M5 音色与文本边界。验证跨阅读场景的朗读行为。
 highlightAnchor.test.ts: 交叉、空格、换色、移动和替换文档不复用过时位置。验证选文锚点的重定位。
 I18n.test.ts: 验证界面语言切换和翻译。
 articleContextMenu.test.ts: 验证文章右键菜单。

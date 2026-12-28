@@ -1,13 +1,13 @@
 /**
  * [INPUT]: ttsCatalog 提供系统音色。depends on nsh primitives (cleanup, PanResponder, signal, Text, View), appStore, ttsCatalog, ttsController, Icons, PlaybackControls, Popup, SipSpinner, SipTooltip, TtsVoicePopover
- * [OUTPUT]: exports TtsTransportBar zero-jitter unified read-aloud bar with sentence slider (drag preview, release commit), paused seeking, permanent follow/locate control, speech spotlight toggle, sleep timer popup (15/30/60/end-of-chapter/custom), searchable voice picker, and live rate switching
+ * [OUTPUT]: 按实播短句高亮文稿。 exports TtsTransportBar zero-jitter unified read-aloud bar with sentence slider (drag preview, release commit), paused seeking, permanent follow/locate control, speech spotlight toggle, sleep timer popup (15/30/60/end-of-chapter/custom), searchable voice picker, and live rate switching
  * [POS]: Shared read-aloud transport bar mounted in BookReaderWorkspace, ArticleReader, and DeepReader
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { cleanup, PanResponder, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { notify, openSettingsPage, updateSipTypography } from "../store/appStore";
-import { loadSystemVoices, systemVoices, formatTtsVoiceLabel, type TtsProfile } from "../utils/ttsCatalog";
+import { speechHighlight, loadSystemVoices, systemVoices, formatTtsVoiceLabel, type TtsProfile } from "../utils/ttsCatalog";
 import { sipTts } from "../utils/ttsController";
 import { sipButtonTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { SIP_ACCENT, SIP_BACKDROP } from "../utils/tokens";
@@ -288,7 +288,9 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
             <If
               when={Boolean(sipTts.error())}
               else={
-                <Text class="line-clamp-1 text-[11.5px] text-muted-foreground">
+                <Text class={speechHighlight() && dragIndex()==null && (state()==="playing" || state()==="paused")
+                  ? "line-clamp-2 text-[13px] font-medium " + SIP_ACCENT.text
+                  : "line-clamp-1 text-[11.5px] text-muted-foreground"}>
                   {sipTts.items()[displayIdx()]?.text ?? ""}
                 </Text>
               }

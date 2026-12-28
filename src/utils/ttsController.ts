@@ -1,10 +1,11 @@
 /**
  * [INPUT]: desktopFiles 提供本机路径或文件操作文案。depends on AudioPlayer and signal from "nsh", sipApi from ../api/client, unifiedSettings and sipSettings from ../store/appStore, ttsCatalog, and ttsText
- * [OUTPUT]: M5 依据实测生成时长和倍速串行预读。exports singleton sipTts (SipTtsController) and onBeforeTtsStart hook providing single-active-session coordination, chapter-level language detection, pronunciation normalization, sleep timer (minutes / endOfChapter), Now Playing hook, LRU audio caching, concurrent deduplication, adaptive prefetching (1 cloud / 3 local), live rate adjustment, progress polling, paused seeking, and lossless voice audition/preview
+ * [OUTPUT]: 语音使用改写副本，实播短句保留原文。 M5 依据实测生成时长和倍速串行预读。exports singleton sipTts (SipTtsController) and onBeforeTtsStart hook providing single-active-session coordination, chapter-level language detection, pronunciation normalization, sleep timer (minutes / endOfChapter), Now Playing hook, LRU audio caching, concurrent deduplication, adaptive prefetching (1 cloud / 3 local), live rate adjustment, progress polling, paused seeking, and lossless voice audition/preview
  * [POS]: Central TTS playback controller shared by BookReaderWorkspace, DeepReader, ArticleReader, and TtsVoicePopover
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { localFilePath, toFileUrl } from "./desktopFiles";
+import { speechPlan } from "./speechPlan";
 import { AudioPlayer, signal } from "nsh";
 import { sipApi } from "../api/client";
 import { sipSettings, unifiedSettings } from "../store/appStore";
@@ -270,9 +271,10 @@ export class SipTtsController {
   }
 
   private async synthesizeOne(profile: TtsProfile, text: string): Promise<string> {
-    const spokenText = normalizeSpeechPronunciation(text, {
+    const normalized = normalizeSpeechPronunciation(text, {
       isEnglishDocument: this.documentIsEnglish,
     });
+    const spokenText = speechPlan(normalized, profile.engine).spoken;
     const key = this.cacheKey(profile, spokenText);
     const cached = this.cache.get(key);
     if (cached) return cached;
@@ -291,7 +293,8 @@ export class SipTtsController {
         // Always synthesize at 1.0x so live AudioPlayer.rate changes are instant and share cache
         rate: 1.0,
         protocol: profile.protocol,
-        model: profile.model,
+        // 仅 M5 更换语种控制序列，旧 WAV 不能与新读法共用缓存。
+        model: profile.engine === "m5" ? "0718f4d8-tn2" : profile.model,
         baseUrl: profile.baseUrl,
         resource: profile.resource,
       })
@@ -474,18 +477,16 @@ export class SipTtsController {
         if (gen !== this.generation) return;
       }
 
-      await this.callbacks?.onSegment?.(item, idx);
-      if (gen !== this.generation) return;
 
       const audio = new AudioPlayer(url, { rate: this.rate() });
       this.player = audio;
       audio.on("end", () => {
-        if (gen !== this.generation) return;
+        if (gen !== this.generation || this.player !== audio) return;
         this.index.set(idx + 1);
         void this.playCurrent(gen);
       });
       audio.on("error", (err) => {
-        if (gen !== this.generation) return;
+        if (gen !== this.generation || this.player !== audio) return;
         this.releasePlayer();
         this.state.set("error");
         this.error.set(err?.message || "音频播放失败");
@@ -493,7 +494,7 @@ export class SipTtsController {
 
       if (this.state() === "paused") return;
       await audio.play();
-      if (gen !== this.generation) {
+      if (gen !== this.generation || this.player !== audio) {
         audio.dispose();
         return;
       }
@@ -503,6 +504,8 @@ export class SipTtsController {
       }
 
       this.state.set("playing");
+      await this.callbacks?.onSegment?.(item,idx);
+      if (gen !== this.generation || this.player !== audio || this.state() !== "playing") return;
       this.syncNowPlaying("playing");
       this.startProgressPolling(gen, audio);
       this.recordRecentVoice(prof);

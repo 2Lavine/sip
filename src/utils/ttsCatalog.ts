@@ -1,6 +1,6 @@
 /**
  * [INPUT]: M5 可用性取自 Mac 原生预设。desktopPlatform 统一系统识别。depends on sipApi from ../api/client, unifiedSettings from ../store/appStore, and MacOsVoiceItem from ../types
- * [OUTPUT]: 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
+ * [OUTPUT]: 保存跨引擎高亮和双语朗读侧。 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
  * [POS]: Single source of truth for TTS voice/model catalogs, active profile resolution, preview sample copy, and recent voice history across SettingsVoicePanel, TtsVoicePopover, and SipTtsController
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -477,4 +477,22 @@ export async function persistRecentTtsChoices(list: TtsRecentChoice[]): Promise<
     },
   });
   unifiedSettings.set(saved);
+}
+
+export const speechHighlight = () => unifiedSettings()?.subcast.sipSpeechHighlight !== false;
+export const speechSide = (zhFirst: boolean) => {
+  const side = unifiedSettings()?.subcast.sipSpeechSide;
+  return side === "zh" || side === "orig" ? side : zhFirst ? "zh" : "orig";
+};
+export async function saveSpeechOption(patch: {sipSpeechHighlight?:boolean; sipSpeechSide?:"orig"|"zh"}) {
+  const u = unifiedSettings();
+  if (!u) return;
+  const next = { ...u, subcast: { ...u.subcast, ...patch } };
+  unifiedSettings.set(next);
+  try {
+    await sipApi.saveSettings({ subcast: next.subcast });
+  } catch (err) {
+    if (unifiedSettings() === next) unifiedSettings.set(u);
+    throw err;
+  }
 }

@@ -61,7 +61,7 @@ utils/useChatImageGen.ts: 读图方案跳过正文拼接。文章、音视频与
 utils/updater.ts: 按开关、安装权限和跳过记录决定下载。合并分片回调。Windows 手动查询正式版，使用 ZIP 完整包。统一更新决策、Beta 频道解析（`defaultBetaChannel`/`resolveUpdateChannel`）、传输速度/ETA 平滑测速器、版本跳过键、相对检查时间与分类错误诊断工具（原生内核更新优先于 TSX 增量热更、不吞网络/签名异常、实时字节/速率/ETA 进度、AbortError 识别与 GitHub Releases 兜底链接）。
 utils/appMenu.ts: 下载和准备安装各设置一次菜单。macOS 原生顶部菜单栏（`Menu.setApplicationMenu`），响应式联动 `updaterState()` 与界面语言提供「检查更新… / 下载进度 / 立即重启更新」，同时完整保留系统标准编辑与窗口角色快捷键。
 utils/threadLedger.ts: 对话与伴读按发送编号合并历史，保留已删除记录的边界。
-utils/whatsNew.ts: 0.5.9 说明小歪的全文与摘录分析、Markdown 回答、公共书库联搜与主题书单、伴读、接续与配色。0.5.8 说明 Safari 剪藏 X 的修复。0.5.7 说明内置 Safari、播客桌面字幕、可选来源、对读回跳与体验修复、Mac CLI 与 MCP。0.5.6 说明图标、会话、图解、订阅与剪藏。按运行版本筛选离线说明。0.5.5 的五条说明与三端候选共用词典顺序。
+utils/whatsNew.ts: 0.5.9 说明语音跟读、小歪的全文与摘录分析、Markdown 回答、公共书库联搜与主题书单、伴读、接续与配色。0.5.8 说明 Safari 剪藏 X 的修复。0.5.7 说明内置 Safari、播客桌面字幕、可选来源、对读回跳与体验修复、Mac CLI 与 MCP。0.5.6 说明图标、会话、图解、订阅与剪藏。按运行版本筛选离线说明。0.5.5 的五条说明与三端候选共用词典顺序。
 utils/bookFields.ts: 从书架查询编译书名与作者条件。普通关键词沿用原逻辑。
 utils/publicBooks.ts: 提供公共目录地址。按站点选词。区分作品和文件标识。
 utils/bookEditions.ts: 按古腾堡书号取荐语和译名。折叠镜像。按本机、完整本与格式推荐版本。保留全部可选来源。
@@ -99,15 +99,16 @@ store/videoDownload.ts: 根据片源限定选项。切换行序、样本、字�
 utils/downloadProgress.ts: 统一下载浮窗与任务中心的阶段说明。绘制字幕时显示已完成句数。
 utils/kubaiIconsData.ts: 向 KubaiIcon 提供双色图标数据。
 utils/uiTypography.ts: 定义全局界面字体预设（现代精密 / 人文书房）、中英等宽字族栈（西文严格优先于中文且不插入 `-apple-system` 抢占中文）与字号缩放归一化。
-utils/ttsText.ts: M5 优先按标点拆成最多 62 字。清理朗读文本。按合成引擎分句。
+utils/speechPlan.ts: 与移动端共用数字读法、缩写词典和短句边界。
+utils/ttsText.ts: 双语按段号映射。M5 优先按标点拆成最多 62 字。清理朗读文本。按合成引擎分句。
 utils/highlightAnchor.ts: 同版正文按需构建折叠和宽松索引。生成选文锚点。原文修改后按位置和上下文重定位。
-utils/ttsController.ts: 根据实测合成速度和倍速逐段预读 M5。用本机路径往返封装音频地址。协调文章、精读和书籍的语音播放。
+utils/ttsController.ts: 各引擎只改合成副本。根据实测合成速度和倍速逐段预读 M5。用本机路径往返封装音频地址。协调文章、精读和书籍的语音播放。
 utils/articleFulltext.ts: 判断文章完整度。正文与媒体分别合并。已有视频和封面优先。HN 使用专用全文入口。
 utils/clipsHub.ts: 识别剪藏来源并生成路径提示。
 utils/noteMarkdown.ts: 规范显示时的换行和项目符号，保留代码块及存储原文。
 utils/aiChatNotes.ts: 校验勾选消息身份。保存回执绑定原来源与会话。逐条保存保留失败项。AI 伴读微信式多选状态与笔记排版工具（过滤 `<think>`、压缩内置提示词、抓取 `[mm:ss]` 时间戳、单轮/合并/逐条保存格式）。
 utils/quickPrompts.ts: 默认列表与原生合并基线一致。按伴读场景读取常用提示词，含 `/笔记` 多选对话斜杠操作。
-utils/ttsCatalog.ts: 按移动版顺序列出五种 M5 音色。统一系统音色查询和旧引擎映射。按朗读配置提供模型和声音选项。
+utils/ttsCatalog.ts: 保存双语选读与高亮开关。按移动版顺序列出五种 M5 音色。统一系统音色查询和旧引擎映射。按朗读配置提供模型和声音选项。
 
 utils/readingLocator.ts - 原句和前后文定位段内偏移。重复命中不跳转。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -1,4 +1,4 @@
-// [INPUT]: 固定摘要的 M5TK1、量化词向量、三个 ONNX 图和私有音色提示。
+// [INPUT]: 带语言边界的朗读文本、固定摘要的 M5TK1、量化词向量、三个 ONNX 图和私有音色提示。
 // [OUTPUT]: 在同一串行线程复用模型。逐批交付 24 kHz 单声道浮点采样。
 // [POS]: 文本在设备上分词。参考音只预热解码器。每句独立保存 KV 状态。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -95,9 +95,9 @@ struct Vocabulary {
         }
         ids.insert(ids.end(),tokens.begin(),tokens.end());
     }
-    vector<float> input(NSString *text,NSData *prompt) const {
-        // 固定中文控制序列。正文即使含有特殊标记也只按普通文字分词。
-        vector<int> ids={128000,129984,129985,129988,129989,129990,4155,129991,129986,46023,129987};
+    vector<float> input(NSString *text,NSData *prompt,bool english) const {
+        // 词表按摘要固定。纯英文句使用 English，其余沿用 Chinese。正文即使含有特殊标记也只按普通文字分词。
+        vector<int> ids={128000,129984,129985,129988,129989,129990,4155,129991,129986,english?23392:46023,129987};
         for(NSTextCheckingResult *m in [pattern matchesInString:text options:0 range:NSMakeRange(0,text.length)])
             piece([text substringWithRange:m.range],ids);
         ids.push_back(128001);
@@ -161,11 +161,62 @@ struct Model {
     }
     void speak(NSString *text,NSString *voice,int part,const function<bool()> &cancel,
                const function<void(NSData*)> &emit) {
+        // 分段在替换数字之后执行。原始播放编号不变，短缩写留在原句。
+        NSCharacterSet *stops=[NSCharacterSet characterSetWithCharactersInString:@"。！？!?；;\n"];
+        NSCharacterSet *space=NSCharacterSet.whitespaceAndNewlineCharacterSet;
+        NSRegularExpression *latin=[NSRegularExpression regularExpressionWithPattern:@"[a-zA-Z]" options:0 error:nil];
+        NSRegularExpression *han=[NSRegularExpression regularExpressionWithPattern:@"[一-鿿]" options:0 error:nil];
+        // 连续四个英文词才独立切语种，避免缩写逐字切声。
+        NSRegularExpression *phrase=[NSRegularExpression regularExpressionWithPattern:
+            @"[A-Za-z]{2,}(?:[ '’-]+[A-Za-z]{2,}){3,}" options:0 error:nil];
+        NSUInteger at=0;
+        while(at<text.length && !cancel()) {
+            NSUInteger n=std::min<NSUInteger>(62,text.length-at);
+            NSRange span=NSMakeRange(at,n);
+            NSRange stop=[text rangeOfCharacterFromSet:stops options:0 range:span];
+            if(stop.location!=NSNotFound) n=NSMaxRange(stop)-at;
+            else if(at+n<text.length) {
+                NSRange gap=[text rangeOfCharacterFromSet:space options:NSBackwardsSearch range:span];
+                if(gap.location!=NSNotFound && gap.location>at+20)n=NSMaxRange(gap)-at;
+            }
+            NSRange window=NSMakeRange(at,n);
+            NSRange words=[phrase rangeOfFirstMatchInString:text options:0 range:window];
+            if(words.location!=NSNotFound && [han numberOfMatchesInString:text options:0 range:window]) {
+                NSRange left=NSMakeRange(at,words.location-at);
+                n=[han numberOfMatchesInString:text options:0 range:left] ? left.length : NSMaxRange(words)-at;
+            }
+            span=[text rangeOfComposedCharacterSequencesForRange:NSMakeRange(at,n)];
+            at=NSMaxRange(span);
+            NSString *line=[[text substringWithRange:span] stringByTrimmingCharactersInSet:space];
+            NSRange all=NSMakeRange(0,line.length);
+            if(!line.length || [line rangeOfCharacterFromSet:NSCharacterSet.alphanumericCharacterSet].location==NSNotFound)continue;
+            bool english=[latin numberOfMatchesInString:line options:0 range:all]>0 &&
+                         ![han numberOfMatchesInString:line options:0 range:all];
+            // 仅缓存单个短句。异常结束只换一次种子，防止重播已交付的半句。
+            NSMutableArray<NSData*> *chunks=[NSMutableArray array];
+            for(int attempt=0;attempt<2&&!cancel();attempt++) {
+                [chunks removeAllObjects];
+                try {
+                    render(line,voice,part+attempt*7919,english,cancel,[&](NSData *chunk){[chunks addObject:chunk];});
+                    if(chunks.count) break;
+                } catch(const Unstable&) {
+                    if(attempt)throw;
+                }
+            }
+            if(cancel())return;
+            if(!chunks.count)throw std::runtime_error("empty audio");
+            for(NSData *chunk in chunks){if(cancel())return;emit(chunk);}
+            part++;
+        }
+    }
+    struct Unstable:std::runtime_error {using std::runtime_error::runtime_error;};
+    void render(NSString *text,NSString *voice,int part,bool english,const function<bool()> &cancel,
+                const function<void(NSData*)> &emit) {
         NSArray *preset=sipM5Voices()[voice];
         if(!preset||!text.length||text.length>220) throw runtime_error("prompt");
         auto blob=[&](int i){return [[NSData alloc] initWithBase64EncodedString:preset[i] options:0];};
         NSString *reference=[[NSString alloc] initWithData:blob(0) encoding:NSUTF8StringEncoding];
-        auto input=vocab.input([reference stringByAppendingString:text],blob(2));
+        auto input=vocab.input([reference stringByAppendingString:text],blob(2),english);
         NSData *raw=blob(1);
         vector<int64_t> prefix(raw.length/8);
         memcpy(prefix.data(),raw.bytes,raw.length);
@@ -194,7 +245,7 @@ struct Model {
             size_t len=r[0].GetTensorTypeAndShapeInfo().GetElementCount();
             if(len!=size_t(n)*1920)throw runtime_error("audio length");
             for(size_t i=offset?0:plen*1920;i<len;i++){
-                if(!isfinite(a[i]))throw runtime_error("nonfinite");
+                if(!isfinite(a[i]))throw Unstable("nonfinite");
                 pcm.push_back(a[i]);
             }
             // 保留末尾 100 毫秒，最终一批只裁一次尾音。
@@ -218,10 +269,10 @@ struct Model {
             if(all_of(c,c+16,[](int64_t x){return x==0;}))break;
             for(int j=0;j<16;j++)codes.push_back(clamp<int64_t>(c[j]-1,0,2047));
             if(frame==3 || (frame>3&&(frame-3)%16==0))decode();
-            if(frame==419)throw runtime_error("truncated");
+            if(frame==419)throw Unstable("truncated");
         }
         decode();
-        if(pcm.size()<2400)throw runtime_error("short audio");
+        if(pcm.size()<2400)throw Unstable("short audio");
     }
 };
 } // namespace sipm5

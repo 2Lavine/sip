@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 合成的 Mac 设置数据和五音色测试包目录。
- * [OUTPUT]: 记录点击后传给试听与保存接口的实际音色。
+ * [OUTPUT]: 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
  * [POS]: TtsUnified 直接挂载真实设置面板。不读用户偏好，不产生声音。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,6 +34,7 @@ mount(() => (
   <Window id="main" title="Sip" defaultSize={{ width: 880, height: 740 }}>
     <View class="flex-1 gap-2">
       <Text>{`saved:${unifiedSettings()?.subcast.ttsEngine}/${unifiedSettings()?.subcast.ttsVoice}`}</Text>
+      <Text>{`highlight:${unifiedSettings()?.subcast.sipSpeechHighlight !== false}`}</Text>
       <Text>{`preview:${preview()}`}</Text>
       <SettingsTtsSection />
     </View>

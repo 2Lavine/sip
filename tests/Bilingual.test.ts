@@ -1,6 +1,6 @@
 /**
  * [INPUT]: nsh/test、Bilingual.tsx、文章分段和分批翻译函数。
- * [OUTPUT]: 验证剪藏相邻图片、长文、漏译重试、预取缓存与切换后迟到的请求。
+ * [OUTPUT]: 验证三种视图的朗读语种、剪藏相邻图片、长文、漏译重试、预取缓存与切换后迟到的请求。
  * [POS]: 纯函数与阅读窗口均使用合成段落，禁止联网翻译。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -222,3 +222,20 @@ test("markdown clippings extract paragraphs and bullets cleanly while skipping i
     }
   }
 });
+
+test("中文与原文跟随标签，双语记住选边，切换后保留同一段", async () => {
+  using app = await open("./Bilingual.tsx", { locale:"zh-CN" });
+  await app.waitFor("id:bilingual-error-retry-btn");
+  await app.press("id:bilingual-mode-zh");
+  await app.press("id:article-read-aloud");
+  await app.waitFor("text:待播 河流篇第 1 章");
+  await app.press("id:bilingual-mode-orig");
+  await app.waitFor("text:待播 Read chapter 1 about rivers.");
+  await app.press("id:bilingual-mode-bilingual");
+  await app.press("id:speech-side-zh");
+  await app.waitFor("text:待播 河流篇第 1 章");
+  await app.press("id:bilingual-mode-orig");
+  await app.waitFor("text:待播 Read chapter 1 about rivers.");
+  await app.press("id:bilingual-mode-bilingual");
+  await app.waitFor("text:待播 河流篇第 1 章");
+})

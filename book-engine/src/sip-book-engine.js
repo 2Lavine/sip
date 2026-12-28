@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDF.js TextLayer 读取缓存的文本、字体与页坐标。qiaomu-reader 提供 CMaps 和 WASM。Foliate、Marked 与文本解析器加载其他书籍。book-engine.css 和系统滚动条决定可视范围。
- * [OUTPUT]: 可见原句随位置回传。只有同书唯一匹配时跳转到接续原句。PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
+ * [OUTPUT]: 按同一短句边界生成朗读内容与 CFI。 可见原句随位置回传。只有同书唯一匹配时跳转到接续原句。PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
  * [POS]: WKWebView 与 WebView2 的离线阅读画布。支持 EPUB、PDF、MOBI、AZW3、FB2、CBZ、Markdown、TXT 和 HTML。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -767,22 +767,22 @@ function serializeToc(items, depth = 0) {
 }
 
 // ── Sentence Splitter for TTS ────────────────────────────────────────────────
-function splitSentences(text) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
-  if (!clean) return [];
-  const raw = clean.split(/(?<=[。！？.!?；;])\s*/u).filter((s) => s.trim().length > 0);
-  const out = [];
-  let buf = "";
-  for (const part of raw) {
-    if ((buf + " " + part).trim().length < 180) {
-      buf = (buf ? buf + " " : "") + part;
-    } else {
-      if (buf) out.push(buf.trim());
-      buf = part;
-    }
+import { speechCut } from "../../src/utils/speechPlan.ts";
+// 书页使用未折叠的 UTF-16 范围生成 CFI。小数点、版本号和英文词保持完整。
+function speechRanges(text) {
+  const result = [];
+  let start = 0;
+  while (start < text.length) {
+    const size = speechCut(text.slice(start,start+97),96);
+    const end = start + size;
+    const line = text.slice(start,end).replace(/\s+/g," ").trim();
+    if (/[\p{L}\p{N}]/u.test(line)) result.push({text:line,start,end});
+    start = end;
   }
-  if (buf.trim()) out.push(buf.trim());
-  return out;
+  return result;
+}
+function splitSentences(text) {
+  return speechRanges(String(text || "")).map(r => r.text);
 }
 
 // ── Main Engine Controller ───────────────────────────────────────────────────
@@ -3431,8 +3431,6 @@ class SipBookController {
     const out = [];
     const view = this.foliateView;
     const blockSel = "p,li,blockquote,h1,h2,h3,h4,h5,h6,dd,dt,td";
-    const splitRe = /[^。！？.!?；;\n]+[。！？.!?；;”’"'」』）)]*/gu;
-
     for (const content of contents) {
       const doc = content?.doc;
       if (!doc?.body) continue;
@@ -3468,35 +3466,7 @@ class SipBookController {
           return last ? { node: last.node, offset: last.end - last.start } : null;
         };
 
-        const rawSegments = [];
-        let match;
-        splitRe.lastIndex = 0;
-        while ((match = splitRe.exec(fullText)) !== null) {
-          const segText = match[0].replace(/\s+/g, " ").trim();
-          if (!segText) continue;
-          rawSegments.push({
-            text: segText,
-            start: match.index,
-            end: match.index + match[0].length,
-          });
-        }
-        if (!rawSegments.length) {
-          rawSegments.push({ text: fullText.replace(/\s+/g, " ").trim(), start: 0, end: fullText.length });
-        }
-
-        // Merge very short consecutive fragments inside the same block for smoother speech
-        const merged = [];
-        for (const seg of rawSegments) {
-          const prev = merged[merged.length - 1];
-          if (prev && prev.text.length + seg.text.length < 130 && prev.text.length < 48) {
-            prev.text = `${prev.text} ${seg.text}`;
-            prev.end = seg.end;
-          } else {
-            merged.push({ ...seg });
-          }
-        }
-
-        for (const seg of merged) {
+        for (const seg of speechRanges(fullText)) {
           const sPos = findPos(seg.start);
           const ePos = findPos(seg.end);
           let cfi = "";

@@ -1,11 +1,13 @@
 /**
- * [INPUT]: depends on sipApi from ../api/client and unifiedSettings from ../store/appStore
- * [OUTPUT]: M5 按标点切分，每段最多 62 字。exports cleanMarkdownForSpeech, cleanHtmlForSpeech, splitSpeechSentences, extractArticleSpeechSentences, detectDocumentIsEnglish, normalizeSpeechPronunciation, speechFingerprint, estimateWordMarks, markIndexAtTime, and persistent LRU ttsProgress helpers
- * [POS]: Shared speech text preparation, adaptive chunking (cloud 240 chars vs local 40-char clauses), fingerprint-verified progress resume, and word-timing estimation adapted from qiaomu-audio
+ * [INPUT]: speechPlan 提供原文断点。sipApi 和 unifiedSettings 保存进度。
+ * [OUTPUT]: 清理文稿，按引擎分短句。保留原段编号、指纹和续读位置。
+ * [POS]: 供文章和精读构建朗读列表。短句高亮只使用播放位置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { sipApi } from "../api/client";
 import { unifiedSettings } from "../store/appStore";
+
+import { speechCut } from "./speechPlan";
 
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
@@ -260,14 +262,14 @@ export function chunkingForEngine(engine: string): { maxLength: number; clauses:
   if (engine === "m5") return { maxLength: 62, clauses: true };
   return engine === "local"
     ? { maxLength: 40, clauses: true }
-    : { maxLength: 240, clauses: false };
+    : { maxLength: 96, clauses: false };
 }
 
 export function splitSpeechSentences(
   text: string,
   options: { maxLength?: number; clauses?: boolean } = {}
 ): string[] {
-  const maxLength = options.maxLength ?? 240;
+  const maxLength = Math.max(2,options.maxLength ?? 240);
   const clauses = options.clauses ?? false;
   const result: string[] = [];
   const paragraphs = String(text || "").split(/\n+/);
@@ -282,15 +284,15 @@ export function splitSpeechSentences(
     if (!trimmed) continue;
     const pieces = segmenter
       ? Array.from(segmenter.segment(trimmed), (x) => x.segment)
-      : trimmed.match(/[^。！？.!?\n]+[。！？.!?\n]*|[。！？.!?\n]+/gu) || [];
+      : trimmed.split(/(?<=[。！？!?\n])|(?<=\.)(?!\d)/u);
     const sentences = clauses
-      ? pieces.flatMap((piece) => piece.match(/[^，,；;]+[，,；;]*|[，,；;]+/gu) || [])
+      ? pieces.flatMap((piece) => piece.split(/(?<=[，；;])|(?<=,)(?!\d{3}(?!\d))/u))
       : pieces;
 
     for (const sentence of sentences) {
       let rest = sentence;
       while (rest.length > 0) {
-        let len = Math.min(maxLength, rest.length);
+        let len = speechCut(rest, maxLength);
         if (len < rest.length && /[\uD800-\uDBFF]/.test(rest[len - 1])) len--;
         const raw = rest.slice(0, len).replace(/\s+/g, " ").trim();
         if (raw && WORD.test(raw)) result.push(raw);
@@ -299,6 +301,29 @@ export function splitSpeechSentences(
     }
   }
   return result;
+}
+
+// 同一句原文重复出现时也按段号对应，切换语言不靠全文搜索。
+export function articleSpeechBlocks(
+  blocks: {plainText:string; translatable:boolean; kind:string}[],
+  translations: Record<string,string>, zh:boolean, engine:string
+) {
+  let missing = 0;
+  const rows = blocks.flatMap((block,index) => {
+    const raw = block.plainText.trim();
+    if (!raw || block.kind === "code") return [];
+    let value = raw;
+    if (zh && (block.translatable || !/[一-鿿]/.test(raw))) {
+      const translated = translations[block.plainText];
+      if (typeof translated !== "string" || !translated.trim()) {
+        if (block.translatable) missing++;
+        return [];
+      }
+      value = translated;
+    }
+    return splitSpeechSentences(value,chunkingForEngine(engine)).map(text => ({text,block:index}));
+  });
+  return {rows,missing};
 }
 
 export function extractArticleSpeechSentences(

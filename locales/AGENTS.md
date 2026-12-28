@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 highlight.deleteWithThoughtShort 提供笔记删除弹窗标题。
+speech 提供朗读高亮、双语切换和缺译提示。
 m5 提供本机朗读与音色用途。
 release059 提供小歪、搜书、伴读、接续和配色五项更新说明。
 promptSync 说明提示词同步及播客上下文。
