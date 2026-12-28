@@ -1,4 +1,4 @@
-//! [INPUT]: 引入媒体下载、离线缓存、转写与学习模块。
+//! [INPUT]: timed_pages 解析播客官网时间稿。引入媒体下载、离线缓存、转写与学习模块。
 //! [OUTPUT]: Mac 版提供 M5 模型就绪检查。向宿主公开跟读和语音输入共用的独占录音。向宿主公开媒体核心与 video_download 的逐轨进度。
 //! [POS]: subcast-core 的库入口。宿主共享同一份媒体实现。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -35,6 +35,8 @@ pub mod oauth;
 pub mod offline;
 pub mod ops;
 pub mod picks;
+mod podcast_timeline;
+mod timed_pages;
 pub mod qiaomu;
 pub mod render;
 pub mod resolver;

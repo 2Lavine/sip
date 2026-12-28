@@ -1,4 +1,4 @@
-//! [INPUT]: CoreCtx 提供媒体库和网络配置。db 提供单集迁移与存储。
+//! [INPUT]: timed_pages 读取有时码的节目发言。CoreCtx 提供媒体库和网络配置。db 提供单集迁移与存储。
 //! [OUTPUT]: llm_chat_with_images 沿用取图阶段的取消标记。浏览器本机识别不读取或上传共享字幕。提供订阅、检索、播放、转写和收藏操作。收藏在写事务内检查单集。
 //! [POS]: 桌面端与命令行共享业务入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -833,7 +833,17 @@ pub async fn use_youtube_track(
 pub async fn fetch_official_transcript(ctx: &CoreCtx, episode_id: &str, lang: Option<&str>) -> Result<Option<Transcript>> {
     let ep = db::get_episode_resolved(&ctx.db.lock(), episode_id)?.ok_or_else(|| anyhow!("节目不存在"))?;
     let want_zh = preferred_zh_lang(&preferred_ui_lang(ctx, lang));
-    let t = if let Some(vid) = &ep.video_id {
+    // 精读频道同时列出音频和视频。先取与单集对应的发言，避免视频不可用时丢掉播客稿。
+    let show = {
+        let conn = ctx.db.lock();
+        db::get_show(&conn, &ep.show_id)?.map(|s| s.title).or_else(|| ep.show_title.clone()).unwrap_or_default()
+    };
+    let timed = if ep.transcript_url.is_none() && (ep.audio_url.is_some() || ep.transcript_type.as_deref() == Some("qiaomu")) {
+        crate::timed_pages::fetch(&ep, &show).await
+    } else { None };
+    let t = if timed.is_some() {
+        timed
+    } else if let Some(vid) = &ep.video_id {
         let info = youtube_info_with_fallback(ctx, vid, true).await?;
         let hint = youtube::script_hint(&info.title).or_else(|| youtube::script_hint(&ep.title));
         match youtube::choose(&info.tracks, info.original_language.as_deref(), hint, want_zh) {
@@ -874,19 +884,10 @@ pub async fn fetch_official_transcript(ctx: &CoreCtx, episode_id: &str, lang: Op
         }
         None if ep.transcript_type.as_deref() == Some("qiaomu") => match &ep.link {
             Some(link) => {
-                let (d_res, early_timed) = if let Some(u) = ep.audio_url.as_deref() {
-                    let (d, t) = tokio::join!(qiaomu::detail(link), qiaomu::timed_transcript(u));
-                    (d, t)
-                } else {
-                    (qiaomu::detail(link).await, None)
-                };
-                let d = d_res?;
-                let timed = match early_timed {
-                    Some(segs) => Some(segs),
-                    None => match d.audio.as_deref() {
-                        Some(u) if ep.audio_url.as_deref() != Some(u) => qiaomu::timed_transcript(u).await,
-                        _ => None,
-                    },
+                let d = qiaomu::detail(link).await?;
+                let timed = match d.audio.as_deref() {
+                    Some(u) if ep.audio_url.as_deref() != Some(u) => qiaomu::timed_transcript(u).await,
+                    _ => None,
                 };
                 if let (Some(a), None) = (&d.audio, &ep.audio_url) {
                     let conn = ctx.db.lock();
@@ -923,6 +924,17 @@ pub async fn fetch_official_transcript(ctx: &CoreCtx, episode_id: &str, lang: Op
         let Some(target_id) = db::live_episode_id(&conn, &ep.id)? else {
             return Ok(None);
         };
+        if tr.source == "qiaomu-timed" {
+            if let Some(old) = db::get_transcript(&conn, &target_id)?
+                && !old.segments.is_empty() && old.source != "qiaomu"
+            {
+                return Ok(Some(old));
+            }
+            let current = db::get_episode_resolved(&conn, &target_id)?;
+            if !current.is_some_and(|live| live.link == ep.link && (ep.audio_url.is_none() || live.audio_url == ep.audio_url)) {
+                return Ok(None);
+            }
+        }
         tr.episode_id = target_id;
         db::save_transcript(&conn, tr)?;
     }

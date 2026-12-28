@@ -1,5 +1,5 @@
 //! [INPUT]: net 读取公开订阅与节目页。roxmltree 解析节目和单集。
-//! [OUTPUT]: resolve 识别输入。fetch_show 与 parse_feed_limit 获取节目。trim_feed_trailer 剥离订阅尾部网页。
+//! [OUTPUT]: 按格式或文件后缀识别 RSS 时间稿。resolve 识别输入。fetch_show 与 parse_feed_limit 获取节目。trim_feed_trailer 剥离订阅尾部网页。
 //! [POS]: 订阅和节目预览共用解析器。小宇宙保留节目页补全。文章订阅复用尾部识别。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::model::*;
@@ -640,7 +640,18 @@ pub fn parse_feed_limit(xml: &str, feed_url: &str, limit: usize) -> Result<(Show
         let transcript = item
             .children()
             .filter(|c| c.tag_name().name() == "transcript" && c.tag_name().namespace().is_some_and(|n| n.contains("podcastindex")))
-            .filter_map(|t| Some((t.attribute("url")?.to_string(), t.attribute("type").unwrap_or("").to_lowercase())))
+            .filter_map(|t| {
+                let url = t.attribute("url")?;
+                let mut kind = t.attribute("type").unwrap_or("").to_lowercase();
+                if transcript_rank(&kind) == 0 {
+                    let path = url.split(['?', '#']).next()?.to_ascii_lowercase();
+                    kind = match path.rsplit_once('.')?.1 {
+                        ext @ ("vtt" | "srt" | "json") => ext.into(),
+                        _ => return None,
+                    };
+                }
+                Some((url.to_owned(), kind))
+            })
             .filter(|(_, k)| transcript_rank(k) > 0)
             .max_by_key(|(_, k)| transcript_rank(k));
         let notes = text_of(child_ns(item, "purl.org/rss/1.0/modules/content", "encoded"))

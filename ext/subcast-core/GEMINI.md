@@ -2,6 +2,10 @@
 > L2 | Parent: ../../AGENTS.md
 
 Member list
+src/podcast_timeline.rs: 严格匹配单集来源与发言时间，拒绝章节冒充字幕。
+src/timed_pages.rs: 订阅无字幕附件时查音频时间稿，再直读公开单集。
+src/qiaomu.rs: 时间稿接口独立限时，出错时允许官网回退。
+examples/: 离线复用精读页解析规则，按音频摘要输出静态 JSON。
 src/m5.rs: Mac 专用子进程串行生成 WAV。空闲两分钟后回收。
 Cargo.toml: Independent core crate (`subcast-core` 0.3.3) vendored from SubCast commit `0622138` so Sip compiles standalone without external sibling repositories. 本机助手依赖内嵌 OAR 的 `local` 与 `text`。
 vendor/oar/: 向 Codex、Claude 与声明支持图片的 ACP 发送附件。内嵌本机客户端。Windows 把隐藏窗口与作业挂起标志一起传给 process-wrap。
@@ -24,7 +28,7 @@ src/ai.rs: 伴读合并栏目简介、单集简介与字幕。时间点按需引
 src/db.rs: 以临时视图读取收藏记录并按单集去重。退订保留收藏单集和频道快照。收藏记录不可读时跳过单集清理。
 src/settings.rs: 保存自定义协议和朗读密钥偏好。为桌面端和命令行解析模型、语音和插图风格的默认设置。
 src/vocab.rs: 合并跨来源原句与时间点。复用生词本的复习与导出。
-src/ops.rs: 问答沿用取图阶段的取消标记。transcribe_private 禁用共享字幕读写与云端识别。桌面端和命令行共用媒体操作。在同一写事务内核验单集、更新收藏与同步记录。
+src/ops.rs: 取稿后复核单集身份。已有真实字幕优先。问答沿用取图阶段的取消标记。transcribe_private 禁用共享字幕读写与云端识别。桌面端和命令行共用媒体操作。在同一写事务内核验单集、更新收藏与同步记录。
 src/translate.rs: 调度免费翻译。向调用方返回成功的引擎。按直连或中转的长度限制拆分长句。
 src/translate_bilibili.rs: 对齐官方翻译结果。免费入口校验 JSON，2B 模型校验逐行编号。
 src/translation_parts.rs: 沿句界切分长文本。按条数和字符数组批，译文齐全后还原行序。
