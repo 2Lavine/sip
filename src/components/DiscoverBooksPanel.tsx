@@ -1,5 +1,5 @@
 /**
- * [INPUT]: BookEditionResults 展示跨库合并版本。GutenbergShelf 首屏展示编辑书单与荐语。离线书目入口跟在书格后。bookEditions 关联同书号的荐语。公版书目按需安装。bookSearch 共享简繁别名与按需补搜。BookSearchState 按书源隔离查询与反馈。depends on nsh primitives (Clipboard, Image, openUrl, Scroll, computed, effect, signal, Text, View, InputRef), Input from "nsh/base", sipApi, appStore, bookStore, hackerBooks, labs (isQiaomuEbookEnabled), DiscoverNetSourcesTab, Icons, SipButton, SipSpinner
+ * [INPUT]: 可从微信书目带入书名。所选版本交给 shelfHost 校验。BookEditionResults 展示跨库合并版本。GutenbergShelf 首屏展示编辑书单与荐语。离线书目入口跟在书格后。bookEditions 关联同书号的荐语。公版书目按需安装。bookSearch 共享简繁别名与按需补搜。BookSearchState 按书源隔离查询与反馈。depends on nsh primitives (Clipboard, Image, openUrl, Scroll, computed, effect, signal, Text, View, InputRef), Input from "nsh/base", sipApi, appStore, bookStore, hackerBooks, labs (isQiaomuEbookEnabled), DiscoverNetSourcesTab, Icons, SipButton, SipSpinner
  * [OUTPUT]: exports DiscoverBooksPanel — search-first unified book discovery panel with hero search bar, clipboard book-source import banner, scoped multi-source search results (user-added Legado network sources, Project Gutenberg public-domain EPUBs, Hacker Books rankings/HN reviews, and Labs-gated Qiaomu Ebook Library), and clean browse tabs
  * [POS]: 书架内的「发现好书」与全局发现页共用书源和搜索。详情在书目下展开。导航由宿主提供。BookSourceManagerModal 由 SipShell 统一挂载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -83,7 +83,10 @@ const LEGAL_PUBLIC_CATALOGS = [
   ["Open Library", "https://openlibrary.org/"],
 ] as const;
 
-export function DiscoverBooksPanel() {
+import {word,linkEdition} from "../shelfHost"
+import type {Volume} from "../shelfPlan"
+export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
+  const origin=p.origin
   const sourceTab = discoverBookTab;
   const sharedQuery = signal("");
   const searchSubmitted = signal(false);
@@ -93,7 +96,7 @@ export function DiscoverBooksPanel() {
   let composing = false;
 
   const qiaomuVisible = () => isQiaomuEbookEnabled();
-  const netSourcesVisible = () => isNetBookSourcesEnabled();
+  const netSourcesVisible = () => !origin && isNetBookSourcesEnabled();
 
   // Keep Qiaomu & NetBookSources completely hidden/inactive when Labs flags are off
   effect(() => {
@@ -789,7 +792,8 @@ export function DiscoverBooksPanel() {
       });
       qmImportedMap.update((m) => ({ ...m, [item.id]: res.book.id }));
       await reloadBooks();
-      notify(`已加入书架：《${res.book.title}》`);
+      if(origin)await linkEdition(origin,res.book.id)
+      else notify(`已加入书架：《${res.book.title}》`);
     } catch (e) {
       notify(`下载失败：${String(e)}`, "error");
     } finally {
@@ -1051,7 +1055,7 @@ export function DiscoverBooksPanel() {
     <View class="gap-3">
       <If when={!indexCount() || indexError()}>{renderIndex()}</If>
       <If when={works().length > 0}>
-        <BookEditionResults rows={works} imported={(key,id) => imported.update(m => ({...m,[key]:id}))} />
+        <BookEditionResults link={origin?id=>linkEdition(origin,id):undefined} rows={works} imported={(key,id) => imported.update(m => ({...m,[key]:id}))} />
       </If>
       <If when={visibleBuckets().some(b => b.phase === "pending") || gut.busy()}>
         <Text class="text-[12px] text-muted-foreground">{t("publicBooks.searching")} {[
@@ -1212,7 +1216,7 @@ export function DiscoverBooksPanel() {
                       when={Boolean(importedId())}
                       else={
                         <SipButton
-                          label="下载入架"
+                          label={origin?word("confirm"):"下载入架"}
                           loadingLabel="下载校验中…"
                           loading={() => busy()}
                           icon={Download}
@@ -1224,11 +1228,11 @@ export function DiscoverBooksPanel() {
                       }
                     >
                       <SipButton
-                        label="打开阅读"
+                        label={origin?word("link"):"打开阅读"}
                         icon={BookOpen}
                         size="sm"
                         variant="secondary"
-                        onPress={() => void openBookReader(importedId()!)}
+                        onPress={() => origin?void linkEdition(origin,importedId()!).catch(e=>notify(String(e),"error")):void openBookReader(importedId()!)}
                       />
                     </If>
                   </View>
@@ -1260,6 +1264,7 @@ export function DiscoverBooksPanel() {
     return "";
   };
 
+  if(origin){sharedQuery.set(origin.title);runUnifiedSearch('all')}
   return (
     <View testID="discover-books-panel" class="gap-5 relative">
       {/* ── Always-Visible Hero Search Bar ─────────────────────────────────── */}

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: collectWorks 的作品、版本和本机书号。sipApi 按原始来源下载。
+ * [INPUT]: 用户选择并成功导入后才调用关联回调。collectWorks 的作品、版本和本机书号。sipApi 按原始来源下载。
  * [OUTPUT]: BookEditionResults 提供默认下载、版本展开、指定文件下载和本机续读。
  * [POS]: 发现页共享。下载时锁定所选文件。失败保留版本列表，不擅自替换用户选中的译本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -21,13 +21,14 @@ function caption(e: Edition) {
 }
 
 export function BookEditionResults(p: {
+  link?: (id:string)=>Promise<void>;
   rows: () => Work[];
   imported: (key: string, id: string) => void;
 }) {
   const active = signal(""), expanded = signal("");
   async function choose(row: Work, e: Edition) {
     if (active()) return;
-    if (e.local) return openBookReader(e.local);
+    if (e.local) return p.link?p.link(e.local).catch(e=>notify(String(e),"error")):openBookReader(e.local);
     active.set(e.key);
     try {
       const b = e.external;
@@ -36,6 +37,7 @@ export function BookEditionResults(p: {
         await sipApi.gutenbergDownload(e.gut!.id,e.title,e.author);
       p.imported(e.key,res.book.id);
       await reloadBooks();
+      if(p.link)return await p.link(res.book.id)
       notify(t("gutenbergShelf.added",{title:res.book.title}));
     } catch (error) {
       if (row.choices.length > 1) expanded.set(row.key);
@@ -46,7 +48,7 @@ export function BookEditionResults(p: {
   function action(row: () => Work, file: () => Edition, primary: boolean) {
     return <SipButton variant={primary ? "primary" : "secondary"} size={primary ? "sm" : "xs"}
       testID={(primary ? "edition-main-" : "edition-choice-") + handle(file())}
-      label={() => file().local ? t("publicBooks.read") : t("publicBooks.download")}
+      label={() => p.link?(file().local?t("shelfPlan.link"):t("shelfPlan.confirm")):file().local ? t("publicBooks.read") : t("publicBooks.download")}
       icon={file().local ? BookOpen : Download} loading={() => active() === file().key}
       disabled={() => !!active() && active() !== file().key} onPress={() => void choose(row(),file())} />;
   }

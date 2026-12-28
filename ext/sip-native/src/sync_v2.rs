@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on sip_sync_core, webdav_client::SyncTransport, book_webdav::{WebDavConfig, load_config, get_password, build_transport, mime_for_format, choose_local_book_path}, app_sync::{AppSyncReport, AppSyncScopes, SYNCED_SETTINGS_ALLOWLIST}, state::SipState, subcast_core::{db, vocab, model, ops}
+ * [INPUT]: 书籍授权覆盖 book_lists。微信记录和关联仅存本机。depends on sip_sync_core, webdav_client::SyncTransport, book_webdav::{WebDavConfig, load_config, get_password, build_transport, mime_for_format, choose_local_book_path}, app_sync::{AppSyncReport, AppSyncScopes, SYNCED_SETTINGS_ALLOWLIST}, state::SipState, subcast_core::{db, vocab, model, ops}
  * [OUTPUT]: 按用户授权交换设备副本。提供 reset_marks、SyncV2Report、run_sync_v2、download_book_streaming_nfc、 webdav_keys_preview, webdav_keys_save, webdav_keys_list, webdav_keys_restore
  * [POS]: Desktop adapter for the unified sip-sync-v2 multi-device protocol (per-device conflict-free directories + content-addressed blobs + lossless 2-level folders + dual-track transcripts + encrypted API key migration)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -374,6 +374,33 @@ pub async fn run_sync_v2(
         )
         .await?;
         any_pushed |= pushed;
+    }
+
+    if scopes.books {
+        use crate::shelf_lists::{DOMAIN, Records, exchange};
+        let mut incoming = Vec::new();
+        for (pid, manifest, _) in &peer_manifests {
+            if domain_changed_on_peer(pid, manifest, DOMAIN, &peer_marks, force_scan) {
+                let path = device_domain_path(pid, DOMAIN);
+                incoming.push(
+                    fetch_gz_domain::<Records>(client, &path)
+                        .await?
+                        .ok_or_else(|| anyhow!("书单尚未完整同步，请重试"))?,
+                );
+            }
+        }
+        let snapshot = exchange(state.rss_db.lock().conn(), incoming)?;
+        if !snapshot.is_empty() {
+            any_pushed |= put_gz_if_changed(
+                client,
+                &device_domain_path(&device_id, DOMAIN),
+                &snapshot,
+                DOMAIN,
+                &mut own_hashes,
+                &mut own_manifest.domain_hashes,
+            )
+            .await?;
+        }
     }
 
     // 2. Subscriptions + Lossless 2-Level Folders + Media Groups + Ordering

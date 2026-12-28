@@ -1,6 +1,6 @@
 /**
  * [INPUT]: BookReaderWorkspace 提供页脚排版。ReaderScale 模拟书架与侧栏的多文件拖入。ReaderScale 的书架窗口和空画布。Shelf.tsx 的本地样本、原生书架和 NSH 无界面测试引擎。
- * [OUTPUT]: 验证三端一键同步后仍可逐项调整。验证首屏书单与切回精选书单、古腾堡精选入口和书目按需下载。核对同步窗口可见高度。核对新书标记和续读卡片数量。验证书源开关与在线书籍预检。分书源验证大书架滚动挂载范围。换视图与换列时保留同一本书。验证固定页码去重、窄栏章名收起和已存阅读位置。隐藏文字时保留翻页和返回。验证查找、切换书源、首行与读书返回。验证无评分书检索、找书换词、空清单和失败重试。验证详情中的个人与全书划线数。覆盖单书暂停、隐藏和恢复。检查浮层拦截与关闭、书目复用、发现返回、导入方向、虚拟滚动和书摘交互，避免访问真实账户。
+ * [OUTPUT]: 覆盖目录重试、整理撤销、文件校验及查书。验证三端一键同步后仍可逐项调整。验证首屏书单与切回精选书单、古腾堡精选入口和书目按需下载。核对同步窗口可见高度。核对新书标记和续读卡片数量。验证书源开关与在线书籍预检。分书源验证大书架滚动挂载范围。换视图与换列时保留同一本书。验证固定页码去重、窄栏章名收起和已存阅读位置。隐藏文字时保留翻页和返回。验证查找、切换书源、首行与读书返回。验证无评分书检索、找书换词、空清单和失败重试。验证详情中的个人与全书划线数。覆盖单书暂停、隐藏和恢复。检查浮层拦截与关闭、书目复用、发现返回、导入方向、虚拟滚动和书摘交互，避免访问真实账户。
  * [POS]: nsh test 自动执行的书架回归用例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -742,3 +742,64 @@ test("Legado 在线书籍预检拦截缺失引擎、缺元数据与空目录", (
     )
   ).toBe(null);
 });
+
+test("桌面书架可跨筛选批量添书、撤销、想读和关联", async () => {
+  using app=await open("./Shelf.tsx",{platform:"macos",locale:"zh-CN"})
+  await app.waitFor("id:plan-pick")
+  await app.press("id:plan-pick")
+  await app.type("id:plan-filter","本地藏书 1999")
+  await app.press("id:plan-all")
+  await app.press("id:plan-apply")
+  await app.press("id:plan-new")
+  await app.type("id:plan-title","第一单")
+  await app.press("id:plan-save")
+  await app.waitFor("id:plan-apply")
+  await app.press("id:plan-apply")
+  await app.waitFor("id:plan-volume-local1999")
+  await app.press("id:plan-more-local-local1999")
+  await app.press("id:plan-queue")
+  await app.waitFor("text:移出想读")
+  await app.press("id:plan-undo")
+  await app.waitFor("text:加入想读")
+  await app.press("id:plan-back")
+  await app.press("id:plan-back")
+  await app.press("id:plan-back")
+  await app.press("id:bookshelf-tab-weread")
+  await app.press("id:shelf-open-weread:wr0")
+  await app.press("id:wr-organize")
+  await app.press("id:plan-local")
+  await app.press("id:plan-volume-local2")
+  await app.press("id:plan-bind")
+  await app.waitUntil(()=>app.texts().some(s=>s.includes("无法读取书籍文件")))
+  expect(app.shows("id:plan-unlink")).toBe(false)
+  await app.press("id:plan-volume-local0")
+  await app.press("id:plan-bind")
+  await app.waitFor("id:plan-unlink")
+  await app.press("id:plan-unlink")
+  await app.waitUntil(()=>!app.shows("id:plan-unlink"))
+  await app.press("id:plan-lookup")
+  await app.waitFor("id:shelf-discovery")
+  await app.waitFor("text:查书库 · 云端书 0")
+  await app.waitFor("id:edition-main-opds")
+  await app.press("id:edition-main-opds")
+  await app.waitFor("text:from-opds")
+  expect(app.shows("id:shelf-discovery")).toBe(false)
+})
+
+test("按一级目录建单，失败只重试缺书，撤销不删除原书",async()=>{
+  using app=await open("./Shelf.tsx",{platform:"macos",locale:"zh-CN"})
+  await app.waitFor("id:bookshelf-import-more-btn")
+  await app.press("id:bookshelf-import-more-btn")
+  await app.press("id:plan-import")
+  await app.waitFor("text:分组甲")
+  await app.press("id:plan-folder-start")
+  await app.waitUntil(()=>app.texts().some(t=>t.includes("请重试第二本")))
+  await app.press("id:plan-folder-start")
+  await app.waitFor("id:plan-new")
+  expect(app.texts().filter(t=>t==="分组甲").length).toBe(1)
+  await app.press("text:分组甲")
+  await app.waitFor("id:plan-volume-local1")
+  await app.press("id:plan-undo")
+  await app.waitUntil(()=>!app.shows("id:plan-volume-local1"))
+  expect(app.shows("id:plan-volume-local0")).toBe(true)
+})

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: BookshelfView、应用存储和本地合成书籍。加载默认界面主题。用 setLocale 固定中文断言。
- * [OUTPUT]: 模拟同步范围保存。合成公共目录、版本下载与模型原名。模拟离线书目的按需安装。模拟精选书下载与书架刷新。提供三档窗口的续读和新书样本。模拟书源延迟、空结果与失败。为书架测试挂载窗口，记录首屏实际读取过书名的书籍数。
+ * [OUTPUT]: 模拟书单变更、目录重试和文件读取失败。模拟同步范围保存。合成公共目录、版本下载与模型原名。模拟离线书目的按需安装。模拟精选书下载与书架刷新。提供三档窗口的续读和新书样本。模拟书源延迟、空结果与失败。为书架测试挂载窗口，记录首屏实际读取过书名的书籍数。
  * [POS]: 只在测试入口替换发现、微信读书、单书策略和存储请求，生产入口不导入它。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -15,7 +15,7 @@ import { BookshelfView } from "../src/components/BookshelfView";
 import { BookPluginManagerModal } from "../src/components/BookPluginManagerModal";
 import { BookSourceManagerModal } from "../src/components/BookSourceManagerModal";
 import { WebDavBrowserModal } from "../src/components/WebDavBrowserModal";
-import { books, weReadStatus } from "../src/store/bookStore";
+import { books, weReadStatus, weReadBooks } from "../src/store/bookStore";
 import { posterDraft } from "../src/store/appStore";
 import { sipApi } from "../src/api/client";
 import type { BookItem, WeReadStatus, HighlightItem, WebDavStatus } from "../src/types";
@@ -24,6 +24,14 @@ import type { BookItem, WeReadStatus, HighlightItem, WebDavStatus } from "../src
 setLocale("zh-CN");
 applySipAppearance();
 
+let plans:Record<string,string>={}
+sipApi.shelfLists=async <T,>(body:Record<string,unknown>)=>{
+  const changes=(body.changes||{}) as Record<string,string>
+  const undo=Object.fromEntries(Object.keys(changes).map(k=>[k,plans[k]||'']))
+  plans={...plans,...changes}
+  for(const key of Object.keys(plans))if(!plans[key])delete plans[key]
+  return {values:plans,undo,rev:"receipt"} as T
+}
 const seen = new Set<string>();
 const stats = signal("");
 const shelf = Array.from({ length: 923 }, (_, i) => ({
@@ -78,6 +86,10 @@ books.set(
       }) as BookItem,
   ),
 );
+sipApi.getBookDetail=async id=>({
+  book:books().find(b=>b.id===id)!,bookUrl:'http://127.0.0.1/book/'+id
+} as Awaited<ReturnType<typeof sipApi.getBookDetail>>)
+globalThis.fetch=async url=>new Response('x',{status:(String(url).endsWith('/book/local0')||String(url).endsWith('/book/from-opds'))?206:404})
 let loads = 0;
 let visits = 0;
 sipApi.hackerbooksFetch = async (kind) => ({
@@ -114,7 +126,7 @@ sipApi.searchOpdsCatalog = async (id,term) => {
     throw "合成目录超时";
   }
   return {
-  results: id === "fireside" && (term === "Pride and Prejudice" || term === "Lost in Translation" || term === "recover") ? [{
+  results: id === "fireside" && (term === "Pride and Prejudice" || term === "Lost in Translation" || term === "云端书 0" || term === "recover") ? [{
     id:"a",title:term,authors:["Jane Austen"],language:"English",sourceId:id,sourceKind:"opds",
     sourceName:"Fireside Folio",format:"epub",downloadUrl:"https://firesidefolio.com/opds/catalog/get/se-a/epub",
     year:"",publisher:"",coverUrl:"",description:"",size:"",
@@ -134,6 +146,13 @@ sipApi.gutenbergDownload = async (id, title, author) => {
   } as BookItem;
   return { book: savedPick };
 };
+sipApi.pickLocalFolder=async ()=>({path:'/synthetic'})
+sipApi.shelfFolders=async ()=>[{folder:'分组甲',path:'a.epub'},{folder:'分组甲',path:'b.epub'}]
+let failedOnce=false
+sipApi.importBookPath=async path=>{
+  if(path==='b.epub'&&!failedOnce){failedOnce=true;throw new Error('请重试第二本')}
+  return {book:books()[path==='a.epub'?0:1]}
+}
 sipApi.listBooks = async () => ({
   books: savedPick ? [savedPick, ...books().filter(b => b.id !== savedPick!.id)] : books(),
   bookServer: null!,
@@ -394,6 +413,7 @@ mount(() => (
       testID="reads"
     >
       <Text>读取 {stats()}</Text>
+      <Text>{weReadBooks()[0]?.localBookId||''}</Text>
     </View>
     <Text>
       {posterDraft()?.quoteOrig} / {posterDraft()?.episodeTitle}
