@@ -1,5 +1,5 @@
 /**
- * [INPUT]: voiceFixture 按测试步骤返回迟到的听写结果。模拟录音。装载真实的助理视图。用合成引文代替持久书库，拦截模型与反馈请求。
+ * [INPUT]: 按荐书的实际候选编号返回书卡。voiceFixture 按测试步骤返回迟到的听写结果。模拟录音。装载真实的助理视图。用合成引文代替持久书库，拦截模型与反馈请求。
  * [OUTPUT]: 对读问题保存后使用新编号。提供历史来源、混合图库及文件操作替身。记录传给绘图接口的素材，模拟两段独立对话。模拟带字幕起点的主动短聊。可手动触发自动提醒，记录启动与暂停。分开回传预测与正文。对读回执按原句顺序携带两处前后文。按需提供同主题文章的两个落点。用少推回执释放延迟的选读结果。用书库原文核对练习后返回题卡。提供长双语划线和可展开前后文、回到出处的百分比题。模拟流式中断、取消和模型不可用。记录重试的轮次与作答。练习按原划线回查出处。分离模拟列表延迟和正文加载。 追问回传可定位的出处。用带链接和粗体的 Markdown 长文验证主动推荐、长句选读与原文对照。模拟原始偏好主题和反馈重试。可生成单题和相隔多轮的搜索命中。
  * [POS]: 让学习卡片、窄窗和反馈独立于其他测试写入的划线。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -134,7 +134,7 @@ sipApi.cancelAiJob = async () => {
   releaseStream = undefined;
   return { ok: true };
 };
-sipApi.askAssistant = async ({ question, composerPrediction, quickRead, compareRead, language, providerId, model, study, studyTurnId, streamKey }) => {
+sipApi.askAssistant = async ({ bookAdvice, question, composerPrediction, quickRead, compareRead, language, providerId, model, study, studyTurnId, streamKey }) => {
   if (quickRead) {
     await Storage.setItem("assistant.quickRead", [language, providerId, model].join("/"));
   }
@@ -173,9 +173,13 @@ sipApi.askAssistant = async ({ question, composerPrediction, quickRead, compareR
         ? "62% 指的是能举出例子的学生比例。先看有多少人参加了四周后的测试。缺席的学生也算在内吗？"
         : "刚读完时觉得熟悉，可能只是认得书里的词。隔天合上书，能不能换个例子把道理讲清楚？"
       : "你能举一个自己上周用过的例子吗？";
+  if (bookAdvice) await Storage.setItem("assistant.bookAdvice", JSON.stringify(bookAdvice));
   const message: AssistantMessage = {
     id: `a-${old}`, model: study ? "Study fixture" : null, content: quickRead ? "先读下面这段就好，全文留到下次。" : answer, role: "assistant", createdAt: Date.now(),
-    picks: sourceCards.length ? sourceCards.map((sourceCard, i) => ({
+    picks: bookAdvice ? bookAdvice.choices.map(item=>({
+      kind:"book",id:item.kind==="public"?"gutenberg:"+item.id:item.id, title:"Walden", titleZh:item.kind==="public"?"瓦尔登湖":"合成天文", sourceId:item.kind, sourceName:"Henry David Thoreau",
+      summary:"",publishedTs:0,progress:0,isExternal:true,reasonCode:"book_advice",reasonSubject:item.evidence,reasonTag:"",reasonDetail:"",
+    })) : sourceCards.length ? sourceCards.map((sourceCard, i) => ({
       kind: sourceCard.kind, id: sourceCard.id, title: sourceCard.title, sourceId: sourceCard.sourceId, sourceName: sourceCard.sourceName,
       summary: "", startQuote: sourceCard.quote, actionKind: "study_source",
       sourceContext: contexts ? contexts[i] : sourceCard.quote.includes("finished the study") ? {
@@ -238,6 +242,20 @@ sipApi.getArticle = async (id) => {
 };
 
 async function start() {
+  if (await Storage.getItem("assistant.bookTest")) {
+    const shelf = await Storage.getItem("assistant.localBook");
+    let values: Record<string,string>={};
+    sipApi.shelfLists=async<T,>(body:Record<string,unknown>)=>{
+      if(body.changes){
+        values={...values,...body.changes as Record<string,string>};
+        await Storage.setItem("assistant.shelfValues",JSON.stringify(values));
+      }
+      return {values,rev:"test",undo:{}} as T;
+    };
+    sipApi.listBooks = async () => ({books:shelf?[{id:"local-1",fileHash:"sample",title:"合成天文",author:"甲",format:"epub",progressFraction:0.2,status:"reading"} as import("../src/types").BookItem]:[],bookServer:{} as import("../src/types").BookServerInfo});
+    sipApi.getWeReadStatus = async () => ({books:[]} as unknown as import("../src/types").WeReadStatus);
+    sipApi.gutenbergDownload = async (id) => { await Storage.setItem("assistant.download", id);throw new Error("offline"); };
+  }
   const scenario = await Storage.getItem("assistant.scenario");
   if (scenario === "gallery") {
     const card = { id: "fig", fileUrl: "file:///tmp/sip-gallery-01a2b0e4/figure%201.jpg", aspectRatio: "16:9", title: "阅读伙伴" };
@@ -358,6 +376,14 @@ async function start() {
       return { status: "HEARTBEAT_OK", spoke: false, config: assistantConfig(), unreadCount: 0 };
     };
     void triggerAssistantHeartbeat({ kind: "auto" });
+  }
+  if (scenario === "advice-note") {
+    assistantLoaded.set(true);
+    assistantSessions.set({active:"0",others:[]});
+    activeChannel.set({mode:"highlights",label:"知识本"});
+    marked.quoteOrig="湖边独处";
+    marked.note="梭罗和孤独";
+    sipApi.listHighlights=async()=>({highlights:[marked]});
   }
   const knowledge = scenario === "knowledge";
   const browser = scenario === "browser";

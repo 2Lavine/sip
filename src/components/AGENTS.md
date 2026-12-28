@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 ShelfFolders.tsx: 预览一级目录。按原有导入模式逐项建单并重试失败项。
+AssistantBookCard.tsx: 复用书架想读。按书号区分版本与待核对书名。展开原句并回跳。
 SettingsIconShelf.tsx: 展示六款图标。锁定项展示来源、五色色盘、分集计时或七日拼片。
 IconReward.tsx: 原生时间线驱动图标回弹和纸屑。提供选用、稍后与重试。
 SocialEveryInfraTab.tsx: 在社交源设置中填写密钥、测试连接和查询余额。
@@ -44,11 +45,11 @@ ArticleFlow.tsx: 文章标题区展示原文、来源与阅读估时。文末预
 AssistantMemorySources.tsx: 区分输入来源与写入。按编号回到消息，按版本打开记忆。
 AssistantMemoryEntries.tsx: 逐行编辑唯一 Markdown 草稿。保留分区和列表前缀。
 AssistantSessionsMenu.tsx: 显示摘要。搜索旧问答并定位原消息。顶栏提供新对话。按最近更新时间展示历史标题。
-LearningAssistantView.tsx: 按会话恢复草稿。小歪从输入区提交草稿。推荐卡确认全文或摘录。协作与聊天共用原文导航。按发送键恢复滚动偏移。从来源定位问答。记录生图依据。按对话恢复草稿。绘图冻结选文或上一条回答。编辑与听写时暂停主动提醒。切换助理关闭弹窗后在对话流底部呈现接班问候与 2 个可点话题按钮。支持选中 AI 回复弹出引用追问 / 存笔记 / 复制浮条（`AiAnswerSelectionPill` + `attachedQuote`）。顶栏右上角提供简洁 Aa 对话排版浮层（字体风格/字号/排版松紧/对话宽度/纸面）并支持恢复默认。在最新对话按需出题。首访可直接练习。Tab 采纳建议。原文往返恢复聊天位置和作答。输入框保留独立草稿。
+LearningAssistantView.tsx: 核实可读文件后跳转。支持查看书摘和选版。按会话恢复草稿。小歪从输入区提交草稿。推荐卡确认全文或摘录。协作与聊天共用原文导航。按发送键恢复滚动偏移。从来源定位问答。记录生图依据。按对话恢复草稿。绘图冻结选文或上一条回答。编辑与听写时暂停主动提醒。切换助理关闭弹窗后在对话流底部呈现接班问候与 2 个可点话题按钮。支持选中 AI 回复弹出引用追问 / 存笔记 / 复制浮条（`AiAnswerSelectionPill` + `attachedQuote`）。顶栏右上角提供简洁 Aa 对话排版浮层（字体风格/字号/排版松紧/对话宽度/纸面）并支持恢复默认。在最新对话按需出题。首访可直接练习。Tab 采纳建议。原文往返恢复聊天位置和作答。输入框保留独立草稿。
 AssistantMemoryModal.tsx: 排除私密会话。查看和清除小歪的搜索。打开指定页。保存时核对原文。按设备保存下一句预测开关。编辑想多看和少看的主题。设置跨午夜的安静时段。保留未保存的草稿。
 AssistantPersonaPicker.tsx: 首访与切换共用三张助理卡。收起时保留当前选择。用界面语言说明特长。
 AssistantPersonaModal.tsx: 上传或恢复头像。切换与完成前保存名字、回复篇幅、表达倾向和性格。写入失败保留输入。关闭弹窗且最终助理变化时触发本机接班问候。
-AssistantConversation.tsx: 从 assistantMarkdown 读取排版和链接。按发送键上报行坐标。已完成的回答可展开记忆来源。按会话编号读写卡片状态。区分短聊出处与普通回复引用。显示工具调用的实际结果摘要。在指定轮次后显示练习。将订阅和媒体地址改为站内预览。显示本轮原句、对读出处和媒体/书籍封面卡（含推荐卡封面与破图回退）。每段前后文独立展开。已完成与流式回复、提问气泡和原句引用共用独立助理排版与主题样式（消除流式结束跳变）。重试保留已读正文。推荐卡按原句续读。
+AssistantConversation.tsx: 按荐书回执展示版本。从 assistantMarkdown 读取排版和链接。按发送键上报行坐标。已完成的回答可展开记忆来源。按会话编号读写卡片状态。区分短聊出处与普通回复引用。显示工具调用的实际结果摘要。在指定轮次后显示练习。将订阅和媒体地址改为站内预览。显示本轮原句、对读出处和媒体/书籍封面卡（含推荐卡封面与破图回退）。每段前后文独立展开。已完成与流式回复、提问气泡和原句引用共用独立助理排版与主题样式（消除流式结束跳变）。重试保留已读正文。推荐卡按原句续读。
 AssistantResourceCards.tsx: 短聊按单栏显示标题、浅底原句与原链接复制入口。可展开并选取原句。播放起点取自本机字幕。渲染助理回复下方提及的小宇宙/YouTube/B站/TED/播客/电子书紧凑封面卡（1:1/16:9/2:3 固定宽高防抖），支持本机音频播客一键悬浮播放、双列自适应布局与只读外部元数据异步补全。
 AssistantRelatedPassage.tsx: 同一篇内容共用一次反馈写入。按内容编号同步少推，按原句确认喜欢。反馈成功后查询续读原句。会话保留一个续读入口。清除时忽略迟到回执。原句链接和对读按钮独立。卡片问题换行，给对读操作保留宽度。将原卡和续读出处按阅读顺序送入对话。
 AssistantOnboarding.tsx: 默认主助理为小歪。预览三位助理。各自保留名字草稿。可选本地头像。开始阅读时保存选择。
@@ -100,7 +101,7 @@ hackerBooks.ts: 缓存规范书名。调用方传入匹配函数。书架和命�
 BookSearchState.tsx: 每个在线书源独立记录检索版本。按等待、空结果、失败显示下一步。
 GutenbergCollections.tsx: 用四季画稿和语种计数展示书单。窄窗优先保留文字。目录独立滚动。
 GutenbergShelf.tsx: 保留推荐书单下标。分类按需展开，单双列展示荐语。点书预览版本。入架与阅读复用父级动作。
-DiscoverBooksPanel.tsx: 可从微信书目带入书名。所选版本交给 shelfHost 校验。默认展示编辑书单。离线书目入口放在书格后。古腾堡、OPDS 和插件按作品合并。用户主动补搜外文原名。精选和搜索按书号共用荐语和入架状态。用户主动下载或更新古腾堡离线书目。多源共用别名。默认搜索精选书单和公版书库。乔木书库与自定义网络书源均由 Labs 实验开关控制。
+DiscoverBooksPanel.tsx: 从助理选版时按书名联搜。可从微信书目带入书名。所选版本交给 shelfHost 校验。默认展示编辑书单。离线书目入口放在书格后。古腾堡、OPDS 和插件按作品合并。用户主动补搜外文原名。精选和搜索按书号共用荐语和入架状态。用户主动下载或更新古腾堡离线书目。多源共用别名。默认搜索精选书单和公版书库。乔木书库与自定义网络书源均由 Labs 实验开关控制。
 CalibreKindleModals.tsx: 本机多词命中按编号去重。用 metadata.db 说明 Calibre 根目录。导入和推送统一使用 SipDialog。Global desktop power-tool modals for native Rust Calibre `metadata.db` import and Kindle/KOReader wireless delivery + bidirectional progress & annotation sync (SSH `.sdr`, USB, and `My Clippings.txt`).
 SettingsBooksPanel.tsx: 书库位置显示跨平台路径提示。Standalone Settings › 书库与同步 panel with segmented sub-tabs (本地书库与云同步 / 微信读书), WebDAV cloud sync, WatchFolders auto-ingestion, copy/link storage mode, custom library folder, starter books restore, custom fonts, Calibre, and Kindle/KOReader sync.
 TranscriptionControls.tsx: 首段前显示简介与章节。出字后显示句数和时间。首次和重新识别共用引擎与语言选择。按任务阶段提供暂停、继续和停止。
@@ -115,7 +116,7 @@ MediaCompanionPanel.tsx: 把播放位置和播放控制传给转写页。先显�
 MediaCardDeckPanel.tsx: Unified full-width Joka-style multi-ratio (`3:4`/`4:5`/`1:1`/`16:9`/`9:16`) multi-slide workspace for both Media Episodes and RSS Articles honoring `cardsProvider`/`defaultProvider` scenario routing, configurable target card count (`不限` or `3–20` per-deck override with cache isolation), configurable footer brand (`auto`/`custom`/`hidden`), W3C CLReq CJK-Latin typography, clean model-free header, live CLI queue/progress & cancellation, anti-fallback session LRU memory cache, keyboard ←/→ paging, full-screen Lightbox dialog, 4 bundled CJK fonts, and batch PNG export with Finder reveal.
 AudioSubtitles.tsx: 未识别的音频区间显示转写状态。透明桌面字幕按屏幕边界收回越界内容。悬停显示播放、调色和倍速。窄屏分行。双栏播客播放器下方贴近顶部呈现当前句，并支持 `audioSubtitlesShowNext` 开关控制是否预读下一句。点击重听或跳句，拖动进度时预览。
 MediaWorkspace.tsx: 拖动时预览校准后的字幕。正式稿到达后再自动翻译。更多菜单按播放、字幕、导出与原页分组。仅有时间轴的音频可开启桌面字幕。换窗共用同一播放器。节目专注与换栏共用阅读器过渡。换位时反转分隔线的拖拽方向。专注和全屏复用同一播放器。双栏音频下方显示随听字幕。按单集编号防止重复收藏，公开书签选中状态。播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别显示音频与原生视频错误。优先播放已下载音频；等待 `episodeLoading()` 结束后再按规范 ID 自动拉取共享或官方字幕，避免乐观 stub 竞态。将进度交给 listeningSession。按校准时间定位。字幕变化时构建当前句索引。原生画面单击播放，双击全屏。切换原声和精读时停止另一方。默认优先使用基于 `BookAssetServer` `localhost /yt-embed` 的无边框 `YT.Player` 官方播放器（含 6 秒预热、20 秒起播/缓冲看门狗与 `yt-shield` 点击/双击/快捷键桥接），受限或代理场景自动无缝切换原生视频流三级容灾（`native-hls` → `proxy-hls` → `mp4`，含 14 秒起播超时、2 秒轮询播中卡顿自愈与过期前 15 分钟续期）。视频画面内叠加双语字幕（`InVideoSubtitleOverlay`）仿 SubCast 支持英文单词直点查词与加生词本、打开词卡时自动冻结当前字幕句并暂停播放、关闭后 300ms 防抖续播，外层 `box-none` 保持画面空白处单击播放/双击全屏。SubCast-authentic video/podcast stage with 3-state play/loading/pause SipSpinner machine, zero-jitter fixed-height audio card, bilingual titles, clickable in-video overlaid bilingual subtitles, zero-reload native fullscreen cinema mode, draggable Splitter, and MediaCompanionPanel.
-HighlightActions.tsx: 知识本单条操作。整篇笔记只提供复制、出处和删除。
+HighlightActions.tsx: 从划线发起荐书。知识本单条操作。整篇笔记只提供复制、出处和删除。
 HighlightsView.tsx: 播客金句时间戳支持点击在当前页通过 GlobalMiniPlayer 原地播放。按卡片宽度交给操作栏显示。打开原文后交给阅读器定位所选划线。使用统一跳转打开节目并保留历史。支持从 Cmd+K 精准定位任意深层金句并置顶高亮（`pendingHighlightFocus`）；按当前字幕校准回到节目，书摘按保存位置返回原书。单行整合工具栏+导出 Popup+40 条分页展开，统一语义色卡，笔记支持多行录入与 `MarkdownNoteView` 渲染。Unified Knowledge Studio notebook for RSS, Obsidian, WeRead, Book, and SubCast media highlights with Markdown export, and Poster Studio.
 JokaCanvas.tsx: 按需启动本机海报页面。按请求编号接收 PNG 并透传离线字体回退霞鹜文楷标识（`fallbackFont`）。失败允许重试。
 JokaThemes.ts: 构建脚本生成的 48 款模板目录和实际样张。

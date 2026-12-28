@@ -1,5 +1,5 @@
 /**
- * [INPUT]: HighlightsView 提供当前摘录、无颜色标记的批注与出处跳转。
+ * [INPUT]: recommendFromHighlight 只接收当前编号。HighlightsView 提供当前摘录、无颜色标记的批注与出处跳转。
  * [OUTPUT]: HighlightActions 区分整篇笔记和划线。次要操作在窄卡片里收成图标。
  * [POS]: 知识本的单条操作栏。列表负责筛选，卡片按最新编号和批注执行每次点击。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -9,7 +9,8 @@ import { deleteHighlightById, notify, openPosterForQuote } from "../store/appSto
 import type { HighlightItem } from "../types";
 import { t } from "../utils/i18n";
 import { HighlightDeleteAction } from "./HighlightManageControls";
-import { Copy, ExternalLink, ImageIcon, Trash2 } from "./Icons";
+import { recommendFromHighlight } from "../store/assistant";
+import { BookOpen, Copy, ExternalLink, ImageIcon, Trash2 } from "./Icons";
 import { SipButton } from "./SipButton";
 
 export function HighlightActions(props: {
@@ -53,6 +54,11 @@ export function HighlightActions(props: {
           <SipButton testID={"quote-poster-" + h().id} size="xs" variant="ghost" icon={ImageIcon}
             label={() => compact() ? "" : t("highlights.makePoster")} accessibilityLabel={() => t("highlights.makePoster")}
             tooltip={() => compact() ? t("highlights.makePoster") : ""} onPress={poster} />
+        </If>
+        <If when={!props.isDocument() && !!h().quoteOrig.trim()}>
+          <SipButton testID={"quote-advise-" + h().id} size="xs" variant="ghost" icon={BookOpen}
+            label={() => compact() ? "" : t("bookAdvice.ask")} accessibilityLabel={() => t("bookAdvice.ask")}
+            tooltip={() => t("bookAdvice.prompt")} onPress={() => recommendFromHighlight(h().id)} />
         </If>
         <SipButton testID={"quote-copy-" + h().id} size="xs" variant="ghost" icon={Copy}
           label={() => compact() ? "" : t("highlights.copy")} accessibilityLabel={() => t("highlights.copy")}

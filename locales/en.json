@@ -105,8 +105,27 @@
     "partial": "Untranslated paragraphs will be skipped.",
     "failed": "Could not save read-aloud settings."
   },
+  "bookAdvice": {
+    "sample": "Sample",
+    "excerpts": "View excerpts",
+    "unverified": "Unverified title",
+    "ask": "Find books",
+    "prompt": "Recommend a book based on this highlight",
+    "find": "Search catalogs",
+    "notes": "WeRead excerpts only",
+    "missing": "Local copy unavailable",
+    "cloud": "Download to device",
+    "resume": "Continue reading",
+    "read": "Read",
+    "add": "Download to library",
+    "online": "View source",
+    "versions": "Find other editions",
+    "why": "Related highlight",
+    "note": "My note",
+    "source": "Go to passage"
+  },
   "release059": {
-    "assistant": "Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
+    "assistant": "Ask for books, revisit related highlights, resume reading or download public-domain editions. Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
     "books": "Browse illustrated lists first and check the language counts before opening a list. Explore 500 Gutenberg picks with Chinese introductions and 10 reading lists. Search Gutenberg and Fireside Folio together and choose an edition. Use Chinese variants, author pinyin, aliases or optional AI help with original titles. Download the Gutenberg catalog for offline search.",
     "podcast": "Read along as captions become available. Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets. YouTube can use a recent local yt-dlp on first play and prefers original audio. Linux diagnostics flag missing codecs.",
     "progress": "Press Space to page down in an article or Shift + Space to go back. Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder. Follow highlighted sentences during playback and choose the original or Chinese text in bilingual articles.",
