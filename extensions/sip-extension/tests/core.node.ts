@@ -6,6 +6,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseHTML } from "linkedom";
 import {
   isPrivateOrSensitiveUrl,
   normalizeBridgeUrl,
@@ -457,8 +458,9 @@ test("prioritizeViewportBlocks orders visible blocks first then offscreen by dis
 test("fastTextHash and hasRecycledSourceChanged detect SPA node recycling", () => {
   const h1 = fastTextHash("Hello   world\nfrom Sip");
   const h2 = fastTextHash("Hello world from Sip");
-  assert.equal(h1, h2);
-  assert.equal(hasRecycledSourceChanged(h1, "Hello   world\tfrom Sip"), false);
+  assert.notEqual(h1, h2);
+  assert.equal(hasRecycledSourceChanged(h1, "Hello   world\tfrom Sip"), true);
+  assert.equal(hasRecycledSourceChanged(h2, "Hello   world\tfrom Sip"), false);
   assert.equal(hasRecycledSourceChanged(h1, "Recycled different paragraph"), true);
   assert.equal(hasRecycledSourceChanged(undefined, "Anything"), false);
 });
@@ -470,7 +472,6 @@ test("isCodeOrFormElement and extractCleanSourceText protect code/forms and stri
     matchesSelector?: boolean;
     hasProtectedChild?: boolean;
     text?: string;
-    cleanText?: string;
   }) => {
     const el = {
       tagName: opts.tag,
@@ -478,10 +479,6 @@ test("isCodeOrFormElement and extractCleanSourceText protect code/forms and stri
       getAttribute: (name: string) => opts.attrs?.[name] ?? null,
       matches: () => Boolean(opts.matchesSelector),
       querySelector: () => (opts.hasProtectedChild ? {} : null),
-      cloneNode: () => ({
-        textContent: opts.cleanText ?? opts.text ?? "",
-        querySelectorAll: () => [],
-      }),
     };
     return el as unknown as Element;
   };
@@ -502,16 +499,10 @@ test("isCodeOrFormElement and extractCleanSourceText protect code/forms and stri
   assert.equal(isCodeOrFormElement(makeMockEl({ tag: "P", hasProtectedChild: true })), true);
   assert.equal(isCodeOrFormElement(makeMockEl({ tag: "P" })), false);
 
-  let removedCount = 0;
-  const richClone = {
-    textContent: "Original English text.",
-    querySelectorAll: () => [{ remove: () => { removedCount += 1; } }, { remove: () => { removedCount += 1; } }],
-  };
-  const richEl = {
-    cloneNode: () => richClone,
-  } as unknown as Element;
+  const { document } = parseHTML('<p>Original <span class="sip-ext-gloss">注解</span>English text.<span class="sip-ext-tr">译文</span></p>');
+  const richEl = document.querySelector("p")!;
   assert.equal(extractCleanSourceText(richEl), "Original English text.");
-  assert.equal(removedCount, 2);
+  assert.equal(richEl.children.length, 2);
 });
 
 test("isPrivateOrSensitiveUrl blocks local, private, file, and webmail hosts", () => {
