@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 中文界面断言指定 zh-CN。Player.tsx 的视频窗口及转写模型清单。
- * [OUTPUT]: 核对单集菜单对齐、分组与导出入口。验证视频只展示画面叠加开关，隐藏音频和桌面字幕开关。验证无译文时仅开放原文导出。验证万行双语轨换源、滚动、搜索、引用、校订和导出。验证恢复和切回字幕。验证引擎重选、暂停、继续、停止、全屏往返、独立倍速、精读跳句与模型选择。
+ * [OUTPUT]: 核对字幕跟随、滚轮与校准时间。核对单集菜单对齐、分组与导出入口。验证视频只展示画面叠加开关，隐藏音频和桌面字幕开关。验证无译文时仅开放原文导出。验证万行双语轨换源、滚动、搜索、引用、校订和导出。验证恢复和切回字幕。验证引擎重选、暂停、继续、停止、全屏往返、独立倍速、精读跳句与模型选择。
  * [POS]: 覆盖原生播放器入口，不访问视频站点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,6 +8,8 @@ import {open, test, expect} from "nsh/test";
 import {citeTimes, matches, missing, playbackTime, serialize, stamps} from "../src/store/study";
 import type {EpisodeDetail} from "../src/types";
 import {subtitleAt} from "../src/store/playback";
+import {extractWheelDelta, resolveTranscriptFollowTarget} from "../src/utils/scrollFollowIntent";
+import {segmentProgress} from "../src/utils/subtitlePieces";
 import {recognition, COHERE_ID} from "../src/store/transcription";
 import {
   buildYoutubeCmdScript,
@@ -350,4 +352,35 @@ test("YouTube 内嵌播放器与原生容灾辅助函数覆盖 Error 153 修复�
   );
   expect(youtubeErrorMessage(153).includes("153")).toBe(true);
   expect(youtubeErrorMessage(101).includes("禁止")).toBe(true);
+});
+
+test("字幕跟随目标、NSH 滚轮解析与校准词级进度", () => {
+  const segs = [
+    { start: 0, end: 5 },
+    { start: 8, end: 12 },
+    { start: 20, end: 25 },
+  ];
+  // 命中当前句
+  expect(resolveTranscriptFollowTarget({ segments: segs, activeIndex: 1, currentTime: 9, isTranscribing: false })).toBe(1);
+  // 正常已完成的字幕在句间静默期不乱跳
+  expect(resolveTranscriptFollowTarget({ segments: segs, activeIndex: -1, currentTime: 6.5, isTranscribing: false })).toBe(-1);
+  // 实时转写期间播放超过最后一句时跟踪前沿
+  expect(resolveTranscriptFollowTarget({ segments: segs, activeIndex: -1, currentTime: 30, isTranscribing: true })).toBe(2);
+  // 点击「回到当前句」超过末尾时落到末句而不是跳回第 0 句
+  expect(resolveTranscriptFollowTarget({ segments: segs, activeIndex: -1, currentTime: 40, isTranscribing: false, forceNearest: true })).toBe(2);
+  // 并发转写先返回靠后分块时，播放开头先等待而不跳到后段
+  expect(resolveTranscriptFollowTarget({ segments: [{ start: 30, end: 35 }], activeIndex: -1, currentTime: 2, isTranscribing: true })).toBe(-1);
+  expect(resolveTranscriptFollowTarget({ segments: [{ start: 30, end: 35 }], activeIndex: -1, currentTime: 2, isTranscribing: true, forceNearest: true })).toBe(0);
+
+  // NSH WheelEvent 使用 delta: { x, y }
+  expect(extractWheelDelta({ delta: { x: 18, y: 0 } })).toEqual({ deltaX: 18, deltaY: 0 });
+  expect(extractWheelDelta({ delta: { x: 0, y: 24 } })).toEqual({ deltaX: 0, deltaY: 24 });
+
+  // 校准后的词级进度
+  const prog = segmentProgress(
+    { start: 10, end: 14, words: [{ s: 10, e: 12, w: "Hello" }, { s: 12, e: 14, w: "world" }] },
+    11,
+  );
+  expect(prog).toBeGreaterThan(0.2);
+  expect(prog).toBeLessThan(0.3);
 });

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 从 media_save 读取下载详情。为 Sip 的单集数据库注册上一版快照。depends on subcast_core::ctx::{CoreCtx, ProgressEvent}, rss_db::{RssArticle, RssDb}, tokio::runtime::Runtime
- * [OUTPUT]: 预览全文只补齐同一篇订阅的空缺视频和图片。每个 SipState 独立保存媒体标题快照。exports SipState singleton (with bounded preview article cache, unified resolver, and `#[cfg(test)]` temp-dir data isolation), TaskStatus progress tracker, live stream text/status hub, and CLI concurrency/abort registries
+ * [OUTPUT]: 按单集缓存实时字幕。按时间排序去重。预览全文只补齐同一篇订阅的空缺视频和图片。每个 SipState 独立保存媒体标题快照。exports SipState singleton (with bounded preview article cache, unified resolver, and `#[cfg(test)]` temp-dir data isolation), TaskStatus progress tracker, live stream text/status hub, and CLI concurrency/abort registries
  * [POS]: Process-wide native runtime container shared by all SipEngine RPC routes in ext/sip-native
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -49,6 +49,95 @@ pub struct StreamRankSession {
     pub created_at: i64,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct LiveTranscriptBuffer {
+    pub revision: u64,
+    pub segments: Vec<subcast_core::model::Segment>,
+}
+
+pub fn push_live_segment(
+    store: &Mutex<HashMap<String, LiveTranscriptBuffer>>,
+    episode_id: &str,
+    seg: subcast_core::model::Segment,
+) {
+    if seg.text.trim().is_empty() || !seg.start.is_finite() || !seg.end.is_finite() {
+        return;
+    }
+    let mut map = store.lock();
+    let buf = map.entry(episode_id.to_string()).or_default();
+    let idx = buf
+        .segments
+        .partition_point(|s| (s.start, s.end) <= (seg.start, seg.end));
+    let dup_prev = idx > 0
+        && (buf.segments[idx - 1].start - seg.start).abs() < 0.01
+        && (buf.segments[idx - 1].end - seg.end).abs() < 0.01
+        && buf.segments[idx - 1].text == seg.text;
+    let dup_next = idx < buf.segments.len()
+        && (buf.segments[idx].start - seg.start).abs() < 0.01
+        && (buf.segments[idx].end - seg.end).abs() < 0.01
+        && buf.segments[idx].text == seg.text;
+    if dup_prev || dup_next {
+        return;
+    }
+    buf.segments.insert(idx, seg);
+    buf.revision = buf.revision.wrapping_add(1);
+}
+
+pub fn clear_live_transcript(
+    store: &Mutex<HashMap<String, LiveTranscriptBuffer>>,
+    episode_id: &str,
+) {
+    store.lock().remove(episode_id);
+}
+
+pub fn snapshot_live_transcript(
+    store: &Mutex<HashMap<String, LiveTranscriptBuffer>>,
+    episode_id: &str,
+    since_revision: Option<u64>,
+    active: bool,
+) -> serde_json::Value {
+    let map = store.lock();
+    let Some(buf) = map.get(episode_id) else {
+        if since_revision == Some(0) {
+            return serde_json::json!({
+                "active": active,
+                "revision": 0u64,
+                "count": 0usize,
+                "coveredSec": 0.0f64,
+                "segments": [],
+            });
+        }
+        return serde_json::json!({
+            "active": active,
+            "revision": 0u64,
+            "count": 0usize,
+            "coveredSec": 0.0f64,
+            "segments": [],
+        });
+    };
+    let count = buf.segments.len();
+    let covered_sec = buf
+        .segments
+        .iter()
+        .fold(0.0f64, |acc, s| acc.max(if s.end.is_finite() { s.end } else { 0.0 }));
+    if buf.revision > 0 && since_revision == Some(buf.revision) {
+        return serde_json::json!({
+            "active": active,
+            "revision": buf.revision,
+            "count": count,
+            "coveredSec": covered_sec,
+            "unchanged": true,
+        });
+    }
+    serde_json::json!({
+        "active": active,
+        "revision": buf.revision,
+        "count": count,
+        "coveredSec": covered_sec,
+        "segments": buf.segments,
+    })
+}
+
 pub struct SipState {
     pub rt: tokio::runtime::Runtime,
     pub rss_db: Mutex<RssDb>,
@@ -59,6 +148,7 @@ pub struct SipState {
     pub subcast: Arc<CoreCtx>,
     pub(crate) media_titles: crate::media_titles::MediaTitles,
     pub tasks: Arc<Mutex<HashMap<String, TaskStatus>>>,
+    pub live_transcripts: Arc<Mutex<HashMap<String, LiveTranscriptBuffer>>>,
     pub streams: Arc<Mutex<HashMap<String, String>>>,
     pub stream_statuses: Arc<Mutex<HashMap<String, String>>>,
     pub translate_handles: Arc<Mutex<HashMap<String, tokio::task::AbortHandle>>>,
@@ -273,6 +363,7 @@ impl SipState {
                     book_server,
                     subcast,
                     tasks: Arc::new(Mutex::new(HashMap::new())),
+                    live_transcripts: Arc::new(Mutex::new(HashMap::new())),
                     streams: Arc::new(Mutex::new(HashMap::new())),
                     stream_statuses: Arc::new(Mutex::new(HashMap::new())),
                     translate_handles: Arc::new(Mutex::new(HashMap::new())),
@@ -633,6 +724,7 @@ pub struct TaskSink {
     pub tasks: Arc<Mutex<HashMap<String, TaskStatus>>>,
     pub task_id: String,
     pub kind: String,
+    pub live_transcripts: Option<Arc<Mutex<HashMap<String, LiveTranscriptBuffer>>>>,
 }
 
 pub(crate) fn normalize_transcribe_event(
@@ -750,12 +842,20 @@ impl ProgressSink for TaskSink {
         let now = chrono::Utc::now().timestamp_millis();
         let (stage, progress, message, done) = match ev {
             ProgressEvent::Asr {
+                episode_id,
                 stage,
                 progress,
                 message,
-                ..
+                segment,
             } => {
                 if self.kind == "transcribe" {
+                    if stage.eq_ignore_ascii_case("segment") {
+                        if let (Some(seg), Some(store)) = (segment, &self.live_transcripts) {
+                            let ep_key = self.task_id.strip_prefix("transcribe:").unwrap_or(&episode_id);
+                            push_live_segment(store, ep_key, seg);
+                        }
+                        return;
+                    }
                     let mut map = self.tasks.lock();
                     let prev = map.get(&self.task_id);
                     let Some((st, prog, msg, is_done)) =
@@ -1228,6 +1328,7 @@ mod tests {
             tasks: tasks.clone(),
             task_id: "transcribe:ep-1".to_string(),
             kind: "transcribe".to_string(),
+            live_transcripts: None,
         };
         let asr = |stage: &str, progress: f64, message: Option<&str>| {
             sink.emit(ProgressEvent::Asr {
@@ -1303,6 +1404,7 @@ mod tests {
             tasks: tasks.clone(),
             task_id: "transcribe:ep-2".to_string(),
             kind: "transcribe".to_string(),
+            live_transcripts: None,
         };
         sink.emit(ProgressEvent::Download {
             episode_id: "ep-2".to_string(),
@@ -1311,6 +1413,81 @@ mod tests {
         let st = tasks.lock().get("transcribe:ep-2").cloned().unwrap();
         assert_eq!(st.stage, "download");
         assert!((st.progress - 0.05).abs() < 1e-6);
+    }
+
+    #[test]
+    fn live_transcript_sorts_out_of_order_chunks_and_deduplicates() {
+        let store: Mutex<HashMap<String, LiveTranscriptBuffer>> = Mutex::new(HashMap::new());
+        let seg = |start: f64, end: f64, text: &str| subcast_core::model::Segment {
+            start,
+            end,
+            text: text.to_string(),
+            speaker: None,
+            words: None,
+        };
+        push_live_segment(&store, "ep-live", seg(30.0, 35.0, "Second chunk"));
+        push_live_segment(&store, "ep-live", seg(0.0, 5.0, "First chunk"));
+        push_live_segment(&store, "ep-live", seg(0.0, 5.0, "   "));
+        push_live_segment(&store, "ep-live", seg(30.0, 35.0, "Second chunk"));
+        push_live_segment(&store, "ep-live", seg(12.0, 18.0, "Middle chunk"));
+
+        let snap = snapshot_live_transcript(&store, "ep-live", None, true);
+        assert_eq!(snap["active"], true);
+        assert_eq!(snap["revision"], 3);
+        assert_eq!(snap["count"], 3);
+        assert!((snap["coveredSec"].as_f64().unwrap() - 35.0).abs() < 1e-6);
+        let arr = snap["segments"].as_array().unwrap();
+        assert_eq!(arr[0]["text"], "First chunk");
+        assert_eq!(arr[1]["text"], "Middle chunk");
+        assert_eq!(arr[2]["text"], "Second chunk");
+
+        let unchanged = snapshot_live_transcript(&store, "ep-live", Some(3), true);
+        assert_eq!(unchanged["unchanged"], true);
+        assert!(unchanged.get("segments").is_none());
+
+        clear_live_transcript(&store, "ep-live");
+        let empty = snapshot_live_transcript(&store, "ep-live", None, false);
+        assert_eq!(empty["count"], 0);
+        assert_eq!(empty["revision"], 0);
+    }
+
+    #[test]
+    fn task_sink_records_live_segments_without_regressing_progress() {
+        let tasks = Arc::new(Mutex::new(HashMap::new()));
+        let live = Arc::new(Mutex::new(HashMap::new()));
+        let sink = TaskSink {
+            tasks: tasks.clone(),
+            task_id: "transcribe:ep-9".to_string(),
+            kind: "transcribe".to_string(),
+            live_transcripts: Some(live.clone()),
+        };
+        sink.emit(ProgressEvent::Asr {
+            episode_id: "ep-9".to_string(),
+            stage: "transcribe".to_string(),
+            progress: 0.5,
+            message: Some("识别中".to_string()),
+            segment: None,
+        });
+        let before = tasks.lock().get("transcribe:ep-9").cloned().unwrap();
+        sink.emit(ProgressEvent::Asr {
+            episode_id: "ep-9".to_string(),
+            stage: "segment".to_string(),
+            progress: 0.0,
+            message: None,
+            segment: Some(subcast_core::model::Segment {
+                start: 10.0,
+                end: 14.0,
+                text: "Hello world".to_string(),
+                speaker: None,
+                words: None,
+            }),
+        });
+        let after = tasks.lock().get("transcribe:ep-9").cloned().unwrap();
+        assert_eq!(after.stage, "transcribe");
+        assert!((after.progress - before.progress).abs() < 1e-9);
+        let snap = snapshot_live_transcript(&live, "ep-9", None, true);
+        assert_eq!(snap["count"], 1);
+        assert_eq!(snap["segments"][0]["text"], "Hello world");
     }
 
     #[test]

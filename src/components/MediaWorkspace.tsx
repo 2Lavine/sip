@@ -1,6 +1,6 @@
 /**
  * [INPUT]: MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopPlatform 决定本机文件定位文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
- * [OUTPUT]: 换位不改变栏宽。专注时保留同一播放会话。 播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别反馈音频与原生视频播放失败。在暂停、切集与卸载时强制落盘未满 45 秒的收听/观看心跳，杜绝短时段精听漏记。exports MediaWorkspace 视频点按、全屏、节目倍速与逐句跳转 with official YouTube embed-first playback (6s prewarm, 20s start/buffer watchdogs, chrome-free shield), 3-tier native stream failover with mid-play stall watchdog & pre-expiry renewal, in-video bilingual subtitle overlay, zero-reload native fullscreen, draggable split ratio, and collapsible companion panel
+ * [OUTPUT]: 拖动时预览校准后的字幕。正式稿到达后再自动翻译。换位不改变栏宽。专注时保留同一播放会话。 播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别反馈音频与原生视频播放失败。在暂停、切集与卸载时强制落盘未满 45 秒的收听/观看心跳，杜绝短时段精听漏记。exports MediaWorkspace 视频点按、全屏、节目倍速与逐句跳转 with official YouTube embed-first playback (6s prewarm, 20s start/buffer watchdogs, chrome-free shield), 3-tier native stream failover with mid-play stall watchdog & pre-expiry renewal, in-video bilingual subtitle overlay, zero-reload native fullscreen, draggable split ratio, and collapsible companion panel
  * [POS]: SipShell 音视频工作区。主窗口和桌面字幕共用播放会话、跳转、静音与倍速。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,7 @@ import { t } from "../utils/i18n";
 import { StudyDialog } from "./StudyDialog";
 import { LookupSentence, wordCardsEnabled, wordCardVisible, type WordSource } from "./WordCard";
 import { listeningSession } from "../store/listening";
-import { timedLines,upNext,pane,editLine,playhead,findTick,finding,loopLine } from "../store/study";
+import { playbackTime,timedLines,upNext,pane,editLine,playhead,findTick,finding,loopLine } from "../store/study";
 import { sipWorkspaceMotion, sipButtonTransition, sipColorTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
@@ -765,9 +765,14 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     }
 
     // SubCast-style automatic streaming translation when a foreign transcript is ready in bilingual/Chinese mode
+    const isTranscribingNow = Boolean(
+      det && activeTasks().some((t) => t.id === `transcribe:${det.episode.id}` && !t.done)
+    );
     if (
       det &&
       det.transcript &&
+      det.transcript.source !== "live" &&
+      !isTranscribingNow &&
       det.transcript.segments.length > 0 &&
       subMode() !== "en" &&
       sipSettings().autoTranslateSubtitles !== false &&
@@ -804,25 +809,35 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     const isTranscribing = Boolean(
       det && activeTasks().some((t) => t.id === `transcribe:${det.episode.id}` && !t.done)
     );
-    const t = currentTime();
+    const drag = dragTime();
+    const t = drag ?? currentTime();
     if (!det || !segs || segs.length === 0) {
       return isTranscribing
         ? { isLive: false, inGap: true, orig: "", zh: null, zhLines: [] as string[], zhCompact: false, segText: "", fullZh: undefined as string | undefined, start: 0, end: 0 }
         : null;
     }
-    const idx = activeSegmentIndex();
-    if (idx < 0 && t > 0) {
-      const heard = segs.reduce((m, s) => Math.max(m, s.end), 0);
-      if (isTranscribing && isLiveGap(segs, heard, t)) {
+    const timedSegs = timed();
+    const idx = drag === null ? activeSegmentIndex() : locateSubtitle()(drag);
+    if (idx < 0) {
+      const heard = timedSegs.reduce((m, s) => Math.max(m, s.end), 0);
+      if (isTranscribing && isLiveGap(timedSegs, heard, t)) {
         return { isLive: false, inGap: true, orig: "", zh: null, zhLines: [] as string[], zhCompact: false, segText: "", fullZh: undefined as string | undefined, start: 0, end: 0 };
       }
-      return null;
+      if (t > 0) return null;
     }
     const showIdx = idx >= 0 ? idx : 0;
     const seg = segs[showIdx];
     if (!seg) return null;
-    const timedSeg = timed()[showIdx] ?? seg;
-    const prog = segmentProgress({ start: timedSeg.start, end: timedSeg.end, words: seg.words }, t);
+    const timedSeg = timedSegs[showIdx] ?? seg;
+    const needsCal = Boolean(seg.words?.length && (det.study?.offset || det.study?.map?.pieces?.length));
+    const calWords = needsCal
+      ? seg.words!.map((w) => ({
+          ...w,
+          s: playbackTime(w.s, det.study),
+          e: playbackTime(w.e, det.study),
+        }))
+      : seg.words;
+    const prog = segmentProgress({ start: timedSeg.start, end: timedSeg.end, words: calWords }, t);
     const origPiece = pieceAt(seg.text, isCjk(seg.text), prog);
     const rawZh = det.zh?.[showIdx] ?? null;
     const zhPiece = rawZh ? pieceAt(rawZh, true, prog) : null;
@@ -1183,8 +1198,9 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       else void loadNativeVideoStream(ep.videoId);
       return;
     }
-    if (ep.audioUrl) {
-      const p = ensureAudioPlayer(playableAudio(ep.audioUrl));
+    const audioSrc = playableAudio(ep.audioUrl ?? "");
+    if (audioSrc) {
+      const p = ensureAudioPlayer(audioSrc);
       if (paused()) {
         const req = ++playRequestId;
         playAnchorSec = currentTime();
@@ -2727,7 +2743,9 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                   <If when={hasAudioCaptions() && audioCaptionsOn()}>
                     <AudioSubtitles detail={det} lines={timed}
                       index={() => dragTime() === null ? activeSegmentIndex() : locateSubtitle()(dragTime()!)}
-                      time={() => dragTime() ?? currentTime()} seek={listening.jump} />
+                      time={() => dragTime() ?? currentTime()}
+                      isTranscribing={() => Boolean(activeTasks().some((t) => t.id === `transcribe:${det().episode.id}` && !t.done))}
+                      seek={listening.jump} />
                   </If>
                   {/* SubCast "below" mode: full synced transcript renders directly beneath the player */}
                   <If when={!isSideLayout()}>
@@ -2735,6 +2753,9 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                       <MediaTranscriptBody
                         detail={det}
                         activeSegmentIndex={activeSegmentIndex}
+                        currentTime={currentTime}
+                        isPlaying={isActuallyPlaying}
+                        onTogglePlay={togglePlay}
                         autoFetchingSub={autoFetchingSub}
                         enginePickerOpen={enginePickerOpen}
                         setEnginePickerOpen={(v) => enginePickerOpen.set(v)}
@@ -2807,6 +2828,9 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                 activeTab={shownTab}
                 setActiveTab={(t) => activeTab.set(t)}
                 activeSegmentIndex={activeSegmentIndex}
+                currentTime={currentTime}
+                isPlaying={isActuallyPlaying}
+                onTogglePlay={togglePlay}
                 autoFetchingSub={autoFetchingSub}
                 enginePickerOpen={enginePickerOpen}
                 setEnginePickerOpen={(v) => enginePickerOpen.set(v)}

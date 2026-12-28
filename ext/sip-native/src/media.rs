@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仅向已安装本机模型的 Mac 提供 M5 预设。article_vision 为本轮问题准备图片。Windows 后台扫描只读本机工具路径。TED 音频沿用当前资料目录中的工具。系统朗读兼容旧版 macos 引擎配置。episode_query 统一节目筛选、分页和预览收藏标记。study 提供时间轴与章节。transcript_history 提供上一版标识。transcription 控制转写。cohere 提供独立模型。walk_translation 提供批量标题 AI 翻译。depends on subcast_core::{ai, asr, db, llm, model, ops, settings}, state::{SipState, TaskSink}
- * [OUTPUT]: 公开本机待接续问答与已核验的跨端精读。仅显式创作返回本轮新图方案。阅读记忆保存后刷新推荐画像。保留 CLI 的列表入口。按发布时间分页列出订阅和独立单集，并在单集迁移后自动跟随解析规范 ID。校验 SubCast 本机模型 ID。云端服务独立读取模型。规范化 Gemini 模型 ID 并支持本地 Agent 模型拉取、真实对话级连通性测试（`test_llm_provider`）、`resolve_scenario_provider` 未就绪服务商自动降级默认引擎、`translate_titles` 支持 `titleTranslateMode`/`titleProvider` 可配置 AI 批量标题翻译、按引擎签名（`title-zh-sig`）自动失效旧缓存、`force` 强制重译及 B 站/微软/谷歌免费多引擎回退、并发池状态查询/重置与任务取消；`resolve_video_stream` 支持按流模式（`native-hls`/`proxy-hls`/`mp4`）分步容灾解析。exports SubCast media subscription, multi-engine transcription, translation, AI Guide, AI Q&A, Article AI Q&A, and settings handlers; unsubscribed YouTube channel previews fall back to `youtube::preview_channel_fallback` when the RSS feed is unavailable
+ * [OUTPUT]: 按单集和版本读取转写中的字幕。任务退出后释放片段。公开本机待接续问答与已核验的跨端精读。仅显式创作返回本轮新图方案。阅读记忆保存后刷新推荐画像。保留 CLI 的列表入口。按发布时间分页列出订阅和独立单集，并在单集迁移后自动跟随解析规范 ID。校验 SubCast 本机模型 ID。云端服务独立读取模型。规范化 Gemini 模型 ID 并支持本地 Agent 模型拉取、真实对话级连通性测试（`test_llm_provider`）、`resolve_scenario_provider` 未就绪服务商自动降级默认引擎、`translate_titles` 支持 `titleTranslateMode`/`titleProvider` 可配置 AI 批量标题翻译、按引擎签名（`title-zh-sig`）自动失效旧缓存、`force` 强制重译及 B 站/微软/谷歌免费多引擎回退、并发池状态查询/重置与任务取消；`resolve_video_stream` 支持按流模式（`native-hls`/`proxy-hls`/`mp4`）分步容灾解析。exports SubCast media subscription, multi-engine transcription, translation, AI Guide, AI Q&A, Article AI Q&A, and settings handlers; unsubscribed YouTube channel previews fall back to `youtube::preview_channel_fallback` when the RSS feed is unavailable
  * [POS]: 浏览器本机转写禁用共享与精校。详情与列表共用 episode_favorites。ops 在收藏写事务内解析迁移 ID。Native Rust bridge unifying SubCast's video/podcast/ASR/LLM engine into Sip
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1202,12 +1202,29 @@ fn start_job(
     let browser = browser_ticket.is_some();
     if let Some(ticket) = browser_ticket { job.watch(ticket); }
     let task_id = format!("transcribe:{id}");
+    crate::state::clear_live_transcript(&state.live_transcripts, &id);
     state.update_task(&task_id,"transcribe","starting",0.,"正在准备识别…",false,None);
     let bg=state.clone();
     let key=task_id.clone();
     state.rt.spawn(async move {
+        struct LiveTranscriptGuard {
+            store: Arc<parking_lot::Mutex<std::collections::HashMap<String, crate::state::LiveTranscriptBuffer>>>,
+            id: String,
+        }
+        impl Drop for LiveTranscriptGuard {
+            fn drop(&mut self) {
+                crate::state::clear_live_transcript(&self.store, &self.id);
+            }
+        }
+        let _live_guard = LiveTranscriptGuard {
+            store: bg.live_transcripts.clone(),
+            id: id.clone(),
+        };
         let sink: Arc<dyn ProgressSink> = Arc::new(TaskSink {
-            tasks: bg.tasks.clone(), task_id:key.clone(), kind:"transcribe".into(),
+            tasks: bg.tasks.clone(),
+            task_id: key.clone(),
+            kind: "transcribe".into(),
+            live_transcripts: Some(bg.live_transcripts.clone()),
         });
         let job_sink = sink.clone();
         let result=job.run(&bg.subcast,async {
@@ -1322,6 +1339,42 @@ fn start_job(
     Ok(json!({"taskId":task_id}))
 }
 
+pub fn get_live_transcript(
+    state: &SipState,
+    episode_id: &str,
+    since_revision: Option<u64>,
+) -> Result<Value> {
+    let resolved = resolve_episode_id(state, episode_id).unwrap_or_else(|_| episode_id.to_string());
+    let active = crate::transcription::running(&resolved)
+        || (resolved != episode_id && crate::transcription::running(episode_id))
+        || {
+            let tasks = state.tasks.lock();
+            tasks
+                .get(&format!("transcribe:{resolved}"))
+                .is_some_and(|t| !t.done)
+                || (resolved != episode_id
+                    && tasks
+                        .get(&format!("transcribe:{episode_id}"))
+                        .is_some_and(|t| !t.done))
+        };
+    let key = {
+        let live = state.live_transcripts.lock();
+        if live.contains_key(&resolved) {
+            resolved
+        } else if resolved != episode_id && live.contains_key(episode_id) {
+            episode_id.to_string()
+        } else {
+            resolved
+        }
+    };
+    Ok(crate::state::snapshot_live_transcript(
+        &state.live_transcripts,
+        &key,
+        since_revision,
+        active,
+    ))
+}
+
 /// Runs standalone diff-based AI contextual proofreading over an episode's existing transcript.
 pub fn start_proofread_job(
     state: Arc<SipState>,
@@ -1353,6 +1406,7 @@ pub fn start_proofread_job(
             tasks: bg.tasks.clone(),
             task_id: key.clone(),
             kind: "proofread".into(),
+            live_transcripts: None,
         });
         match ai::proofread_transcript(
             &bg.subcast,
@@ -1430,6 +1484,7 @@ pub fn start_translate_job(
             tasks: Arc::clone(&state_bg.tasks),
             task_id: task_id_bg.clone(),
             kind: "translate".to_string(),
+            live_transcripts: None,
         };
         let m = if mode.trim().is_empty() { "auto" } else { mode.trim() };
         let res = ai::translate_episode(
@@ -2407,6 +2462,7 @@ pub fn start_model_download(state: Arc<SipState>, model_id: String) -> Result<Va
             tasks: Arc::clone(&state_bg.tasks),
             task_id: task_id_bg.clone(),
             kind: "model".to_string(),
+            live_transcripts: None,
         };
         let is_qwen3 = model_id == "qwen3-asr"
             || asr::spec(&model_id).is_some_and(|s| s.engine == "qwen3");

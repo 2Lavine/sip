@@ -1,6 +1,6 @@
 /**
  * [INPUT]: MediaWorkspace 提供校准段落、试听时间和跳转。audioCues 配对双语句子。
- * [OUTPUT]: AudioSubtitles 与 DesktopSubtitles 按行共用字幕字体和英文字体设置。桌面字幕悬停时显示播放和调色控件。窄屏按窗口宽度分行。
+ * [OUTPUT]: 未识别的音频区间显示转写状态。AudioSubtitles 与 DesktopSubtitles 按行共用字幕字体和英文字体设置。桌面字幕悬停时显示播放和调色控件。窄屏按窗口宽度分行。
  * [POS]: 音频双栏视图优先显示完整当前句。共用字幕偏好与译文，不请求转写，也不启动第二个播放器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,8 @@ import { isCjk } from "../utils/subtitleText";
 import { Check, ChevronLeft, Ico, Palette, RotateCcw, X } from "./Icons";
 import { MEDIA_RATES } from "./PlaybackControls";
 import { SipIconButton } from "./SipChrome";
+import { isLiveGap } from "../utils/subtitlePieces";
+import { SipSpinner } from "./SipArt";
 import { SipTooltip } from "./SipTooltip";
 
 interface AudioTimeline {
@@ -28,6 +30,7 @@ interface AudioTimeline {
   lines: () => TranscriptSegment[];
   index: () => number;
   time: () => number;
+  isTranscribing?: () => boolean;
 }
 
 function audioTrack(props: AudioTimeline, compact: () => boolean) {
@@ -60,8 +63,14 @@ function audioTrack(props: AudioTimeline, compact: () => boolean) {
   });
   const now = computed(() => current()[piece()]);
   const waiting = computed(() => props.index() < 0 && props.time() > 0);
+  const inLiveGap = computed(() => {
+    if (props.index() >= 0 || !props.isTranscribing?.()) return false;
+    const lines = props.lines();
+    const heard = lines.reduce((m, s) => Math.max(m, s.end), 0);
+    return isLiveGap(lines, heard, props.time());
+  });
   const next = computed(() => current()[piece() + 1] ?? following()[0]);
-  return { now, waiting, next };
+  return { now, waiting, next, inLiveGap };
 }
 
 function subtitleLines(cue: AudioCue) {
@@ -266,7 +275,7 @@ export function AudioSubtitles(props: AudioTimeline & { seek: (at: number) => vo
   const width = signal(600);
   const height = signal(360);
   const compact = computed(() => width() < 510 || height() < 255);
-  const { now, waiting, next } = audioTrack(props, compact);
+  const { now, waiting, next, inLiveGap } = audioTrack(props, compact);
   const currentHeight = signal(140);
   // 以排版后的实际高度为准。先尊重用户开关，再在空间足够时展示下一句预读。
   const showNext = computed(
@@ -345,11 +354,24 @@ export function AudioSubtitles(props: AudioTimeline & { seek: (at: number) => vo
       width.set(Math.round(e.bounds.size.width));
       height.set(Math.round(e.bounds.size.height));
     }}>
-    <If when={now()}>{cue => <Caption cue={cue} />}</If>
-    <If when={showNext() && !waiting() && now() ? next() : null}>{cue =>
-      <View class="w-full items-center" style={{ marginTop: Math.min(22, Math.max(10, Math.round(height() * 0.04))) }}>
-        <Caption cue={cue} preview />
-      </View>
-    }</If>
+    <If
+      when={!inLiveGap()}
+      else={
+        <View
+          testID="audio-live-gap"
+          class="flex-row items-center gap-2 rounded-full border border-border/70 bg-muted/60 px-3.5 py-1.5"
+        >
+          <SipSpinner size={12} color="rgba(233,111,26,0.9)" trackColor="rgba(233,111,26,0.2)" />
+          <Text class="text-[12px] text-muted-foreground">{t("liveAsr.current")}</Text>
+        </View>
+      }
+    >
+      <If when={now()}>{cue => <Caption cue={cue} />}</If>
+      <If when={showNext() && !waiting() && now() ? next() : null}>{cue =>
+        <View class="w-full items-center" style={{ marginTop: Math.min(22, Math.max(10, Math.round(height() * 0.04))) }}>
+          <Caption cue={cue} preview />
+        </View>
+      }</If>
+    </If>
   </View>;
 }

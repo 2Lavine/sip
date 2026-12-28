@@ -1,6 +1,6 @@
 /**
  * [INPUT]: TED 音频沿用当前资料目录中的工具。Sip 数据目录、transcription 暂停标记、Zap 现有权重和 SubCast 的音频缓存与子进程协议。
- * [OUTPUT]: 语音输入复用已装模型，临时文件不进入节目库。提供 Apple 芯片 Mac 与 Windows x64 的 Cohere 模型清单、校验下载（Windows 拉取官方 cpu-vulkan 运行时归档并在失败时回退 CPU）、节目与文件转写（含双路并行失败自动退回单进程兜底）。
+ * [OUTPUT]: 按录音时间上报转写片段。语音输入复用已装模型，临时文件不进入节目库。提供 Apple 芯片 Mac 与 Windows x64 的 Cohere 模型清单、校验下载（Windows 拉取官方 cpu-vulkan 运行时归档并在失败时回退 CPU）、节目与文件转写（含双路并行失败自动退回单进程兜底）。
  * [POS]: Sip 单独保存模型选择。转写结果写入共享字幕库。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -855,6 +855,15 @@ async fn recognize(
                     progress(sink, id, emit_val, "Cohere 正在并行识别…");
                 }
             };
+            let emit_seg = |seg: subcast_core::model::Segment| {
+                sink.emit(ProgressEvent::Asr {
+                    episode_id: id.to_string(),
+                    stage: "segment".to_string(),
+                    progress: 0.0,
+                    message: None,
+                    segment: Some(seg),
+                });
+            };
             let f0 = run_cohere_worker(
                 &state.data_dir,
                 &part0_wav,
@@ -864,10 +873,9 @@ async fn recognize(
                 ctx_file.as_deref(),
                 false,
                 cancel.clone(),
-                |ev| {
-                    if let asr::WorkerEvent::Progress(p) = ev {
-                        update_prog(0, p);
-                    }
+                |ev| match ev {
+                    asr::WorkerEvent::Progress(p) => update_prog(0, p),
+                    asr::WorkerEvent::Segment(s) => emit_seg(s),
                 },
             );
             let f1 = run_cohere_worker(
@@ -879,10 +887,9 @@ async fn recognize(
                 ctx_file.as_deref(),
                 false,
                 cancel.clone(),
-                |ev| {
-                    if let asr::WorkerEvent::Progress(p) = ev {
-                        update_prog(1, p);
-                    }
+                |ev| match ev {
+                    asr::WorkerEvent::Progress(p) => update_prog(1, p),
+                    asr::WorkerEvent::Segment(s) => emit_seg(shift_segment(s, split_sec)),
                 },
             );
             let joined = tokio::try_join!(f0, f1);
@@ -909,6 +916,7 @@ async fn recognize(
                     eprintln!(
                         "[cohere] parallel workers failed ({err:#}), retrying with single worker"
                     );
+                    crate::state::clear_live_transcript(&state.live_transcripts, id);
                     progress(sink, id, 0., "Cohere 切换单进程重试…");
                     run_cohere_worker(
                         &state.data_dir,
@@ -919,16 +927,24 @@ async fn recognize(
                         ctx_file.as_deref(),
                         false,
                         cancel.clone(),
-                        |event| {
-                            if let asr::WorkerEvent::Progress(p) = event {
-                                progress(sink, id, p, "Cohere 正在识别…");
-                            }
+                        |event| match event {
+                            asr::WorkerEvent::Progress(p) => progress(sink, id, p, "Cohere 正在识别…"),
+                            asr::WorkerEvent::Segment(s) => emit_seg(s),
                         },
                     )
                     .await?
                 }
             }
         } else {
+            let emit_seg = |seg: subcast_core::model::Segment| {
+                sink.emit(ProgressEvent::Asr {
+                    episode_id: id.to_string(),
+                    stage: "segment".to_string(),
+                    progress: 0.0,
+                    message: None,
+                    segment: Some(seg),
+                });
+            };
             let first = run_cohere_worker(
                 &state.data_dir,
                 &src,
@@ -938,10 +954,9 @@ async fn recognize(
                 ctx_file.as_deref(),
                 false,
                 cancel.clone(),
-                |event| {
-                    if let asr::WorkerEvent::Progress(p) = event {
-                        progress(sink, id, p, "Cohere 正在识别…");
-                    }
+                |event| match event {
+                    asr::WorkerEvent::Progress(p) => progress(sink, id, p, "Cohere 正在识别…"),
+                    asr::WorkerEvent::Segment(s) => emit_seg(s),
                 },
             )
             .await;
@@ -953,6 +968,7 @@ async fn recognize(
                         && std::env::var_os("TRANSCRIBE_BACKENDS").is_none() =>
                 {
                     eprintln!("[cohere] Windows worker failed ({err:#}), retrying with CPU backend");
+                    crate::state::clear_live_transcript(&state.live_transcripts, id);
                     progress(sink, id, 0., "Cohere 切换 CPU 模式重试…");
                     run_cohere_worker(
                         &state.data_dir,
@@ -963,10 +979,9 @@ async fn recognize(
                         ctx_file.as_deref(),
                         true,
                         cancel.clone(),
-                        |event| {
-                            if let asr::WorkerEvent::Progress(p) = event {
-                                progress(sink, id, p, "Cohere 正在识别…");
-                            }
+                        |event| match event {
+                            asr::WorkerEvent::Progress(p) => progress(sink, id, p, "Cohere 正在识别…"),
+                            asr::WorkerEvent::Segment(s) => emit_seg(s),
                         },
                     )
                     .await?

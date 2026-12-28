@@ -1,23 +1,24 @@
 /**
  * [INPUT]: knowledge 按当前来源提供划线。List 回收字幕行。study 共享查找、校准、跟读与循环。restoreTranscript 交换两版字幕。TranscriptionControls 提供换引擎重转和任务操作。recognition 读取模型、语言和可用引擎。SelectionBar 显示整句与选段工具。WordCard 保存字幕原句、译文和起止时间。Popup/SipPopoverCard 提供顶栏「更多」自定义下拉菜单。SIP_ACCENT 提供品牌橙。使用 Overlay、signal、Text、View, appStore, types, utils/format, Icons, SipPixelFriend
- * [OUTPUT]: 复制和导出与音轨、校准分组显示。字幕工具条去底线轻浮，未翻译提示收进圆角小卡，底部「回到当前句」升级为单层浅色玻璃胶囊（含循环分割线）。区分转写与翻译失败。长节目按小时显示时间。右侧字幕文稿跟随全局正文字号（较长文正文收敛 2px），不随视频画面字幕字号联动。exports MediaTranscriptBody reusable synced bilingual transcript view with compact overflow toolbar, progressive-disclosure transcription & quote actions
+ * [OUTPUT]: 实时字幕按播放位置跟随。手动滚动后可回到当前句。复制和导出与音轨、校准分组显示。字幕工具条去底线轻浮，未翻译提示收进圆角小卡，底部「回到当前句」升级为单层浅色玻璃胶囊（含循环分割线）。区分转写与翻译失败。长节目按小时显示时间。右侧字幕文稿跟随全局正文字号（较长文正文收敛 2px），不随视频画面字幕字号联动。exports MediaTranscriptBody reusable synced bilingual transcript view with compact overflow toolbar, progressive-disclosure transcription & quote actions
  * [POS]: Shared transcript view mounted inside MediaCompanionPanel (side mode) or directly below player (below mode)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { t as tr } from "../utils/i18n";
 import { highlightsForSource } from "../store/knowledge";
 import { EngineDialog, TranscriptionCraftStage, TranscriptionProgress } from "./TranscriptionControls";
 import { recognition, supportsFastAlignToggle } from "../store/transcription";
 import { SelectionBar } from "./SelectionTools";
 import { mediaPassage,translateTool } from "../store/selection";
 import { parseHighlightColor } from "../utils/textHighlights";
-import { createProgrammaticScrollGuard, isVerticalWheelIntent } from "../utils/scrollFollowIntent";
+import { createProgrammaticScrollGuard, extractWheelDelta, isVerticalWheelIntent, resolveTranscriptFollowTarget } from "../utils/scrollFollowIntent";
 import { isUpcomingOrLiveError } from "../utils/subtitlePieces";
 import { ShadowingBar } from "./ShadowingBar";
 import { LookupSentence, wordCardsEnabled } from "./WordCard";
 import { activeThemePalette, SIP_ACCENT, SIP_BACKDROP } from "../utils/tokens";
-import { Clipboard, colorScheme, Overlay,type Bounds, computed, List, signal, Text, View,effect,untracked,type ListRef } from "nsh";
+import { cleanup, Clipboard, colorScheme, Overlay,type Bounds, computed, List, signal, Text, View,effect,untracked,type ListRef } from "nsh";
 import {Input} from "nsh/base";
-import { playbackTime, playhead, finding, findTick, loopLine, shadowMode, matches, pane, editLine, missing } from "../store/study";
+import { playbackTime, playhead, timedLines, finding, findTick, loopLine, shadowMode, matches, pane, editLine, missing } from "../store/study";
 import {Search,ChevronUp,ChevronDown,X} from "./Icons";
 import {
   activeTasks,
@@ -71,6 +72,9 @@ import { SipButton } from "./SipButton";
 export interface MediaTranscriptBodyProps {
   detail: () => EpisodeDetail;
   activeSegmentIndex: () => number;
+  currentTime?: () => number;
+  isPlaying?: () => boolean;
+  onTogglePlay?: () => void;
   autoFetchingSub: () => boolean;
   enginePickerOpen: () => boolean;
   setEnginePickerOpen: (v: boolean) => void;
@@ -234,8 +238,24 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
     } finally {startingTranscribe.set(false);}
   }
 
-  let list:ListRef|undefined;
+  const isLiveTranscript = computed(() => props.detail().transcript?.source === "live");
+  const timedSegs = computed(() => timedLines(props.detail()));
+  const listRef = signal<ListRef | null>(null);
   let lastFollowedKey = "";
+  let lastFollowedIdx = -1;
+  let lastLayoutKey = "";
+  let viewableMin = -1;
+  let viewableMax = -1;
+  let settleTimer1: ReturnType<typeof setTimeout> | undefined;
+  let settleTimer2: ReturnType<typeof setTimeout> | undefined;
+  function clearSettleTimers() {
+    if (settleTimer1 !== undefined) { clearTimeout(settleTimer1); settleTimer1 = undefined; }
+    if (settleTimer2 !== undefined) { clearTimeout(settleTimer2); settleTimer2 = undefined; }
+  }
+  cleanup(() => {
+    clearSettleTimers();
+    listRef.set(null);
+  });
   const scrollGuard = createProgrammaticScrollGuard();
   const query=signal(""),hit=signal(0),follow=signal(true);
   const results=computed(()=>matches(props.detail().transcript?.segments??[],props.detail().zh,query()));
@@ -250,12 +270,36 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
     if (segs.length === 0) return false;
     return timeAt(segs[segs.length - 1].start) >= 3600;
   });
+  const followTargetIndex = computed(() =>
+    resolveTranscriptFollowTarget({
+      segments: timedSegs(),
+      activeIndex: props.activeSegmentIndex(),
+      currentTime: props.currentTime?.() ?? playhead(),
+      isTranscribing: Boolean(transcribeTask()),
+    })
+  );
   const target=()=>finding()&&query().trim()?results()[hit()]:-1;
-  function focusLine(i:number, animated = false){
-    if(i>=0 && i<(props.detail().transcript?.segments.length??0)){
-      scrollGuard.markProgrammatic();
-      list?.scrollToIndex({index:i,animated,viewPosition:0.38});
-    }
+  function focusLine(i:number, animated = false, forceSettle = false): boolean {
+    const l = listRef();
+    const count = props.detail().transcript?.segments.length ?? 0;
+    if (!l || i < 0 || i >= count) return false;
+    clearSettleTimers();
+    scrollGuard.markProgrammatic();
+    l.scrollToIndex({index:i,animated,viewPosition:0.38});
+    const scheduleSettle = (delayMs: number) => setTimeout(() => {
+      if (listRef() !== l || !follow() || finding()) return;
+      const curTarget = untracked(() => followTargetIndex());
+      const curSearch = untracked(() => target());
+      if (curTarget !== i && curSearch !== i) return;
+      const outside = viewableMin === -1 || i < viewableMin || i > viewableMax;
+      if (forceSettle || outside) {
+        scrollGuard.markProgrammatic();
+        l.scrollToIndex({index:i,animated:false,viewPosition:0.38});
+      }
+    }, delayMs);
+    settleTimer1 = scheduleSettle(110);
+    settleTimer2 = scheduleSettle(280);
+    return true;
   }
   function step(dir:number){
     const count=results().length;
@@ -263,33 +307,57 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
   }
   effect(()=>{
     void findTick();
-    if(finding()){lastFollowedKey="";}
+    if(finding()){clearSettleTimers();lastFollowedKey="";lastFollowedIdx=-1;}
     if(!finding()){query.set("");hit.set(0);}
   });
   effect(()=>{
     const j=target();
-    if(j!==undefined&&j>=0){lastFollowedKey="";untracked(()=>focusLine(j, false));}
+    if(j!==undefined&&j>=0){lastFollowedKey="";lastFollowedIdx=-1;untracked(()=>focusLine(j, false));}
   });
   effect(()=>{
-    if(finding() || !follow()) return;
-    const i=props.activeSegmentIndex();
+    const l = listRef();
+    if(!l || finding() || !follow()) return;
+    const i=followTargetIndex();
     if(i>=0)untracked(()=>{
       const epId = props.detail().episode.id;
       const fk = epId + ":" + i;
       if (fk !== lastFollowedKey) {
-        const smooth = lastFollowedKey.startsWith(epId + ":");
-        lastFollowedKey = fk;
-        focusLine(i, smooth);
+        const smooth = lastFollowedKey.startsWith(epId + ":") && lastFollowedIdx >= 0 && Math.abs(i - lastFollowedIdx) <= 6;
+        if (focusLine(i, smooth)) {
+          lastFollowedKey = fk;
+          lastFollowedIdx = i;
+        }
       }
+    });
+  });
+  effect(() => {
+    const det = props.detail();
+    const segCount = det.transcript?.segments.length ?? 0;
+    const zh = det.zh;
+    let translatedCount = 0;
+    if (zh) {
+      for (let idx = 0; idx < zh.length; idx++) {
+        if (zh[idx]?.trim()) translatedCount++;
+      }
+    }
+    const layoutKey = `${det.episode.id}:${segCount}:${translatedCount}:${subMode()}:${transcriptFontSize()}:${isLiveTranscript() ? 1 : 0}`;
+    if (layoutKey === lastLayoutKey) return;
+    const hadPrevious = lastLayoutKey.startsWith(det.episode.id + ":");
+    lastLayoutKey = layoutKey;
+    if (!hadPrevious || !listRef() || !follow() || finding()) return;
+    untracked(() => {
+      const idx = followTargetIndex();
+      if (idx >= 0) focusLine(idx, false, true);
     });
   });
   let key="";
   effect(()=>{
     const d=props.detail(),next=d.episode.id+":"+d.study?.revision;
     if(next===key)return;
-    key=next;lastFollowedKey="";anchor.set(null);query.set("");hit.set(0);selectedLineIdx.set(null);toolsVisible.set(false);excerpt.set(null);loopLine.set(null);follow.set(true);
+    key=next;clearSettleTimers();lastFollowedKey="";lastFollowedIdx=-1;lastLayoutKey="";viewableMin=-1;viewableMax=-1;anchor.set(null);query.set("");hit.set(0);selectedLineIdx.set(null);toolsVisible.set(false);excerpt.set(null);loopLine.set(null);follow.set(true);
   });
   function selectSegment(i: number, text: string, b?: Bounds | null) {
+    clearSettleTimers();
     follow.set(false);
     excerpt.set({ episode: props.detail().episode.id, index: i, text });
     selectedLineIdx.set(i);
@@ -299,16 +367,41 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
   props.onRegisterSelectForTest?.(selectSegment);
   function renderSegments() {
     const det = props.detail;
+    const initialIdx = untracked(() => {
+      const t = followTargetIndex();
+      return t > 0 ? t : undefined;
+    });
     return (
-      <List class="flex-1" smoothWheel testID="subtitle-list" contentClass="px-2 py-2 gap-1" ref={r=>{list=r;}}
+      <List class="flex-1" smoothWheel testID="subtitle-list" contentClass="px-2 py-2 gap-1" ref={r=>{listRef.set(r);}}
         each={det().transcript?.segments??[]} estimatedItemSize={86} keyExtractor={(_,i)=>String(i)}
-        onScrollDragStart={()=>{scrollGuard.clear();follow.set(false);lastFollowedKey="";anchor.set(null);}}
+        initialScrollIndex={initialIdx}
+        onViewableItemsChange={info => {
+          const items = info.viewableItems;
+          if (!items || items.length === 0) return;
+          let min = Number.POSITIVE_INFINITY;
+          let max = -1;
+          for (const item of items) {
+            if (typeof item.index === "number") {
+              if (item.index < min) min = item.index;
+              if (item.index > max) max = item.index;
+            }
+          }
+          if (max >= 0) { viewableMin = min; viewableMax = max; }
+        }}
+        onScrollDragStart={()=>{clearSettleTimers();scrollGuard.clear();follow.set(false);lastFollowedKey="";lastFollowedIdx=-1;anchor.set(null);}}
         onWheel={(e: any)=>{
-          const dx = typeof e?.deltaX === "number" ? e.deltaX : 0;
-          const dy = typeof e?.deltaY === "number" ? e.deltaY : 1;
-          if(!isVerticalWheelIntent({deltaX: dx, deltaY: dy}))return;
-          scrollGuard.clear();follow.set(false);lastFollowedKey="";anchor.set(null);
-        }}>
+          const { deltaX, deltaY } = extractWheelDelta(e);
+          if(!isVerticalWheelIntent({deltaX, deltaY}))return;
+          clearSettleTimers();scrollGuard.clear();follow.set(false);lastFollowedKey="";lastFollowedIdx=-1;anchor.set(null);
+        }}
+        footer={
+          <If when={Boolean(transcribeTask()) && isLiveTranscript()}>
+            <View class="flex-row items-center justify-center gap-2 py-4 px-3">
+              <SipSpinner size={12} color={SIP_ACCENT.mark} trackColor="rgba(233,111,26,0.2)" />
+              <Text class="text-[11.5px] text-muted-foreground">{tr("liveAsr.next")}</Text>
+            </View>
+          </If>
+        }>
           {(seg, idx) => {
             const zhLine = () => det().zh?.[idx()] ?? null;
             const isPlayingLine = () => props.activeSegmentIndex() === idx();
@@ -365,7 +458,11 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                   <View role="button" testID={`subtitle-line-${idx()}`} accessibilityLabel={"从 "+timeStr()+" 播放"}
                     style={{ cursor: "pointer", flexShrink: 0 }}
                     class="py-0.5 px-1 -ml-1 hover:bg-accent rounded active:opacity-70" onPress={()=>{
-                      anchor.set(null);excerpt.set(null);selectedLineIdx.set(idx());toolsVisible.set(true);props.onSeek(timeAt(seg().start));
+                      anchor.set(null);excerpt.set(null);selectedLineIdx.set(idx());toolsVisible.set(true);
+                      lastFollowedKey = det().episode.id + ":" + idx();
+                      lastFollowedIdx = idx();
+                      follow.set(true);
+                      props.onSeek(timeAt(seg().start));
                     }}>
                   <Text
                     class={
@@ -467,8 +564,10 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                   <View class="flex-row flex-wrap items-center gap-1 pt-0.5">
                     <SipButton size="xs" variant="ghost" testID={"loop-"+idx()} label={()=>loopLine()===idx()?"取消循环":"单句循环"}
                       onPress={()=>{if(loopLine()===idx()){loopLine.set(null);return;}shadowMode.set(false);loopLine.set(idx());props.onSeek(timeAt(seg().start));}}/>
-                    <SipButton size="xs" variant="ghost" label="校订" testID={"edit-"+idx()} onPress={()=>{editLine.set(idx());pane.set("校订");}}/>
-                    <SipButton size="xs" variant="ghost" label="校准" onPress={()=>{editLine.set(idx());pane.set("校准");}}/>
+                    <If when={!isLiveTranscript()}>
+                      <SipButton size="xs" variant="ghost" label="校订" testID={"edit-"+idx()} onPress={()=>{editLine.set(idx());pane.set("校订");}}/>
+                      <SipButton size="xs" variant="ghost" label="校准" onPress={()=>{editLine.set(idx());pane.set("校准");}}/>
+                    </If>
                     <If when={translateTool.enabled() && !term() && !translateTask() && !transcribeTask()}>
                     <View
                       onPress={async () => {
@@ -637,6 +736,11 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                       ? formatClock(props.detail().episode.duration!)
                       : undefined
                   }
+                  episodeNotes={() => props.detail().episode.notes}
+                  durationSec={() => props.detail().episode.duration ?? 0}
+                  isPlaying={props.isPlaying}
+                  onTogglePlay={props.onTogglePlay}
+                  onSeek={props.onSeek}
                   compact={props.embedded}
                 />
               )}
@@ -645,7 +749,15 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
         }
       >
         <View class={"flex-1 flex-col overflow-hidden relative"}>
-          <If when={transcribeTask()}>{task=><View class="px-2.5 pt-2"><TranscriptionProgress task={task}/></View>}</If>
+          <If when={transcribeTask()}>{task=><View class="px-2.5 pt-2"><TranscriptionProgress task={task}
+            liveCount={() => isLiveTranscript() ? (props.detail().transcript?.segments.length ?? 0) : 0}
+            coveredSec={() => {
+              const segs = props.detail().transcript?.segments;
+              if (!isLiveTranscript() || !segs?.length) return 0;
+              return segs.reduce((m, s) => Math.max(m, s.end), 0);
+            }}
+            durationSec={() => props.detail().episode.duration ?? 0}
+          /></View>}</If>
           <If when={!transcribeTask()}>
             <If when={proofreadTask()}>
               {(task) => (
@@ -1072,15 +1184,18 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                     style={{ cursor: "pointer" }}
                     class="flex-row items-center gap-1.5 px-3 py-1.5 hover:bg-accent active:opacity-75"
                     onPress={()=>{
+                      const targetIdx = resolveTranscriptFollowTarget({
+                        segments: timedSegs(),
+                        activeIndex: props.activeSegmentIndex(),
+                        currentTime: props.currentTime?.() ?? playhead(),
+                        isTranscribing: Boolean(transcribeTask()),
+                        forceNearest: true,
+                      });
+                      lastFollowedKey = "";
+                      lastFollowedIdx = -1;
                       follow.set(true);
-                      const segs = props.detail().transcript?.segments ?? [];
-                      const idx = props.activeSegmentIndex();
-                      if (idx >= 0) {
-                        focusLine(idx);
-                      } else if (segs.length > 0) {
-                        const pos = playhead();
-                        const near = Math.max(0, segs.findIndex((s) => timeAt(s.end) >= pos));
-                        focusLine(near);
+                      if (targetIdx >= 0 && followTargetIndex() < 0) {
+                        focusLine(targetIdx, false, true);
                       }
                     }}
                   >

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: voiceFixture 模拟听写。纯音频单集、播放器设置与双语字幕。音频命令只在无头测试中启用。
- * [OUTPUT]: 记录四类媒体 PDF 导出的字体。挂载实际的 MediaWorkspace，允许模拟小屏字幕、最小化主窗口、切换布局、延迟译文和模拟较老的偏好。
+ * [OUTPUT]: 模拟转写任务和迟到的第一批字幕。记录四类媒体 PDF 导出的字体。挂载实际的 MediaWorkspace，允许模拟小屏字幕、最小化主窗口、切换布局、延迟译文和模拟较老的偏好。
  * [POS]: AudioPlayer.test.tsx 的离线窗口。不访问真实播客或保存用户偏好。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ import { Window } from "nsh/desktop";
 import "../src/store/firstTouch";
 import "../src/store/briefingVideo";
 import { MediaWorkspace } from "../src/components/MediaWorkspace";
-import { activeChannel, activeEpisodeDetail, selectedEpisodeId, sipSettings, unifiedSettings } from "../src/store/appStore";
+import { activeChannel, activeEpisodeDetail, activeTasks, selectedEpisodeId, sipSettings, unifiedSettings } from "../src/store/appStore";
 import { sipApi } from "../src/api/client";
 import type { EpisodeDetail, UnifiedSettings } from "../src/types";
 
@@ -47,8 +47,10 @@ async function seed() {
   const scenario = await Storage.getItem("audio.case");
   const episode = {
     id:"podcast", showId:"notes", guid:"podcast", title:"第 97 期：一场好对话，从倾听开始",
-    showTitle:"声音笔记", progress:37, duration:3664, hasTranscript: scenario !== "empty", deep:true,
-    notes:"听见提问背后的故事。记录一段谈话里微小的停顿，与那些一开始没有留意的细节。".repeat(scenario === "large" ? 12 : 1),
+    showTitle:"声音笔记", progress: scenario === "live" ? 0 : 37, duration:3664, hasTranscript: scenario !== "empty" && scenario !== "live", deep:true,
+    notes: scenario === "live"
+      ? "这一期我们聊认真倾听如何在团队沟通和日常对话里减少误解，并分享几个马上能用的提问习惯。"
+      : "听见提问背后的故事。记录一段谈话里微小的停顿，与那些一开始没有留意的细节。".repeat(scenario === "large" ? 12 : 1),
     audioUrl:scenario === "play" ? "asset:/audio-test.mp3" : undefined,
   };
   unifiedSettings.set({
@@ -71,6 +73,23 @@ async function seed() {
     deepArticle:"# 一场好对话\n\n从一个小问题开始。", guide:"对话与倾听。",
   };
   original = data;
+  if (scenario === "live") {
+    activeTasks.set([{
+      id: "transcribe:podcast", kind: "transcribe", stage: "transcribe",
+      progress: 0.28, message: "正在转写音频…", done: false, updatedAt: Date.now(),
+    }]);
+    setTimeout(() => {
+      activeEpisodeDetail.set({
+        ...data,
+        transcript: {
+          episodeId: episode.id, source: "live", language: "en",
+          segments: orig.map((text, i) => ({ text, start: times[i], end: times[i + 1] })),
+        },
+      });
+    }, 350);
+  } else {
+    activeTasks.set([]);
+  }
   selectedEpisodeId.set(episode.id);
   activeEpisodeDetail.set(data);
   if (scenario === "stream") setTimeout(() => activeEpisodeDetail.set({ ...data, zh }), 850);

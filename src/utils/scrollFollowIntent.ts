@@ -1,6 +1,6 @@
 /**
  * [INPUT]: pure geometry and scroll-intent heuristics with zero external dependencies
- * [OUTPUT]: exports wheel/drag unpin & repin predicates, extractWheelDelta, top-anchor spacer height (with Cindy-style MIN_VISIBLE_REPLY_OPENING_PX guard), Orca/T3-Code unchanged-extent upward scroll & non-wheel bottom re-arm predicates, reading-position restore target, active-turn index lookup, jump-to-bottom pill hysteresis, and createProgrammaticScrollGuard
+ * [OUTPUT]: 按转写范围和播放位置计算跟随行。exports wheel/drag unpin & repin predicates, extractWheelDelta, resolveTranscriptFollowTarget, top-anchor spacer height (with Cindy-style MIN_VISIBLE_REPLY_OPENING_PX guard), Orca/T3-Code unchanged-extent upward scroll & non-wheel bottom re-arm predicates, reading-position restore target, active-turn index lookup, jump-to-bottom pill hysteresis, and createProgrammaticScrollGuard
  * [POS]: Shared scroll-follow intent controller used by MediaTranscriptBody and AI Q&A streams (Article, Book, Media)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -43,6 +43,44 @@ export function extractWheelDelta(
         ? e.deltaY
         : 0;
   return { deltaX: dx, deltaY: dy };
+}
+
+/**
+ * Resolves the transcript segment index that auto-follow should keep in view.
+ * - Prefers the exact active segment when inside a spoken line.
+ * - During normal completed playback in brief silence gaps, returns -1 so scrolling stays calm.
+ * - During live transcription or explicit "回到当前句" (`forceNearest`), tracks the latest segment
+ *   whose start <= currentTime (avoiding snapping back to index 0 when past the end), or waits (-1)
+ *   when playback precedes an out-of-order concurrent chunk starting >= 15s ahead.
+ */
+export function resolveTranscriptFollowTarget(args: {
+  segments: readonly { start: number; end: number }[];
+  activeIndex: number;
+  currentTime: number;
+  isTranscribing: boolean;
+  forceNearest?: boolean;
+}): number {
+  const { segments, activeIndex, currentTime, isTranscribing, forceNearest } = args;
+  if (segments.length === 0) return -1;
+  if (activeIndex >= 0 && activeIndex < segments.length) return activeIndex;
+  if (!isTranscribing && !forceNearest) return -1;
+
+  let lo = 0;
+  let hi = segments.length - 1;
+  let picked = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (segments[mid].start <= currentTime) {
+      picked = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (picked >= 0) return picked;
+  if (forceNearest) return 0;
+  if (isTranscribing && segments[0].start >= 15) return -1;
+  return 0;
 }
 
 /** Computes trailing bottom spacer height so a newly submitted user turn can sit at the top of the viewport without twitching during screen-1 streaming. */

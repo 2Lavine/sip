@@ -1,6 +1,6 @@
 /**
  * [INPUT]: AudioPlayer 离线窗口、字幕时间索引和中英句对。
- * [OUTPUT]: 核对问答听写。精读、卡片和导读并存时核对四个入口的导出字体。验证换位与专注往返不重开音频。覆盖跳句、校准、断句、开关、窄窗和译文流入。
+ * [OUTPUT]: 验证从等待首句到显示实时字幕。核对问答听写。精读、卡片和导读并存时核对四个入口的导出字体。验证换位与专注往返不重开音频。覆盖跳句、校准、断句、开关、窄窗和译文流入。
  * [POS]: 验证随听字幕与桌面字幕的内容和字体同步、浮窗控制、窄屏配色与窗口生命周期。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -433,4 +433,16 @@ test("媒体 PDF · 精读、导读、问答、字幕按各自偏好传递字体
   await app.press("id:study-format-pdf");
   await app.press("id:study-export");
   await check("字幕","PingFang SC/Georgia");
+});
+
+test("音频 · 实时转写等待期不显示抓词，首段到达后实时出字并支持跟屏与回到当前句", async () => {
+  using app = await launch("live");
+  await app.waitFor("id:transcription-craft-stage");
+  expect(app.shows("text:抓到的词")).toBe(false);
+  expect(app.shows("id:asr-notes-preview")).toBe(true);
+  await app.waitFor("id:subtitle-list");
+  await app.waitFor("text:实时转写中 · 已出 4 句（01:00 / 1:01:04）");
+  await app.waitFor("text:正在实时转写当前片段…");
+  await app.waitFor("text:正在实时转写后续片段，播放将自动跟随…");
+  await app.waitFor("id:subtitle-line-0");
 });

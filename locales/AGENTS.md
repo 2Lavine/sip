@@ -1,6 +1,7 @@
 # locales/
 > L2 | Parent: ../AGENTS.md
 
+liveAsr 提供实时转写进度与首段等待提示。
 shelfPlan 提供想读、书单、目录导入和微信关联的四语文案。
 highlight.deleteWithThoughtShort 提供笔记删除弹窗标题。
 syncV2 提供设备同步授权和口令备份文案。
