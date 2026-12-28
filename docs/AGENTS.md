@@ -1,7 +1,7 @@
 # docs/
 > L2 | Parent: ../AGENTS.md
 
-ASSISTANT-CONTEXT.md: 小歪的入口、推荐依据、分析确认、检索范围和保留时间。对照 Cindy 的摘要、历史检索、记忆回执与灯箱。说明数据边界和复验入口。
+ASSISTANT-CONTEXT.md: 小歪的入口、推荐依据、全文与摘录范围、分段调用次数、检索范围和保留时间。对照 Cindy 的摘要、历史检索、记忆回执与灯箱。说明数据边界和复验入口。
 READEST.md: 对照 Readest 文档和代码。区分各端已实现功能与后续验收。
 BOOK-PLUGINS.md: 说明默认双源、可选目录、检索范围与隐私。说明 OPDS 目录、插件清单、授权与测试。
 perf/: 记录 SQLite 合成数据基准。

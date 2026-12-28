@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 真实主界面，进程内会话和固定的候鸟示例。
- * [OUTPUT]: 模拟缺失摘录，记录协作请求，不改其他整机测试使用的会话索引。
+ * [OUTPUT]: 模拟全文、摘录与失败重试。记录提交和保存的 Markdown，不改其他整机测试使用的会话索引。
  * [POS]: 小歪原生窗口测试。模型回执仅在本地生成。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,10 +35,34 @@ sipApi.xiaowaiWatch = async input => {
 };
 sipApi.xiaowaiTeam = async input => {
   await Storage.setItem("analysis", input.question);
+  await Storage.setItem("payload", JSON.stringify(input));
+  if (input.action === "runArticle") {
+    if (await Storage.getItem("errorOnce")) {
+      await Storage.setItem("errorOnce", "");
+      throw new Error("XIAOWAI_NO_BODY");
+    }
+    const table = (name: string) => "| 观测年份 | 鸟种 |\n| --- | --- |\n| 2025 | " + name + " |";
+    return {
+      article: {chars:26009, parts:2},
+      answer: "## 结论\n\n- **候鸟**\n\n" + table("汇总鸟种"),
+      sources: ["[原文](sip://open/article/wetland)"],
+      workers: [
+        {personaId:"shiba-editor", name:"柴主编", answer:table("斑头雁")},
+        {personaId:"capybara-zen", name:"卡皮巴拉", answer:table("绿头鸭")},
+      ],
+    };
+  }
   return {
     answer: input.context === sample.quote ? "有原句依据" : "仅收到问题",
     workers: [{personaId:"shiba-editor",name:"柴主编",answer:"先看观测时间。"},
       {personaId:"capybara-zen",name:"卡皮巴拉",answer:"再看统计口径。"}],
   };
+};
+sipApi.appendAssistantTurn = async request => {
+  await Storage.setItem("saved", request.assistantContent);
+  return { ok:true, messages:[
+    {id:"user1", role:"user", content:request.userContent, createdAt:Date.now()},
+    {id:"answer1", role:"assistant", content:request.assistantContent, createdAt:Date.now()+1},
+  ] };
 };
 mount(() => <Window id="main" title="小歪"><SipShell /></Window>);

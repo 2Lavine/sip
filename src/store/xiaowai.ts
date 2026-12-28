@@ -1,6 +1,6 @@
 /**
  * [INPUT]: assistant 给出会话、提醒偏好与草稿守卫。sipApi 运行本地匹配和协作。
- * [OUTPUT]: 小歪独立入口、线索、记忆控制和单任务生命周期。过期回执只丢弃。
+ * [OUTPUT]: 小歪独立入口、线索、记忆控制和单任务生命周期。全文重试沿用原编号与标题。丢弃过期回执。
  * [POS]: 与聊天流分离。离开页面仍继续，只有用户选择保留才写入当前对话。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -150,7 +150,9 @@ interface Task {
   sessionId: string;
   question: string;
   context: string;
+  article?: Pick<XiaowaiItem, "articleId" | "title">;
   stage: "working" | "synthesizing" | "ready" | "failed";
+  progress?: { part: number; parts: number };
   report?: XiaowaiReport;
   error?: string;
 }
@@ -166,13 +168,18 @@ export function cancelTeam() {
   taskNotice.set(false);
   if (busy) void sipApi.xiaowaiJob("cancel",old.jobId).catch(e => notify(String(e),"error"));
 }
+export function articleCoverage(report?: XiaowaiReport) {
+  const info = report?.article;
+  return info ? t("xiaowai.coverage", { chars: info.chars, parts: info.parts }) : "";
+}
+
 export async function saveTeam() {
   const current = task();
   if (!current?.report || current.sessionId !== assistantSessionId() || !inXiaowai() || assistantBusy() || switchingSession() || savingTask()) return;
   savingTask.set(true);
   try {
     const r = current.report;
-    const body = [r.answer, ...(r.sources ?? []), ...r.workers.map(w => "### " + w.name + "\n\n" + w.answer)].join("\n\n");
+    const body = [articleCoverage(r), r.answer, ...(r.sources ?? []), ...r.workers.map(w => "### " + w.name + "\n\n" + w.answer)].filter(Boolean).join("\n\n");
     if (await appendAssistantLocalTurn({sessionId: current.sessionId, userContent:current.question, assistantContent:body})) {
       task.set(null);
       taskNotice.set(false);
@@ -180,29 +187,40 @@ export async function saveTeam() {
   } finally { savingTask.set(false); }
 }
 
-export async function startTeam(question: string, context = "") {
+export async function startTeam(question: string, context = "", article?: Task["article"]) {
   if (!inXiaowai() || !question.trim() || teamBusy() || savingTask() || switchingSession() || assistantBusy()) return false;
   const jobId = "xw-" + Date.now() + "-" + (++serial);
-  const current: Task = { jobId, sessionId:assistantSessionId(), question:question.trim(), context, stage:"working" };
+  const current: Task = { jobId, sessionId:assistantSessionId(), question:question.trim(), context, article, stage:"working" };
   task.set(current);
   taskNotice.set(false);
   const alive = () => task()?.jobId === jobId;
   const timer = setInterval(() => {
     if (!alive() || task()?.stage !== "working") return;
     void sipApi.xiaowaiJob("status",jobId).then(s => {
-      if (alive() && teamBusy() && s.stage === "synthesizing") task.set({...current,stage:"synthesizing"});
+      const active = task();
+      if (active?.jobId !== jobId || active.stage !== "working") return;
+      if (s.stage === "synthesizing") task.set({...current, stage:"synthesizing"});
+      else if (s.part && s.parts && s.part > (active.progress?.part ?? 0)) {
+        task.set({...current, progress:{part:s.part, parts:s.parts}});
+      }
     }).catch(() => {});
   }, 1500);
   try {
     const model = resolvedAssistantModel();
     const override = model.source === "session" ? {providerId:model.providerId,model:model.model} : {};
-    const report = await sipApi.xiaowaiTeam({action:"run", ...override, sessionId:current.sessionId, jobId, question:current.question, context, language:resolvedUiLocale()});
+    const mode = article
+      ? { action:"runArticle" as const, articleId:article.articleId, articleTitle:article.title }
+      : { action:"run" as const };
+    const report = await sipApi.xiaowaiTeam({...mode, ...override, sessionId:current.sessionId, jobId, question:current.question, context, language:resolvedUiLocale()});
     if (!alive()) return false;
-    if (!report.answer?.trim() || !report.workers?.length) throw new Error(t("xiaowai.empty"));
+    if (!report.answer?.trim() || !report.workers?.length || (article && !report.article)) throw new Error(t("xiaowai.empty"));
     task.set({...current, stage:"ready",report});
     return true;
   } catch (e) {
-    if (alive()) task.set({...current,stage:"failed",error:String(e)});
+    const error = String(e);
+    const message = error.includes("XIAOWAI_NO_BODY") ? t("xiaowai.noBody")
+      : error.includes("XIAOWAI_TOO_LONG") ? t("xiaowai.tooLong") : error;
+    if (alive()) task.set({...current,stage:"failed",error:message});
     return false;
   } finally {
     clearInterval(timer);
