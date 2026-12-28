@@ -21,6 +21,8 @@
 		D81C463530DAF96600F4B97E /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = D81C462C30DAF96600F4B97E /* popup.html */; };
 		D81C463630DAF96600F4B97E /* chunks in Resources */ = {isa = PBXBuildFile; fileRef = D81C462D30DAF96600F4B97E /* chunks */; };
 		D81C463730DAF96600F4B97E /* yt-hook.js in Resources */ = {isa = PBXBuildFile; fileRef = D81C462E30DAF96600F4B97E /* yt-hook.js */; };
+		A1E4F9C201284B7D9E3A1101 /* x-hook.js in Resources */ = {isa = PBXBuildFile; fileRef = A1E4F9C201284B7D9E3A1102 /* x-hook.js */; };
+		A1E4F9C201284B7D9E3A1103 /* x-tools-licenses.txt in Resources */ = {isa = PBXBuildFile; fileRef = A1E4F9C201284B7D9E3A1104 /* x-tools-licenses.txt */; };
 		D81C463830DAF96600F4B97E /* content-scripts in Resources */ = {isa = PBXBuildFile; fileRef = D81C462F30DAF96600F4B97E /* content-scripts */; };
 		D81C463930DAF96600F4B97E /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = D81C463030DAF96600F4B97E /* manifest.json */; };
 		D81C463A30DAF96600F4B97E /* sidepanel.html in Resources */ = {isa = PBXBuildFile; fileRef = D81C463130DAF96600F4B97E /* sidepanel.html */; };
@@ -75,6 +77,8 @@
 		D81C462C30DAF96600F4B97E /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = "../../../.output/safari-mv2/popup.html"; sourceTree = "<group>"; };
 		D81C462D30DAF96600F4B97E /* chunks */ = {isa = PBXFileReference; lastKnownFileType = folder; name = chunks; path = "../../../.output/safari-mv2/chunks"; sourceTree = "<group>"; };
 		D81C462E30DAF96600F4B97E /* yt-hook.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "yt-hook.js"; path = "../../../.output/safari-mv2/yt-hook.js"; sourceTree = "<group>"; };
+		A1E4F9C201284B7D9E3A1102 /* x-hook.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "x-hook.js"; path = "../../../.output/safari-mv2/x-hook.js"; sourceTree = "<group>"; };
+		A1E4F9C201284B7D9E3A1104 /* x-tools-licenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "x-tools-licenses.txt"; path = "../../../.output/safari-mv2/x-tools-licenses.txt"; sourceTree = "<group>"; };
 		D81C462F30DAF96600F4B97E /* content-scripts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "content-scripts"; path = "../../../.output/safari-mv2/content-scripts"; sourceTree = "<group>"; };
 		D81C463030DAF96600F4B97E /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = "../../../.output/safari-mv2/manifest.json"; sourceTree = "<group>"; };
 		D81C463130DAF96600F4B97E /* sidepanel.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = sidepanel.html; path = "../../../.output/safari-mv2/sidepanel.html"; sourceTree = "<group>"; };
@@ -162,6 +166,8 @@
 				D81C462C30DAF96600F4B97E /* popup.html */,
 				D81C462D30DAF96600F4B97E /* chunks */,
 				D81C462E30DAF96600F4B97E /* yt-hook.js */,
+				A1E4F9C201284B7D9E3A1102 /* x-hook.js */,
+				A1E4F9C201284B7D9E3A1104 /* x-tools-licenses.txt */,
 				D81C462F30DAF96600F4B97E /* content-scripts */,
 				D81C463030DAF96600F4B97E /* manifest.json */,
 				D81C463130DAF96600F4B97E /* sidepanel.html */,
@@ -270,6 +276,8 @@
 			isa = PBXResourcesBuildPhase;
 			files = (
 				D81C463730DAF96600F4B97E /* yt-hook.js in Resources */,
+				A1E4F9C201284B7D9E3A1101 /* x-hook.js in Resources */,
+				A1E4F9C201284B7D9E3A1103 /* x-tools-licenses.txt in Resources */,
 				D81C463630DAF96600F4B97E /* chunks in Resources */,
 				D81C463430DAF96600F4B97E /* background.js in Resources */,
 				D81C463C30DAF96600F4B97E /* assets in Resources */,
