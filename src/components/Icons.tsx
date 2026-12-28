@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on Image/View from "nsh", Icon from "nsh-icon", appIcons.activeMark, and selected Lucide icon constants from "nsh-icon-lucide"
- * [OUTPUT]: 提供静音、分组上下移、侧栏排序图标（ArrowUpDown/ChevronsDownUp/GripVertical）和外观/主题（Monitor/Moon/Palette）图标。exports SipLogo (跟随本机选择的应用图标) and curated Lucide icons (zero sparkles icons)
+ * [OUTPUT]: ListChevronsUpDown 表示行距，ListMusic 表示播放队列。提供静音、分组上下移、侧栏排序图标（ArrowUpDown/ChevronsDownUp/GripVertical）和外观/主题（Monitor/Moon/Palette）图标。exports SipLogo (跟随本机选择的应用图标) and curated Lucide icons (zero sparkles icons)
  * [POS]: Centralized icon layer ensuring crisp, consistent vector iconography across Sip
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -68,6 +68,8 @@ import {
   LayoutGrid,
   LayoutList,
   Link2,
+  ListChevronsUpDown,
+  ListMusic,
   Mail,
   Maximize2,
   MessageCircle,
@@ -179,6 +181,8 @@ export {
   LayoutGrid,
   LayoutList,
   Link2,
+  ListChevronsUpDown,
+  ListMusic,
   Mail,
   Maximize2,
   MessageCircle,

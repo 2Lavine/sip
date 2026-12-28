@@ -1,13 +1,13 @@
 /**
- * [INPUT]: SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 响应专注与换栏。knowledge 按当前来源提供划线。wantsDerivedImage 识别读图后创作。输入框用当前会话标识隔离听写。companionPrefs.articleTabs 决定文章伴读栏的可选标签。inspectorTab 接收快捷键与笔记跳转。ReadingProgress 提供页脚与右侧位置。导出 PDF 取当前中文与英文阅读字体。articleImages 依据阅读主题调整原文字色。activity 记录 A4 导出与文件位置。globalShortcuts 显示本机组合键。desktopFiles 提供本机路径或文件操作文案。exportPdfHtml 生成 A4 排版和导出提示。外链正文统一通过 applyHydratedArticle 回填，保留阅读器收藏状态。空划线列表直接复用正文。ArticleFlow 提供标题、阅读估时和相邻文章。navigation 按文章 ID 接收当前阅读偏移。Scroll 与正文上报布局。SipShell 提供专注状态及切换操作。workspaceLayout 提供正文最小宽度。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。Popup 在根层显示菜单。SelectionBar 传递原始文章、上下文和选区起点。MarkdownNoteView 渲染多行 Markdown 批注。WordCard 提供选词与语境收藏。WalkView 提供漫步返回按钮。SipTooltip 提供自定义图标悬停提示。SIP_ACCENT 提供品牌橙。bilingual 分批翻译长文。articlePrefetch 按文章缓存成功译文，articleImages 提供文档内联图片归一化与全屏灯箱入口，AdaptiveMediaGrid 提供自适应自然比例画廊，SocialVideoPlayer 提供行内视频播放，HnReaderPane 提供 Hacker News 原文×速读×评论双核阅读。depends on nsh primitives (AudioPlayer, Clipboard, openUrl, Overlay), TextView/Input from "nsh/base", appStore, fonts, socialMeta (incl. formatDisplaySocialHandle), textHighlights, Icons, MediaCardDeckPanel, SipPixelFriend, ReadingType
- * [OUTPUT]: 文章纸色同时用于正文、进度条和字色检查。 从助理或扩展回看时，定位当前正文中的原句。恢复原句，保存选句，打开回顾并切换舒适版心。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
+ * [INPUT]: MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 响应专注与换栏。knowledge 按当前来源提供划线。wantsDerivedImage 识别读图后创作。输入框用当前会话标识隔离听写。companionPrefs.articleTabs 决定文章伴读栏的可选标签。inspectorTab 接收快捷键与笔记跳转。ReadingProgress 提供页脚与右侧位置。导出 PDF 取当前中文与英文阅读字体。articleImages 依据阅读主题调整原文字色。activity 记录 A4 导出与文件位置。globalShortcuts 显示本机组合键。desktopPlatform 决定本机文件定位文案。exportPdfHtml 生成 A4 排版和导出提示。外链正文统一通过 applyHydratedArticle 回填，保留阅读器收藏状态。空划线列表直接复用正文。ArticleFlow 提供标题、阅读估时和相邻文章。navigation 按文章 ID 接收当前阅读偏移。Scroll 与正文上报布局。SipShell 提供专注状态及切换操作。workspaceLayout 提供正文最小宽度。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。Popup 在根层显示菜单。SelectionBar 传递原始文章、上下文和选区起点。MarkdownNoteView 渲染多行 Markdown 批注。WordCard 提供选词与语境收藏。WalkView 提供漫步返回按钮。SipTooltip 提供自定义图标悬停提示。SIP_ACCENT 提供品牌橙。bilingual 分批翻译长文。articlePrefetch 按文章缓存成功译文，articleImages 提供文档内联图片归一化与全屏灯箱入口，AdaptiveMediaGrid 提供自适应自然比例画廊，SocialVideoPlayer 提供行内视频播放，HnReaderPane 提供 Hacker News 原文×速读×评论双核阅读。depends on nsh primitives (AudioPlayer, Clipboard, openUrl, Overlay), TextView/Input from "nsh/base", appStore, fonts, socialMeta (incl. formatDisplaySocialHandle), textHighlights, Icons, MediaCardDeckPanel, SipPixelFriend, ReadingType
+ * [OUTPUT]: 文章纸色同时用于正文、进度条和字色检查。 从助理或扩展回看时，定位当前正文中的原句。文末打开回顾。更多菜单切换舒适行宽与行距。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
  * [POS]: 信息流或正文加载时先显示骨架。加载结束仍未选文时显示阅读提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { SavedBookmark } from "./ActionMotion";
 import { highlightsForSource } from "../store/knowledge";
 import { formatGlobalShortcutLabel, resolveReadingFocusShortcut } from "../utils/globalShortcuts";
-import { desktopFiles } from "../utils/desktopFiles";
+import { desktopPlatform } from "../utils/desktopPlatform";
 import { createReadingPosition, ReadingProgress } from "./ReadingProgress";
 import { readingProgressMode } from "../store/readingProgress";
 import { ReadingReview } from "./ReadingReview";
@@ -15,7 +15,8 @@ import { articlePlace } from "../store/articlePlace";
 import { ArticleHeading, ArticleEnd } from "./ArticleFlow";
 import { noteReadingPosition } from "../store/navigation";
 import { sipWorkspaceMotion, sipButtonTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
-import { Popup, popupAnchor } from "./Popup";
+import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
+import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import {
   AudioPlayer,
   type Bounds,
@@ -299,6 +300,7 @@ import {
   Copy,
   Download,
   Ellipsis,
+  ListChevronsUpDown,
   ExternalLink,
   Feather,
   FileText,
@@ -402,7 +404,6 @@ export function ArticleReader(props: {
     relay.record(a.id,a.link,raw,fraction,exact);
   }
   function showReview(){
-    moreOpen.set(false);
     const raw=plainReading();
     const pos=Math.min(Math.max(0,currentArticleScrollY/Math.max(1,lastArticleScrollMaxY)),1);
     reviewOffset.set(selectedText()&&wordStart!==undefined?wordStart:Math.max(0,Math.min(raw.length-240,Math.floor(pos*raw.length))));
@@ -3022,7 +3023,7 @@ export function ArticleReader(props: {
               {/* Control 3: Overflow More Menu (Archive / Read / Copy / Open URL) */}
               <View ref={moreOpenAnchor.ref}
                 testID="article-more"
-                accessibilityLabel={fulltextLoadingArticleId() === art().id ? "正在抓取原文全文…" : "更多操作"}
+                accessibilityLabel={t(fulltextLoadingArticleId() === art().id ? "moreMenu.fetchBusy" : "moreMenu.article")}
                 onPress={() => {
                   typoOpen.set(false);
                   moreOpen.update((v) => !v);
@@ -3030,7 +3031,7 @@ export function ArticleReader(props: {
                 role="button"
                 tooltip={
                   <SipTooltip
-                    label={() => (fulltextLoadingArticleId() === art().id ? "正在抓取原文全文…" : "更多操作")}
+                    label={() => (t(fulltextLoadingArticleId() === art().id ? "moreMenu.fetchBusy" : "moreMenu.article"))}
                     disabled={moreOpen}
                   />
                 }
@@ -3126,92 +3127,38 @@ export function ArticleReader(props: {
       {/* Self-Evident Overflow Actions Menu */}
       <If when={moreOpen() && Boolean(activeArticle())}>
         <Popup anchor={moreOpenAnchor} close={()=>moreOpen.set(false)}>
-          <View
-            class="rounded-xl border border-border bg-card p-1.5 gap-0.5 shadow-lg"
-            style={{ width: 224 }}
-          >
-            <SipButton size="sm" variant="ghost" testID="article-recap" label={t("readerV2.review")} onPress={showReview}/>
-            <SipButton size="sm" variant="ghost" testID="article-measure" label={t(quietMeasure()?"readerV2.standard":"readerV2.comfort")}
-              onPress={()=>{moreOpen.set(false);quietMeasure.update(v=>!v)}}/>
+          <SipPopoverCard class="p-1.5 gap-0.5" style={{ width: 232 }}>
+            <MoreMenuItem icon={ListChevronsUpDown} testID="article-measure"
+              label={() => t(quietMeasure() ? "readerV2.standard" : "readerV2.comfort")}
+              onPress={() => { moreOpen.set(false); quietMeasure.update(v => !v); }}
+            />
             <If when={Boolean(articleSequence().next || articleSequence().more)}>
-              <View
+              <MoreMenuItem icon={ChevronRight} shortcut="E"
+                label={() => t(articleSequence().more ? "reader.retryNext" : "reader.finishNext")}
                 onPress={() => {
                   moreOpen.set(false);
                   void finishAndAdvance();
                 }}
-                role="button"
-                style={{ cursor: "pointer" }}
-                class="flex-row items-center justify-between rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              >
-                <View class="flex-row items-center gap-2">
-                  <Ico icon={ChevronRight} size={13} class="text-muted-foreground" />
-                  <Text class="text-[12px] text-foreground">{t(articleSequence().more ? "reader.retryNext" : "reader.finishNext")}</Text>
-                </View>
-                <Text class="text-[10px] font-mono text-muted-foreground">E</Text>
-              </View>
+              />
             </If>
-            <View
+            <MoreMenuItem icon={activeArticle()?.isRead ? Circle : CheckCircle2} testID="article-toggle-read"
+              label={() => t(activeArticle()?.isRead ? "moreMenu.unread" : "moreMenu.read")}
               onPress={() => {
                 moreOpen.set(false);
                 const art = activeArticle();
                 if (art) void toggleArticleRead(art);
               }}
-              role="button"
-              style={{ cursor: "pointer" }}
-              class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-            >
-              <Ico
-                icon={activeArticle()?.isRead ? Circle : CheckCircle2}
-                size={13}
-                class="text-muted-foreground"
-              />
-              <Text class="text-[12px] text-foreground">
-                {activeArticle()?.isRead ? "标为未读" : "标为已读"}
-              </Text>
-            </View>
-            <View class="my-1 border-t border-border" />
-            <If when={isWebArticleEligibleForFulltext(activeArticle())}>
-              <View
-                testID="article-menu-fetch-fulltext"
-                onPress={async () => {
-                  const art = activeArticle();
-                  if (!art || fulltextLoadingArticleId() === art.id) return;
-                  moreOpen.set(false);
-                  articleVersion.set("original");
-                  await hydrateArticleFulltext(art, { force: true });
-                }}
-                role="button"
-                style={{
-                  cursor: fulltextLoadingArticleId() === activeArticle()?.id ? "default" : "pointer",
-                }}
-                class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              >
-                <If
-                  when={fulltextLoadingArticleId() === activeArticle()?.id}
-                  else={<Ico icon={RefreshCw} size={13} class="text-muted-foreground" />}
-                >
-                  <SipSpinner size={13} color={SIP_ACCENT.mark} />
-                </If>
-                <Text class="text-[12px] text-foreground">
-                  {fulltextLoadingArticleId() === activeArticle()?.id
-                    ? "正在抓取原文全文…"
-                    : "抓取原文全文"}
-                </Text>
-              </View>
-            </If>
-            <View
+            />
+            <MoreMenuDivider />
+            <MoreMenuItem icon={Copy}
+              label={t("moreMenu.copy")}
               onPress={() => {
                 moreOpen.set(false);
                 copyCurrentMarkdown();
               }}
-              role="button"
-              style={{ cursor: "pointer" }}
-              class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-            >
-              <Ico icon={Copy} size={13} class="text-muted-foreground" />
-              <Text class="text-[12px] text-foreground">复制为 Markdown</Text>
-            </View>
-            <View
+            />
+            <MoreMenuItem icon={FileText} busy={exportingPdf}
+              label={() => t(exportingPdf() ? "moreMenu.pdfBusy" : "moreMenu.pdf")}
               onPress={async () => {
                 moreOpen.set(false);
                 const art = activeArticle();
@@ -3237,20 +3184,9 @@ export function ArticleReader(props: {
                   notify(pdfErrorMessage(e), "error");
                 }
               }}
-              role="button"
-              style={{ cursor: exportingPdf() ? "not-allowed" : "pointer" }}
-              class={
-                exportingPdf()
-                  ? "flex-row items-center gap-2 rounded-lg px-2.5 py-2 opacity-60"
-                  : "flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              }
-            >
-              <If when={exportingPdf()} else={<Ico icon={FileText} size={13} class="text-muted-foreground" />}>
-                <SipSpinner size={12} color={SIP_ACCENT.mark} trackColor="rgba(233,111,26,0.2)" />
-              </If>
-              <Text class="text-[12px] text-foreground">{exportingPdf() ? "正在导出 PDF…" : "导出为 A4 PDF"}</Text>
-            </View>
-            <View
+            />
+            <MoreMenuItem icon={BookOpen} busy={exportingEpub}
+              label={() => t(exportingEpub() ? "moreMenu.epubBusy" : "moreMenu.epub")}
               onPress={async () => {
                 moreOpen.set(false);
                 const art = activeArticle();
@@ -3288,20 +3224,9 @@ export function ArticleReader(props: {
                   exportingEpub.set(false);
                 }
               }}
-              role="button"
-              style={{ cursor: exportingEpub() ? "not-allowed" : "pointer" }}
-              class={
-                exportingEpub()
-                  ? "flex-row items-center gap-2 rounded-lg px-2.5 py-2 opacity-60"
-                  : "flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              }
-            >
-              <If when={exportingEpub()} else={<Ico icon={BookOpen} size={13} class="text-muted-foreground" />}>
-                <SipSpinner size={12} color={SIP_ACCENT.mark} trackColor="rgba(233,111,26,0.2)" />
-              </If>
-              <Text class="text-[12px] text-foreground">{exportingEpub() ? "正在导出 EPUB…" : "导出为 EPUB 电子书"}</Text>
-            </View>
-            <View
+            />
+            <MoreMenuItem icon={Send} busy={sendingEpubKindle}
+              label={() => t(sendingEpubKindle() ? "moreMenu.kindleBusy" : "moreMenu.kindle")}
               onPress={async () => {
                 moreOpen.set(false);
                 const art = activeArticle();
@@ -3334,20 +3259,45 @@ export function ArticleReader(props: {
                   sendingEpubKindle.set(false);
                 }
               }}
-              role="button"
-              style={{ cursor: sendingEpubKindle() ? "not-allowed" : "pointer" }}
-              class={
-                sendingEpubKindle()
-                  ? "flex-row items-center gap-2 rounded-lg px-2.5 py-2 opacity-60"
-                  : "flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              }
-            >
-              <If when={sendingEpubKindle()} else={<Ico icon={Send} size={13} class="text-muted-foreground" />}>
-                <SipSpinner size={12} color={SIP_ACCENT.mark} trackColor="rgba(233,111,26,0.2)" />
-              </If>
-              <Text class="text-[12px] text-foreground">{sendingEpubKindle() ? "正在推送 Kindle…" : "发送到 Kindle（EPUB）"}</Text>
-            </View>
-            <View
+            />
+            <MoreMenuDivider />
+            <If when={isWebArticleEligibleForFulltext(activeArticle())}>
+              <MoreMenuItem icon={RefreshCw} testID="article-menu-fetch-fulltext" busy={() => fulltextLoadingArticleId() === activeArticle()?.id}
+                label={() => t(fulltextLoadingArticleId() === activeArticle()?.id ? "moreMenu.fetchBusy" : "moreMenu.fetch")}
+                onPress={async () => {
+                  const art = activeArticle();
+                  if (!art || fulltextLoadingArticleId() === art.id) return;
+                  moreOpen.set(false);
+                  articleVersion.set("original");
+                  await hydrateArticleFulltext(art, { force: true });
+                }}
+              />
+            </If>
+            <If when={activeArticle()?.origin === "x_bookmark"}>
+              <MoreMenuItem icon={Link2} busy={enrichingXLink}
+                label={() => t(enrichingXLink() ? "moreMenu.linkBusy" : "moreMenu.link")}
+                onPress={async () => {
+                  const art = activeArticle();
+                  if (!art || enrichingXLink()) return;
+                  const targetId = art.id;
+                  enrichingXLink.set(true);
+                  try {
+                    const res = await sipApi.enrichXBookmarkLink(targetId);
+                    if (res.article) {
+                      applyHydratedArticle(res.article);
+                    }
+                    moreOpen.set(false);
+                    notify(`已抓取关联外链全文并离线归档：${res.pageTitle}`);
+                  } catch (e) {
+                    notify(`外链抓取失败：${String(e)}`, "error");
+                  } finally {
+                    enrichingXLink.set(false);
+                  }
+                }}
+              />
+            </If>
+            <MoreMenuItem icon={Download} busy={archivingOffline} testID="article-offline"
+              label={() => t(archivingOffline() ? "moreMenu.saving" : offlineArchiveUrl() ? "moreMenu.snapshot" : "moreMenu.archive")}
               onPress={async () => {
                 const art = activeArticle();
                 if (!art || archivingOffline()) return;
@@ -3377,113 +3327,39 @@ export function ArticleReader(props: {
                   archivingOffline.set(false);
                 }
               }}
-              role="button"
-              style={{ cursor: archivingOffline() ? "default" : "pointer" }}
-              class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-            >
-              <If
-                when={archivingOffline()}
-                else={<Ico icon={Download} size={13} class="text-muted-foreground" />}
-              >
-                <SipSpinner size={13} color={SIP_ACCENT.mark} />
-              </If>
-              <Text class="text-[12px] text-foreground">
-                {archivingOffline()
-                  ? "正在生成离线快照…"
-                  : offlineArchiveUrl()
-                    ? "打开离线永久快照"
-                    : "永久离线归档（防死链）"}
-              </Text>
-            </View>
-            <If when={activeArticle()?.origin === "x_bookmark"}>
-              <View
-                onPress={async () => {
-                  const art = activeArticle();
-                  if (!art || enrichingXLink()) return;
-                  const targetId = art.id;
-                  enrichingXLink.set(true);
-                  try {
-                    const res = await sipApi.enrichXBookmarkLink(targetId);
-                    if (res.article) {
-                      applyHydratedArticle(res.article);
-                    }
-                    moreOpen.set(false);
-                    notify(`已抓取关联外链全文并离线归档：${res.pageTitle}`);
-                  } catch (e) {
-                    notify(`外链抓取失败：${String(e)}`, "error");
-                  } finally {
-                    enrichingXLink.set(false);
-                  }
-                }}
-                role="button"
-                style={{ cursor: enrichingXLink() ? "default" : "pointer" }}
-                class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              >
-                <If
-                  when={enrichingXLink()}
-                  else={<Ico icon={Link2} size={13} class="text-muted-foreground" />}
-                >
-                  <SipSpinner size={13} color={SIP_ACCENT.mark} />
-                </If>
-                <Text class="text-[12px] text-foreground">
-                  {enrichingXLink() ? "正在抓取外链全文…" : "抓取关联外链全文并归档"}
-                </Text>
-              </View>
-            </If>
+            />
             <If when={activeArticle()?.origin === "obsidian" && Boolean(activeArticle()?.localPath)}>
-              <View
+              <MoreMenuItem icon={FolderOpen}
+                label={() => t(desktopPlatform === "macos" ? "moreMenu.finder" : desktopPlatform === "windows" ? "moreMenu.explorer" : "moreMenu.file")}
                 onPress={() => {
                   moreOpen.set(false);
                   const path = activeArticle()?.localPath;
                   if (path) void sipApi.revealPath(path);
                 }}
-                role="button"
-                style={{ cursor: "pointer" }}
-                class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              >
-                <Ico icon={FolderOpen} size={13} class="text-muted-foreground" />
-                <Text class="text-[12px] text-foreground">{desktopFiles.reveal}文件</Text>
-              </View>
+              />
             </If>
             <If when={Boolean(activeArticle()?.link)}>
-              <View
+              <MoreMenuItem icon={ExternalLink}
+                label={t("moreMenu.original")}
                 onPress={() => {
                   moreOpen.set(false);
                   const url = activeArticle()?.link;
                   if (url) void openUrl(url);
                 }}
-                role="button"
-                style={{ cursor: "pointer" }}
-                class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              >
-                <Ico icon={ExternalLink} size={13} class="text-muted-foreground" />
-                <Text class="text-[12px] text-foreground">在浏览器打开原文</Text>
-              </View>
+              />
             </If>
             <If when={!previewSession() && Boolean(activeArticle())}>
-              <View class="my-1 border-t border-border" />
-              <View
-                testID="article-menu-delete"
+              <MoreMenuDivider />
+              <MoreMenuItem icon={Trash2} danger testID="article-menu-delete"
+                label={() => t(activeArticle()?.origin === "x_bookmark" ? "moreMenu.removeX" : activeArticle()?.origin === "obsidian" ? "moreMenu.deleteFile" : "moreMenu.delete")}
                 onPress={() => {
                   const art = activeArticle();
                   moreOpen.set(false);
                   if (art) requestDeleteArticle(art);
                 }}
-                role="button"
-                style={{ cursor: "pointer" }}
-                class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-              >
-                <Ico icon={Trash2} size={13} class="text-[#DC2626]" />
-                <Text class="text-[12px] text-[#DC2626] dark:text-[#F87171]">
-                  {activeArticle()?.origin === "x_bookmark"
-                    ? "移除 / 取消 X 书签…"
-                    : activeArticle()?.origin === "obsidian"
-                      ? "删除文章…"
-                      : "删除文章"}
-                </Text>
-              </View>
+              />
             </If>
-          </View>
+          </SipPopoverCard>
         </Popup>
       </If>
 
