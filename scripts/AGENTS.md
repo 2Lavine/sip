@@ -29,12 +29,12 @@ test-video-pair.py: 用合成片检验时基换算、缺声与变调。验证静
 ci_dispatch.py: 从主干 Git 树确定下个补丁。记录两端任务编号。初次查询缺字段时只重读原编号。只取消过时的自动候选。
 ci_runner.py: 更新时等待旧服务退出并复核登录服务。客户端只接收所有者的主干回执。临时读取失败按原编号重试。隔离测试与打包副本。备包与人工公开互斥。
 ci_candidate.py: 主干回归覆盖排队与安装拦截。主干测试与预备包共用一个独占时段。构建前对齐 NSH 依赖。同一提交并行测试和打包。NSH 同时运行四个测试文件。仅允许测试目录的本机助手。按四语离线说明生成候选。通过验收后才委托 release.sh 预传。
-ci_verify.py: 核验三端任务、版本、架构、签名、公证和文件清单。复验签名缓存与已分发基准。
-verify-update.rs: 用客户端实际依赖选择并还原差分。ci_verify.py 比对完整签名归档。
+ci_verify.py: 核对上版 Windows ZIP 与更新源。对照完整包检查差分还原的文件。核验三端任务、版本、架构、签名、公证和文件清单。复验签名缓存与已分发基准。
+verify-update.rs: Windows ZIP 和 Mac 归档用客户端实际依赖选择并还原差分。ci_verify.py 比对完整签名归档。
 ci_draft.py: 记录私有草稿编号与摘要。只刷新自有的同版草稿。明确发版后同时写入版本标签和提交。核对后登记正式草稿。
 test-ci-dispatch.py: 覆盖延迟填充的任务标题、派发身份、提交变化、版本递增、跳过和取消范围。
 test-ci-runner.py: 验证旧服务卸载与新服务注册。模拟网络失败、主干与压缩回执。验证来源、过时任务、复验、互斥与中断保护。
-test-ci-candidate.py: 验证测试工具目录隔离、全量回归并发数、测试与打包并行、失败隔离、四语文案与候选一致。
+test-ci-candidate.py: 验证 Windows 基准、更新条目、公钥和还原文件。验证测试工具目录隔离、全量回归并发数、测试与打包并行、失败隔离、四语文案与候选一致。
 test-ci-draft.py: 验证修改目标提交时保留版本标签。模拟预传、同版刷新、拒绝手工改动和最终清单上传顺序。全程离线。
 macos_cli.py: 核验签名后的宿主和启动器架构。通过软链接测试版本、错误码、独立书库、MCP 工具去重、连续请求与解码。
 macos_safari.py: 隔离构建 Safari 扩展。校验双架构、宿主、版本与网页清单。
@@ -50,8 +50,8 @@ test-desktop-release.py: 拒绝错误的内置 Safari 标识或版本。核对�
 test-sync-release.py: 检查 Homebrew 两种架构和工作流范围。检查仓库 README 只含一组 AppImage 标记。覆盖完整版、热更新、缺件与中英文 AppImage 校验。测试清单原文、线上大小、完整包、热更新、查询重试、分批上传、超时和新版本抢先发布。
 sync-release.py: --with-cask 同步 Sip 的 Homebrew 配方，复验双架构校验值。从完整正式版读取 AppImage。校验文件与安装包匹配时更新官网和 README。校验各平台 GitHub 产物。仅对短暂读取错误重试。SIP_WAIT_FOR_DESKTOP=1 时等齐安装包与校验文件。并发校验官网五个入口，再提交 README。
 notarized_cache.py: 核对应用权限、签名摘要、归档和镜像。复验票据与镜像内应用后恢复双架构产物。
-manifest-cache.mjs: 复验 NSH 0.11.1 清单和热更新签名。比对代码、说明、归档与差分基准。只移交同一快照。
-release.sh: Safari 扩展变更仅允许整包更新。每个架构先移除旧启动程序，让 Cargo 核对版本。应用打包使用所选工具链的 LLVM。构建前对齐 NSH 依赖。--stage-ci 只预传。--from-ci 复验原文件后公开并同步渠道。清单支持简中、繁中、英文和日文说明。全平台正式发布附带已验证的 AppImage。向 Rust 构建传递目标应用版本。全平台模式并行构建三端。Mac 串行编译两种架构。由 macos_sign.py 统一签名。权限变化拦截 OTA。并行公证、制镜与生成差分。全部通过后移交清单。--prepare 只准备候选包。--resume-draft 仅续传原草稿。并发校验线上下载。演练用临时 nsh.json 核对目标版本。按暂存目录大小加 128 MiB 生成 HFS+ 镜像。双轨双频道发版脚本（`ota`/`app` × `stable`/`beta`）：`ota` 模式内置 `git diff` 原生层改动护栏（`--force-ota` 可覆写）；`app` 模式生成剥离本地符号 (`strip -x`)、Developer ID 签名并经 Apple notarization 公证装订的双架构应用与 DMG、zstd 差分补丁、多语言 `--notes-en`/`--notes-zh-tw`、签名 `latest.json(.sig)`，上传后自动执行线上 HTTP 200 与 `content-length` 逐字节验真，正式版完成后同步官网与 README。仅发布时执行。
+manifest-cache.mjs: 全平台缓存复用前校验 Windows ZIP 与差分。复验 NSH 0.11.1 清单和热更新签名。比对代码、说明、归档与差分基准。只移交同一快照。
+release.sh: 全平台候选收齐 Windows ZIP 后生成差分和签名清单。Safari 扩展变更仅允许整包更新。每个架构先移除旧启动程序，让 Cargo 核对版本。应用打包使用所选工具链的 LLVM。构建前对齐 NSH 依赖。--stage-ci 只预传。--from-ci 复验原文件后公开并同步渠道。清单支持简中、繁中、英文和日文说明。全平台正式发布附带已验证的 AppImage。向 Rust 构建传递目标应用版本。全平台模式并行构建三端。Mac 串行编译两种架构。由 macos_sign.py 统一签名。权限变化拦截 OTA。并行公证、制镜与生成差分。全部通过后移交清单。--prepare 只准备候选包。--resume-draft 仅续传原草稿。并发校验线上下载。演练用临时 nsh.json 核对目标版本。按暂存目录大小加 128 MiB 生成 HFS+ 镜像。双轨双频道发版脚本（`ota`/`app` × `stable`/`beta`）：`ota` 模式内置 `git diff` 原生层改动护栏（`--force-ota` 可覆写）；`app` 模式生成剥离本地符号 (`strip -x`)、Developer ID 签名并经 Apple notarization 公证装订的双架构应用与 DMG、zstd 差分补丁、多语言 `--notes-en`/`--notes-zh-tw`、签名 `latest.json(.sig)`，上传后自动执行线上 HTTP 200 与 `content-length` 逐字节验真，正式版完成后同步官网与 README。仅发布时执行。
 pack-hackerbooks.py: `--verify-sample` 在内存重建六本示例，不写文件。将站点数据转换为内置快照（支持 `--slim` / `--slim-existing` 仅保留全量目录与榜单，封面与单本详情首次浏览按需缓存）。更新时运行 python3 scripts/pack-hackerbooks.py ../hackerbook/site。
 pack-dict.py: 将 `en.json` 编译为 `WITHOUT ROWID` 只读 SQLite 索引并 gzip 压缩为 `en.sqlite.gz`。
 check-sip-guards.mjs: 用 Cargo 离线确认导读依赖跨平台。校验 `nsh.json` 跨平台应用图标分离及留白/满画布尺寸规范（PM-006）。自动化工程与设计守卫脚本（校验设置搜索索引全覆盖、禁用 AI 星星图标、禁用左竖线装饰、禁用原生弹窗、最小字号下限、`font-mono`/`tabular-nums` 分离，以及 Rust/TS `SipSettings` 字段漂移守卫）。

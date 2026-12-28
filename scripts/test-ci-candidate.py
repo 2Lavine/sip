@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 [INPUT]: 独立测试目录、合成四语词典和模拟的构建回执。
-[OUTPUT]: 验证本机助手隔离、引擎并发、全量测试、失败隔离、四语说明、验收记录与只读复核。
+[OUTPUT]: 检查 Windows 正式版基准、清单与还原的文件。验证本机助手隔离、引擎并发、全量测试、失败隔离、四语说明、验收记录与只读复核。
 [POS]: 不调用打包器、签名服务或 GitHub。配合 test-ci-draft.py 覆盖预传前的本机流程。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -9,9 +9,11 @@ import io
 import json
 from contextlib import redirect_stdout
 from pathlib import Path
+import tarfile
 import tempfile
 from threading import Barrier
 import unittest
+import zipfile
 from unittest.mock import Mock, patch
 
 import ci_candidate as ci
@@ -41,6 +43,80 @@ class Candidate(unittest.TestCase):
             obj = patch.object(module, key, value)
             obj.start()
             self.addCleanup(obj.stop)
+
+    def test_windows_base_must_match_public_asset(self):
+        path = self.base / "Sip-0.5.7-windows-x86_64.zip"
+        path.write_bytes(b"published")
+        size, digest = ci_verify.signature(path)
+        live = dict(tag_name="v0.5.7", draft=False, prerelease=False, assets=[])
+        with patch.object(ci_verify, "github", return_value=live):
+            self.assertIsNone(ci_verify.windows_base(self.base, "0.5.7"))
+            live["assets"].append(dict(state="uploaded", name=path.name, size=size, digest=digest))
+            self.assertEqual(ci_verify.windows_base(self.base, "0.5.7"), path)
+            path.write_bytes(b"tampered!")
+            with self.assertRaisesRegex(ValueError, "基准"):
+                ci_verify.windows_base(self.base, "0.5.7")
+            live["draft"] = True
+            with self.assertRaisesRegex(ValueError, "正式版"):
+                ci_verify.windows_base(self.base, "0.5.7")
+
+    def test_windows_compare_restored_rejects_wrong_missing_or_extra_files(self):
+        candidate, result = self.base / "Sip.zip", self.base / "restored.tar"
+        files = [("Sip/", b""), ("Sip/Sip.exe", b"new")]
+        with zipfile.ZipFile(candidate, "w") as archive:
+            for name, data in files:
+                archive.writestr(name, data)
+
+        def compare(entries):
+            with tarfile.open(result, "w") as output:
+                for name, data in entries:
+                    entry = tarfile.TarInfo(name)
+                    entry.type = tarfile.DIRTYPE if name.endswith("/") else tarfile.REGTYPE
+                    entry.size = len(data)
+                    output.addfile(entry, io.BytesIO(data))
+            ci_verify.compare_windows_files(result, candidate)
+
+        compare(files)
+        for invalid in (files[:1], files + files, files + [("extra", b"x")],
+                        files[:1] + [("Sip/Sip.exe", b"old")]):
+            with self.assertRaises(ValueError):
+                compare(invalid)
+
+    def test_windows_update_requires_exact_zip_and_embedded_source(self):
+        version = "0.5.9"
+        name = f"Sip-{version}-windows-x86_64.zip"
+        app = json.loads((ci_verify.ROOT / "nsh.json").read_bytes())
+        config = dict(version=version, github=ci_verify.REPO, id=app["id"],
+                      publicKey=app["updater"]["publicKey"])
+        for key in (config["publicKey"], "other"):
+            with zipfile.ZipFile(self.base / name, "w") as archive:
+                archive.writestr("Sip/nsh/assets/nsh-updater.json", json.dumps(dict(config, publicKey=key)))
+            size, digest = ci_verify.signature(self.base / name)
+            files = {name: [size, digest]}
+            item = dict(size=size, sha256=digest.split(":")[1],
+                        url=f"https://github.com/{ci_verify.REPO}/releases/download/v{version}/{name}")
+
+            def check(entry):
+                ci_verify.windows_update(self.base, version, {"windows-x86_64": entry}, files)
+
+            if key == "other":
+                with self.assertRaisesRegex(ValueError, "公钥"):
+                    check(item)
+                continue
+            check(item)
+            previous = app["version"]
+            patch_name = f"Sip-{version}-windows-x86_64.from-{previous}.patch"
+            files[patch_name] = [10, "sha256:" + "a" * 64]
+            delta = {"from": previous, "url": item["url"].replace(name, patch_name),
+                     "size": 10, "sha256": "a" * 64}
+            check(dict(item, deltas=[delta]))
+            for changed in ({"from": "0.0.1"}, {"size": 11}, {"sha256": "b" * 64}, {"url": item["url"]}):
+                with self.assertRaisesRegex(ValueError, "差分"):
+                    check(dict(item, deltas=[delta | changed]))
+            for bad in ({}, dict(item, url="https://example.org"), dict(item, size=size+1),
+                        dict(item, sha256="0"*64), dict(item, deltas=[{}])):
+                with self.assertRaisesRegex(ValueError, "ZIP"):
+                    check(bad)
 
     def test_notes_follow_the_order_in_the_app(self):
         first = self.base / "src/utils/whatsNew.ts"
