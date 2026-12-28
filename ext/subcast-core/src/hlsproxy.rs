@@ -1,3 +1,7 @@
+//! [INPUT]: YouTube 播放列表、音轨标签及本机代理请求。
+//! [OUTPUT]: 改写媒体地址，优先保留原声。无视频变体时回退原清单。
+//! [POS]: subcast-core 的 HLS 与音视频回环代理。
+//! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! A loopback proxy for YouTube's HLS streams, for WebViews that can't play HLS natively (WebView2, most
 //! WebKitGTK). hls.js can play them, but YouTube's playlists and segments carry no CORS header, so the WebView
 //! won't let it read them. The proxy fetches them with the app's network settings, adds the header, and rewrites
@@ -649,7 +653,6 @@ pub fn original_audio_only(playlist: &str) -> String {
                 .copied()
                 .find(|l| attr(l, "DEFAULT") == Some("YES") && !is_dubbed_audio_media(l))
         })
-        .or_else(|| audio.iter().copied().find(|l| attr(l, "DEFAULT") == Some("YES")))
         .or_else(|| {
             has_dubbed
                 .then(|| audio.iter().copied().find(|l| !is_dubbed_audio_media(l)))
@@ -735,6 +738,12 @@ pub fn original_audio_only(playlist: &str) -> String {
             }
         }
         out.push((*l).to_string());
+    }
+    // 原声组有时没有对应的视频流。保留可播放的输入清单。
+    if !out.iter().any(|line| line.starts_with("#EXT-X-STREAM-INF:"))
+        && lines.iter().any(|line| line.starts_with("#EXT-X-STREAM-INF:"))
+    {
+        return playlist.to_string();
     }
     let mut s = out.join("\n");
     if playlist.ends_with('\n') { s.push('\n'); }
@@ -1291,6 +1300,30 @@ https://m/v/en-720.m3u8\n";
         // Safety: if a manifest only contains dubbed-auto tracks, never strip all audio.
         let dubbed_only = "#EXTM3U\n#EXT-X-MEDIA:URI=\"https://m/a/fr.m3u8\",TYPE=AUDIO,GROUP-ID=\"234\",LANGUAGE=\"fr\",NAME=\"Français - dubbed-auto\",DEFAULT=NO,AUTOSELECT=YES\n#EXT-X-STREAM-INF:BANDWIDTH=2400000,AUDIO=\"234\"\nhttps://m/v/720.m3u8\n";
         assert_eq!(original_audio_only(dubbed_only), dubbed_only);
+    }
+
+    #[test]
+    fn prefer_unmarked_audio_over_explicit_default_dub() {
+        let input = r#"#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="fr",NAME="French dubbed-auto",URI="fr.m3u8",DEFAULT=YES,AUTOSELECT=YES
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8",DEFAULT=NO,AUTOSELECT=YES
+#EXT-X-STREAM-INF:BANDWIDTH=100000,AUDIO="a"
+v.m3u8
+"#;
+        let out = original_audio_only(input);
+        assert!(out.contains("en.m3u8") && out.contains("DEFAULT=YES"));
+        assert!(!out.contains("fr.m3u8"));
+    }
+
+    #[test]
+    fn preserve_master_if_no_stream_uses_original_group() {
+        let input = r#"#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="英语",YT-EXT-XTAGS="ChEKBWFjb250EghvcmlnaW5hbAoNCgRsYW5nEgVlbi1VUw",URI="en.m3u8",DEFAULT=NO
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="b",LANGUAGE="fr",NAME="French dubbed-auto",URI="fr.m3u8",DEFAULT=YES
+#EXT-X-STREAM-INF:BANDWIDTH=100000,AUDIO="b"
+v.m3u8
+"#;
+        assert_eq!(original_audio_only(input), input);
     }
 
     #[test]

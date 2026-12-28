@@ -1,5 +1,5 @@
 /**
- * [INPUT]: APP_VERSION 提供实际构建版本。Linux 端额外检查本机 GStreamer 编解码器与 HLS 插件可用性。depends on state::SipState, book_webdav::load_config, mcp_server::get_mcp_info, capabilities::all_capabilities, subcast_core::{net::effective_proxy, settings}, assets/assets-manifest.json
+ * [INPUT]: APP_VERSION 提供实际构建版本。Linux 端区分 GStreamer 元件列表与插件文件探测。depends on state::SipState, book_webdav::load_config, mcp_server::get_mcp_info, capabilities::all_capabilities, subcast_core::{net::effective_proxy, settings}, assets/assets-manifest.json
  * [OUTPUT]: MCP 明细只汇总本次进程的匿名计数。exports SipErrorCode, DiagnosticCheck, DiagnosticsReport, LinuxGstreamerProbe, evaluate_linux_gstreamer_codecs, verify_embedded_asset_manifest, run_diagnostics, format_diagnostics_markdown
  * [POS]: Structured error taxonomy and zero-leak local doctor diagnostics for Sip (DB, bundled assets manifest, MCP server, sync, AI readiness, network proxy, and Linux GStreamer codecs)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -245,11 +245,11 @@ pub fn evaluate_linux_gstreamer_codecs(probe: &LinuxGstreamerProbe) -> Diagnosti
         };
     }
 
-    let vaapi_suffix = if probe.vaapi_available { " · 支持 VA-API 硬解" } else { "" };
+    let vaapi_suffix = if probe.vaapi_available { " · 检测到 VA-API 插件" } else { "" };
     let detail = if probe.inspector_available {
         "WebKitGTK 播放所需的核心 GStreamer 编解码与 HLS 插件已就绪。".into()
     } else {
-        "未安装 gst-inspect-1.0，已通过系统 GStreamer 插件目录确认核心编解码与 HLS 插件就绪。".into()
+        "未取得 gst-inspect-1.0 的检测结果。在插件目录找到了对应文件，请用实际播放确认解码是否正常。".into()
     };
     DiagnosticCheck {
         id: "media_codecs".into(),
@@ -669,6 +669,8 @@ Total count: 4 plugins
         let check = evaluate_linux_gstreamer_codecs(&probe);
         assert_eq!(check.status, "ok");
         assert!(check.detail.contains("插件目录"));
+        assert!(check.detail.contains("实际播放"));
+        assert!(!check.summary.contains("支持 VA-API 硬解"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! [INPUT]: depends on crate::model::{Segment, WordTiming}, crate::net, crate::vad, crate::wordalign, and local whisper/CrispASR binaries
-//! [OUTPUT]: provides local ASR model catalog (skipping macOS TCC-protected dirs and container symlinks), download/install helpers (reusing recent system yt-dlp without blocking first playback while warming managed copy in background), audio decoding, whisper worker, and CrispASR streaming transcription
+//! [OUTPUT]: provides local ASR model catalog (skipping macOS TCC-protected dirs and container symlinks), download/install helpers (reusing system yt-dlp released within 180 days with a shared probe deadline without blocking first playback while warming managed copy in background), audio decoding, whisper worker, and CrispASR streaming transcription
 //! [POS]: 本地语音引擎。为 video_download 提供下载器环境，保留旧接口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //!
@@ -624,7 +624,7 @@ fn parse_ytdlp_release_date(ver: &str) -> Option<chrono::NaiveDate> {
 
 fn is_recent_ytdlp_version(ver: &str, today: chrono::NaiveDate) -> bool {
     parse_ytdlp_release_date(ver)
-        .is_some_and(|date| (today - date).num_days() <= SYSTEM_YTDLP_MAX_AGE_DAYS)
+        .is_some_and(|date| (0..=SYSTEM_YTDLP_MAX_AGE_DAYS).contains(&(today - date).num_days()))
 }
 
 async fn ytdlp_version_with_timeout(bin: &Path, timeout: std::time::Duration) -> Option<String> {
@@ -639,12 +639,14 @@ async fn ytdlp_version_with_timeout(bin: &Path, timeout: std::time::Duration) ->
 async fn recent_system_ytdlp_in(dirs: &[PathBuf], today: chrono::NaiveDate) -> Option<PathBuf> {
     let mut seen = std::collections::HashSet::new();
     let name = exe("yt-dlp");
+    let deadline = tokio::time::Instant::now() + SYSTEM_YTDLP_VERSION_TIMEOUT;
     for dir in dirs {
         let candidate = dir.join(&name);
         if !candidate.is_file() || !seen.insert(candidate.clone()) {
             continue;
         }
-        if let Some(ver) = ytdlp_version_with_timeout(&candidate, SYSTEM_YTDLP_VERSION_TIMEOUT).await {
+        let remaining = deadline.checked_duration_since(tokio::time::Instant::now())?;
+        if let Some(ver) = ytdlp_version_with_timeout(&candidate, remaining).await {
             if is_recent_ytdlp_version(&ver, today) {
                 return Some(candidate);
             }
@@ -3384,12 +3386,34 @@ mod ytdlp_version_tests {
         assert!(super::is_recent_ytdlp_version("2026.12.12", today));
         assert!(super::is_recent_ytdlp_version("2026.11.22.232654", today));
         assert!(super::is_recent_ytdlp_version("2026.12.12-1", today));
+        assert!(!super::is_recent_ytdlp_version("2099.12.31", today));
         // Exact 180-day boundary is accepted; 181 days is stale.
         assert!(super::is_recent_ytdlp_version("2026.07.01", today));
         assert!(!super::is_recent_ytdlp_version("2026.06.30", today));
         assert!(!super::is_recent_ytdlp_version("2022.04.08", today));
         assert!(!super::is_recent_ytdlp_version("dev-snapshot", today));
         assert!(!super::is_recent_ytdlp_version("", today));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn recent_system_ytdlp_shares_one_probe_deadline() {
+        use std::os::unix::fs::PermissionsExt;
+
+        // 首个候选耗尽探测时间后，不能再启动第二个进程。
+        let root = tempfile::tempdir().unwrap();
+        let dirs = [root.path().join("slow"), root.path().join("next")];
+        for (dir, cmd) in dirs.iter().zip(["exec /bin/sleep 7", "echo 2026.12.28"]) {
+            std::fs::create_dir(dir).unwrap();
+            let file = dir.join("yt-dlp");
+            std::fs::write(&file, format!("#!/bin/sh\n: > \"$0.started\"\n{cmd}\n")).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        assert_eq!(super::recent_system_ytdlp_in(&dirs, today).await, None);
+        assert!(dirs[0].join("yt-dlp.started").exists());
+        assert!(!dirs[1].join("yt-dlp.started").exists());
     }
 
     #[cfg(unix)]

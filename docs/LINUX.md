@@ -1,6 +1,6 @@
 # Linux 运行依赖、视频硬解与稳定性指南
 
-> 本文档总结在 Linux（Wayland + Arch Linux / Ubuntu）上运行 Sip x64 预览版的实测经验、音视频解码依赖、老旧核显硬件解码调优、已知 `SIGSEGV` 规避方案，以及供上游参考的改进建议。
+> 本文档总结在 Linux（Wayland + Arch Linux / Ubuntu）上运行 Sip x64 预览版的实测经验、音视频解码依赖、老旧核显硬件解码调优、已知 `SIGSEGV` 规避方案，以及首播排查步骤。
 >
 > **实测验证环境**：Arch Linux (`x86_64`, Wayland / Hyprland, 2880×1800 @ 2x HiDPI)、Intel HD Graphics 4000 (Ivy Bridge, `i965` VA-API)、Mesa `26.3.1`、GTK `4.24.2`、WebKitGTK `2.54.3`、GStreamer `1.28.9`、Sip `v0.5.8` (`NSH 0.11.1`)。
 
@@ -91,7 +91,9 @@ done
 
 ---
 
-## 4. 推荐启动包装脚本与桌面入口
+## 4. 老款 Intel 核显的可选启动脚本与桌面入口
+
+仅在确认使用 i965 且 H.264 硬解可用后试用以下示例。它会禁用部分 VP9、AV1 解码器。其他设备先直接启动 Sip。如有异常，绕过脚本运行原程序。
 
 将环境参数放在独立的本机启动脚本中，后续手动升级 `Sip` 目录时无需重复修改：
 
@@ -135,12 +137,11 @@ Categories=Office;Education;Network;Utility;
 
 ---
 
-## 5. 供上游参考的 Linux 改进建议
+## 5. 首播排查
 
-1. **在 Linux 诊断项中增加 GStreamer 解码器自检**：在 `diagnostics.rs` 检测 `avdec_h264`/`vah264dec`、`avdec_aac`/`faad`、`hlsdemux2` 是否存在；缺失时在播放失败提示或诊断页给出发行版安装命令，避免用户长时间停在「正在解析高清视频流…」。
-2. **补全下载页与 CI 依赖文档**：在 Linux 下载指引中明确列出 `gstreamer1.0-libav` / `gstreamer1.0-plugins-bad` / `gstreamer1.0-plugins-ugly`（及 Arch 对应包），避免最小化发行版默认缺失编解码器。
-3. **优化首播 `yt-dlp` 冷启动体验**：当系统 `PATH` 已存在足够新的 `yt-dlp` 时可优先复用，或在首次后台拉取约 41 MB 自管 `yt-dlp` 时展示下载进度，避免弱网环境下首播等待约 1 分钟被误判为网络卡死。
-4. **YouTube 多语配音 HLS 兼容**：GStreamer `1.28.9` 的 `hlsdemux2` 在部分包含 20+ 条 `dubbed-auto` 音轨的 YouTube `hls_variant` 清单上会触发 `Internal data stream error`（`Returned segment stream time differs from current`）；若后续在 `hlsproxy` 转发清单时过滤非首选配音音轨，可进一步提升 Linux 原生 HLS 播放成功率。
+1. 在诊断页检查 H.264、AAC 和 HLS。缺少 `gst-inspect-1.0` 时，文件检查只能确认插件文件存在。请用实际播放验证解码。
+2. 首次播放 YouTube 视频时，Sip 优先尝试近 180 天发布的系统 `yt-dlp`。首次安装 JavaScript 运行时仍需等待下载。受管版下载在后台继续。
+3. 多音轨 HLS 会优先选择原声。过滤后若没有视频变体，Sip 保留原清单。
 
 ---
 
