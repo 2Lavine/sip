@@ -206,6 +206,15 @@ async fn put_gz_if_changed<T: Serialize>(
     own_hashes: &mut BTreeMap<String, String>,
     manifest_hashes: &mut BTreeMap<String, String>,
 ) -> Result<bool> {
+    // 设备时钟前进不算正文变化。避免两端反复上传同一份索引。
+    let mut content = serde_json::to_value(payload)?;
+    if let Some(fields) = content.as_object_mut() { fields.remove("updatedHlc"); }
+    let marker = format!("payload:{cache_key}");
+    let signature = sha256_hex(&serde_json::to_vec(&content)?);
+    if own_hashes.get(&marker) == Some(&signature) && own_hashes.contains_key(cache_key) {
+        return Ok(false);
+    }
+    own_hashes.insert(marker, signature);
     let gz = encode_json_gz(payload)?;
     let hash = sha256_hex(&gz);
     manifest_hashes.insert(cache_key.to_string(), hash.clone());
@@ -293,7 +302,9 @@ pub async fn run_sync_v2(
     let mut report = SyncV2Report::default();
 
     // Ensure v2 root layout exists before listing/writing.
-    ensure_v2_dirs(client, &device_id).await?;
+    if !own_hashes.contains_key("__manifest_written__") {
+        ensure_v2_dirs(client, &device_id).await?;
+    }
 
     // Discover remote devices under `_sip/v2/devices/`.
     let device_entries = client.propfind(V2_DEVICES_DIR, "1").await.unwrap_or_default();
@@ -341,7 +352,7 @@ pub async fn run_sync_v2(
         platform: desktop_platform().to_string(),
         updated_hlc: clock.last(),
         retired: false,
-        domain_hashes: own_hashes.clone(),
+        domain_hashes: own_hashes.iter().filter(|(k,_)| !k.contains(':') && !k.starts_with('_')).map(|(k,v)|(k.clone(),v.clone())).collect(),
         book_note_hashes: BTreeMap::new(),
     };
     let mut any_pushed = false;

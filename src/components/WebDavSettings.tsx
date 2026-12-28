@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SIP_ACCENT、nsh 原语（Clipboard、openUrl）、Input、ArtToggle、SipButton、Icons 与 bookStore 的书籍云同步状态与接口。
- * [OUTPUT]: 云盘分项授权与单独口令备份模型密钥。快捷提示词单独选择，默认关闭。 WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。独立授权三端阅读位置。展示三端接续与问答独立授权。WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。
+ * [OUTPUT]: WebDavSettings 提供三端自动同步、分项授权和独立密钥备份。useWebDavSync 按启动与定时事件触发同步。
  * [POS]: 书籍云同步配置卡片与后台调度钩子，支持「云盘文件夹（iCloud / 坚果云本地盘，免密码一键开启）」与「WebDAV（坚果云直达授权页 + 剪贴板填密 / NAS / Alist）」，已配置后默认收起表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -456,6 +456,33 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
         notify(String(e), "error");
       }
     }
+  }
+
+  const readingScopes = {
+    books: true, subscriptions: true, mediaShows: true, readingState: true,
+    highlights: true, vocab: true, pagePoints: true, podcastContinuity: true,
+    transcripts: true, clips: true,
+  } as const;
+  const unified = () => enabled() && autoSync() &&
+    (Object.keys(readingScopes) as (keyof typeof readingScopes)[]).every(key => scopes()[key]);
+  const customizing = signal(false);
+  async function enableReadingSync() {
+    if (busy() || !configured() || editing()) return;
+    saving.set(true);
+    try {
+      const st = await sipApi.saveWebDavConfig({
+        enabled: true, autoSync: true, scopes: { ...scopes(), ...readingScopes },
+      });
+      webDavStatus.set(st);
+      hydrateFromStatus(st);
+      customizing.set(false);
+    } catch (e) {
+      notify(String(e), "error");
+      return;
+    } finally {
+      saving.set(false);
+    }
+    await handleSync();
   }
 
   async function toggleScope(key: keyof AppSyncScopes, next: boolean) {
@@ -943,6 +970,23 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
         </Text>
       </If>
 
+      <If when={configured() && !editing()}>
+        <View class="gap-2 border-t border-border pt-2">
+          <View class="flex-row items-center justify-between gap-2">
+            <If when={!unified()}>
+              <SipButton testID="webdav-unified" label={t("syncV2.enableAll")} size="sm"
+                variant="primary" disabled={busy} onPress={() => void enableReadingSync()} />
+            </If>
+            <If when={unified()}>
+              <Text testID="webdav-unified-on" class="text-[13px] font-semibold text-foreground">{t("syncV2.allOn")}</Text>
+            </If>
+            <SipButton testID="webdav-customize" label={customizing() ? t("syncV2.close") : t("syncV2.customize")}
+              size="sm" onPress={() => customizing.set(!customizing())} />
+          </View>
+          <Text class="text-[12px] leading-[18px] text-muted-foreground">{t("syncV2.allHint")}</Text>
+        </View>
+      </If>
+      <If when={!configured() || editing() || customizing()}>
       {/* Sync Scopes Selection */}
       <View class="gap-2 pt-1 border-t border-border">
         <View class="flex-row items-center justify-between">
@@ -1119,6 +1163,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
         </View>
       </If>
 
+      </If>
       {/* Plain-Language Preference Toggles */}
       <View class="gap-2 pt-1 border-t border-border">
         <View class="gap-0.5">

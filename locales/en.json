@@ -1,5 +1,9 @@
 {
   "syncV2": {
+    "enableAll": "Turn on automatic sync across devices",
+    "allOn": "Automatic sync across devices is on",
+    "allHint": "Choose the same private folder on iPhone and iPad. Sync books, subscriptions, notes, vocabulary, bookmarks, full clips, reading positions and excerpts, podcast progress, transcripts and study notes. Files are stored in plain text. Keys, chats and quick prompts require separate consent.",
+    "customize": "Customize what syncs",
     "transcripts": "Transcripts and translations",
     "clips": "Clipped articles",
     "ai": "AI models and prompts",
