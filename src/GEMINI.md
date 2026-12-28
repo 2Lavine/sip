@@ -53,7 +53,7 @@ utils/streamingMarkdown.ts: 流式 Markdown 实时自愈纯函数（自动闭合
 utils/markdownTable.ts: GFM Markdown 表格拆分与单元格规范化纯函数（忽略代码围栏、兼容转义/行内代码竖线、`\<br\>` 换行与流式未完成表头保护），供 `AiArtifactMessage` 与 `ChatMarkdownTable` 消除横向滚动条。
 utils/motion.ts: 统一按钮、弹窗、阅读和音视频专注过渡。尊重减少动态效果。
 utils/streamingReveal.ts: 短追加即时显示。大分片至多四次追平。按实际等待时间合并错过的帧。CJK 边界自适应流式吐字平滑控制器（`createStreamingReveal` / `advanceRevealLength`）与输入框打字降频信号（`markComposerTyping` / `isComposerTypingRecently`）。
-utils/scrollFollowIntent.ts: 按转写范围和播放位置计算跟随行。程序滚动保护窗、NSH/DOM 滚轮归一化（`extractWheelDelta`）、顶部锚定留白与 Cindy 首屏可见保护（`computeAnchorSpacerHeight` + `MIN_VISIBLE_REPLY_OPENING_PX`）、阅读位置恢复目标（`resolveReadingRestoreTarget`）、刻度轨激活轮次（`computeActiveTurnIndex`）、悬浮回底胶囊迟滞阈值（`shouldShowJumpToBottomPill`）与垂直滚轮/拖拽意图判定工具，防止字幕跟随与流式问答抢占用户手动滚动。
+utils/scrollFollowIntent.ts: 按平台和速度档位配置普通滚轮。按转写范围和播放位置计算跟随行。程序滚动保护窗、NSH/DOM 滚轮归一化（`extractWheelDelta`）、顶部锚定留白与 Cindy 首屏可见保护（`computeAnchorSpacerHeight` + `MIN_VISIBLE_REPLY_OPENING_PX`）、阅读位置恢复目标（`resolveReadingRestoreTarget`）、刻度轨激活轮次（`computeActiveTurnIndex`）、悬浮回底胶囊迟滞阈值（`shouldShowJumpToBottomPill`）与垂直滚轮/拖拽意图判定工具，防止字幕跟随与流式问答抢占用户手动滚动。
 utils/chatInteractions.ts: 跨模态 AI 对话共享状态与纯函数工具（`createChatQueueState` 生成中排队与停止暂停队列、`formatQuotedFollowUp`/`clampQuotePreview` 回答划词引用拼接、`findChatMatches` 对话内检索、`createChatDraftStore` LRU 草稿表、`buildInterruptedReplyMarkdown`/`isInterruptedReply`/`CONTINUE_GENERATION_PROMPT` 中断与一键继续、长粘贴折叠 `shouldFoldPastedText`/`createPastedTextBlock`/`composeFinalPrompt`、`estimateChatContextUsage` 上下文容量估算、`buildMultiSelectPosterDraft` 多选长图草稿、`createPromptHistoryNav` 空框历史提问回溯、跨重启未完成恢复 `markChatInFlight`/`getInterruptedRecovery`）。
 utils/auxiliaryModelHealth.ts: 后台轻量 AI 任务健康监控与熔断冷却器（区分配置错误立即熔断与运行时滑窗 3 次提醒/5 次 60s 冷却/单次成功清零，并提供 `resolveLightestEffort` 轻量思考档降级）。
 utils/aiErrorAction.ts: 统一分类 AI 登录过期（`relogin`）与配置/密钥/额度异常（`configure`），过滤社交/视频平台登录错误与普通问答正文，输出可直达对应服务商设置的引导动作。
@@ -65,7 +65,7 @@ utils/useChatImageGen.ts: 读图方案跳过正文拼接。文章、音视频与
 utils/updater.ts: 按开关、安装权限和跳过记录决定下载。合并分片回调。Windows 检查签名正式版。独立目录支持后台下载与退出安装。统一更新决策、Beta 频道解析（`defaultBetaChannel`/`resolveUpdateChannel`）、传输速度/ETA 平滑测速器、版本跳过键、相对检查时间与分类错误诊断工具（原生内核更新优先于 TSX 增量热更、不吞网络/签名异常、实时字节/速率/ETA 进度、AbortError 识别与 GitHub Releases 兜底链接）。
 utils/appMenu.ts: 下载和准备安装各设置一次菜单。macOS 原生顶部菜单栏（`Menu.setApplicationMenu`），响应式联动 `updaterState()` 与界面语言提供「检查更新… / 下载进度 / 立即重启更新」，同时完整保留系统标准编辑与窗口角色快捷键。
 utils/threadLedger.ts: 对话与伴读按发送编号合并历史，保留已删除记录的边界。
-utils/whatsNew.ts: 播客说明包含官网时间稿。说明播放条语言菜单、朗读和自定义协议。同条说明荐书和依据回看。说明文章空格翻屏。0.5.9 增补想读、书单与版本关联。0.5.9 说明视频首播、原声与 Linux 诊断、朗读高亮、双语选读、小歪的全文与摘录分析、Markdown 回答、插画书单优先与公共书库联搜、伴读、接续、配色与菜单分组。0.5.8 说明 Safari 剪藏 X 的修复。0.5.7 说明内置 Safari、播客桌面字幕、可选来源、对读回跳与体验修复、Mac CLI 与 MCP。0.5.6 说明图标、会话、图解、订阅与剪藏。按运行版本筛选离线说明。0.5.5 的五条说明与三端候选共用词典顺序。
+utils/whatsNew.ts: 播客说明包含官网时间稿。说明播放条语言菜单、朗读和自定义协议。同条说明荐书和依据回看。说明文章空格翻屏和 Mac 滚轮设置。0.5.9 增补想读、书单与版本关联。0.5.9 说明视频首播、原声与 Linux 诊断、朗读高亮、双语选读、小歪的全文与摘录分析、Markdown 回答、插画书单优先与公共书库联搜、伴读、接续、配色与菜单分组。0.5.8 说明 Safari 剪藏 X 的修复。0.5.7 说明内置 Safari、播客桌面字幕、可选来源、对读回跳与体验修复、Mac CLI 与 MCP。0.5.6 说明图标、会话、图解、订阅与剪藏。按运行版本筛选离线说明。0.5.5 的五条说明与三端候选共用词典顺序。
 utils/bookFields.ts: 从书架查询编译书名与作者条件。普通关键词沿用原逻辑。
 utils/publicBooks.ts: 提供公共目录地址。按站点选词。区分作品和文件标识。
 utils/bookEditions.ts: 按古腾堡书号取荐语和译名。折叠镜像。按本机、完整本与格式推荐版本。保留全部可选来源。
@@ -82,7 +82,7 @@ store/appStore.ts: 按当前单集和任务轮询实时字幕。保留最终稿�
 store/bookStore.ts: 默认展示公版书库。SHELF_NOTES_KEY 供书摘读写和字体移除共用。addCatalogFont 保存已预览字体的实际字族。deleteCustomFont 移除导入字体后清理注册名。isRetainedFontName 保护同名预设和其他导入项。书架与侧栏透传拖放地址。无地址文件与选择器共用字节入口。增加 `trackBookProgressSave` 退出/切书进度落盘串行门禁、WebDAV 状态、手动/防抖自动同步、按需下载与释放缓存。importLocalBookFolder 供书架和设置批量导入本地文件并按书名匹配划线。Dedicated ebook domain store managing local Bookshelf items, 12 reading themes, BookReader state, Picker & Finder drag-and-drop (`importDroppedBooks`) & custom-font importers, `sip://book/` deep-link navigation, Calibre/Kindle modals, and 20 custom AI prompts.
 components/: 原生界面、空状态与动效。文件职责见 [组件地图](components/AGENTS.md)。
 
-store/readingProgress.ts: 保存全局进度显示偏好。阅读位置由各阅读器保存。
+store/readingProgress.ts: 保存进度显示偏好和本机文章滚轮设置。阅读位置由各阅读器保存。
 store/walkTranslation.ts: 提供查词原文。切换原文、译文或对照。按需补齐标题和摘要。
 
 store/firstTouch.ts: 初见细品零配置体验状态与动作（全新用户离线零网络内置张小珺《商业访谈录》完整精读/导读/章节时间锚点/示范问答，一键直达精读、Lex Fridman 双语字幕与 48 款金句海报工坊，并持久化体验进度与目标伴读 Tab 切换信号）。

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: pure geometry and scroll-intent heuristics with zero external dependencies
- * [OUTPUT]: 按转写范围和播放位置计算跟随行。exports wheel/drag unpin & repin predicates, extractWheelDelta, resolveTranscriptFollowTarget, top-anchor spacer height (with Cindy-style MIN_VISIBLE_REPLY_OPENING_PX guard), Orca/T3-Code unchanged-extent upward scroll & non-wheel bottom re-arm predicates, reading-position restore target, active-turn index lookup, jump-to-bottom pill hysteresis, and createProgrammaticScrollGuard
- * [POS]: Shared scroll-follow intent controller used by MediaTranscriptBody and AI Q&A streams (Article, Book, Media)
+ * [OUTPUT]: 提供文章滚轮的速度和缓动配置。按转写范围和播放位置计算跟随行。exports wheel/drag unpin & repin predicates, extractWheelDelta, resolveTranscriptFollowTarget, top-anchor spacer height (with Cindy-style MIN_VISIBLE_REPLY_OPENING_PX guard), Orca/T3-Code unchanged-extent upward scroll & non-wheel bottom re-arm predicates, reading-position restore target, active-turn index lookup, jump-to-bottom pill hysteresis, and createProgrammaticScrollGuard
+ * [POS]: 文章、字幕与伴读对话共用的滚动策略。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 
@@ -13,6 +13,16 @@ export const MIN_VISIBLE_REPLY_OPENING_PX = 120;
 export const JUMP_PILL_SHOW_STREAMING_PX = 48;
 export const JUMP_PILL_SHOW_IDLE_PX = 140;
 export const JUMP_PILL_HIDE_PX = 20;
+
+export type ArticleWheelSpeed = "slow" | "normal" | "fast";
+
+// NSH 只对普通滚轮应用行步长。Mac 默认 10pt，标准档提高到约一行正文。
+// 触控板与精确滚轮按系统点数移动，不经过这里的倍率换算。
+const wheelPoints = { slow: 20, normal: 40, fast: 60 };
+export function articleWheelSettings(os: string, speed: ArticleWheelSpeed, smooth: boolean) {
+  if (os !== "macos") return { smoothWheel: true, wheelLineHeight: 0 };
+  return { smoothWheel: smooth, wheelLineHeight: wheelPoints[speed] };
+}
 
 export interface WheelIntent {
   deltaX?: number;

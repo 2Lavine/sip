@@ -1461,6 +1461,17 @@
     "engineDeepl": "DeepL 免费",
     "engineAi": "AI 语境翻译"
   },
+  "articleWheel": {
+    "title": "文章滚轮速度",
+    "slow": "慢",
+    "normal": "标准",
+    "fast": "快",
+    "smooth": "平滑滚动",
+    "hint": "可在样文上试滚。只影响文章正文的普通鼠标滚轮，触控板不变。",
+    "reduced": "系统已开启减少动态效果，滚轮直接移动。",
+    "saveError": "未能保存滚轮设置",
+    "news": "Mac 可调整文章滚轮速度和开关平滑滚动。"
+  },
   "readingProgress": {
     "title": "阅读进度显示",
     "search": "书页式页脚、滚动时显示或隐藏",

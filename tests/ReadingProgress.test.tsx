@@ -1,9 +1,10 @@
 /**
- * [INPUT]: ReaderScale 与 Player 提供独立窗口、不同长度的正文及隔离存储。
- * [OUTPUT]: 检查阅读进度位置、回顶往返、独立标签、短文和连续滚动淡出。
+ * [INPUT]: articleWheelSettings 提供桌面滚轮配置。ReaderScale 与 Player 提供独立窗口、不同长度的正文及隔离存储。
+ * [OUTPUT]: 验证普通滚轮配置与精确滚动往返。检查阅读进度位置、回顶往返、独立标签、短文和连续滚动淡出。
  * [POS]: 覆盖真实阅读器。设置预览和电子书分别由 ReadingSettings 与 Shelf 测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { articleWheelSettings } from "../src/utils/scrollFollowIntent";
 import { expect, open, test } from "nsh/test";
 
 const reader = (mode: string, long = true) => open("./ReaderScale.tsx", {
@@ -85,6 +86,38 @@ test("右侧 · 连续滚动重置 1.5 秒，淡出不改变正文宽度或位�
   expect(doc().width).toBe(width);
   await app.scroll(article,-120);
   await app.waitFor(top);
+});
+
+test("Mac 普通滚轮步长与缓动独立，其他桌面沿用原设置", () => {
+  expect(articleWheelSettings("macos", "normal", true)).toEqual({ smoothWheel: true, wheelLineHeight: 40 });
+  expect(articleWheelSettings("macos", "slow", false)).toEqual({ smoothWheel: false, wheelLineHeight: 20 });
+  expect(articleWheelSettings("macos", "fast", true).wheelLineHeight).toBe(60);
+  for (const os of ["windows", "linux"]) {
+    expect(articleWheelSettings(os, "fast", false)).toEqual({ smoothWheel: true, wheelLineHeight: 0 });
+  }
+});
+
+test("长文连续精确滚动按点移动，立即反向后停在原处", async () => {
+  using app = await reader("footer");
+  await app.waitFor("id:article-document");
+  await app.wait(350);
+  const y = () => app.layout("id:article-document")!.y;
+  const start = y();
+  // 预热页脚与回顶入口，再核对连续小幅滚动的正文排版开销。
+  await app.wheel(article, {y: 320});
+  await app.wait(300);
+  const before = app.workCounts();
+  for (let i = 0; i < 12; i++) await app.wheel(article, {y: 4});
+  expect(Math.abs(start - y() - 368)).toBeLessThan(1);
+  await app.wheel(article, {y: -48});
+  await app.wait(300);
+  expect(Math.abs(start - y() - 320)).toBeLessThan(1);
+  const after = app.workCounts();
+  // 允许页脚数字变化，不能逐次重测长文。
+  expect(after.textMeasures - before.textMeasures).toBeLessThanOrEqual(4);
+  await app.wheel(article, {y: -320});
+  await app.wait(300);
+  expect(Math.abs(start - y())).toBeLessThan(1);
 });
 
 test("短文不占页脚空间", async () => {
