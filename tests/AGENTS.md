@@ -179,8 +179,8 @@ ArticleChatNotes.tsx: 模拟视觉模型和生图接口。控制切篇后听写�
 NoteMarkdown.test.ts: 核对原生解析深层引用及分段代码块后的复制文本。验证批注 Markdown 展示归一化（CRLF/CR、行首 `• ` 转列表并保护围栏代码块）。
 BookNoteMarkdown.tsx: 模拟 AI 伴读逐条保存延迟与失败。隔离挂载 `BookReaderInspector` 本书笔记栏，记录保存的批注内容。
 BookNoteMarkdown.test.tsx: 验证从存笔记菜单多选并合并。覆盖换书期间保存的回跳位置、部分失败重试与提炼超限。验证电子书批注与 `SelectionBar` 写想法支持多行 Markdown 编辑、保留换行与渲染。
-SocialWechatTab.tsx: 用合成 RPC 挂载 SettingsSocialPanel。模拟登录过期、后台频控和自然到期。
-SocialWechatTab.test.tsx: 验证登录检测边界、冷却禁发、设置页同步恢复与配置保留。
+SocialWechatTab.tsx: 用合成 RPC 挂载 SettingsSocialPanel。模拟登录过期和后台频控。用可控时钟停在最后一秒并推进至到期。
+SocialWechatTab.test.tsx: 按测试时钟验证登录检测边界、冷却禁发、设置页同步恢复与配置保留。
 AssistantThinking.test.ts: 验证 9 位学习助理四语分拍思考文案、零 emoji、无名前缀、深夜彩蛋与回退逻辑。
 AssistantHandover.test.ts: 验证 9 位学习助理四语接班问候词库、零 emoji、无默认名硬编码、`{prev}` 插值、防连复环形缓冲、时段/历史门控、上下文话题按钮与长标题截断。
 StreamingReveal.test.ts: 用可控时钟模拟错过动画帧。验证突发追赶、等长更正与停止隔离。验证流式平滑控制器在 URL 就地缩短与指令剥离时保留公共前缀（绝不从头重放），全替换时干净切换，以及 `assistantReplyPreview` 拦截全部 `[SIP_*]` 半截指令前缀并放行 `[SIP](url)` 链接。

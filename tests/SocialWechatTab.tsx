@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SettingsSocialPanel、合成配置与本机 RPC 模拟。
- * [OUTPUT]: 模拟检测成功、登录过期及随时间自然结束的频控。
+ * [OUTPUT]: 模拟检测成功、登录过期及按测试时钟到期的频控。
  * [POS]: SocialWechatTab.test.tsx 驱动真实 Sip 设置面板。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -28,6 +28,9 @@ const config: SocialConfigStatus = {
   wechatBridgeBaseUrl: "http://127.0.0.1:8001",
 };
 
+// 只在此合成窗口的频控用例中定住时间，保留面板自身的轮询和倒计时计算。
+const realNow = Date.now;
+let clock = 0;
 let expiresAt = 0;
 let statusUnavailableUntil = 0;
 let outcome: "valid" | "expired" | "limited" = "valid";
@@ -47,13 +50,16 @@ sipApi.testSocialConnection = async (platform) => {
   checks.update((count) => count + 1);
   if (outcome === "limited") {
     outcome = "valid";
-    expiresAt = Date.now() + 2500;
+    clock = realNow();
+    Date.now = () => clock;
+    expiresAt = clock + 3000;
     statusUnavailableUntil = expiresAt + 1500;
     return {
       ok: false, ms: 0, message: "微信公众平台触发频控（ret=200013）",
       circuitOpen: true, circuitRemainingSecs: remainingSecs(),
     };
   }
+  Date.now = realNow;
   return {
     ok: outcome === "valid",
     ms: 85,
@@ -71,6 +77,8 @@ mount(() => (
         <SipButton testID="fixture-expired" size="xs" label="下次检测过期" onPress={() => { outcome = "expired"; }} />
         <SipButton testID="fixture-limited" size="xs" label="下次检测频控" onPress={() => { outcome = "limited"; }} />
         <SipButton testID="fixture-background" size="xs" label="后台触发频控" onPress={() => { expiresAt = Date.now() + 3500; }} />
+        <SipButton testID="fixture-last-second" size="xs" label="剩一秒" onPress={() => { clock = expiresAt - 1000; }} />
+        <SipButton testID="fixture-end" size="xs" label="到期" onPress={() => { clock = expiresAt; }} />
         <Text>{`CHECKS:${checks()}`}</Text>
       </View>
       <Scroll class="flex-1" contentClass="pb-6">

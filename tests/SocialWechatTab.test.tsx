@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 合成 SettingsSocialPanel 与登录态 RPC。
+ * [INPUT]: 合成 SettingsSocialPanel、可控时钟与登录态 RPC。
  * [OUTPUT]: 验证检测文案、频控期禁发、到期恢复及其他服务配置保留。
  * [POS]: 公众号设置的离线交互回归。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -32,9 +32,11 @@ test("公众号检测区分登录过期与频控，冷却时停发并在到期�
   );
   expect(blocked).toContain("is disabled");
   expect(app.shows("text:CHECKS:3")).toBe(true);
+  await app.press("id:fixture-last-second");
   await app.waitFor("text:微信公众平台频控，1 秒后可重试", { timeout: 5000 });
 
   // 倒计时结束前，不触发直连。结束后仍须由用户点击。
+  await app.press("id:fixture-end");
   await app.waitFor("text:已保存登录态", { timeout: 5000 });
   expect(app.shows("id:wechat-circuit-banner")).toBe(false);
   expect(app.shows("text:CHECKS:3")).toBe(true);
