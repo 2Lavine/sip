@@ -1,7 +1,7 @@
 /**
- * [INPUT]: APP_VERSION 提供实际构建版本。depends on state::SipState, book_webdav::load_config, mcp_server::get_mcp_info, capabilities::all_capabilities, subcast_core::{net::effective_proxy, settings}, assets/assets-manifest.json
- * [OUTPUT]: MCP 明细只汇总本次进程的匿名计数。exports SipErrorCode, DiagnosticCheck, DiagnosticsReport, verify_embedded_asset_manifest, run_diagnostics, format_diagnostics_markdown
- * [POS]: Structured error taxonomy and zero-leak local doctor diagnostics for Sip (DB, bundled assets manifest, MCP server, sync, AI readiness, and network proxy)
+ * [INPUT]: APP_VERSION 提供实际构建版本。Linux 端额外检查本机 GStreamer 编解码器与 HLS 插件可用性。depends on state::SipState, book_webdav::load_config, mcp_server::get_mcp_info, capabilities::all_capabilities, subcast_core::{net::effective_proxy, settings}, assets/assets-manifest.json
+ * [OUTPUT]: MCP 明细只汇总本次进程的匿名计数。exports SipErrorCode, DiagnosticCheck, DiagnosticsReport, LinuxGstreamerProbe, evaluate_linux_gstreamer_codecs, verify_embedded_asset_manifest, run_diagnostics, format_diagnostics_markdown
+ * [POS]: Structured error taxonomy and zero-leak local doctor diagnostics for Sip (DB, bundled assets manifest, MCP server, sync, AI readiness, network proxy, and Linux GStreamer codecs)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::book_webdav;
@@ -28,6 +28,7 @@ pub enum SipErrorCode {
     SyncError,
     AiProviderNotReady,
     NetworkProxyError,
+    MediaCodecMissing,
     InvalidParams,
     InternalError,
 }
@@ -44,6 +45,7 @@ impl SipErrorCode {
             Self::SyncError => "SYNC_ERROR",
             Self::AiProviderNotReady => "AI_PROVIDER_NOT_READY",
             Self::NetworkProxyError => "NETWORK_PROXY_ERROR",
+            Self::MediaCodecMissing => "MEDIA_CODEC_MISSING",
             Self::InvalidParams => "INVALID_PARAMS",
             Self::InternalError => "INTERNAL_ERROR",
         }
@@ -124,8 +126,223 @@ fn redact_proxy_url(raw: &str) -> String {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LinuxGstreamerProbe {
+    pub inspector_available: bool,
+    pub plugin_dirs_found: bool,
+    pub h264_decoders: Vec<String>,
+    pub aac_decoders: Vec<String>,
+    pub hls_demuxers: Vec<String>,
+    pub vaapi_available: bool,
+}
+
+const LINUX_GST_INSTALL_HINT: &str = "请安装缺失的 GStreamer 插件：Ubuntu/Debian 执行 `sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly`；Arch 执行 `sudo pacman -S gst-libav gst-plugins-bad gst-plugins-ugly gst-plugin-va`；Fedora 执行 `sudo dnf install gstreamer1-plugin-libav gstreamer1-plugins-bad-free gstreamer1-plugins-ugly-free`。";
+
+fn push_unique(list: &mut Vec<String>, value: &str) {
+    if !list.iter().any(|existing| existing == value) {
+        list.push(value.to_string());
+    }
+}
+
+/// Parses `gst-inspect-1.0` element listing (`plugin:  element: description`) into playback codec capabilities.
+pub fn parse_gst_inspect_elements(output: &str) -> LinuxGstreamerProbe {
+    let mut elements = std::collections::HashSet::new();
+    for line in output.lines() {
+        let mut parts = line.splitn(3, ':');
+        let Some(_plugin) = parts.next() else { continue };
+        let Some(element) = parts.next().map(str::trim) else { continue };
+        if !element.is_empty() && !element.contains(' ') {
+            elements.insert(element);
+        }
+    }
+    let mut probe = LinuxGstreamerProbe {
+        inspector_available: true,
+        plugin_dirs_found: !elements.is_empty(),
+        ..Default::default()
+    };
+    for &name in &["vah264dec", "vaapih264dec", "nvh264dec", "avdec_h264", "openh264dec"] {
+        if elements.contains(name) {
+            push_unique(&mut probe.h264_decoders, name);
+        }
+    }
+    for &name in &["avdec_aac", "faad", "fdkaacdec"] {
+        if elements.contains(name) {
+            push_unique(&mut probe.aac_decoders, name);
+        }
+    }
+    for &name in &["hlsdemux2", "hlsdemux"] {
+        if elements.contains(name) {
+            push_unique(&mut probe.hls_demuxers, name);
+        }
+    }
+    probe.vaapi_available = elements.contains("vah264dec") || elements.contains("vaapih264dec");
+    probe
+}
+
+/// Fallback check when `gst-inspect-1.0` (`gstreamer1.0-tools`) is not installed: inspects GStreamer plugin `.so` files.
+pub fn probe_linux_gstreamer_plugin_files(dirs: &[std::path::PathBuf]) -> LinuxGstreamerProbe {
+    let mut probe = LinuxGstreamerProbe::default();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        probe.plugin_dirs_found = true;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(file) = name.to_str() else { continue };
+            match file {
+                "libgstlibav.so" => {
+                    push_unique(&mut probe.h264_decoders, "libav");
+                    push_unique(&mut probe.aac_decoders, "libav");
+                }
+                "libgstopenh264.so" => push_unique(&mut probe.h264_decoders, "openh264"),
+                "libgstfaad.so" => push_unique(&mut probe.aac_decoders, "faad"),
+                "libgstfdkaac.so" => push_unique(&mut probe.aac_decoders, "fdkaac"),
+                "libgstadaptivedemux2.so" => push_unique(&mut probe.hls_demuxers, "adaptivedemux2"),
+                "libgsthls.so" => push_unique(&mut probe.hls_demuxers, "hls"),
+                "libgstva.so" | "libgstvaapi.so" => probe.vaapi_available = true,
+                _ => {}
+            }
+        }
+    }
+    probe
+}
+
+/// Evaluates Linux GStreamer playback capabilities into a user-actionable diagnostic entry.
+pub fn evaluate_linux_gstreamer_codecs(probe: &LinuxGstreamerProbe) -> DiagnosticCheck {
+    if !probe.inspector_available && !probe.plugin_dirs_found {
+        return DiagnosticCheck {
+            id: "media_codecs".into(),
+            label: "Linux 媒体编解码器（GStreamer）".into(),
+            status: "warn".into(),
+            code: Some(SipErrorCode::MediaCodecMissing),
+            summary: "未检测到 GStreamer 插件目录或 gst-inspect-1.0".into(),
+            detail: format!(
+                "WebKitGTK 播放 YouTube / B站等视频需要完整的 GStreamer 编解码插件。{LINUX_GST_INSTALL_HINT}"
+            ),
+        };
+    }
+
+    let mut missing = Vec::new();
+    if probe.h264_decoders.is_empty() {
+        missing.push("H.264 视频解码（avdec_h264 / vah264dec / openh264dec）");
+    }
+    if probe.aac_decoders.is_empty() {
+        missing.push("AAC 音频解码（avdec_aac / faad）");
+    }
+    if probe.hls_demuxers.is_empty() {
+        missing.push("HLS 流解封装（hlsdemux2 / hlsdemux）");
+    }
+
+    if !missing.is_empty() {
+        return DiagnosticCheck {
+            id: "media_codecs".into(),
+            label: "Linux 媒体编解码器（GStreamer）".into(),
+            status: "warn".into(),
+            code: Some(SipErrorCode::MediaCodecMissing),
+            summary: format!("缺少 {}（视频流可能卡在加载或无声）", missing.join("、")),
+            detail: LINUX_GST_INSTALL_HINT.into(),
+        };
+    }
+
+    let vaapi_suffix = if probe.vaapi_available { " · 支持 VA-API 硬解" } else { "" };
+    let detail = if probe.inspector_available {
+        "WebKitGTK 播放所需的核心 GStreamer 编解码与 HLS 插件已就绪。".into()
+    } else {
+        "未安装 gst-inspect-1.0，已通过系统 GStreamer 插件目录确认核心编解码与 HLS 插件就绪。".into()
+    };
+    DiagnosticCheck {
+        id: "media_codecs".into(),
+        label: "Linux 媒体编解码器（GStreamer）".into(),
+        status: "ok".into(),
+        code: None,
+        summary: format!(
+            "H.264（{}）· AAC（{}）· HLS（{}）{vaapi_suffix}",
+            probe.h264_decoders.join("/"),
+            probe.aac_decoders.join("/"),
+            probe.hls_demuxers.join("/"),
+        ),
+        detail,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn default_linux_gstreamer_plugin_dirs() -> Vec<std::path::PathBuf> {
+    let mut dirs = Vec::new();
+    for var in ["GST_PLUGIN_PATH_1_0", "GST_PLUGIN_PATH"] {
+        if let Some(raw) = std::env::var_os(var) {
+            dirs.extend(std::env::split_paths(&raw));
+        }
+    }
+    for dir in [
+        "/usr/lib/x86_64-linux-gnu/gstreamer-1.0",
+        "/usr/lib/aarch64-linux-gnu/gstreamer-1.0",
+        "/usr/lib64/gstreamer-1.0",
+        "/usr/lib/gstreamer-1.0",
+    ] {
+        dirs.push(std::path::PathBuf::from(dir));
+    }
+    dirs
+}
+
+#[cfg(target_os = "linux")]
+fn run_gst_inspect_bounded(timeout: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new("gst-inspect-1.0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = String::new();
+        let _ = stdout.read_to_string(&mut buf);
+        let _ = tx.send(buf);
+    });
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                return rx
+                    .recv_timeout(std::time::Duration::from_millis(500))
+                    .ok();
+            }
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn probe_linux_gstreamer_codecs() -> LinuxGstreamerProbe {
+    if let Some(out) = run_gst_inspect_bounded(std::time::Duration::from_secs(3)) {
+        let probe = parse_gst_inspect_elements(&out);
+        if probe.plugin_dirs_found {
+            return probe;
+        }
+    }
+    probe_linux_gstreamer_plugin_files(&default_linux_gstreamer_plugin_dirs())
+}
+
 pub fn run_diagnostics(state: &SipState) -> DiagnosticsReport {
-    let mut checks = Vec::with_capacity(6);
+    let mut checks = Vec::with_capacity(7);
 
     // 1. Database health
     let db_check = {
@@ -295,6 +512,13 @@ pub fn run_diagnostics(state: &SipState) -> DiagnosticsReport {
     };
     checks.push(proxy_check);
 
+    // 7. Linux GStreamer playback codecs (WebKitGTK HTML5/HLS)
+    #[cfg(target_os = "linux")]
+    {
+        let gst_probe = probe_linux_gstreamer_codecs();
+        checks.push(evaluate_linux_gstreamer_codecs(&gst_probe));
+    }
+
     let ok = checks.iter().all(|c| c.status != "error");
     state.rearview.record(
         &[Waypoint::Diagnostics, Waypoint::Db],
@@ -392,5 +616,82 @@ mod tests {
     fn error_code_serializes_screaming_snake_case() {
         let s = serde_json::to_string(&SipErrorCode::McpWriteForbidden).unwrap();
         assert_eq!(s, "\"MCP_WRITE_FORBIDDEN\"");
+        let media = serde_json::to_string(&SipErrorCode::MediaCodecMissing).unwrap();
+        assert_eq!(media, "\"MEDIA_CODEC_MISSING\"");
+    }
+
+    #[test]
+    fn linux_gstreamer_inspect_parses_all_codecs_and_vaapi() {
+        let sample = "va:  vah264dec: VA-API H.264 Decoder
+libav:  avdec_h264: libav H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 decoder
+libav:  avdec_aac: libav AAC (Advanced Audio Coding) decoder
+adaptivedemux2:  hlsdemux2: HLS Demuxer
+Total count: 4 plugins
+";
+        let probe = parse_gst_inspect_elements(sample);
+        assert!(probe.inspector_available);
+        assert!(probe.vaapi_available);
+        assert_eq!(probe.h264_decoders, vec!["vah264dec", "avdec_h264"]);
+        assert_eq!(probe.aac_decoders, vec!["avdec_aac"]);
+        assert_eq!(probe.hls_demuxers, vec!["hlsdemux2"]);
+
+        let check = evaluate_linux_gstreamer_codecs(&probe);
+        assert_eq!(check.id, "media_codecs");
+        assert_eq!(check.status, "ok");
+        assert_eq!(check.code, None);
+        assert!(check.summary.contains("VA-API"));
+    }
+
+    #[test]
+    fn linux_gstreamer_warns_when_h264_and_aac_missing() {
+        let sample = "adaptivedemux2:  hlsdemux2: HLS Demuxer\n";
+        let probe = parse_gst_inspect_elements(sample);
+        let check = evaluate_linux_gstreamer_codecs(&probe);
+        assert_eq!(check.status, "warn");
+        assert_eq!(check.code, Some(SipErrorCode::MediaCodecMissing));
+        assert!(check.summary.contains("H.264"));
+        assert!(check.summary.contains("AAC"));
+        assert!(!check.summary.contains("HLS"));
+        assert!(check.detail.contains("gstreamer1.0-libav"));
+        assert!(check.detail.contains("gst-libav"));
+    }
+
+    #[test]
+    fn linux_gstreamer_file_fallback_detects_plugins_without_gst_inspect() {
+        let dir = tempfile::tempdir().unwrap();
+        for f in ["libgstlibav.so", "libgstadaptivedemux2.so", "libgstva.so"] {
+            std::fs::write(dir.path().join(f), b"").unwrap();
+        }
+        let probe = probe_linux_gstreamer_plugin_files(&[dir.path().to_path_buf()]);
+        assert!(!probe.inspector_available);
+        assert!(probe.plugin_dirs_found);
+        assert!(probe.vaapi_available);
+        let check = evaluate_linux_gstreamer_codecs(&probe);
+        assert_eq!(check.status, "ok");
+        assert!(check.detail.contains("插件目录"));
+    }
+
+    #[test]
+    fn linux_gstreamer_warns_when_hls_missing() {
+        let sample = "\
+libav:  avdec_h264: H.264 decoder
+libav:  avdec_aac: AAC decoder
+";
+        let probe = parse_gst_inspect_elements(sample);
+        let check = evaluate_linux_gstreamer_codecs(&probe);
+        assert_eq!(check.status, "warn");
+        assert_eq!(check.code, Some(SipErrorCode::MediaCodecMissing));
+        assert!(check.summary.contains("HLS"));
+        assert!(!check.summary.contains("H.264"));
+        assert!(!check.summary.contains("AAC"));
+    }
+
+    #[test]
+    fn linux_gstreamer_warns_when_nothing_detected() {
+        let probe = LinuxGstreamerProbe::default();
+        let check = evaluate_linux_gstreamer_codecs(&probe);
+        assert_eq!(check.status, "warn");
+        assert_eq!(check.code, Some(SipErrorCode::MediaCodecMissing));
+        assert!(check.detail.contains("gstreamer1.0-libav"));
     }
 }

@@ -13,7 +13,8 @@ src/speech.rs: 系统朗读取本机音色。Windows 只显示启用的 SAPI 音
 src/lib.rs: 向宿主暴露录音、模型和转写能力。
 src/microphone.rs: CPAL 独占默认输入设备。跟读保留最近 30 秒。语音输入保留前 120 秒，失焦或心跳停顿后关麦。
 src/shadow.rs: 跟读和语音输入共用引擎。分段拼接保留中日文间距。语音输入禁止自行切换云服务。临时音频随任务销毁。
-src/asr.rs: macOS 启动扫描避开受保护目录与指向应用容器的软链接。提供下载器环境、音频下载与本地语音识别。
+src/asr.rs: macOS 启动扫描避开受保护目录与指向应用容器的软链接。首次播放优先复用足够新的系统 `yt-dlp` 并在后台预热受管副本。提供下载器环境、音频下载与本地语音识别。
+src/hlsproxy.rs: 本机回环 HLS/音视频代理。解码 YouTube base64 `YT-EXT-XTAGS` 与 `dubbed-auto` 过滤，按 `GROUP-ID` 提升 `DEFAULT=YES` 并裁剪跨容器/超清变体以稳定 macOS AVPlayer 与 Linux GStreamer `hlsdemux2`。
 src/video_download.rs: 选择有上限的 MP4。合计分轨实收字节。区分传输、合并和保存。
 src/agents.rs: Claude 进程只接收一轮请求。调用方负责提供历史。将 JPEG 交给本次原生会话。调试版支持 SUBCAST_TEST_AGENT_DIR 限定测试工具目录。分离安装路径枚举与主动版本探测。用 OAR 的安装和登录信息补全 Sip 的代理目录。保留用户路径、系统代理、并发设置和中文提示。桌面端和命令行通过 OAR 探测登录状态、查询模型、复用进程、流式问答和退出清理。Codex 生图使用独立进程。
 src/agent_updates.rs: OAR 根据可执行文件来源和版本给出更新方案。Sip 负责请求与缓存、可写检查、手动升级提示和版本复核。

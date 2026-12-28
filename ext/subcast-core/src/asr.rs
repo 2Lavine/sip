@@ -1,5 +1,5 @@
 //! [INPUT]: depends on crate::model::{Segment, WordTiming}, crate::net, crate::vad, crate::wordalign, and local whisper/CrispASR binaries
-//! [OUTPUT]: provides local ASR model catalog (skipping macOS TCC-protected dirs and container symlinks), download/install helpers, audio decoding, whisper worker, and CrispASR streaming transcription
+//! [OUTPUT]: provides local ASR model catalog (skipping macOS TCC-protected dirs and container symlinks), download/install helpers (reusing recent system yt-dlp without blocking first playback while warming managed copy in background), audio decoding, whisper worker, and CrispASR streaming transcription
 //! [POS]: 本地语音引擎。为 video_download 提供下载器环境，保留旧接口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //!
@@ -428,13 +428,30 @@ pub async fn download_model(data: &Path, id: &str, cancel: &AtomicBool, mirror_f
 
 fn exe(name: &str) -> String { if cfg!(windows) { format!("{name}.exe") } else { name.to_string() } }
 
+fn system_ytdlp_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] {
+        dirs.push(d.into());
+    }
+    if let Some(h) = dirs::home_dir() {
+        dirs.push(h.join(".local/bin"));
+    }
+    dirs
+}
+
+pub fn find_system_ytdlp() -> Option<PathBuf> {
+    system_ytdlp_dirs()
+        .into_iter()
+        .map(|d| d.join(exe("yt-dlp")))
+        .find(|p| p.is_file())
+}
+
 pub fn find_ytdlp(data: &Path) -> Option<PathBuf> {
     let own = data.join("bin").join(exe("yt-dlp"));
     if own.is_file() { return Some(own); }
-    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    for d in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"] { dirs.push(d.into()); }
-    if let Some(h) = dirs::home_dir() { dirs.push(h.join(".local/bin")); }
-    dirs.into_iter().map(|d| d.join(exe("yt-dlp"))).find(|p| p.is_file())
+    find_system_ytdlp()
 }
 
 /// Our mirror of the latest release (server/deploy/sync-ytdlp.sh), reachable where GitHub is slow or blocked.
@@ -576,10 +593,87 @@ async fn fetch_checked(base: &str, name: &str, dest: &Path, cancel: &AtomicBool,
 /// refreshes it at most once a day; a failed YouTube job also forces a check and retries once.
 pub async fn ytdlp(data: &Path) -> Result<PathBuf> { ytdlp_with(data, |_, _| {}).await }
 
-/// Only one first-time install at a time: the video page prepares yt-dlp while the player may also need it.
+/// Only one first-time install or update at a time so concurrent callers never clobber `yt-dlp.download`.
 static INSTALLING: once_cell::sync::Lazy<tokio::sync::Mutex<()>> = once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
+static BG_INSTALLING: AtomicBool = AtomicBool::new(false);
+
+const SYSTEM_YTDLP_MAX_AGE_DAYS: i64 = 180;
+const SYSTEM_YTDLP_VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+struct ResetAtomicBool(&'static AtomicBool);
+impl Drop for ResetAtomicBool {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Parses the leading `YYYY.MM.DD` release date from a yt-dlp version string
+/// (e.g. `2026.11.23`, `2026.11.22.232654`, or distro-suffixed `2026.11.23-1`).
+fn parse_ytdlp_release_date(ver: &str) -> Option<chrono::NaiveDate> {
+    let mut parts = ver.trim().split('.');
+    let y: i32 = parts.next()?.parse().ok()?;
+    let m: u32 = parts.next()?.parse().ok()?;
+    let d_part = parts.next()?;
+    let d_digits: String = d_part.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if d_digits.is_empty() {
+        return None;
+    }
+    let d: u32 = d_digits.parse().ok()?;
+    chrono::NaiveDate::from_ymd_opt(y, m, d)
+}
+
+fn is_recent_ytdlp_version(ver: &str, today: chrono::NaiveDate) -> bool {
+    parse_ytdlp_release_date(ver)
+        .is_some_and(|date| (today - date).num_days() <= SYSTEM_YTDLP_MAX_AGE_DAYS)
+}
+
+async fn ytdlp_version_with_timeout(bin: &Path, timeout: std::time::Duration) -> Option<String> {
+    let mut cmd = tokio::process::Command::new(bin);
+    cmd.arg("--version").kill_on_drop(true);
+    #[cfg(windows)]
+    { cmd.creation_flags(0x08000000); }
+    let out = tokio::time::timeout(timeout, cmd.output()).await.ok()?.ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+async fn recent_system_ytdlp_in(dirs: &[PathBuf], today: chrono::NaiveDate) -> Option<PathBuf> {
+    let mut seen = std::collections::HashSet::new();
+    let name = exe("yt-dlp");
+    for dir in dirs {
+        let candidate = dir.join(&name);
+        if !candidate.is_file() || !seen.insert(candidate.clone()) {
+            continue;
+        }
+        if let Some(ver) = ytdlp_version_with_timeout(&candidate, SYSTEM_YTDLP_VERSION_TIMEOUT).await {
+            if is_recent_ytdlp_version(&ver, today) {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+fn spawn_background_ytdlp_install(data: &Path) {
+    if BG_INSTALLING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let d = data.to_path_buf();
+    tokio::spawn(async move {
+        let _reset = ResetAtomicBool(&BG_INSTALLING);
+        let _one = INSTALLING.lock().await;
+        let own = d.join("bin").join(exe("yt-dlp"));
+        if !own.is_file() {
+            let _ = install_ytdlp(&d, &AtomicBool::new(false), |_, _| {}).await;
+        }
+    });
+}
 
 /// Like `ytdlp`, reporting the first-time download (about 35 MB) so the UI can show it.
+/// When a sufficiently recent system `yt-dlp` is already installed, reuses it immediately so
+/// first playback does not stall on the download, while warming Sip's managed copy in the background.
 pub async fn ytdlp_with(data: &Path, progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf> {
     let own_ff = data.join("bin").join(exe("ffmpeg"));
     if own_ff.is_file() {
@@ -590,6 +684,12 @@ pub async fn ytdlp_with(data: &Path, progress: impl FnMut(u64, Option<u64>)) -> 
     }
     let own = data.join("bin").join(exe("yt-dlp"));
     if !own.is_file() {
+        let today = chrono::Utc::now().date_naive();
+        if let Some(sys) = recent_system_ytdlp_in(&system_ytdlp_dirs(), today).await {
+            let _ = crate::yt_tools::ensure_js_runtime(data).await;
+            spawn_background_ytdlp_install(data);
+            return Ok(sys);
+        }
         let _one = INSTALLING.lock().await;
         if !own.is_file() {
             match install_ytdlp(data, &AtomicBool::new(false), progress).await {
@@ -613,12 +713,7 @@ pub async fn ytdlp_with(data: &Path, progress: impl FnMut(u64, Option<u64>)) -> 
 }
 
 pub async fn ytdlp_version(bin: &Path) -> Option<String> {
-    let mut cmd = tokio::process::Command::new(bin);
-    cmd.arg("--version").kill_on_drop(true);
-    #[cfg(windows)]
-    { cmd.creation_flags(0x08000000); }
-    let out = tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output()).await.ok()?.ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    ytdlp_version_with_timeout(bin, std::time::Duration::from_secs(45)).await
 }
 
 /// Installs the newest release when ours is older. Returns whether it changed anything.
@@ -646,6 +741,8 @@ pub async fn update_ytdlp(data: &Path, force: bool) -> Result<bool> {
         (Err(_), Err(e)) => return Err(e),
     };
     if latest.is_empty() { return Ok(false); }
+    // Serialize against any in-flight first-time or background install before touching `yt-dlp.download`.
+    let _one = INSTALLING.lock().await;
     // Never back to an older one: a copy taken from GitHub stays when only the stale mirror answers later.
     if !needs_folder && own.is_file() && ytdlp_version(&own).await.is_some_and(|cur| cur == latest || newer_version(&cur, &latest)) { return Ok(false); }
     install_ytdlp_from(data, sources, &AtomicBool::new(false), |_, _| {}).await?;
@@ -3281,6 +3378,48 @@ mod ytdlp_version_tests {
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
+    #[test]
+    fn ytdlp_release_date_freshness() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        assert!(super::is_recent_ytdlp_version("2026.12.12", today));
+        assert!(super::is_recent_ytdlp_version("2026.11.22.232654", today));
+        assert!(super::is_recent_ytdlp_version("2026.12.12-1", today));
+        // Exact 180-day boundary is accepted; 181 days is stale.
+        assert!(super::is_recent_ytdlp_version("2026.07.01", today));
+        assert!(!super::is_recent_ytdlp_version("2026.06.30", today));
+        assert!(!super::is_recent_ytdlp_version("2022.04.08", today));
+        assert!(!super::is_recent_ytdlp_version("dev-snapshot", today));
+        assert!(!super::is_recent_ytdlp_version("", today));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn recent_system_ytdlp_reuses_fresh_and_skips_stale() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir_stale = tempfile::tempdir().unwrap();
+        let dir_fresh = tempfile::tempdir().unwrap();
+        let stale_bin = dir_stale.path().join("yt-dlp");
+        let fresh_bin = dir_fresh.path().join("yt-dlp");
+        std::fs::write(&stale_bin, "#!/bin/sh\necho 2022.04.08\n").unwrap();
+        std::fs::write(&fresh_bin, "#!/bin/sh\necho 2026.12.12\n").unwrap();
+        std::fs::set_permissions(&stale_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(&fresh_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        assert_eq!(
+            super::recent_system_ytdlp_in(&[dir_stale.path().to_path_buf()], today).await,
+            None
+        );
+        assert_eq!(
+            super::recent_system_ytdlp_in(
+                &[dir_stale.path().to_path_buf(), dir_fresh.path().to_path_buf()],
+                today
+            )
+            .await,
+            Some(fresh_bin)
+        );
+    }
 }
 
 #[cfg(test)]
@@ -3406,4 +3545,5 @@ mod crisp_stream_tests {
         assert_eq!(c_err.to_string(), "已取消");
         assert!(cancelled.load(Ordering::Relaxed));
     }
+
 }
