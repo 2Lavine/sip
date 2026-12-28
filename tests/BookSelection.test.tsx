@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SettingsRedesign 窄窗搜索和持久化。BookSelection 的真实阅读器与模拟书页画布消息。
- * [OUTPUT]: 核对四语 PDF 菜单和电子书菜单排版。验证设置与浮卡的双向记忆。用手动时钟核对翻页提示淡出前后的目录入口。验证搜索切换、跨书重置和跳回命令。验证本地默认、持久化、快捷键、引擎去重、过期结果和保存保护。
+ * [OUTPUT]: 核对选文期间的空格翻页保护。核对四语 PDF 菜单和电子书菜单排版。验证设置与浮卡的双向记忆。用手动时钟核对翻页提示淡出前后的目录入口。验证搜索切换、跨书重置和跳回命令。验证本地默认、持久化、快捷键、引擎去重、过期结果和保存保护。
  * [POS]: 在隔离数据目录验证书内选文。不访问外部服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -351,4 +351,18 @@ test("电子书撤销栈：手动删 B 后 Cmd+Z 直接撤销 A、RPC 失败保�
   await app.wait(60);
   // sample-3 仍在 highlights 中且未发出新的 del:sample-3
   expect(app.shows("text:hlState:count=1|bookCount=0|memColor=amber|ops=add:amber,add:amber,del:sample-2,del:sample-1,del:sample-1,add:amber")).toBe(true);
+});
+
+test("原生空格不打断选文，取消后不补翻，下一次按下才翻页", async () => {
+  using app = await launch();
+  await canvasMessage(app, "ready", {});
+  await select(app, "river", "drag");
+  await app.keyboard.press("space");
+  expect(app.storage()["fixture.jump"]).toBe(undefined);
+  await canvasMessage(app, "selectionCleared", {});
+  await app.wait(120);
+  expect(app.storage()["fixture.jump"]).toBe(undefined);
+  await app.keyboard.press("space");
+  await app.waitUntil(() => !!app.storage()["fixture.jump"]);
+  expect(JSON.parse(app.storage()["fixture.jump"]).action).toBe("next");
 });

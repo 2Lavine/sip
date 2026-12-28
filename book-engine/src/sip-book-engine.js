@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDF.js TextLayer 读取缓存的文本、字体与页坐标。qiaomu-reader 提供 CMaps 和 WASM。Foliate、Marked 与文本解析器加载其他书籍。book-engine.css 和系统滚动条决定可视范围。
- * [OUTPUT]: 按同一短句边界生成朗读内容与 CFI。 可见原句随位置回传。只有同书唯一匹配时跳转到接续原句。PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
+ * [OUTPUT]: 选文和按住翻屏键时拦截重复翻页。按同一短句边界生成朗读内容与 CFI。 可见原句随位置回传。只有同书唯一匹配时跳转到接续原句。PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
  * [POS]: WKWebView 与 WebView2 的离线阅读画布。支持 EPUB、PDF、MOBI、AZW3、FB2、CBZ、Markdown、TXT 和 HTML。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1499,6 +1499,15 @@ class SipBookController {
 
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+    if ([" ", "PageDown", "PageUp"].includes(e.key) || e.code === "Space") {
+      if (tgt?.closest?.("button, [role=button], audio, video")) return;
+      if (e.repeat || this.activeSelection || sourceDoc?.getSelection()?.isCollapsed === false ||
+          document.getElementById("sip-pdf-lightbox")) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+    }
     const lowerKey = String(e.key || "").toLowerCase();
     // Single-key shortcuts while text is selected: T translate, D lookup, S save vocab, H highlight, A analyze, N note
     if (this.activeSelection && !e.shiftKey && ["t", "d", "s", "h", "a", "n"].includes(lowerKey)) {
