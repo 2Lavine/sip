@@ -1,6 +1,6 @@
 /**
- * [INPUT]: ttsCatalog 提供系统音色。depends on nsh primitives (cleanup, PanResponder, signal, Text, View), appStore, ttsCatalog, ttsController, Icons, PlaybackControls, Popup, SipSpinner, SipTooltip, TtsVoicePopover
- * [OUTPUT]: 按实播短句高亮文稿。 exports TtsTransportBar zero-jitter unified read-aloud bar with sentence slider (drag preview, release commit), paused seeking, permanent follow/locate control, speech spotlight toggle, sleep timer popup (15/30/60/end-of-chapter/custom), searchable voice picker, and live rate switching
+ * [INPUT]: 文章传入可选朗读语言和切换动作。ttsCatalog 提供系统音色。depends on nsh primitives (cleanup, PanResponder, signal, Text, View), appStore, ttsCatalog, ttsController, Icons, PlaybackControls, Popup, SipSpinner, SipTooltip, TtsVoicePopover
+ * [OUTPUT]: 倍速旁按需显示朗读语言菜单。按实播短句高亮文稿。 exports TtsTransportBar zero-jitter unified read-aloud bar with sentence slider (drag preview, release commit), paused seeking, permanent follow/locate control, speech spotlight toggle, sleep timer popup (15/30/60/end-of-chapter/custom), searchable voice picker, and live rate switching
  * [POS]: Shared read-aloud transport bar mounted in BookReaderWorkspace, ArticleReader, and DeepReader
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,10 +8,13 @@ import { cleanup, PanResponder, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { notify, openSettingsPage, updateSipTypography } from "../store/appStore";
 import { speechHighlight, loadSystemVoices, systemVoices, formatTtsVoiceLabel, type TtsProfile } from "../utils/ttsCatalog";
+import { resolvedUiLocale, t } from "../utils/i18n";
 import { sipTts } from "../utils/ttsController";
 import { sipButtonTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { SIP_ACCENT, SIP_BACKDROP } from "../utils/tokens";
 import {
+  Check,
+  ChevronDown,
   Clock,
   Compass,
   Eye,
@@ -27,12 +30,56 @@ import {
   X,
 } from "./Icons";
 import { RateMenu } from "./PlaybackControls";
-import { Popup, popupAnchor } from "./Popup";
+import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import { SipSpinner } from "./SipArt";
 import { SipTooltip } from "./SipTooltip";
 import { TtsVoicePopover } from "./TtsVoicePopover";
 
+interface ReadingLanguage {
+  current: () => "orig" | "zh" | undefined;
+  select: (side: "orig" | "zh") => void;
+}
+
+function ReadingLanguageMenu(props: ReadingLanguage) {
+  const anchor = popupAnchor();
+  const open = signal(false);
+  const label = () => props.current() === "zh" ? t("speech.chinese") : t("reader.modeOriginal");
+  return <>
+    <View ref={anchor.ref} testID="read-language" role="button"
+      accessibilityLabel={t("speech.language") + " · " + label()}
+      accessibilityState={{ expanded: open() }}
+      tooltip={<SipTooltip label={() => t("speech.language")} disabled={open} />}
+      style={{ cursor: "pointer", height: 26, width: resolvedUiLocale() === "en" ? 76 : 56 }}
+      class="flex-row items-center justify-center gap-1 rounded-md border border-border bg-card hover:bg-accent active:opacity-75"
+      onPress={() => open.update(value => !value)}>
+      <Text class="text-[11.5px] font-medium text-foreground">{label()}</Text>
+      <Ico icon={ChevronDown} size={11} class="text-muted-foreground" />
+    </View>
+    <If when={open()}>
+      <Popup anchor={anchor} close={() => open.set(false)}>
+        <SipPopoverCard class="w-[152px] p-1">
+          {(["orig", "zh"] as const).map(side => {
+            const selected = () => props.current() === side;
+            const text = () => side === "zh" ? t("speech.zh") : t("speech.orig");
+            return (
+              <View role="button" testID={"speech-side-" + side} accessibilityLabel={text()}
+                accessibilityState={{ selected: selected() }}
+                class="flex-row items-center justify-between h-8 rounded-lg px-3 hover:bg-accent active:opacity-75"
+                style={{ cursor: "pointer" }}
+                onPress={() => { open.set(false); props.select(side); }}>
+                <Text class={selected() ? "text-[13px] font-semibold text-foreground" : "text-[13px] text-muted-foreground"}>{text()}</Text>
+                <If when={selected()}><Ico icon={Check} size={13} class={SIP_ACCENT.icon} /></If>
+              </View>
+            );
+          })}
+        </SipPopoverCard>
+      </Popup>
+    </If>
+  </>;
+}
+
 export interface TtsTransportBarProps {
+  language?: ReadingLanguage;
   /** Compact layout for side-panel readers like DeepReader */
   compact?: boolean;
   /** Optional custom macOS HUD backdrop (e.g. inside BookReaderWorkspace) */
@@ -62,6 +109,8 @@ function formatCountdown(sec: number): string {
 }
 
 export function TtsTransportBar(props: TtsTransportBarProps) {
+  const width = signal(0);
+  const narrow = () => Boolean(props.language) && width() > 0 && width() < 580;
   const voiceAnchor = popupAnchor();
   const sleepAnchor = popupAnchor();
   const voiceOpen = signal(false);
@@ -158,34 +207,35 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
 
   return (
     <View
+      onLayout={e => width.set(e.bounds.size.width)}
       macos={props.hudBackdrop ? SIP_BACKDROP.hud : undefined}
       class={
-        props.compact
+        narrow() ? "px-2 py-2 border-b border-border bg-sidebar/90 gap-1.5" : props.compact
           ? "px-3 py-2 border-b border-border bg-card/95 gap-1.5"
           : "px-4 py-2 border-b border-border bg-sidebar/90 gap-1.5"
       }
     >
       {/* Row 1: Stable Fixed-Slot Transport Controls (Zero Layout Shift) */}
-      <View class="flex-row items-center justify-between gap-2">
-        <View class="flex-row items-center gap-1.5 min-w-0">
+      <View class={narrow() ? "flex-row items-center justify-between gap-1" : "flex-row items-center justify-between gap-2"}>
+        <View class={narrow() ? "flex-row items-center gap-0.5" : "flex-row items-center gap-1.5 min-w-0"}>
           {/* Voice Picker Trigger */}
           <View
             ref={voiceAnchor.ref}
             testID="read-voice"
             role="button"
             accessibilityLabel="切换朗读音色"
-            tooltip={<SipTooltip label="切换音色与引擎" disabled={voiceOpen} />}
+            tooltip={<SipTooltip label={() => narrow() ? voiceLabel() : "切换音色与引擎"} disabled={voiceOpen} />}
             style={{ cursor: "pointer" }}
             onPress={() => {
               loadSystemVoices();
               voiceOpen.update((v) => !v);
             }}
-            class="flex-row items-center gap-1.5 rounded-lg border border-border bg-card px-2 h-7 hover:bg-accent active:opacity-75 max-w-[152px]"
+            class={narrow() ? iconBtn : "flex-row items-center gap-1.5 rounded-lg border border-border bg-card px-2 h-7 hover:bg-accent active:opacity-75 max-w-[152px]"}
           >
             <Ico icon={Headphones} size={12.5} class={SIP_ACCENT.icon} />
-            <Text class="text-[11.5px] font-medium text-foreground line-clamp-1">
-              {voiceLabel()}
-            </Text>
+            <If when={!narrow()}>
+              <Text class="text-[11.5px] font-medium text-foreground line-clamp-1">{voiceLabel()}</Text>
+            </If>
           </View>
 
           {/* Previous Sentence */}
@@ -280,10 +330,13 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
               void updateSipTypography({ readRate: r });
             }}
           />
+          <If when={Boolean(props.language?.current())}>
+            <ReadingLanguageMenu current={props.language!.current} select={props.language!.select} />
+          </If>
         </View>
 
         {/* Middle (Wide Mode Only): Current Sentence Preview or Error */}
-        <If when={!props.compact}>
+        <If when={!props.compact && !narrow()}>
           <View class="flex-1 min-w-0 px-2">
             <If
               when={Boolean(sipTts.error())}
@@ -303,7 +356,7 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
         </If>
 
         {/* Right Controls: Spotlight + Sleep Timer + Locate/Follow + Optional Read-Here + Settings + Stop */}
-        <View class="flex-row items-center gap-1">
+        <View class={narrow() ? "flex-row items-center gap-0.5" : "flex-row items-center gap-1"}>
           <If when={Boolean(props.onToggleSpotlight)}>
             <View
               testID="read-spotlight"
@@ -336,10 +389,10 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
             testID="read-sleep"
             role="button"
             accessibilityLabel="睡眠定时"
-            tooltip={<SipTooltip label="睡眠定时" disabled={sleepOpen} />}
+            tooltip={<SipTooltip label={() => narrow() && sleepBadge() ? "睡眠定时 · " + sleepBadge() : "睡眠定时"} disabled={sleepOpen} />}
             style={{ cursor: "pointer" }}
             class={
-              sleepBadge()
+              sleepBadge() && !narrow()
                 ? "h-7 px-1.5 rounded-md flex-row items-center gap-1 bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
                 : iconBtn
             }
@@ -350,7 +403,7 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
               size={13.5}
               class={sleepBadge() ? SIP_ACCENT.icon : "text-muted-foreground"}
             />
-            <If when={Boolean(sleepBadge())}>
+            <If when={Boolean(sleepBadge()) && !narrow()}>
               <Text
                 class={`text-[10.5px] font-medium ${SIP_ACCENT.text}`}
                 style={{ fontVariant: ["tabular-nums"] }}
@@ -499,7 +552,7 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
       </View>
 
       {/* Compact Error Row (only expands on actionable error) */}
-      <If when={props.compact && Boolean(sipTts.error())}>
+      <If when={(props.compact || narrow()) && Boolean(sipTts.error())}>
         <Text class="text-[11px] text-[#B91C1C] line-clamp-2">{sipTts.error()}</Text>
       </If>
 

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ArticleReader、内存文章和可延迟的翻译接口。
- * [OUTPUT]: 显示待播原句。记录请求段数，模拟第 48 段漏译、重复原文和切换文章。
+ * [OUTPUT]: 显示待播原句和状态。模拟末句结束。预览文章隐藏测试控件。记录请求段数，模拟第 48 段漏译、重复原文和切换文章。
  * [POS]: Bilingual.test.ts 驱动真实阅读器。所有内容均为合成数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,10 +42,20 @@ const partial: RssArticle = {
   hasRewrite: false,
   hasTranslation: false,
 };
+const example = [
+  ["The river is quiet just before sunrise.", "日出前，河面很平静。"],
+  ["A row of small boats drifts in the morning mist.", "几艘小船在晨雾里漂着。"],
+  ["Across the water, the first train of the day crosses the bridge.", "河对岸，今天的第一班列车驶过大桥。"],
+];
+const preview = {
+  ...short, id: "preview", title: "A morning by the river", titleZh: "河畔的清晨",
+  contentHtml: example.map(([line]) => "<p>" + line + "</p>").join(""),
+};
 const requests = signal<string[]>([]);
 let finish: (() => void) | undefined;
 let missed = false;
 clearPrefetchCache();
+mergePrefetchedBilingual("preview", Object.fromEntries(example));
 mergePrefetchedBilingual("partial", {
   "First translated paragraph about rivers.": "第一段关于河流的译文。",
 });
@@ -77,15 +87,23 @@ activeArticle.set(long);
 mount(() => (
   <Window id="main" title="分批翻译" defaultSize={{ width: 1200, height: 800 }}>
     <View class="flex-1">
-      <View class="flex-row gap-4">
-        <View testID="long" onPress={() => activeArticle.set(long)}><Text>长文</Text></View>
-        <View testID="short" onPress={() => activeArticle.set(short)}><Text>短文</Text></View>
-        <View testID="delayed" onPress={() => activeArticle.set(delayed)}><Text>慢响应</Text></View>
-        <View testID="partial" onPress={() => activeArticle.set(partial)}><Text>部分</Text></View>
-        <View testID="finish" onPress={() => finish?.()}><Text>完成</Text></View>
-        <Text>{"请求 " + requests().join(",") + " 完毕"}</Text>
-      </View>
-      <Text>{"待播 " + (sipTts.items()[sipTts.index()]?.text ?? "")}</Text>
+      <If when={activeArticle()?.id !== "preview"}>
+        <View class="flex-row gap-4">
+          <View testID="preview" onPress={() => activeArticle.set(preview)}><Text>预览</Text></View>
+          <View testID="long" onPress={() => activeArticle.set(long)}><Text>长文</Text></View>
+          <View testID="short" onPress={() => activeArticle.set(short)}><Text>短文</Text></View>
+          <View testID="delayed" onPress={() => activeArticle.set(delayed)}><Text>慢响应</Text></View>
+          <View testID="partial" onPress={() => activeArticle.set(partial)}><Text>部分</Text></View>
+          <View testID="finish" onPress={() => finish?.()}><Text>完成</Text></View>
+          <View testID="finish-reading" onPress={() => {
+            sipTts.index.set(sipTts.items().length);
+            sipTts.state.set("ended");
+          }}><Text>读完</Text></View>
+          <Text>{"请求 " + requests().join(",") + " 完毕"}</Text>
+        </View>
+        <Text>{"朗读状态 " + sipTts.state()}</Text>
+        <Text>{"待播 " + (sipTts.items()[sipTts.index()]?.text ?? "")}</Text>
+      </If>
       <ArticleReader />
     </View>
   </Window>

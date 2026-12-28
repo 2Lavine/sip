@@ -1,6 +1,6 @@
 /**
  * [INPUT]: nsh/test、Bilingual.tsx、文章分段和分批翻译函数。
- * [OUTPUT]: 验证三种视图的朗读语种、剪藏相邻图片、长文、漏译重试、预取缓存与切换后迟到的请求。
+ * [OUTPUT]: 校验播放条语种菜单、窄栏布局、暂停换段与三种视图的朗读语种、剪藏相邻图片、长文、漏译重试、预取缓存与切换后迟到的请求。
  * [POS]: 纯函数与阅读窗口均使用合成段落，禁止联网翻译。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -223,19 +223,109 @@ test("markdown clippings extract paragraphs and bullets cleanly while skipping i
   }
 });
 
+async function captureBar(app: Awaited<ReturnType<typeof open>>, name: string) {
+  try {
+    await app.screenshot(".nsh/tts-" + name + ".png");
+  } catch (error) {
+    if (!String(error).includes("a screenshot needs a real platform")) throw error;
+  }
+}
+
 test("中文与原文跟随标签，双语记住选边，切换后保留同一段", async () => {
   using app = await open("./Bilingual.tsx", { locale:"zh-CN" });
   await app.waitFor("id:bilingual-error-retry-btn");
+  expect(app.count("id:speech-side-zh")).toBe(0);
+  expect(app.count("id:read-language")).toBe(0);
   await app.press("id:bilingual-mode-zh");
   await app.press("id:article-read-aloud");
   await app.waitFor("text:待播 河流篇第 1 章");
+  expect(app.count("id:read-language")).toBe(0);
   await app.press("id:bilingual-mode-orig");
   await app.waitFor("text:待播 Read chapter 1 about rivers.");
   await app.press("id:bilingual-mode-bilingual");
+  await app.press("id:read-language");
+  await app.waitFor("id:speech-side-zh");
   await app.press("id:speech-side-zh");
+  expect(app.count("id:speech-side-zh")).toBe(0);
   await app.waitFor("text:待播 河流篇第 1 章");
   await app.press("id:bilingual-mode-orig");
   await app.waitFor("text:待播 Read chapter 1 about rivers.");
   await app.press("id:bilingual-mode-bilingual");
   await app.waitFor("text:待播 河流篇第 1 章");
 })
+
+test("朗读语言紧邻倍速，窄栏不遮挡关闭，暂停时按原段切换", async () => {
+  using app = await open("./Bilingual.tsx", { locale: "en" });
+  await app.setViewport(960, 720);
+  await app.waitFor("id:bilingual-error-retry-btn");
+  await app.press("id:article-read-aloud");
+  await app.waitFor("id:read-language");
+  await app.press("id:read-toggle");
+  await app.press("id:read-next");
+  await app.press("id:read-next");
+  await app.waitFor("text:待播 Read chapter 2 about rivers.");
+  await app.press("id:read-rate");
+  await app.press("id:read-rate-1.25");
+  for (const width of [960, 580, 579, 396]) {
+    await app.setViewport(width, 720);
+    await app.waitUntil(() => app.layout("id:read-stop")!.x < width);
+    let right = 0;
+    const rate = app.layout("id:read-rate")!;
+    for (const id of ["voice", "prev", "toggle", "next", "rate", "language", "sleep", "follow", "stop"]) {
+      const box = app.layout("id:read-" + id)!;
+      expect(box.clipped || box.hidden).toBe(false);
+      expect(box.x).toBeGreaterThanOrEqual(right);
+      expect(Math.abs(box.y + box.height / 2 - rate.y - rate.height / 2)).toBeLessThan(2);
+      right = box.x + box.width;
+    }
+    expect(right).toBeLessThanOrEqual(width);
+  }
+  await app.press("id:read-language");
+  await app.press("id:speech-side-zh");
+  await app.waitFor("text:待播 河流篇第 2 章");
+  await app.waitFor("text:朗读状态 paused");
+  await app.press("id:finish-reading");
+  await app.waitFor("text:朗读状态 ended");
+  await app.press("id:read-language");
+  await app.press("id:speech-side-orig");
+  await app.waitFor("text:待播 A walk along the river");
+  await app.waitFor("text:朗读状态 paused");
+  await app.press("id:read-stop");
+  expect(app.count("id:read-language")).toBe(0);
+  expect(app.count("id:speech-side-orig")).toBe(0);
+});
+
+test("双语朗读菜单只切换声音内容，关闭后还原正文空间", async () => {
+  using app = await open("./Bilingual.tsx", { locale: "zh-CN", width: 920, height: 440 });
+  await app.waitFor("id:preview");
+  await app.press("id:preview");
+  await app.waitFor("id:bilingual-article-body");
+  const top = app.layout("id:article-scroll")!.y;
+  await app.press("id:article-read-aloud");
+  await app.waitFor("id:read-language");
+  await app.press("id:read-toggle");
+  await app.press("id:read-next");
+  await app.press("id:read-language");
+  await app.press("id:speech-side-zh");
+  await app.waitFor("text:日出前，河面很平静。");
+  const readingTop = app.layout("id:article-scroll")!.y;
+  const trigger = app.layout("id:read-language")!;
+  expect(trigger.height).toBe(app.layout("id:read-rate")!.height);
+  await captureBar(app, "bar");
+  await app.press("id:read-language");
+  await app.waitFor("id:speech-side-orig");
+  const menu = app.layout("id:popup-content")!;
+  expect(menu.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
+  expect(menu.x + menu.width).toBe(trigger.x + trigger.width);
+  expect(app.layout("id:article-scroll")!.y).toBe(readingTop);
+  await captureBar(app, "menu");
+  await app.press("id:speech-side-zh");
+  await app.setViewport(396, 540);
+  await app.waitFor("id:read-stop");
+  await captureBar(app, "narrow");
+  await app.setViewport(920, 440);
+  await app.press("id:read-stop");
+  await app.waitUntil(() => app.layout("id:article-scroll")!.y === top);
+  expect(app.shows("id:bilingual-article-body")).toBe(true);
+  expect(app.count("id:read-language")).toBe(0);
+});
