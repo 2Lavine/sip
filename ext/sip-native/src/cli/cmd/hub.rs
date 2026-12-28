@@ -1,5 +1,5 @@
 /**
- * [INPUT]: cmd::search::query_single_platform, cmd::fetch::clip_single_target, cmd::process::resolve_ai, crate::{book_ai, book_discovery, discovery, obsidian_source, router, rss_api, social, social_discover, state::SipState, stats, weread_sync}
+ * [INPUT]: public_opds 提供跨库作品和可下载版本。cmd::search::query_single_platform, cmd::fetch::clip_single_target, cmd::process::resolve_ai, crate::{book_ai, book_discovery, discovery, obsidian_source, router, rss_api, social, social_discover, state::SipState, stats, weread_sync}
  * [OUTPUT]: ResearchArgs, DiscoverArgs, HnArgs, SyncArgs, BooksCommand, StatsArgs and flagship omnichannel knowledge hub handlers
  * [POS]: High-leverage cross-platform intelligence & library hub commands for ext/sip-native/src/cli
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -76,7 +76,7 @@ pub struct SyncArgs {
 pub enum BooksCommand {
     /// List local ebooks in Sip bookshelf
     List { filter: Option<String> },
-    /// Search Hacker Books / Project Gutenberg / Qiaomu Ebook
+    /// Search books by source (all, public, gutenberg, fireside, qiaomu)
     Search {
         query: Vec<String>,
         #[arg(long, default_value = "all")]
@@ -94,10 +94,10 @@ pub enum BooksCommand {
     },
     /// Show detailed book metadata and highlights
     Detail { book_id: String },
-    /// Download/import a book from Gutenberg, Qiaomu Ebook, Calibre, or local path
+    /// Download/import a book from Gutenberg, Fireside Folio, Qiaomu Ebook, Calibre, or local path
     Download {
         id: String,
-        /// Source: gutenberg | qiaomu | calibre | local
+        /// Source: gutenberg | fireside | qiaomu | calibre | local
         #[arg(long, default_value = "gutenberg")]
         source: String,
         #[arg(long)]
@@ -464,7 +464,9 @@ pub async fn run_books(state: &Arc<SipState>, cmd: BooksCommand, out: Out) -> Re
             let src = source.to_ascii_lowercase();
             let (gt, qm) = tokio::join!(
                 async {
-                    if src == "all" || src == "gutenberg" {
+                    if matches!(src.as_str(), "all" | "public" | "fireside") {
+                        Some(crate::book_plugins::public_opds::search(state,&q,src != "fireside",limit.clamp(1, 100)).await)
+                    } else if src == "gutenberg" {
                         book_discovery::gutenberg_search(state, &q).await.ok()
                     } else { None }
                 },
@@ -476,7 +478,10 @@ pub async fn run_books(state: &Arc<SipState>, cmd: BooksCommand, out: Out) -> Re
             );
             let payload = json!({
                 "query": q,
-                "gutenberg": gt.unwrap_or(Value::Null),
+                "gutenberg": if src == "gutenberg" { gt.clone().unwrap_or(Value::Null) }
+                    else { gt.as_ref().and_then(|v|v.get("gutenberg")).cloned().unwrap_or(Value::Null) },
+                "results": gt.as_ref().and_then(|v|v.get("results")),
+                "unavailable": gt.as_ref().and_then(|v|v.get("unavailable")),
                 "qiaomu": qm.unwrap_or(Value::Null),
                 "limit": limit,
             });

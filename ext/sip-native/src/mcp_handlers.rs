@@ -1,5 +1,5 @@
 /**
- * [INPUT]: depends on state::SipState, ambient_brain, book_ai, book_discovery, book_tools, book_webdav, bilibili, daily_briefing, diagnostics, discovery, epub_digest, hackerbooks, hn, hn_discussion, knowledge, media, obsidian_source, recommender, rss_api, social, social_discover, stats, stream_ranker, ted, web_archive, web_clipper, wechat_mp, weread_sync, weibo, x_client, x_sync_sources, xiaohongshu, youtube, ai_memory, subcast_core
+ * [INPUT]: public_opds 供公共书库联搜和指定版本下载。depends on state::SipState, ambient_brain, book_ai, book_discovery, book_tools, book_webdav, bilibili, daily_briefing, diagnostics, discovery, epub_digest, hackerbooks, hn, hn_discussion, knowledge, media, obsidian_source, recommender, rss_api, social, social_discover, stats, stream_ranker, ted, web_archive, web_clipper, wechat_mp, weread_sync, weibo, x_client, x_sync_sources, xiaohongshu, youtube, ai_memory, subcast_core
  * [OUTPUT]: 文章问答读取配图，禁止自动生图。导出分域 MCP 入口与 slice_chars。节目/单集/书架支持忽略空格标点的归一化匹配，未命中节目时返回 availableShows。文章收藏与阅读器共用 set_article_bookmark。单集沿用列表返回的收藏标记。
  * [POS]: Unified execution layer powering Sip's full-control omnimodal MCP server (read, cross-platform discovery, subscribe/unsubscribe, clipping, media deep-reads, ebooks, EPUB/Kindle/Obsidian/Anki export, vocab FSRS, briefing, stats, grounded AI Q&A)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -1049,6 +1049,9 @@ pub fn handle_discover_web(state: &Arc<SipState>, args: &Value) -> Result<Value>
             }
         }),
         "books" => match book_source.as_str() {
+            "public" | "fireside" => Ok(state.rt.block_on(crate::book_plugins::public_opds::search(
+                state, q, book_source == "public", lim,
+            ))),
             "gutenberg" => state.rt.block_on(crate::book_discovery::gutenberg_search(state, q)),
             "qiaomu" => state.rt.block_on(crate::book_discovery::qiaomu_ebook_search(state, q)),
             "calibre" => {
@@ -2583,6 +2586,11 @@ pub fn handle_download_book(state: &Arc<SipState>, args: &Value) -> Result<Value
         .trim()
         .to_ascii_lowercase();
     match source.as_str() {
+        "fireside" => {
+            let id = non_empty_arg(args, "id").ok_or_else(|| invalid_params("Missing Fireside edition id"))?;
+            let title = args.get("title").and_then(Value::as_str).unwrap_or("Book");
+            state.rt.block_on(crate::book_plugins::public_opds::download(state,id,title))
+        }
         "gutenberg" => {
             let gid = non_empty_arg(args, "id")
                 .ok_or_else(|| invalid_params("Missing 'id' (Gutenberg book ID)."))?;
@@ -2606,7 +2614,7 @@ pub fn handle_download_book(state: &Arc<SipState>, args: &Value) -> Result<Value
             crate::book_tools::import_book_from_path(state, path, link_only)
         }
         _ => Err(invalid_params(format!(
-            "Invalid book source '{source}'. Use one of: gutenberg, qiaomu, calibre, local."
+            "Invalid book source '{source}'. Use one of: gutenberg, fireside, qiaomu, calibre, local."
         ))),
     }
 }

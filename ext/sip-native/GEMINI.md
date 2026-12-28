@@ -12,7 +12,8 @@ src/rearview.rs: 封闭词表、分钟级 UTC、单调降级回执（`✓`/`!`/`
 src/perf_baseline.rs: 仅测试构建加载的 SQLite `EXPLAIN QUERY PLAN` 索引护栏与 p50/p95 合成延迟基线。
 src/book_kindle_smtp.rs: 原生 TLS/STARTTLS Kindle 邮箱推送与 EPUB 章节/UTF-8 发前体检（防 Amazon E999 退信）。
 src/weread_upload.rs: 原生微信读书网页扫码登录（支持 OTP）与腾讯云 COS 直传个人电子书（与官方划线同步解耦）。
-src/book_plugins.rs: OPDS 请求携带版本与联系地址。中立通用 OPDS 1.2 目录客户端与 sip-book-plugin/v1 外部命令行书库插件框架（SHA-256 校验、零 shell 拼接、隔离下载目录）。
+src/public_opds.rs: 为 book_plugins 提供默认目录、同源凭据、文件筛选与本机映射。为 CLI 与 MCP 汇总公共版本。
+src/book_plugins.rs: 保留停用和删除。下载后记录本机书号。OPDS 请求携带版本与联系地址。中立通用 OPDS 1.2 目录客户端与 sip-book-plugin/v1 外部命令行书库插件框架（SHA-256 校验、零 shell 拼接、隔离下载目录）。
 src/book_ocr.rs: 按书籍编号读取 PDF。macOS 识别指定页并预取下一页。
 src/macos_vision_ocr.m: 从 PDF 首页生成 JPEG。PDFKit 绘制书页。Vision 返回文字和行框。
 src/macos_media_session.m: 把朗读状态送到系统媒体控制器。
@@ -136,7 +137,7 @@ src/media_titles.rs: 频道退订后从快照读取标题供收藏检索。关�
 src/knowledge_search.rs: 借用原始字幕字节筛选原文命中。合并跨库候选。正文和字幕保留命中句，跳过时间戳。单独导入的节目按作者区分。
 src/ambient_brain.rs: 为浏览器按选文匹配本地条目。为简报和检索共用纯文本清理。关联候选先按进度和时间选取，再读取译名与导读。复用全局检索入口和分词。Local privacy-first bilingual CJK/EN cross-modal hybrid search across highlights, full-history articles, books, Obsidian notes, and ALL SubCast media episodes (including `tr_cache`/`title-zh` Chinese translated titles and transcript/guide/deep-read bodies, with exact + multi-token + bigram IDF cosine + RRF fusion) and Ambient Connections recommender while reading.
 assets/assets-manifest.json: 核心打包资产（词典、电子书引擎、离线脚本）的 SHA-256 与字节大小校验清单，构建期校验并内嵌进 `diagnostics.rs`。
-src/capabilities.rs: HTTP 与 stdio 共用工具注册表。按权限提供参数、工具注解与调度。供路由和前端自检读取。
+src/capabilities.rs: 声明公共书库和指定来源下载。HTTP 与 stdio 共用工具注册表。按权限提供参数、工具注解与调度。供路由和前端自检读取。
 src/diagnostics.rs: MCP 报告区分鉴权、读取和 JSON 解析失败。结构化错误码枚举（`SipErrorCode`）与零泄露本地健康自检引擎（`/diagnostics/run`，核验数据库、内嵌资产清单、MCP、同步、AI 引擎与动态代理并输出脱敏 Markdown 报告）。
 src/browser_api/: 本机模型清单与语音任务由 voice.rs 提供。[协议 4](src/browser_api/AGENTS.md) 提供网页翻译、生词与书库操作。按编号打开剪藏或原句练习。
 src/mcp_http_tests.rs: 校验 scopedClipV1 握手。隔离验证协议复用和扩展请求。覆盖换译权限、首译、过期回执与重复提交。核对练习能力与无效编号。
@@ -190,8 +191,8 @@ src/book_source/: 对每次请求固定已核实的公网地址。仅向同源�
 src/book_ai.rs: 支持多书问答、选区附图、批注候选与笔记导出。返回实际提供译文的引擎。offlineOnly 查词只读本地词典，未收录时直接返回空释义。translateOnly 区分短选文翻译与查词；Google 翻译采用「动态代理直连重试 → SubCast/Relay 双轨兜底 → 内嵌离线词典兜底」三级容灾，AI 划词翻译遵循 `bilingualProvider` 场景路由。Book AI Companion streaming Q&A, local smart note-title extraction, Google Translate + AI context-aware lookup/translation, AnkiConnect (`127.0.0.1:8765`) live sync, and Obsidian-compatible `type: reading-note` Markdown exporter.
 src/book_import.rs: macOS 缺少封面时读取 PDF 首页。将 DOCX、ODT、RTF 的正文转换为 HTML 副本。统一路径和字节入库。临时文件强制复制。按内容恢复遗失的副本。
 src/book_import_tests.rs: 比对离线脚本、压缩副本与样式摘要。WebView2 回读五种文本正文。验证居中、边缘及滚动范围。隔离验证跨平台地址、格式、回读、重导与书签。
-src/book_search.rs: 验证官方 CSV 后替换 SQLite 索引。书目编号作为 FTS5 行号。按书名和作者查别名。按需通过 DeepSeek Flash 补全并缓存。
-src/book_discovery.rs: 无离线书目时只查一页。下载串行读取详情与 EPUB。通过 book_import 保存下载。Three-source book discovery client for personal Hacker Books lists, Project Gutenberg OPDS search & EPUB import, and Qiaomu Ebook Library (`ebook-mcp.qiaomu.ai`) with 0600 refresh token & SHA-256 verification.
+src/book_search.rs: 验证官方 CSV 后替换 SQLite 索引。书目编号作为 FTS5 行号。按书名和作者查别名。用户主动补搜时调用伴读模型。缓存有效别名。
+src/book_discovery.rs: 古腾堡搜索按已核验的标记跳过有声书。无离线书目时只查一页。下载串行读取详情与 EPUB。通过 book_import 保存下载。Three-source book discovery client for personal Hacker Books lists, Project Gutenberg OPDS search & EPUB import, and Qiaomu Ebook Library (`ebook-mcp.qiaomu.ai`) with 0600 refresh token & SHA-256 verification.
 src/book_tools.rs: 拒绝保存纯白封面。将本地书籍导入交给 book_import。按固件标记识别 Kindle。朗读使用当前系统音色，兼容旧 macos 引擎名。Local book/cover importers, native read-only `rusqlite` Calibre `metadata.db` searcher/importer, wireless Kindle delivery (KOReader & Native with USB pairing & offline EPUB→AZW3 conversion), and macOS native `say` + unified TTS synthesis.
 src/reading_profile.rs: 仅打开不表示喜欢。合并阅读记忆、当前收藏、划线和近期操作。匹配主题时保留可核对的推荐理由。
 src/recommend_terms.rs: 共享主标题提取、中英分词、跨语言概念与余弦相似度。区分原词匹配与概念扩展。
@@ -247,7 +248,7 @@ src/x_sync_sources.rs: 零外部 CLI 依赖的 X 书签同步引擎（Sip 原生
 src/image_gen.rs: 原图方案直接绘制，跳过信息图改写。接收绘图提示，调用云端接口或独立 Codex 生图进程。问答进程保持只读。支持取消。由 desktop_files 将成图路径转换为 file URL。
 src/mcp_omni.rs: 调研兼容旧 query，拒绝空来源。播客过滤视频频道。为 CLI 聚合多渠道检索与两阶段调研。HTTP 与 stdio 共用分页范围和字符切片。
 src/epub_digest.rs: 将章节和封面组装成含 NCX 目录的 EPUB 3 文件。
-src/mcp_handlers.rs: 文章问答可读图，不自动绘图。匹配节目和书名时忽略空格与标点。与阅读器共用预览收藏和标记回填。按工具名称分派 MCP 请求。复用本机数据接口。
+src/mcp_handlers.rs: 公共检索与 CLI 共用版本编号。文章问答可读图，不自动绘图。匹配节目和书名时忽略空格与标点。与阅读器共用预览收藏和标记回填。按工具名称分派 MCP 请求。复用本机数据接口。
 src/show_history.rs: 按平台分页读取节目历史并后台回填。
 src/media_save.rs: 校验媒体地址。负责复制、下载、取消和任务终态。
 src/media_transfer.rs: 传输文件和 HLS 流。失败时清理临时文件。同名文件分开提交。

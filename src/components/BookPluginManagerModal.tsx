@@ -1,9 +1,10 @@
 /**
- * [INPUT]: 古腾堡已内置，不重复添加网络预设。bookStore (bookPlugins, opdsCatalogs, pluginManagerOpen, pendingPluginManifestUrl, reloadBookPlugins, shelfDiscoverOpen), sipApi, Picker, Clipboard, openUrl, SipDialog, SipButton, Icons
+ * [INPUT]: publicCatalogs 隐藏已添加的公共书库。古腾堡已内置，不重复添加网络预设。bookStore (bookPlugins, opdsCatalogs, pluginManagerOpen, pendingPluginManifestUrl, reloadBookPlugins, shelfDiscoverOpen), sipApi, Picker, Clipboard, openUrl, SipDialog, SipButton, Icons
  * [OUTPUT]: exports BookPluginManagerModal — 3-tab neutral external book provider plugin installer (sip-book-plugin/v1 with 3-step onboarding, AI prompt & JSON template copy, SHA-256 consent card), OPDS 1.2 catalog manager with real verified presets & inline test/toggle, and built-in offline developer guide
- * [POS]: Modal dialog launched from Discover Books or Bookshelf import menu; ships with zero third-party rules or bundled binaries
+ * [POS]: 发现好书与书架共用弹窗。优先展示已保存目录。公共目录无需安装插件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { publicCatalogs } from "../utils/publicBooks";
 import { t } from "../utils/i18n";
 import { Clipboard, effect, openUrl, Picker, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
@@ -32,6 +33,17 @@ import {
 } from "./Icons";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
+
+const publicHints: Record<string, () => string> = {
+  fireside: () => t("publicBooks.fireside"),
+  wikisource: () => t("publicBooks.wikisource"),
+  unglue: () => t("publicBooks.unglue"),
+  textos: () => t("publicBooks.textos"),
+  wolne: () => t("publicBooks.wolne"),
+  anarchist: () => t("publicBooks.anarchist"),
+};
+const catalogAddress = (url: string) => url.trim().replace(/\/+$/, "")
+  .replace(/^https:\/\/firesidefolio\.com\/opds\/catalog\/epub$/, publicCatalogs[0].url);
 
 const PLUGIN_DOCS_URL = "https://github.com/joeseesun/sip/blob/main/docs/BOOK-PLUGINS.md";
 
@@ -170,7 +182,7 @@ function formatOpdsTestSummary(res: {
 }
 
 export function BookPluginManagerModal() {
-  const tab = signal<"plugins" | "opds" | "guide">("plugins");
+  const tab = signal<"plugins" | "opds" | "guide">("opds");
 
   // Plugin state
   const manifestUrl = signal("");
@@ -214,7 +226,7 @@ export function BookPluginManagerModal() {
   const quickAddingUrl = signal<string | null>(null);
 
   const isOpdsSaved = (url: string) =>
-    opdsCatalogs().some((c) => c.url.trim().replace(/\/+$/, "") === url.trim().replace(/\/+$/, ""));
+    opdsCatalogs().some((c) => catalogAddress(c.url) === catalogAddress(url));
 
   async function scanLocalOpds() {
     if (localOpdsScanning()) return;
@@ -230,11 +242,12 @@ export function BookPluginManagerModal() {
     }
   }
 
-  async function quickAddOpds(name: string, url: string) {
+  async function quickAddOpds(name: string, url: string, verify = false) {
     if (quickAddingUrl()) return;
     quickAddingUrl.set(url);
     opdsNote.set(null);
     try {
+      if (verify) await sipApi.testOpdsCatalog({ url });
       const res = await sipApi.saveOpdsCatalog({ name, url, enabled: true });
       bookPlugins.set(res.plugins);
       opdsCatalogs.set(res.opdsCatalogs);
@@ -564,7 +577,7 @@ export function BookPluginManagerModal() {
                 <Text
                   class={
                     statusTone() === "ok"
-                      ? "text-[12px] text-[#15803D] dark:text-[#6BCB8B]"
+                      ? "text-[12px] text-foreground"
                       : "text-[12px] text-[#B91C1C] dark:text-[#F87171]"
                   }
                 >
@@ -590,7 +603,7 @@ export function BookPluginManagerModal() {
                       </View>
                       <If when={pv.release.hasChecksumVerification}>
                         <View class="rounded-full bg-[#15803D]/12 px-2 py-0.5">
-                          <Text class="text-[11px] font-medium text-[#15803D] dark:text-[#6BCB8B]">
+                          <Text class="text-[11px] font-medium text-foreground">
                             SHA-256 校验
                           </Text>
                         </View>
@@ -759,7 +772,7 @@ export function BookPluginManagerModal() {
                           <Text
                             class={
                               st()?.loggedIn
-                                ? "text-[11.5px] text-[#15803D] dark:text-[#6BCB8B]"
+                                ? "text-[11.5px] text-foreground"
                                 : "text-[11.5px] text-[#B91C1C] dark:text-[#F87171]"
                             }
                           >
@@ -861,9 +874,90 @@ export function BookPluginManagerModal() {
           {/* ── TAB 2: OPDS 1.2 CATALOGS ───────────────────────────────────── */}
           <If when={tab() === "opds"}>
             <Text class="text-[11.5px] leading-[17px] text-muted-foreground">
-              免配置自动探测本机书库，或一键添加免费公版书库。无需手填复杂地址，添加后即可在「发现好书」直接搜索下载。
+              {t("publicBooks.note")}
             </Text>
 
+            <If when={opdsCatalogs().length === 0}>
+              <Text class="text-[12px] text-muted-foreground text-center py-3">
+                {t("bookSearch.builtin")}
+              </Text>
+            </If>
+
+            <Each of={opdsCatalogs()}>
+              {(cat) => {
+                const rowNote = () => opdsRowNotes()[cat().id];
+                return (
+                  <View class="rounded-xl border border-border bg-card p-3 gap-1.5">
+                    <View class="flex-row items-center justify-between gap-3">
+                      <View class="flex-1 min-w-0 gap-0.5">
+                        <Text class="text-[13px] font-semibold text-foreground line-clamp-1">{cat().name}</Text>
+                        <Text class="text-[11.5px] text-muted-foreground line-clamp-1">{cat().url}</Text>
+                      </View>
+                      <View class="flex-row items-center gap-1.5" style={{ flexShrink: 0 }}>
+                        <SipButton
+                          size="xs"
+                          label={() => (cat().enabled ? "已启用" : "已停用")}
+                          variant={() => (cat().enabled ? "accent" : "secondary")}
+                          onPress={async () => {
+                            const res = await sipApi.toggleOpdsCatalog(cat().id, !cat().enabled);
+                            bookPlugins.set(res.plugins);
+                            opdsCatalogs.set(res.opdsCatalogs);
+                          }}
+                        />
+                        <SipButton
+                          label="测试"
+                          size="xs"
+                          variant="secondary"
+                          loading={() => opdsRowTestingId() === cat().id}
+                          onPress={() => void testSavedOpds(cat())}
+                        />
+                        <SipButton
+                          label="删除"
+                          icon={Trash2}
+                          size="xs"
+                          variant="ghost"
+                          onPress={async () => {
+                            const res = await sipApi.deleteOpdsCatalog(cat().id);
+                            bookPlugins.set(res.plugins);
+                            opdsCatalogs.set(res.opdsCatalogs);
+                            notify(`已移除 OPDS 书库：${cat().name}`);
+                          }}
+                        />
+                      </View>
+                    </View>
+                    <If when={Boolean(rowNote())}>
+                      <Text
+                        class={
+                          rowNote()?.ok
+                            ? "text-[11.5px] text-foreground"
+                            : "text-[11.5px] text-[#B91C1C] dark:text-[#F87171]"
+                        }
+                      >
+                        {rowNote()?.text}
+                      </Text>
+                    </If>
+                  </View>
+                );
+              }}
+            </Each>
+
+            <If when={publicCatalogs.some(c => !isOpdsSaved(c.url))}>
+              <View class="gap-2">
+                <Text class="text-[13px] font-semibold text-foreground">{t("publicBooks.more")}</Text>
+                <Each of={publicCatalogs.filter(c => !isOpdsSaved(c.url))}>{c => (
+                  <View class="flex-row gap-3 items-center py-1">
+                    <View class="flex-1 gap-0.5">
+                      <Text class="text-[13px] text-foreground font-medium">{c().name}</Text>
+                      <Text class="text-[11.5px] text-muted-foreground">{publicHints[c().id]()}</Text>
+                    </View>
+                    <SipButton testID={"public-add-" + c().id} size="xs" variant="secondary"
+                      label={t("publicBooks.add")} loading={() => quickAddingUrl() === c().url}
+                      disabled={() => !!quickAddingUrl() && quickAddingUrl() !== c().url}
+                      onPress={() => void quickAddOpds(c().name,c().url,true)} />
+                  </View>
+                )}</Each>
+              </View>
+            </If>
             {/* Local Auto-Discovery Bar */}
             <View class="rounded-xl border border-border bg-muted p-3 gap-2">
               <View class="flex-row items-center justify-between gap-2">
@@ -917,7 +1011,7 @@ export function BookPluginManagerModal() {
                               />
                             }
                           >
-                            <Text class="text-[11.5px] font-medium text-[#15803D] dark:text-[#6BCB8B]">
+                            <Text class="text-[11.5px] font-medium text-foreground">
                               ✓ 已添加
                             </Text>
                           </If>
@@ -937,7 +1031,7 @@ export function BookPluginManagerModal() {
             {/* Preset Gallery */}
             <View class="gap-2">
               <Text class="text-[12px] font-semibold text-foreground">
-                常用公开书库与自建模板
+                {t("publicBooks.templates")}
               </Text>
               <View class="flex-row flex-wrap gap-2">
                 {OPDS_PRESETS.map((preset) => {
@@ -1035,7 +1129,7 @@ export function BookPluginManagerModal() {
                   <Text
                     class={
                       opdsTone() === "ok"
-                        ? "text-[12px] text-[#15803D] dark:text-[#6BCB8B]"
+                        ? "text-[12px] text-foreground"
                         : "text-[12px] text-[#B91C1C] dark:text-[#F87171]"
                     }
                   >
@@ -1044,70 +1138,6 @@ export function BookPluginManagerModal() {
                 </If>
               </View>
             </If>
-
-            <If when={opdsCatalogs().length === 0}>
-              <Text class="text-[12px] text-muted-foreground text-center py-3">
-                {t("bookSearch.builtin")}
-              </Text>
-            </If>
-
-            <Each of={opdsCatalogs()}>
-              {(cat) => {
-                const rowNote = () => opdsRowNotes()[cat().id];
-                return (
-                  <View class="rounded-xl border border-border bg-card p-3 gap-1.5">
-                    <View class="flex-row items-center justify-between gap-3">
-                      <View class="flex-1 min-w-0 gap-0.5">
-                        <Text class="text-[13px] font-semibold text-foreground line-clamp-1">{cat().name}</Text>
-                        <Text class="text-[11.5px] text-muted-foreground line-clamp-1">{cat().url}</Text>
-                      </View>
-                      <View class="flex-row items-center gap-1.5" style={{ flexShrink: 0 }}>
-                        <SipButton
-                          size="xs"
-                          label={() => (cat().enabled ? "已启用" : "已停用")}
-                          variant={() => (cat().enabled ? "accent" : "secondary")}
-                          onPress={async () => {
-                            const res = await sipApi.toggleOpdsCatalog(cat().id, !cat().enabled);
-                            bookPlugins.set(res.plugins);
-                            opdsCatalogs.set(res.opdsCatalogs);
-                          }}
-                        />
-                        <SipButton
-                          label="测试"
-                          size="xs"
-                          variant="secondary"
-                          loading={() => opdsRowTestingId() === cat().id}
-                          onPress={() => void testSavedOpds(cat())}
-                        />
-                        <SipButton
-                          label="删除"
-                          icon={Trash2}
-                          size="xs"
-                          variant="ghost"
-                          onPress={async () => {
-                            const res = await sipApi.deleteOpdsCatalog(cat().id);
-                            bookPlugins.set(res.plugins);
-                            opdsCatalogs.set(res.opdsCatalogs);
-                            notify(`已移除 OPDS 书库：${cat().name}`);
-                          }}
-                        />
-                      </View>
-                    </View>
-                    <If when={Boolean(rowNote())}>
-                      <Text
-                        class={
-                          rowNote()?.ok
-                            ? "text-[11.5px] text-[#15803D] dark:text-[#6BCB8B]"
-                            : "text-[11.5px] text-[#B91C1C] dark:text-[#F87171]"
-                        }
-                      >
-                        {rowNote()?.text}
-                      </Text>
-                    </If>
-                  </View>
-                );
-              }}
-            </Each>
           </If>
 
           {/* ── TAB 3: OFFLINE DEVELOPER & USER GUIDE ──────────────────────── */}

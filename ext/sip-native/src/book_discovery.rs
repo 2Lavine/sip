@@ -1,6 +1,6 @@
 /**
  * [INPUT]: book_search 读取本地索引并标识下载客户端。book_import 负责下载后的入库。depends on state::SipState, book_db, roxmltree, reqwest, serde_json, sha2
- * [OUTPUT]: exports Hacker Books personal lists, Project Gutenberg offline and single-page online search & download, and Qiaomu Ebook Library (ebook-mcp.qiaomu.ai) activate/search/covers/download flows
+ * [OUTPUT]: 古腾堡搜索排除已知有声书。exports Hacker Books personal lists, Project Gutenberg offline and single-page online search & download, and Qiaomu Ebook Library (ebook-mcp.qiaomu.ai) activate/search/covers/download flows
  * [POS]: Three-source book discovery backend seamlessly integrated into Sip DiscoverView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -105,6 +105,16 @@ pub(crate) async fn online_catalog(state: &SipState, query: &str) -> Result<Valu
     let mut seen = std::collections::HashSet::new();
     let mut results = Vec::new();
     for entry in doc.descendants().filter(|n| n.tag_name().name() == "entry") {
+        // 古腾堡搜索页仅用内嵌图标区分音频与图书。只排除已核对的音频标记。
+        let audio = entry.children()
+            .filter(|n| n.tag_name().name() == "link")
+            .filter_map(|n| n.attribute("href")?.strip_prefix("data:image/png;base64,"))
+            .filter(|data| data.len() < 4096)
+            .filter_map(|data| base64::engine::general_purpose::STANDARD.decode(data).ok())
+            .any(|icon| sha256_bytes(&icon) == "5f527a0184106af7a886df7181e1d5b0164dd3244a94fefa6e69e12e1b491756");
+        if audio {
+            continue;
+        }
         let id_raw = entry
             .children()
             .find(|c| c.tag_name().name() == "id")

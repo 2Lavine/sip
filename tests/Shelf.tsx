@@ -1,6 +1,6 @@
 /**
  * [INPUT]: BookshelfView、应用存储和本地合成书籍。用 setLocale 固定中文断言。
- * [OUTPUT]: 模拟离线书目的按需安装。模拟精选书下载与书架刷新。提供三档窗口的续读和新书样本。模拟书源延迟、空结果与失败。为书架测试挂载窗口，记录首屏实际读取过书名的书籍数。
+ * [OUTPUT]: 合成公共目录、版本下载与模型原名。模拟离线书目的按需安装。模拟精选书下载与书架刷新。提供三档窗口的续读和新书样本。模拟书源延迟、空结果与失败。为书架测试挂载窗口，记录首屏实际读取过书名的书籍数。
  * [POS]: 只在测试入口替换发现、微信读书、单书策略和存储请求，生产入口不导入它。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import { mount, signal, Storage, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { setLocale } from "nsh/i18n";
 import { BookshelfView } from "../src/components/BookshelfView";
+import { BookPluginManagerModal } from "../src/components/BookPluginManagerModal";
 import { BookSourceManagerModal } from "../src/components/BookSourceManagerModal";
 import { WebDavBrowserModal } from "../src/components/WebDavBrowserModal";
 import { books, weReadStatus } from "../src/store/bookStore";
@@ -92,7 +93,37 @@ async function searchBooks(query: string) {
     { id: query, title: "书目 " + query, author: "作者", format: "epub", coverUrl: "", pageUrl: "" },
   ] };
 }
-sipApi.gutenbergSearch = searchBooks;
+sipApi.gutenbergSearch = async q => q === "Pride and Prejudice"
+  ? { results:[{ id:"1342", title:q, author:"Austen, Jane, 1775-1817", format:"epub", coverUrl:"", pageUrl:"" }] }
+  : searchBooks(q);
+const catalogs = [{ id:"fireside", name:"Fireside Folio", url:"https://firesidefolio.com/opds/catalog",
+  enabled:true, username:"", createdAt:0 }];
+sipApi.listBookPlugins = async () => ({ plugins:[], opdsCatalogs:catalogs.slice() });
+sipApi.discoverLocalOpds = async () => ({found:[]});
+sipApi.testOpdsCatalog = async () => ({ok:true,entryCount:1,hasSearch:true});
+sipApi.saveOpdsCatalog = async cat => {
+  catalogs.push({...catalogs[0],id:cat.name,url:cat.url,name:cat.name});
+  return sipApi.listBookPlugins();
+};
+let firstRecovery = true;
+sipApi.searchOpdsCatalog = async (id,term) => {
+  if (term === "recover" && firstRecovery) {
+    firstRecovery = false;
+    throw "合成目录超时";
+  }
+  return {
+  results: id === "fireside" && (term === "Pride and Prejudice" || term === "Lost in Translation" || term === "recover") ? [{
+    id:"a",title:term,authors:["Jane Austen"],language:"English",sourceId:id,sourceKind:"opds",
+    sourceName:"Fireside Folio",format:"epub",downloadUrl:"https://firesidefolio.com/opds/catalog/get/se-a/epub",
+    year:"",publisher:"",coverUrl:"",description:"",size:"",
+  }] : []
+  };
+};
+sipApi.downloadOpdsBook = async file => {
+  if (file.id !== "fireside" || !file.downloadUrl.endsWith("/se-a/epub")) throw new Error("错误的书库");
+  savedPick = {id:"from-opds",title:file.title,fileName:"a.epub",format:"epub",sourceTag:"local"} as BookItem;
+  return {book:savedPick};
+};
 let savedPick: BookItem | undefined;
 sipApi.gutenbergDownload = async (id, title, author) => {
   savedPick = {
@@ -107,7 +138,7 @@ sipApi.listBooks = async () => ({
 });
 sipApi.gutenbergCatalogStatus = async () => ({ count: 0, busy: false });
 sipApi.installGutenbergCatalog = async () => ({ count: 78572 });
-sipApi.bookAliases = async () => ({ aliases: [] });
+sipApi.bookAliases = async q => ({ aliases: q === "合成外文书" ? ["Lost in Translation"] : [] });
 sipApi.qiaomuEbookStatus = async () => ({ activated: true });
 sipApi.qiaomuEbookSearch = searchBooks;
 sipApi.listBookSources = async () => ({
@@ -350,6 +381,7 @@ mount(() => (
   <Window id="main" title="Sip" defaultSize={{ width: 1150, height: 800 }}>
     <BookshelfView />
     <BookSourceManagerModal />
+    <BookPluginManagerModal />
     <WebDavBrowserModal />
     <View
       onPress={() => {

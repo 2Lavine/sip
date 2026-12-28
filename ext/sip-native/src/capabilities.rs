@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on state::SipState, mcp_handlers, diagnostics::SipErrorCode, serde_json
- * [OUTPUT]: exports CapabilityAccess, CapabilitySpec, all_capabilities, mcp_tools_schema, capabilities_catalog_json, execute_capability
+ * [OUTPUT]: 书目检索可选 public 或 fireside。exports CapabilityAccess, CapabilitySpec, all_capabilities, mcp_tools_schema, capabilities_catalog_json, execute_capability
  * [POS]: Single capability registry shared by sip-mcp (45 tools: 22 Read + 23 Write), router diagnostics/catalog, and frontend self-test with full MCP annotations and outputSchema
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -165,7 +165,7 @@ fn schema_discover_web() -> Value {
                 "type": "string",
                 "description": "Optional subreddit filter for Reddit (e.g. 'LocalLLaMA' or 'rust')"
             },
-            "book_source": { "type": "string", "enum": ["hackerbooks", "gutenberg", "qiaomu", "calibre"], "default": "hackerbooks" },
+            "book_source": { "type": "string", "enum": ["hackerbooks", "public", "gutenberg", "fireside", "qiaomu", "calibre"], "default": "hackerbooks" },
             "limit": { "type": "integer", "default": 12 }
         }
     })
@@ -591,7 +591,7 @@ fn schema_download_book() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "source": { "type": "string", "enum": ["gutenberg", "qiaomu", "calibre", "local"], "default": "gutenberg" },
+            "source": { "type": "string", "enum": ["gutenberg", "fireside", "qiaomu", "calibre", "local"], "default": "gutenberg" },
             "id": { "type": "string" },
             "title": { "type": "string" },
             "author": { "type": "string" },
@@ -830,7 +830,7 @@ static CAPABILITIES: &[CapabilitySpec] = &[
         destructive_hint: false,
         idempotent_hint: true,
         open_world_hint: true,
-        description: "Live cross-platform discovery across Reddit, YouTube, Bilibili, Podcasts, TED, Hacker News, X, Weibo, Jike, Zhihu, Xiaohongshu, Bluesky, GitHub, WeChat Official Accounts, and Online Books (HackerBooks/Gutenberg/Qiaomu/Calibre).",
+        description: "Live cross-platform discovery across Reddit, YouTube, Bilibili, Podcasts, TED, Hacker News, X, Weibo, Jike, Zhihu, Xiaohongshu, Bluesky, GitHub, WeChat Official Accounts, and Online Books (HackerBooks/public (Gutenberg + Fireside Folio)/Qiaomu/Calibre).",
         input_schema: schema_discover_web,
         output_schema: schema_generic_object_output,
     },
@@ -1167,7 +1167,7 @@ static CAPABILITIES: &[CapabilitySpec] = &[
         destructive_hint: false,
         idempotent_hint: true,
         open_world_hint: true,
-        description: "Download a book from Project Gutenberg or Qiaomu Ebook Library, import from Calibre, or import a local EPUB/PDF/TXT file into Sip Bookshelf.",
+        description: "Download a book from Project Gutenberg, Fireside Folio (use the edition id returned by search) or Qiaomu Ebook Library, import from Calibre, or import a local EPUB/PDF/TXT file into Sip Bookshelf.",
         input_schema: schema_download_book,
         output_schema: schema_generic_object_output,
     },

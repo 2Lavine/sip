@@ -1,11 +1,14 @@
 /**
- * [INPUT]: GutenbergShelf 提供书单和版本预览。pickById 只为同号搜索结果补荐语。公版书目按需安装。bookSearch 共享简繁别名与按需补搜。BookSearchState 按书源隔离查询与反馈。depends on nsh primitives (Clipboard, Image, openUrl, Scroll, computed, effect, signal, Text, View, InputRef), Input from "nsh/base", sipApi, appStore, bookStore, hackerBooks, labs (isQiaomuEbookEnabled), DiscoverNetSourcesTab, Icons, SipButton, SipSpinner
+ * [INPUT]: BookEditionResults 展示跨库合并版本。GutenbergShelf 提供主题书单与版本预览。bookEditions 关联同书号的荐语。公版书目按需安装。bookSearch 共享简繁别名与按需补搜。BookSearchState 按书源隔离查询与反馈。depends on nsh primitives (Clipboard, Image, openUrl, Scroll, computed, effect, signal, Text, View, InputRef), Input from "nsh/base", sipApi, appStore, bookStore, hackerBooks, labs (isQiaomuEbookEnabled), DiscoverNetSourcesTab, Icons, SipButton, SipSpinner
  * [OUTPUT]: exports DiscoverBooksPanel — search-first unified book discovery panel with hero search bar, clipboard book-source import banner, scoped multi-source search results (user-added Legado network sources, Project Gutenberg public-domain EPUBs, Hacker Books rankings/HN reviews, and Labs-gated Qiaomu Ebook Library), and clean browse tabs
  * [POS]: 书架内的「发现好书」与全局发现页共用书源和搜索。详情在书目下展开。导航由宿主提供。BookSourceManagerModal 由 SipShell 统一挂载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { GutenbergShelf } from "./GutenbergShelf";
-import { gutenbergOnShelf, pickById } from "../utils/gutenbergShelf";
+import { BookEditionResults } from "./BookEditionResults";
+import { collectWorks } from "../utils/bookEditions";
+import { catalogTerm, publicCatalogs } from "../utils/publicBooks";
+import { gutenbergOnShelf, matchingPicks } from "../utils/gutenbergShelf";
 import { t } from "../utils/i18n";
 import { bookTerms, createAliasLookup, searchVariants } from "../utils/bookSearch";
 import { cleanup, Clipboard, computed, effect, Image, openUrl, Scroll, signal, Text, View, type InputRef } from "nsh";
@@ -43,7 +46,6 @@ import { isNetBookSourcesEnabled, isQiaomuEbookEnabled } from "../utils/labs";
 import { BookSearchState, createBookSearch } from "./BookSearchState";
 import { DiscoverNetSourcesTab, NetSearchResultsPanel } from "./DiscoverNetSourcesTab";
 import {
-  enabledExternalSourcesCount,
   ExternalBookResultsSection,
   type ExternalSearchBucket,
 } from "./DiscoverExternalResults";
@@ -61,12 +63,6 @@ import {
 } from "./Icons";
 import { SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
-
-function bookLanguage(code?: string) {
-  if (code === "zh") return t("bookSearch.chinese");
-  if (code === "en") return t("bookSearch.english");
-  return code?.toUpperCase() || "Project Gutenberg";
-}
 
 interface HbDetail {
   id: string;
@@ -171,22 +167,22 @@ export function DiscoverBooksPanel() {
   function isCurrent(q: string, ticket: number) {
     return generation === ticket && sharedQuery().trim() === q;
   }
-  async function expand(q: string) {
-    const ticket = generation;
-    const extra = await aliasLookup.get(q);
-    if (isCurrent(q, ticket)) extraNames.set(extra);
-    return extra;
-  }
+  const aiBusy = signal(false);
+  const aiGutenberg = signal<GutenbergResult[]>([]);
+  const aiBuckets = signal<ExternalSearchBucket[]>([]);
+  const imported = signal<Record<string,string>>({});
+  const liveImports = computed(() => {
+    const ids = new Set(books().map(b => b.id));
+    return Object.fromEntries(Object.entries(imported()).filter(([,id]) => ids.has(id)));
+  });
+  const originalTerm = (q: string) => catalogTerm(publicCatalogs[0].url,q);
   const alternativeNames = computed(() =>
     bookTerms(sharedQuery(), extraNames()).slice(1, 4).join(" · ")
   );
   const gut = createBookSearch<GutenbergResult>(sharedQuery, async q => {
-    const ticket = generation;
-    const local = await sipApi.gutenbergSearch(q, bookTerms(q).slice(1));
-    if (local.results.length || !isCurrent(q, ticket)) return local;
-    const extra = await expand(q);
-    if (local.online || !extra.length || !isCurrent(q, ticket)) return local;
-    return sipApi.gutenbergSearch(q, bookTerms(q, extra).slice(1));
+    const term = catalogTerm("https://www.gutenberg.org/",q);
+    const terms = [...new Set([q,...bookTerms(q),originalTerm(q)])].filter(x => x !== term);
+    return sipApi.gutenbergSearch(term, terms);
   });
   const indexCount = signal(0);
   let installing = false;
@@ -321,7 +317,7 @@ export function DiscoverBooksPanel() {
         const response = await sipApi.searchBookSources(term, 8);
         count = Math.max(count, response.searchedSources);
         return { results: response.groups };
-      }, group => group.key, () => ticket === netVersion && netSourcesVisible() && sharedQuery().trim() === q, expand);
+      }, group => group.key, () => ticket === netVersion && netSourcesVisible() && sharedQuery().trim() === q);
       if (ticket !== netVersion || sharedQuery().trim() !== q) return;
       netGroups.set(res.results);
       netSearchedCount.set(count);
@@ -362,6 +358,45 @@ export function DiscoverBooksPanel() {
   // ── 5. External Book Plugins & OPDS 1.2 State ──────────────────────────────
   const extBuckets = signal<ExternalSearchBucket[]>([]);
   let extSearchVersion = 0;
+  const visibleSource = (b: ExternalSearchBucket) => b.kind === "opds"
+    ? opdsCatalogs().some(c => c.enabled && c.id === b.id)
+    : searchScope() === "all" && bookPlugins().some(p => p.enabled && p.manifest.id === b.id);
+  const visibleBuckets = computed(() => extBuckets().filter(visibleSource));
+  const works = computed(() => {
+    const picks = searchSubmitted() && sharedQuery().trim() ? matchingPicks(sharedQuery(),"all","all")
+      .slice(0,25).map(b => ({...b,format:"epub",coverUrl:"",pageUrl:""})) : [];
+    return collectWorks([...gut.results(),...picks,...aiGutenberg()],
+      [...visibleBuckets(),...aiBuckets().filter(visibleSource)],gutImportedMap(),liveImports(),sharedQuery());
+  });
+  const canExpand = () => sharedQuery().trim().length <= 64 && /[\u3400-\u9fff]/.test(sharedQuery()) && sharedQuery().trim().length >= 2
+    && gut.phase() !== "idle" && /[\u3400-\u9fff]/.test(originalTerm(sharedQuery())) && !extraNames().length
+    && !gut.busy() && !visibleBuckets().some(b => b.phase === "pending");
+  async function supplement() {
+    if (aiBusy()) return;
+    const ticket = generation, q = sharedQuery().trim(), ver = extSearchVersion;
+    const valid = () => isCurrent(q,ticket) && ver === extSearchVersion;
+    aiBusy.set(true);
+    try {
+      const names = await aliasLookup.get(q);
+      if (!valid()) return;
+      const term = names.find(n => /[a-z]/i.test(n) && !/[\u3400-\u9fff]/.test(n));
+      if (!term) { aliasLookup.reset(); notify(t("publicBooks.noAlias")); return; }
+      extraNames.set([term]);
+      const sources = visibleBuckets().filter(b => b.kind === "opds" && b.phase === "done" && !b.authRequired);
+      const responses = await Promise.allSettled([
+        sipApi.gutenbergSearch(term).then(r => { if (valid()) aiGutenberg.set(r.results); }),
+        ...sources.map(async b => {
+          const r = await sipApi.searchOpdsCatalog(b.id,term);
+          if (valid()) aiBuckets.update(rows => [...rows,{...b,results:r.results}]);
+        }),
+      ]);
+      if (valid() && responses.every(r => r.status === "rejected")) {
+        extraNames.set([]);
+        notify(t("publicBooks.failed"),"error");
+      }
+    } finally { if (valid()) aiBusy.set(false); }
+  }
+
 
   async function detectClipboardPluginManifest() {
     try {
@@ -392,14 +427,17 @@ export function DiscoverBooksPanel() {
           : b
       )
     );
-    const req = searchVariants<ExternalBookCandidate>(
-      trimmed,
+    const url = opdsCatalogs().find(c => c.id === bucket.id)?.url || "";
+    const term = catalogTerm(url,trimmed);
+    const req = bucket.kind === "opds" && publicCatalogs.some(c => c.url.replace(/\/+$/, "") === url.replace(/\/+$/, ""))
+      ? sipApi.searchOpdsCatalog(bucket.id,term).then(r => ({...r,authRequired:false,error:""}))
+      : searchVariants<ExternalBookCandidate>(
+      term,
       term => bucket.kind === "plugin"
         ? sipApi.searchBookPlugin({ id: bucket.id, query: term, page: 1, limit: 20 })
         : sipApi.searchOpdsCatalog(bucket.id, term),
       item => item.downloadUrl || item.id,
       () => version === extSearchVersion && sharedQuery().trim() === trimmed,
-      expand,
     );
     void req
       .then((res) => {
@@ -430,8 +468,15 @@ export function DiscoverBooksPanel() {
       });
   }
 
-  function runAllExternalSearches(q: string) {
-    const enabledPlugins = bookPlugins().filter((p) => p.enabled);
+  async function runAllExternalSearches(q: string, onlyCatalogs = false) {
+    const ver = ++extSearchVersion;
+    aiBuckets.set([]);
+    aiGutenberg.set([]);
+    extraNames.set([]);
+    aiBusy.set(false);
+    if (!bookPluginsLoaded()) await reloadBookPlugins();
+    if (ver !== extSearchVersion || sharedQuery().trim() !== q) return;
+    const enabledPlugins = onlyCatalogs ? [] : bookPlugins().filter((p) => p.enabled);
     // 已保存的古腾堡预设复用同屏的本地结果，保留用户配置。
     const enabledOpds = opdsCatalogs().filter(c => c.enabled &&
       !/^https?:\/\/(?:www\.)?gutenberg\.org\/ebooks(?:\/search)?\.opds\/?$/i.test(c.url));
@@ -449,11 +494,11 @@ export function DiscoverBooksPanel() {
         id: c.id,
         kind: "opds" as const,
         name: c.name,
+        accountScoped: !!c.username || !!c.hasPassword,
         phase: "pending" as const,
         results: [],
       })),
     ];
-    const ver = ++extSearchVersion;
     extBuckets.set(buckets);
     for (const b of buckets) {
       runExternalBucketSearch(b, q, ver);
@@ -476,7 +521,7 @@ export function DiscoverBooksPanel() {
   const qm = createBookSearch<QiaomuEbookCandidate>(sharedQuery, q => {
     const ticket = generation;
     return searchVariants<QiaomuEbookCandidate>(q, term => sipApi.qiaomuEbookSearch(term),
-      item => item.id, () => isCurrent(q, ticket) && qiaomuVisible() && qmActivated(), expand);
+      item => item.id, () => isCurrent(q, ticket) && qiaomuVisible() && qmActivated());
   });
   const qmFormatFilter = signal("all");
   const qmDownloadingId = signal<string | null>(null);
@@ -507,6 +552,9 @@ export function DiscoverBooksPanel() {
       generation++;
       aliasLookup.reset();
       extraNames.set([]);
+      aiGutenberg.set([]);
+      aiBuckets.set([]);
+      aiBusy.set(false);
       gut.reset();
       qm.reset();
       resetNetSearch();
@@ -542,13 +590,12 @@ export function DiscoverBooksPanel() {
     }
 
     searchScope.set(scope);
-    if (scope === "hackerbooks" && !visibleHbBooks().length) void expand(q);
     searchSubmitted.set(true);
 
     if (scope === "all") {
       if (netSourcesVisible() && bookSourceSummary().total > 0) void runNetSearch();
       void gut.run();
-      if (enabledExternalSourcesCount() > 0) runAllExternalSearches(q);
+      void runAllExternalSearches(q);
       if (qiaomuVisible()) {
         void ensureQiaomuStatus().then(() => {
           if (qiaomuVisible() && qmActivated() && sharedQuery().trim() === q && searchSubmitted()) {
@@ -561,6 +608,7 @@ export function DiscoverBooksPanel() {
       if (gut.phase() === "idle") void gut.run();
     } else if (scope === "gutenberg") {
       void gut.run();
+      void runAllExternalSearches(q,true);
       if (netSourcesVisible() && bookSourceSummary().total > 0 && netPhase() === "idle") void runNetSearch();
     } else if (scope === "qiaomu" && qiaomuVisible()) {
       void ensureQiaomuStatus().then(() => {
@@ -577,7 +625,11 @@ export function DiscoverBooksPanel() {
     searchScope.set(next);
     const q = sharedQuery().trim();
     if (!q) return;
-    if (next === "all" && !extBuckets().length && enabledExternalSourcesCount()) runAllExternalSearches(q);
+    if (next === "all" || next === "gutenberg") {
+      if (!extBuckets().length || (next === "all" && bookPlugins().some(p => p.enabled && !extBuckets().some(b => b.kind === "plugin" && b.id === p.manifest.id)))) {
+        void runAllExternalSearches(q,next === "gutenberg");
+      }
+    }
     if (netSourcesVisible() && (next === "all" || next === "net") && bookSourceSummary().total > 0 && netPhase() === "idle") {
       void runNetSearch();
     }
@@ -665,7 +717,7 @@ export function DiscoverBooksPanel() {
     if (!searchSubmitted()) return false;
     const scope = searchScope();
     if (scope === "net") return netPhase() === "pending";
-    if (scope === "gutenberg") return gut.busy();
+    if (scope === "gutenberg") return gut.busy() || visibleBuckets().some(b => b.phase === "pending");
     if (scope === "qiaomu") return qm.busy();
     if (scope === "hackerbooks") return false;
     const extBusy = extBuckets().some((b) => b.phase === "pending");
@@ -998,71 +1050,29 @@ export function DiscoverBooksPanel() {
   const renderGutenbergResults = () => (
     <View class="gap-3">
       <If when={!indexCount() || indexError()}>{renderIndex()}</If>
-      <If when={!indexCount() && gut.phase() === "done" && !gut.results().length && extraNames().length > 0}>
-        <View class="flex-row flex-wrap gap-2">
-          <Each of={extraNames()}>{name => (
-            <SipButton label={name()} size="xs" variant="secondary" icon={Search}
-              onPress={() => { setQuery(name()); runUnifiedSearch("gutenberg"); }} />
-          )}</Each>
-        </View>
+      <If when={works().length > 0}>
+        <BookEditionResults rows={works} imported={(key,id) => imported.update(m => ({...m,[key]:id}))} />
       </If>
-      <If when={gut.results().length === 0 && gut.phase() !== "idle"}>
+      <If when={visibleBuckets().some(b => b.phase === "pending") || gut.busy()}>
+        <Text class="text-[12px] text-muted-foreground">{t("publicBooks.searching")} {[
+          ...(gut.busy() ? ["Project Gutenberg"] : []),
+          ...visibleBuckets().filter(b => b.phase === "pending").map(b => b.name)
+        ].join(" · ")}</Text>
+      </If>
+      <ExternalBookResultsSection buckets={() => visibleBuckets().filter(b => b.phase === "failed" || b.authRequired)}
+        onRetryBucket={b => runExternalBucketSearch(b,sharedQuery(),extSearchVersion)} />
+      <If when={gut.phase() === "failed" && (works().length > 0 || visibleBuckets().some(b => b.phase === "failed"))}>
+        <SipButton label={t("publicBooks.retry")} onPress={gut.run} size="xs" variant="ghost" />
+      </If>
+      <If when={!works().length && !visibleBuckets().some(b => b.phase === "pending" || b.phase === "failed")
+        && !gut.busy() && gut.phase() !== "idle" && !aiBusy()}>
         <BookSearchState phase={gut.phase} retry={gut.run} reset={clearSearchAndBrowse} />
       </If>
-      <If when={gut.results().length > 0}>
-        <View class="rounded-2xl border border-border overflow-hidden bg-card">
-          <Each of={gut.results()}>
-            {(item) => {
-              const importedBookId = () => gutImportedMap().get(item().id);
-              const busy = () => gutDownloadingId() === item().id;
-              return (
-                <View class="flex-row items-center gap-3.5 px-4 py-3 border-b border-border hover:bg-accent">
-                  <View
-                    class="rounded overflow-hidden bg-muted items-center justify-center"
-                    style={{ width: 42, height: 60, flexShrink: 0 }}
-                  >
-                    <Ico icon={BookOpen} size={20} class="text-muted-foreground" />
-                  </View>
-                  <View class="flex-1 min-w-0 gap-0.5">
-                    <Text class="line-clamp-1 text-[13.5px] font-semibold text-foreground">
-                      {item().title}
-                    </Text>
-                    <Text class="line-clamp-1 text-[12px] text-muted-foreground">
-                      {bookLanguage(item().language)} · EPUB · {item().author || "Project Gutenberg"}
-                    </Text>
-                    <If when={pickById(item().id)}>
-                      {pick => <Text class="text-[13px] leading-[19px] text-foreground/80 line-clamp-2">{pick().intro}</Text>}
-                    </If>
-                  </View>
-                  <View style={{ flexShrink: 0 }}>
-                    <If
-                      when={Boolean(importedBookId())}
-                      else={
-                        <SipButton
-                          label="下载并加入书架"
-                          loadingLabel="下载入架中…"
-                          loading={() => busy()}
-                          disabled={() => Boolean(gutDownloadingId()) && !busy()}
-                          icon={Download}
-                          size="sm"
-                          variant="primary"
-                          onPress={() => void downloadGutenberg(item())}
-                        />
-                      }
-                    >
-                      <SipButton
-                        label="打开阅读"
-                        icon={BookOpen}
-                        size="sm"
-                        variant="secondary"
-                        onPress={() => void openBookReader(importedBookId()!)}
-                      />
-                    </If>
-                  </View>
-                </View>
-              );
-            }}
-          </Each>
+      <If when={canExpand() || aiBusy()}>
+        <View class="flex-row items-center gap-2 flex-wrap">
+          <SipButton testID="book-ai-supplement" label={t("publicBooks.ai")} loading={aiBusy}
+            size="xs" variant="secondary" onPress={() => void supplement()} />
+          <Text class="text-[11px] text-muted-foreground">{t("publicBooks.privacy")}</Text>
         </View>
       </If>
     </View>
@@ -1239,8 +1249,8 @@ export function DiscoverBooksPanel() {
     return "";
   };
   const gutScopeMeta = () => {
-    if (gut.phase() === "pending") return "…";
-    if (gut.phase() === "done") return String(gut.results().length);
+    if (gut.busy() || visibleBuckets().some(b => b.phase === "pending")) return "…";
+    if (gut.phase() === "done") return String(works().length);
     return "";
   };
   const qmScopeMeta = () => {
@@ -1336,11 +1346,7 @@ export function DiscoverBooksPanel() {
             <SipButton
               testID="discover-manage-plugins-btn"
               size="md"
-              label={() =>
-                enabledExternalSourcesCount() > 0
-                  ? `外部书库 (${enabledExternalSourcesCount()})`
-                  : "外部书库与插件"
-              }
+              label={t("publicBooks.manage")}
               icon={Layers}
               variant="secondary"
               onPress={() => openPluginManager()}
@@ -1525,18 +1531,10 @@ export function DiscoverBooksPanel() {
                 </View>
               </If>
 
-              {/* 2.5 External Book Plugins & OPDS 1.2 */}
-              <If when={extBuckets().length > 0}>
-                <ExternalBookResultsSection
-                  buckets={extBuckets}
-                  onRetryBucket={(b) => runExternalBucketSearch(b, sharedQuery(), extSearchVersion)}
-                />
-              </If>
-
               {/* 3. Public-Domain Gutenberg */}
               <View class="gap-2.5">
                 <Text class="text-[13px] font-semibold text-foreground">
-                  公版书库 · Project Gutenberg
+                  {t("publicBooks.results")}
                 </Text>
                 {renderGutenbergResults()}
               </View>
