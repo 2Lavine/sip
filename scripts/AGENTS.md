@@ -1,6 +1,8 @@
 # scripts/
 > L2 | Parent: ../AGENTS.md
 
+sync-sip-sync-core.sh: 按显式路径复制协议源码。核对两仓清单与 Rust 文件。
+
 sip_work.py - 以进程锁限制两仓并发。隔离测试目录。打包与安装前检查 Git 主干。
 test-sip-work.py - 临时 Git 仓库和命令替身核对排队、选测和过期构建拦截。
 verify-gutenberg.py: 用官方 RDF 归档检查五百个书号、标题、语种、许可标记和 EPUB 元数据。

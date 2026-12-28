@@ -1,4 +1,23 @@
 {
+  "syncV2": {
+    "transcripts": "字幕與雙語譯文",
+    "clips": "網頁剪藏正文",
+    "ai": "AI 模型與提示詞",
+    "keys": "模型金鑰加密移轉",
+    "hint": "使用至少 12 位獨立密碼加密備份，密碼不會上傳。",
+    "close": "收合",
+    "manage": "管理金鑰",
+    "pass": "輸入至少 12 位密碼",
+    "upload": "加密上傳",
+    "uploadCount": "加密上傳（%{count}）",
+    "sending": "上傳中…",
+    "uploaded": "已加密上傳 %{count} 個模型金鑰",
+    "mobile": "行動版備份",
+    "shared": "跨裝置備份",
+    "restore": "解密還原",
+    "restoring": "還原中…",
+    "restored": "已補入 %{added} 個金鑰，略過 %{skipped} 個已有項"
+  },
   "speech": {
     "highlight": "朗讀時標示目前短句",
     "orig": "讀原文",

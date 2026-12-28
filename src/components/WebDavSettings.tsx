@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SIP_ACCENT、nsh 原语（Clipboard、openUrl）、Input、ArtToggle、SipButton、Icons 与 bookStore 的书籍云同步状态与接口。
- * [OUTPUT]: 快捷提示词单独选择，默认关闭。 WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。独立授权三端阅读位置。展示三端接续与问答独立授权。WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。
+ * [OUTPUT]: 云盘分项授权与单独口令备份模型密钥。快捷提示词单独选择，默认关闭。 WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。独立授权三端阅读位置。展示三端接续与问答独立授权。WebDavSettings 供「设置 → 书籍与同步」与书架弹窗复用；useWebDavSync 在桌面运行期间静默自动同步。
  * [POS]: 书籍云同步配置卡片与后台调度钩子，支持「云盘文件夹（iCloud / 坚果云本地盘，免密码一键开启）」与「WebDAV（坚果云直达授权页 + 剪贴板填密 / NAS / Alist）」，已配置后默认收起表单。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -168,7 +168,17 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
     memory: true,
     settings: true,
     quickPrompts: false,
+    transcripts: false,
+    clips: false,
+    aiConfig: false,
   });
+
+  const keysExpanded = signal(false);
+  const keyPassphrase = signal("");
+  const keyPreviewCount = signal<number | null>(null);
+  const keyFiles = signal<{ id: string; time: number; legacy: boolean }[]>([]);
+  const keyBusy = signal(false);
+  const keyFeedback = signal<{ ok: boolean; text: string } | null>(null);
 
   const hydrated = signal(false);
   const editing = signal(false);
@@ -180,6 +190,10 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
 
   function hydrateFromStatus(st = webDavStatus()) {
     if (!st) return;
+    keysExpanded.set(false);
+    keyPassphrase.set("");
+    keyFiles.set([]);
+    keyFeedback.set(null);
     const detected = st.detectedFolders ?? [];
     const nextMode: BookSyncMode = st.configured
       ? st.config.mode === "folder"
@@ -224,6 +238,9 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
       memory: sc?.memory !== false,
       settings: sc?.settings !== false,
       quickPrompts: sc?.quickPrompts === true,
+      transcripts: sc?.transcripts === true,
+      clips: sc?.clips === true,
+      aiConfig: sc?.aiConfig === true,
     });
   }
 
@@ -344,8 +361,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
             };
       const st = await sipApi.saveWebDavConfig(payload);
       webDavStatus.set(st);
-      enabled.set(st.config.enabled);
-      password.set("");
+      hydrateFromStatus(st);
       editing.set(false);
       feedback.set({ ok: true, text: "✓ 已保存云同步配置" });
       notify("已保存云同步配置");
@@ -553,7 +569,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
             />
             <SipButton
               testID="webdav-edit-toggle"
-              label={editing() ? "收起" : "修改配置"}
+              label={editing() ? t("syncV2.close") : "修改配置"}
               size="xs"
               variant="ghost"
               disabled={busy}
@@ -941,15 +957,18 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
               ["books", "电子书与进度"],
               ["subscriptions", "订阅源与分组"],
               ["mediaShows", "播客与视频节目"],
+              ["transcripts", t("syncV2.transcripts")],
+              ["clips", t("syncV2.clips")],
               ["readingState", "已读与收藏"],
               ["pagePoints", t("readerV2.pages")],
               ["podcastContinuity", t("podcastRelay.title")],
               ["podcastLessons", t("podcastRelay.lesson")],
               ["highlights", "跨模态金句"],
-              ["vocab", "生词本与已认识词"],
+              ["vocab", "生词本与熟词"],
               ["memory", "AI 阅读记忆"],
               ["settings", "阅读与界面设置"],
               ["quickPrompts", t("promptSync.label")],
+              ["aiConfig", t("syncV2.ai")],
             ] as const
           ).map(([key, label]) => {
             const active = () => Boolean(scopes()[key]);
@@ -966,6 +985,139 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
           })}
         </View>
       </View>
+
+      {/* 密钥迁移只使用已保存的目标。 */}
+      <If when={configured() && !editing()}>
+        <View class="gap-2 pt-1 border-t border-border">
+          <View class="flex-row items-center justify-between">
+            <View class="gap-0.5">
+              <Text class="text-[12px] font-medium text-foreground">{t("syncV2.keys")}</Text>
+              <Text class="text-[11px] text-muted-foreground">
+                {t("syncV2.hint")}
+              </Text>
+            </View>
+            <SipButton
+              testID="webdav-keys-toggle"
+              label={keysExpanded() ? t("syncV2.close") : t("syncV2.manage")}
+              size="xs"
+              variant="ghost"
+              onPress={() => {
+                const next = !keysExpanded();
+                keysExpanded.set(next);
+                keyPassphrase.set("");
+                keyFiles.set([]);
+                if (next) {
+                  keyFeedback.set(null);
+                  void sipApi
+                    .previewWebDavKeys()
+                    .then((r) => keyPreviewCount.set(r.count))
+                    .catch(() => {});
+                  void sipApi
+                    .listWebDavKeys()
+                    .then((r) => keyFiles.set(r.files))
+                    .catch(() => {});
+                }
+              }}
+            />
+          </View>
+          <If when={keysExpanded()}>
+            <View class="rounded-xl bg-[#F6F5F1] dark:bg-[#23221E] p-3 gap-2.5">
+              <View class="flex-row items-center gap-2">
+                <Input
+                  testID="webdav-keys-passphrase"
+                  masked
+                  value={keyPassphrase()}
+                  onChange={(e) => keyPassphrase.set(e.value)}
+                  placeholder={t("syncV2.pass")}
+                  class={`${fieldCls} flex-1`}
+                />
+                <SipButton
+                  testID="webdav-keys-save"
+                  label={
+                    keyPreviewCount() != null
+                      ? t("syncV2.uploadCount", {count:keyPreviewCount() ?? 0})
+                      : t("syncV2.upload")
+                  }
+                  loadingLabel={t("syncV2.sending")}
+                  size="sm"
+                  variant="primary"
+                  loading={keyBusy}
+                  disabled={() => keyBusy() || keyPassphrase().trim().length < 12}
+                  onPress={async () => {
+                    keyBusy.set(true);
+                    keyFeedback.set(null);
+                    try {
+                      const res = await sipApi.saveWebDavKeys(keyPassphrase());
+                      keyFeedback.set({
+                        ok: true,
+                        text: t("syncV2.uploaded", {count:res.count}),
+                      });
+                      const listed = await sipApi.listWebDavKeys();
+                      keyFiles.set(listed.files);
+                    } catch (e) {
+                      keyFeedback.set({ ok: false, text: String(e) });
+                    } finally {
+                      keyPassphrase.set(""); keyBusy.set(false);
+                    }
+                  }}
+                />
+              </View>
+              <If when={keyFiles().length > 0}>
+                <View class="gap-1.5">
+                  <Each of={keyFiles()}>
+                    {(item) => (
+                      <View class="flex-row items-center justify-between gap-2 rounded-lg bg-card px-2.5 py-1.5">
+                        <Text class="text-[11.5px] text-foreground">
+                          {formatSyncTime(item().time)}
+                          {item().legacy ? " · " + t("syncV2.mobile") : " · " + t("syncV2.shared")}
+                        </Text>
+                        <SipButton
+                          label={t("syncV2.restore")}
+                          loadingLabel={t("syncV2.restoring")}
+                          size="xs"
+                          variant="secondary"
+                          disabled={() => keyBusy() || keyPassphrase().trim().length < 12}
+                          onPress={async () => {
+                            keyBusy.set(true);
+                            keyFeedback.set(null);
+                            try {
+                              const res = await sipApi.restoreWebDavKeys(
+                                item().id,
+                                keyPassphrase(),
+                                item().legacy
+                              );
+                              keyFeedback.set({
+                                ok: true,
+                                text: t("syncV2.restored", {added:res.added, skipped:res.skipped}),
+                              });
+                            } catch (e) {
+                              keyFeedback.set({ ok: false, text: String(e) });
+                            } finally {
+                              keyPassphrase.set(""); keyBusy.set(false);
+                            }
+                          }}
+                        />
+                      </View>
+                    )}
+                  </Each>
+                </View>
+              </If>
+              <If when={Boolean(keyFeedback())}>
+                <Text
+                  testID="webdav-keys-feedback"
+                  class={
+                    keyFeedback()?.ok
+                      ? "text-[11.5px] text-[#2F7D4E] dark:text-[#6BCB8B]"
+                      : "text-[11.5px] text-[#C44234] dark:text-[#F08074]"
+                  }
+                >
+                  {keyFeedback()?.text}
+                </Text>
+              </If>
+            </View>
+          </If>
+        </View>
+      </If>
 
       {/* Plain-Language Preference Toggles */}
       <View class="gap-2 pt-1 border-t border-border">

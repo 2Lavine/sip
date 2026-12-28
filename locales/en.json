@@ -1,4 +1,23 @@
 {
+  "syncV2": {
+    "transcripts": "Transcripts and translations",
+    "clips": "Clipped articles",
+    "ai": "AI models and prompts",
+    "keys": "Transfer encrypted API keys",
+    "hint": "Use a separate passphrase of at least 12 characters. It stays on this device.",
+    "close": "Collapse",
+    "manage": "Manage keys",
+    "pass": "Enter at least 12 characters",
+    "upload": "Encrypt and upload",
+    "uploadCount": "Encrypt and upload (%{count})",
+    "sending": "Uploading…",
+    "uploaded": "Encrypted and uploaded %{count} API keys",
+    "mobile": "Mobile backup",
+    "shared": "Cross-device backup",
+    "restore": "Decrypt and restore",
+    "restoring": "Restoring…",
+    "restored": "Added %{added} keys and skipped %{skipped} existing keys"
+  },
   "speech": {
     "highlight": "Highlight sentences while reading aloud",
     "orig": "Read original",

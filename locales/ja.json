@@ -1,4 +1,23 @@
 {
+  "syncV2": {
+    "transcripts": "字幕と翻訳",
+    "clips": "クリップした記事",
+    "ai": "AI モデルとプロンプト",
+    "keys": "API キーの暗号化移行",
+    "hint": "12 文字以上の専用パスフレーズを使用します。パスフレーズは送信されません。",
+    "close": "閉じる",
+    "manage": "キーを管理",
+    "pass": "12 文字以上を入力",
+    "upload": "暗号化して送信",
+    "uploadCount": "暗号化して送信（%{count}）",
+    "sending": "送信中…",
+    "uploaded": "%{count} 件の API キーを暗号化して送信しました",
+    "mobile": "モバイルのバックアップ",
+    "shared": "デバイス間のバックアップ",
+    "restore": "復号して復元",
+    "restoring": "復元中…",
+    "restored": "%{added} 件を追加し、既存の %{skipped} 件をスキップしました"
+  },
   "speech": {
     "highlight": "読み上げ中の短文を強調",
     "orig": "原文を読む",

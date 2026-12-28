@@ -1,4 +1,23 @@
 {
+  "syncV2": {
+    "transcripts": "字幕与双语译文",
+    "clips": "网页剪藏正文",
+    "ai": "AI 模型与提示词",
+    "keys": "模型密钥加密迁移",
+    "hint": "使用至少 12 位独立口令加密备份，口令不会上传。",
+    "close": "收起",
+    "manage": "管理密钥",
+    "pass": "输入至少 12 位口令",
+    "upload": "加密上传",
+    "uploadCount": "加密上传（%{count}）",
+    "sending": "上传中…",
+    "uploaded": "已加密上传 %{count} 个模型密钥",
+    "mobile": "移动端备份",
+    "shared": "跨端备份",
+    "restore": "解密恢复",
+    "restoring": "恢复中…",
+    "restored": "已补入 %{added} 个密钥，跳过 %{skipped} 个已有项"
+  },
   "speech": {
     "highlight": "朗读时高亮当前短句",
     "orig": "读原文",
