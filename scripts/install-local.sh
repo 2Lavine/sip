@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [INPUT]: sip_work.py 独占主干构建。SIP_M5_KIT 仅用于五音色私人构建。release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码和可选的 --verify-symbol 参数。用 macos_sign.py 签名。
+# [INPUT]: sip_work.py 独占主干构建。SIP_M5_KIT 可指向 assets/m5 以启用五音色。release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码和可选的 --verify-symbol 参数。用 macos_sign.py 签名。
 # [OUTPUT]: --check-only 在签名验证后退出。核对两个目录中最新 runner，编译 CLI 启动器后签名。复验两个程序的摘要与麦克风权限，再启动已安装的 Sip。
 # [POS]: 默认临时签名。SIP_LOCAL_SIGN_IDENTITY 可沿用已装应用的签名身份。公证与发布由 release.sh 负责。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md

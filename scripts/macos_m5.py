@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-# [INPUT]: 手机端五音色定稿包、固定版本的 Apple Silicon ONNX Runtime。
-# [OUTPUT]: 私人安装包中的朗读程序、动态库和许可。音色不写回源码目录。
-# [POS]: 只由显式传入 SIP_M5_KIT 的本机安装调用。正式发布不读取私人文件。
+# [INPUT]: 仓库五音色包或旧版定稿包，以及固定的 Apple Silicon ONNX Runtime。
+# [OUTPUT]: 给本机应用添加朗读程序、动态库和许可。只向临时目录写入编译用音色。
+# [POS]: 只由显式传入 SIP_M5_KIT 的本机安装调用。正式发布不启用此构建。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 import base64
 import hashlib
+import io
 import json
 from pathlib import Path
 import platform
@@ -17,14 +18,17 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 ORT = "onnxruntime-osx-arm64-1.24.2"
 SHA = "0af4fa503e8ea285245b47ee42d0a7461b8156a81270857da0c1d4ecf858abde"
-VOICES = "3539dfb1203565ecf57b4f6925fc18e7a713b20f4b3460a460c239a0bdd94362"
+VOICE_PACKS = {
+    "02b24a1a3fa5361a05d798884c0ac52bc6eb001db5bf7d6a41dd3015d11bca04",  # assets/m5
+    "3539dfb1203565ecf57b4f6925fc18e7a713b20f4b3460a460c239a0bdd94362",  # 手机端旧版定稿包
+}
 
 
 def generate(kit, work):
-    pack = kit / "M5.zip"
-    if hashlib.sha256(pack.read_bytes()).hexdigest() != VOICES:
-        raise ValueError("请使用手机端五音色定稿包（知夏 A、晚宁 B）")
-    with zipfile.ZipFile(pack) as z:
+    pack = (kit / "M5.zip").read_bytes()
+    if hashlib.sha256(pack).hexdigest() not in VOICE_PACKS:
+        raise ValueError("M5 音色包校验失败，请使用仓库 assets/m5 中的 M5.zip")
+    with zipfile.ZipFile(io.BytesIO(pack)) as z:
         voices = json.loads(z.read("manifest.json"))["voices"]
         if [v["id"] for v in voices] != ["joe", "yun", "night", "yuan", "qing"]:
             raise ValueError("音色顺序不匹配")

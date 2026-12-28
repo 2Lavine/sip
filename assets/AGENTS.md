@@ -1,6 +1,7 @@
 # assets/
 > L2 | Parent: ../AGENTS.md
 
+- m5/ — Apple Silicon 本机安装可选的五音色。见 [音色清单](m5/AGENTS.md)。
 - AppIcon.icon/ — 图标源包。icon.json 定位鲜橘猫 Assets/Mark.svg。
 - app-icons/ — 经典 S 和四款解锁图标。见 [图标清单](app-icons/AGENTS.md)。
 - app-icon.png — macOS 渲染图（1024×1024 保留 100px 透明边距，底板占 824/1024）。仅用于 `nsh.json` 的 `icon.macos`。

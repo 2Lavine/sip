@@ -20,6 +20,11 @@ Copyright © 2026 向阳乔木。Sip 自有代码按 [AGPL-3.0-only](LICENSE) �
 - [Joka 197c1fc](https://github.com/joeseesun/joka/tree/197c1fc65b9122d73fca1409db4b3b77f7887150) 的画布与主题用于金句海报。保留 [Joka](licenses/joka-MIT.txt) 和 [uqr](licenses/uqr-MIT.txt) 的 MIT 许可。Sip 调整了文字、标志和模板组合。
 - 本地转写动态库来自 transcribe.cpp 0.6.0（macOS arm64 与 Windows x64 cpu-vulkan 运行时均按需下载）。见 [transcribe.cpp、ggml、Silero VAD 和 miniz 声明](ext/sip-native/assets/transcribe-macos-arm64/NOTICES.txt)。模型权重另行下载，适用各自的模型条款。
 
+## M5 离线朗读
+
+- Sip 获授权在公开仓库分发[五个音色预设](assets/m5/README.md)。音色特征和参考文本单独提供。合成内容不代表本人发言。
+- 模型权重和 ONNX Runtime 单独获取。组件来源及许可见 [M5 声明](scripts/M5-NOTICE.txt)。
+
 ## 字体和内容
 
 - 使用指南的五幅插画由 AI 生成。英文试听是原创示例，用 [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 的 Sol 声音离线合成。应用仅附带试听音频，不附带合成模型。示例资讯和问答为演示文本。
