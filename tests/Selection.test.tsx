@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Selection.tsx 的原生窗口。
- * [OUTPUT]: 验证笔记删除弹层与工具位置、记忆色一键划线 Split Button、色板持久化与非法值回退、右键划线、笔记、颜色、收藏、生词与出处。
+ * [OUTPUT]: 验证笔记删除弹层的窗口边界、按钮可用性与工具位置、记忆色一键划线 Split Button、色板持久化与非法值回退、右键划线、笔记、颜色、收藏、生词与出处。
  * [POS]: 独立验证三类选文共用的操作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -446,9 +446,21 @@ test("知识本在窗口弹层确认删除划线和想法，取消不发送请�
   await app.waitFor(prefix+"-confirm-backdrop");
   expect(app.shows("text:删除划线和想法？")).toBe(true);
   await app.wait(250);
-  expect(app.layout(prefix+"-confirm-backdrop")!.width).toBeGreaterThan(app.layout("id:highlights-view")!.width);
-  expect(app.layout(prefix+"-cancel")?.clipped).toBe(false);
-  expect(app.layout(prefix+"-confirm-btn")?.clipped).toBe(false);
+  // NSH 0.11.1 的 layout().clipped 会越过 Modal 继续检查背后的列表。
+  // 弹窗以窗口为裁剪边界。逐边核对卡片和按钮，再实际按下两个操作。
+  const windowFrame=app.layout(prefix+"-confirm-backdrop")!;
+  const card=app.layout(prefix+"-confirm")!;
+  expect(windowFrame.width).toBeGreaterThan(app.layout("id:highlights-view")!.width);
+  const cancel=app.layout(prefix+"-cancel")!;
+  const confirm=app.layout(prefix+"-confirm-btn")!;
+  for(const [inner,outer] of [[card,windowFrame],[cancel,card],[confirm,card]]){
+    expect(inner.hidden).toBe(false);
+    expect(inner.width>0 && inner.height>0).toBe(true);
+    expect(inner.x>=outer.x && inner.y>=outer.y).toBe(true);
+    expect(inner.x+inner.width<=outer.x+outer.width).toBe(true);
+    expect(inner.y+inner.height<=outer.y+outer.height).toBe(true);
+  }
+  expect(cancel.x+cancel.width<=confirm.x || cancel.y+cancel.height<=confirm.y).toBe(true);
   await app.press(prefix+"-cancel");
   await app.wait(250);
   expect(app.shows(prefix+"-confirm")).toBe(false);
