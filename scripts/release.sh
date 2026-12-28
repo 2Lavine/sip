@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # [INPUT]: release-macos.sh 核对 NSH 版本、构建 CLI 启动器并为符号工具定位 LLVM。check-build-cache.py 统一图标与宿主依赖。NSH、gh、ci_candidate.py、macos_sign.py、desktop_release.py、release_transfer.py、notarized_cache.py、manifest-cache.mjs、本机签名与 Apple 公证凭证。
 # [OUTPUT]: 全平台候选验收后将 Windows ZIP 和差分写入签名清单。包含 Safari 扩展的版本必须整包更新。两种架构都交给 Cargo 核对目标版本。清单可附英文、繁体中文和日文说明。全平台正式发布包含已验证的 AppImage。SIP_RELEASE_APP_VERSION 指定 MCP 和 CLI 包版本。builds signed NSH OTA hot-update packages (.nshpkg) or full notarized macOS releases (.tar.gz + zstd binary diff patches + notarized DMG installer), writes signed latest.json + latest.json.sig, and publishes to GitHub Releases (joeseesun/sip)
-# [POS]: CI 在 Mac 工作者退出后通知父进程让锁。收齐云端产物后等候重新授权。--stage-ci 只写入未公开草稿。--from-ci 复核后直接采用同一批产物。正式发布复核产物后同步官网和 README。
+# [POS]: 先发 Mac 时只接手已登记的空草稿。CI 在 Mac 工作者退出后通知父进程让锁。收齐云端产物后等候重新授权。--stage-ci 只写入未公开草稿。--from-ci 复核后直接采用同一批产物。正式发布复核产物后同步官网和 README。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -euo pipefail
 # 先解析整份脚本，再执行长时间构建。防止 Bash 在等待中途读到被更新的后半段。
@@ -121,11 +121,9 @@ if [[ "$MODE" != "ota" && "$MODE" != "app" ]]; then
   usage
   exit 1
 fi
-
 elapsed() {
   echo "==> [累计 $((SECONDS - START_TIME)) 秒] $1"
 }
-
 if [[ -n "$PREPARED_SHA" ]]; then
   if [[ "$MODE" != app || "$BETA_CHANNEL" != 0 || "$DRY_RUN" != 0 || "$PREPARE" != 0 ||
         -n "$RESUME_DRAFT" || -n "$NOTES_EN$NOTES_ZHTW$NOTES_JA" || ${#POSITIONAL[@]} != 1 ||
@@ -136,7 +134,6 @@ if [[ -n "$PREPARED_SHA" ]]; then
     exit 1
   fi
 fi
-
 if [[ "$PREPARE" == 1 ]]; then
   if [[ "$MODE" != app || "$BETA_CHANNEL" != 0 || "$DRY_RUN" != 0 || "$REPO" != joeseesun/sip ||
         "${SIP_SKIP_NOTARIZE:-0}" != 0 || "${SIP_PARALLEL_DESKTOP:-1}" != 1 ]]; then
@@ -147,7 +144,6 @@ if [[ "$PREPARE" == 1 ]]; then
   SIP_WAIT_FOR_DESKTOP=1
   DESKTOP_OPTION=(--prepare)
 fi
-
 if [[ "$MODE" == app ]]; then
   case "${SIP_NATIVE_PROFILE:-parallel}" in
     parallel)
@@ -158,7 +154,6 @@ if [[ "$MODE" == app ]]; then
   esac
   sip_use_macos_rust
 fi
-
 for f in "$KEY_DIR/release.secret" "$KEY_DIR/release.cert" "$KEY_DIR/update.secret"; do
   if [[ ! -f "$f" ]]; then
     echo "❌ 缺少签名文件：$f" >&2
@@ -238,6 +233,17 @@ if [[ "$MODE" == "app" && "$CUR_VER" == "$NEW_VER" && -n "$CUR_BUILD" ]]; then
   NEW_BUILD="$CUR_BUILD"
 fi
 
+MAC_DRAFT="${SIP_MAC_FIRST_DRAFT:-}"
+if [[ -n "$MAC_DRAFT" ]]; then
+  if [[ ! "$MAC_DRAFT" =~ ^[1-9][0-9]*$ || "$MODE" != app || "$BETA_CHANNEL" != 0 ||
+        "$DRY_RUN" != 0 || -n "$PREPARED_SHA$RESUME_DRAFT" || "$REPO" != joeseesun/sip ||
+        "${SIP_PARALLEL_DESKTOP:-1}" != 0 || "${SIP_SKIP_NOTARIZE:-0}" != 0 ]]; then
+    echo "先发 Mac 需要正式版、原草稿编号、双架构公证和独立构建。" >&2
+    exit 1
+  fi
+  MAC_SOURCE="$(git rev-parse HEAD)"
+fi
+
 build_release() {
 if [[ "$MODE" == app && ( "$DRY_RUN" == 0 || "$PREPARE" == 1 ) && "$BETA_CHANNEL" == 0 &&
       "$REPO" == joeseesun/sip && "${SIP_WAIT_FOR_DESKTOP:-0}" == 1 &&
@@ -295,7 +301,7 @@ cleanup_release() {
   fi
 }
 trap cleanup_release EXIT
-if [[ "$DRY_RUN" == "1" ]]; then
+if [[ "$DRY_RUN" == "1" || -n "$MAC_DRAFT" ]]; then
   MANIFEST_ENTRY="$(mktemp -d)"
   cp "$ROOT_DIR/App.tsx" "$MANIFEST_ENTRY/App.tsx"
 fi
@@ -319,25 +325,21 @@ if grep -Fq '<!-- sip:desktop-bundled -->' "$NOTES_FILE"; then
   echo "更新说明不能包含脚本保留的桌面包标记。" >&2
   exit 1
 fi
-
 NOTES_EN_FILE=""
 if [[ -n "$NOTES_EN" ]]; then
   NOTES_EN_FILE="$OUT_DIR/CHANGES.en.md"
   write_notes_arg "$NOTES_EN" "$NOTES_EN_FILE"
 fi
-
 NOTES_ZHTW_FILE=""
 if [[ -n "$NOTES_ZHTW" ]]; then
   NOTES_ZHTW_FILE="$OUT_DIR/CHANGES.zh-TW.md"
   write_notes_arg "$NOTES_ZHTW" "$NOTES_ZHTW_FILE"
 fi
-
 NOTES_JA_FILE=""
 if [[ -n "$NOTES_JA" ]]; then
   NOTES_JA_FILE="$OUT_DIR/CHANGES.ja.md"
   write_notes_arg "$NOTES_JA" "$NOTES_JA_FILE"
 fi
-
 SIGN_ID="${SIP_SIGN_IDENTITY:-}"
 if [[ -z "$SIGN_ID" ]]; then
   SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1 || true)"
@@ -630,6 +632,10 @@ fi
 }
 
 publish_files() {
+if [[ -n "$MAC_DRAFT" ]]; then
+  python3 -B scripts/ci_draft.py verify "$MAC_DRAFT" "$NEW_VER" "$NEW_BUILD" "$MAC_SOURCE"
+  python3 -B scripts/desktop_release.py stamp "$NEW_VER" "$NEW_BUILD" "$ROOT_DIR/nsh.json"
+fi
 if [[ -z "$DESKTOP_SOURCE" ]] && ! gh repo view "$REPO" >/dev/null 2>&1; then
   echo "==> 仓库 $REPO 尚不存在，自动创建公开仓库用于承载 Releases 更新源..."
   gh repo create "$REPO" --public --description "Sip · 细品 — Native AI Information Learning Client (Releases & OTA Updates)"
@@ -684,6 +690,9 @@ if [[ "$BETA_CHANNEL" == "1" ]]; then
   if [[ ${#UPLOAD_ASSETS[@]} -gt 0 ]]; then
     python3 -B scripts/release_transfer.py upload-files "$TAG" "$REPO" --clobber "${UPLOAD_ASSETS[@]}"
   fi
+elif [[ -n "$MAC_DRAFT" ]]; then
+  python3 -B scripts/ci_draft.py publish "$MAC_DRAFT" "$NEW_VER" "$NEW_BUILD" "$MAC_SOURCE"
+  UPLOAD_MANIFESTS=()
 elif [[ -n "$DESKTOP_SOURCE" && "${SIP_GITHUB_COPIES:-1}" == 1 ]]; then
   OP=publish
   if [[ -n "$PREPARED_SHA" ]]; then OP=promote; fi

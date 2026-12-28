@@ -1,6 +1,6 @@
 """
 [INPUT]: 当前 NSH 更新器的位码或原生对象、只读的三端安装文件、NSH 签名清单、两端 CI 记录和上一版正式归档。
-[OUTPUT]: 核对 Windows 正式版基准、补丁还原与完整 ZIP。生成候选验收记录。公开前重验所有摘要、签名、票据和有效的云端任务。
+[OUTPUT]: 先发 Mac 时只接受双架构清单。核对 Windows 正式版基准、补丁还原与完整 ZIP。生成候选验收记录。公开前重验所有摘要、签名、票据和有效的云端任务。
 [POS]: release.sh 可取上一版 ZIP。ci_candidate.py 验收候选。没有上传、签名、打标签或修改版本的权限入口。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -77,14 +77,17 @@ def windows_update(folder, version, platforms, files):
             "Windows 内置更新源、版本或公钥不符")
 
 
-def inventory(folder, candidate, notes):
+def inventory(folder, candidate, notes, *, mac_only=False):
     version, build = candidate.split("+")
     raw = json.loads((folder / "latest.json").read_bytes())
     require(raw["id"] == "ai.qiaomu.sip" and raw["version"] == raw["package"]["version"] == version
             and raw["package"]["build"] == int(build), "清单应用或候选版本不符")
-    require(set(raw["platforms"]) == {"macos-aarch64", "macos-x86_64", "windows-x86_64"},
-            "缺少 Mac 或 Windows 更新清单")
-    expected = copies(version) | {"latest.json", "latest.json.sig", "RELEASE_NOTES.md", "CHANGES.md",
+    platforms = {"macos-aarch64", "macos-x86_64"}
+    if not mac_only:
+        platforms.add("windows-x86_64")
+    require(set(raw["platforms"]) == platforms, "签名清单的平台与发布方式不符")
+    assets = {f"Sip-macos-{arch}.dmg" for arch in CPUS} if mac_only else copies(version)
+    expected = assets | {"latest.json", "latest.json.sig", "RELEASE_NOTES.md", "CHANGES.md",
                                   f"ai.qiaomu.sip-{build}.nshpkg", f"ai.qiaomu.sip-{build}.nshpkg.map"}
     for arch, platform in CPUS.items():
         expected.update((f"Sip-{version}-macos-{arch}.dmg", f"Sip-{version}-macos-{platform}.tar.gz"))
@@ -99,13 +102,15 @@ def inventory(folder, candidate, notes):
                 "候选四语说明已改变")
     require({item.name for item in folder.iterdir()} == expected, "候选文件清单不完整或出现额外文件")
     files = {name: signature(folder / name) for name in sorted(expected)}
-    windows_update(folder, version, raw["platforms"], files)
+    if not mac_only:
+        windows_update(folder, version, raw["platforms"], files)
     for arch in CPUS:
         require(files[f"Sip-macos-{arch}.dmg"] == files[f"Sip-{version}-macos-{arch}.dmg"],
                 "官网镜像与版本镜像不同")
     body = (folder / "RELEASE_NOTES.md").read_text(encoding="utf-8")
     require(body.startswith((folder / "CHANGES.md").read_text(encoding="utf-8"))
-            and body.endswith("<!-- sip:desktop-bundled -->\n"), "发布说明和桌面标记不符")
+            and (("<!-- sip:desktop-bundled -->" not in body) if mac_only else
+                 body.endswith("<!-- sip:desktop-bundled -->\n")), "发布说明和桌面标记不符")
     return files
 
 
