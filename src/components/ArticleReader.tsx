@@ -1,6 +1,6 @@
 /**
  * [INPUT]: MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 响应专注与换栏。knowledge 按当前来源提供划线。wantsDerivedImage 识别读图后创作。输入框用当前会话标识隔离听写。companionPrefs.articleTabs 决定文章伴读栏的可选标签。inspectorTab 接收快捷键与笔记跳转。ReadingProgress 提供页脚与右侧位置。导出 PDF 取当前中文与英文阅读字体。articleImages 依据阅读主题调整原文字色。activity 记录 A4 导出与文件位置。globalShortcuts 显示本机组合键。desktopPlatform 决定本机文件定位文案。exportPdfHtml 生成 A4 排版和导出提示。外链正文统一通过 applyHydratedArticle 回填，保留阅读器收藏状态。空划线列表直接复用正文。ArticleFlow 提供标题、阅读估时和相邻文章。navigation 按文章 ID 接收当前阅读偏移。Scroll 与正文上报布局。SipShell 提供专注状态及切换操作。workspaceLayout 提供正文最小宽度。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。Popup 在根层显示菜单。SelectionBar 传递原始文章、上下文和选区起点。MarkdownNoteView 渲染多行 Markdown 批注。WordCard 提供选词与语境收藏。WalkView 提供漫步返回按钮。SipTooltip 提供自定义图标悬停提示。SIP_ACCENT 提供品牌橙。bilingual 分批翻译长文。articlePrefetch 按文章缓存成功译文，articleImages 提供文档内联图片归一化与全屏灯箱入口，AdaptiveMediaGrid 提供自适应自然比例画廊，SocialVideoPlayer 提供行内视频播放，HnReaderPane 提供 Hacker News 原文×速读×评论双核阅读。depends on nsh primitives (AudioPlayer, Clipboard, openUrl, Overlay), TextView/Input from "nsh/base", appStore, fonts, socialMeta (incl. formatDisplaySocialHandle), textHighlights, Icons, MediaCardDeckPanel, SipPixelFriend, ReadingType
- * [OUTPUT]: 朗读匹配版本，双语按原段号切换。文章纸色同时用于正文、进度条和字色检查。 文末打开回顾。更多菜单切换舒适行宽与行距。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
+ * [OUTPUT]: 向外壳注册正文翻屏与取消选文。朗读匹配版本，双语按原段号切换。文章纸色同时用于正文、进度条和字色检查。 文末打开回顾。更多菜单切换舒适行宽与行距。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
  * [POS]: 信息流或正文加载时先显示骨架。加载结束仍未选文时显示阅读提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,6 +27,7 @@ import {
   Image,
   type InputRef,
   keymap,
+  reduceMotion,
   openUrl,
   Overlay,
   Scroll,
@@ -352,7 +353,13 @@ const articleContextMenu = () => [
   ...tools.filter(id=>id!=="read"&&prefs[id].enabled()).map(id=>({id,label:t(`selection.${id}`)})),
 ];
 
+export interface ArticleKeys {
+  page(direction: 1 | -1): void;
+  cancelSelection(): boolean;
+}
+
 export function ArticleReader(props: {
+  registerKeys?: (keys: ArticleKeys) => () => void;
   hideSidebarToggle?: boolean;
   sidebarInline?: boolean;
   onToggleNavigation?: () => void;
@@ -817,8 +824,18 @@ export function ArticleReader(props: {
     clearScrollRestoreTimer();
     articleScrollRef?.scrollTo({ y: 0, animated: false });
   };
+  let pageTarget: number | undefined;
+  let selecting = false, companionActive = false;
+  function manualScroll() {
+    pageTarget = undefined;
+    clearScrollRestoreTimer();
+    relay.drag();
+    if (ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) sipTts.markManualScroll();
+  }
   let viewportHeight = 0;
   let articleBox: Bounds | null = null;
+  // 同尺寸切篇不再触发 onLayout。保留几何尺寸供翻屏，原文锚点仍按篇清空。
+  let measuredHeight = 0;
   const laidOutHeight = (box: Bounds) => box.size.height + 2 * box.origin.y;
   function recordScroll(y: number, maxY: number) {
     currentArticleScrollY = y;
@@ -830,8 +847,10 @@ export function ArticleReader(props: {
   function layoutArticle(id: string, next: Bounds) {
     if (id !== activeArticle()?.id || next.size.height <= 0) return;
     const prev = articleBox;
+    if (prev && prev.size.height !== next.size.height) pageTarget = undefined;
     articleBox = next;
     const contentHeight = laidOutHeight(next);
+    measuredHeight = contentHeight;
     progress.measure(contentHeight);
     if (viewportHeight > 0) progress.record(currentArticleScrollY, contentHeight - viewportHeight, false);
     const changed=lastWidth!==next.size.width || (!!prev&&Math.abs(prev.size.height-next.size.height)>1);
@@ -932,6 +951,8 @@ export function ArticleReader(props: {
     restoredArticle="";
     blockedRestore=nextId && (pendingPassage()?.articleId===nextId||pendingArticleScrollRestore()?.articleId===nextId)?nextId:"";
     lastResetArticleId = nextId;
+    pageTarget = undefined;
+    selecting = companionActive = false;
     articleBox = null;
     progress.reset();
     const pendingScroll = nextId ? pendingArticleScrollRestore() : null;
@@ -1516,6 +1537,8 @@ export function ArticleReader(props: {
     if (v !== lastScrollVersion) {
       if (ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) untracked(stopTts);
       lastScrollVersion = v;
+      selecting = false;
+      pageTarget = undefined;
       articleBox = null;
       progress.reset();
       const curId = activeArticle()?.id;
@@ -1951,6 +1974,33 @@ export function ArticleReader(props: {
   }
 
   effect(articleNoteSelection.validate);
+
+  if (props.registerKeys) cleanup(props.registerKeys({
+    cancelSelection() {
+      if (!selectedText() || selectionNoteOpen() || savingSelection()) return false;
+      (dual() ? dualRef : passageRef)?.node.clearSelection();
+      dismissSelection();
+      return true;
+    },
+    page(direction) {
+      if (!articleScrollRef || !measuredHeight || !viewportHeight || !activeArticle() || articleLoading() ||
+          selecting || selectedText() || selectionNoteOpen() || articleAnswerSelection.selection() ||
+          articleNoteSelection.active() || articleFindOpen() || reviewOpen() || noteComposerOpen() ||
+          (companionActive && inspectorVisible())) return;
+      // 正文滚动容器已扣除顶栏和朗读栏。短窗至少前进四分之三屏。
+      const line = editorialTextStyles().root.lineHeight;
+      const step = Math.max(1, Math.floor(viewportHeight * 0.75), (Math.floor(viewportHeight / line) - 2) * line);
+      const max = Math.max(0, measuredHeight - viewportHeight);
+      const base = pageTarget ?? currentArticleScrollY;
+      const y = Math.max(0, Math.min(max, base + direction * step));
+      if (Math.abs(y - base) < 1) return;
+      manualScroll();
+      pageTarget = y;
+      articleScrollRef.scrollTo({ y, animated: !reduceMotion() });
+    },
+  }));
+
+  effect(() => { if (!inspectorVisible()) companionActive = false; });
 
   let lastEscArticleMs = escapeDismissTick();
   effect(() => {
@@ -2647,7 +2697,8 @@ export function ArticleReader(props: {
   }
 
   function handleSelectionChange(e: { text: string; start?: number | null; dragging: boolean; pageBounds?: Bounds | null }) {
-    if (e.dragging) return;
+    selecting = e.dragging;
+    if (selecting) return;
     const clean = e.text.trim();
     if (clean) {
       cancelDismissTimer();
@@ -3541,7 +3592,10 @@ export function ArticleReader(props: {
       <View class="flex-1 relative overflow-hidden" onLayout={e => progress.height.set(e.bounds.size.height)}>
       <Scroll
         testID="article-scroll"
+        onTouchStartCapture={() => { companionActive = false; pageTarget = undefined; }}
+        onWheel={() => { companionActive = false; manualScroll(); }}
         onLayout={e => {
+          if (viewportHeight !== e.bounds.size.height) pageTarget = undefined;
           viewportHeight = e.bounds.size.height;
           if (articleBox && viewportHeight > 0) {
             const content = laidOutHeight(articleBox);
@@ -3558,10 +3612,11 @@ export function ArticleReader(props: {
             : readerWidth() < 640 ? (readingProgressMode() === "scroll" ? "pl-4 pr-12 py-8 items-center" : "px-8 py-8 items-center")
             : "px-12 py-10 items-center"
         }
-        onScrollDragStart={()=>{relay.drag();if(ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) sipTts.markManualScroll()}}
+        onScrollDragStart={() => { companionActive = false; manualScroll(); }}
         onScroll={e => {
           // 节流的滚动回调可能晚于新布局。避免用旧尺寸覆盖重排结果。
           const content = articleBox ? laidOutHeight(articleBox) : e.contentSize.height;
+          measuredHeight = content;
           progress.measure(content);
           recordScroll(e.offset.y, content - (viewportHeight || e.size.height));
           if (e.offset.y>1) relay.interrupt();
@@ -3569,6 +3624,7 @@ export function ArticleReader(props: {
           delayedSave=setTimeout(()=>savePosition(),220);
         }}
         onScrollEnd={e => {
+          if (pageTarget !== undefined && Math.abs(pageTarget - e.offset.y) < 2) pageTarget = undefined;
           recordScroll(e.offset.y, lastArticleScrollMaxY);
           clearTimeout(delayedSave);
           savePosition();
@@ -4663,6 +4719,7 @@ export function ArticleReader(props: {
         <View
           class="bg-sip-companion flex-col relative overflow-hidden"
           testID="article-inspector"
+          onTouchStartCapture={() => { companionActive = true; }}
           style={{ width: fittedInspector(), flexShrink: 0 }}
         >
           <View
@@ -4914,7 +4971,7 @@ export function ArticleReader(props: {
                   onLayout={articleChatScroll.onViewportLayout}
                   onScroll={articleChatScroll.onScroll}
                   onScrollDragStart={articleChatScroll.onScrollDragStart}
-                  onWheel={articleChatScroll.onWheel}
+                  onWheel={e => { companionActive = true; articleChatScroll.onWheel(e); }}
                 >
                   <If
                     when={
