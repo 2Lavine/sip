@@ -15,7 +15,7 @@ src/origin_guard.rs: 本机回环 HTTP 统一 Host / Origin / Sec-Fetch-Site 守
 src/rearview.rs: 封闭词表、分钟级 UTC、单调降级回执（`✓`/`!`/`?`）与零上传通道的本地匿名足迹账本（接入 Sip Doctor 与 `/diagnostics/rearview*`）。
 src/perf_baseline.rs: 仅测试构建加载的 SQLite `EXPLAIN QUERY PLAN` 索引护栏与 p50/p95 合成延迟基线。
 src/book_kindle_smtp.rs: 原生 TLS/STARTTLS Kindle 邮箱推送与 EPUB 章节/UTF-8 发前体检（防 Amazon E999 退信）。
-src/weread_upload.rs: 原生微信读书网页扫码登录（支持 OTP）与腾讯云 COS 直传个人电子书（与官方划线同步解耦）。
+src/weread_upload.rs: 缓存未命中时先解锁再读取凭据。原生微信读书网页扫码登录（支持 OTP）与腾讯云 COS 直传个人电子书（与官方划线同步解耦）。
 src/public_opds.rs: 为 book_plugins 提供默认目录、同源凭据、文件筛选与本机映射。仅为 Unglue.it 的 EPUB 目录延长读取时限。为 CLI 与 MCP 汇总公共版本。
 src/book_plugins.rs: 保留停用和删除。下载后记录本机书号。OPDS 请求携带版本与联系地址。中立通用 OPDS 1.2 目录客户端与 sip-book-plugin/v1 外部命令行书库插件框架（SHA-256 校验、零 shell 拼接、隔离下载目录）。
 src/book_ocr.rs: 按书籍编号读取 PDF。macOS 识别指定页并预取下一页。
@@ -39,7 +39,7 @@ src/activity_history.rs: 清空任务只移除 PDF、下载和普通任务记录
 src/ai_notes.rs: /ai/refine-note 提炼三类伴读的勾选消息。完整保留原文引用。空消息或超出输入限制时拒绝请求。移除推理块，返回笔记标题与 Markdown。
 src/ai_memory.rs: 引导式 AI 阅读记忆生成器（`/ai/memory-generate`），采样本机订阅源、书架藏书、视听节目与近期金句足迹，结合用户勾选的话题/降权/风格偏好与旧版 `MEMORY.md`，由已配置模型生成兼容推荐引擎的规范中文 `MEMORY.md`。
 src/bilibili/playback.rs: 按原画质和文件路径续签播放地址，合并并发请求并限制重试频率。
-src/bilibili.rs: 播放和指定画质下载共用地址解析。原生 B 站视听引擎（WBI 签名与纯 Rust MD5、WebKit `SESSDATA` 登录态校验、我的关注列表分页导入、UP 主与单视频 WBI 搜索、UP 主投稿 Feed 订阅/刷新、单视频导入、本地代理 MP4 播放流、B 站官方/AI 字幕拉取与 DASH 音频下载供 ASR 转写）。
+src/bilibili.rs: 播放、字幕和转写共用分 P 编号。播放和指定画质下载共用地址解析。原生 B 站视听引擎（WBI 签名与纯 Rust MD5、WebKit `SESSDATA` 登录态校验、我的关注列表分页导入、UP 主与单视频 WBI 搜索、UP 主投稿 Feed 订阅/刷新、单视频导入、本地代理 MP4 播放流、B 站官方/AI 字幕拉取与 DASH 音频下载供 ASR 转写）。
 src/local_media.rs: 本地音视频受管资产引擎（APFS clone/原子复制托管与仅引用模式、SHA-256 快速内容指纹去重、后台 ffmpeg 时长与缩略图探测、`hlsproxy::local_file` Range 回环播放、原生系统多选文件选择器、重新定位与 Finder 定位、托管磁盘统计）。
 src/generic_media.rs: 通用 yt-dlp 长尾站点视听策略（SSRF/参数注入防护、`--ignore-config --no-playlist` 安全探测、按站点隔离的 0600 临时 Cookie jar、三层自动流路由：Progressive MP4/音频直通 → HLS 动态安全白名单代理 → 720p 限流缓存下载，及 ASR 音频提取）。
 src/ted.rs: 从媒体资料目录解析 FFmpeg。Windows 以 WebView2 同步片单。原生 TED 视听与双语字幕引擎（`ted.com/talks` 最新演讲订阅与登录后一次性自动同步、`ted.com/talks/<slug>` 与 `/topics` 解析、明文 GraphQL `viewer` 真实登录态复核、独立原生 OAuth 窗口配合 Google/Apple/邮箱登录、主题浏览与关键词搜索、离屏 WKWebView 我的片单 JSON.stringify 只读导入、HLS/MP4 代理播放流、官方英中双语时间轴对齐直取与本地音频提取）。

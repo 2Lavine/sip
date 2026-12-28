@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ReaderScale 提供合成长文、设置搜索和隔离存储。NSH 手动时钟推进预览。
- * [OUTPUT]: 核对 Mac 滚轮搜索、速度、平滑开关和减少动态效果。核对页脚、滚动淡出、隐藏和续读。验证四种语言下的窄窗布局及偏好恢复。
+ * [OUTPUT]: 核对 Mac 与 Windows 滚轮搜索、速度、平滑开关和减少动态效果。核对页脚、滚动淡出、隐藏和续读。验证四种语言下的窄窗布局及偏好恢复。
  * [POS]: 从阅读器进入设置。通过可见内容和布局验证选择结果。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -155,13 +155,15 @@ test("减少动态效果优先，保留速度与原有平滑偏好", async () =>
   expect(app.storage()["sip.reading.wheelMotion"]).toBe("smooth");
 });
 
-test("Windows 不展示 Mac 滚轮设置", async () => {
+test("Windows 展示并保存桌面滚轮设置", async () => {
   using app = await open("./ReaderScale.tsx", {
     clock: {}, locale: "zh-CN", platform: "windows", width: 1380, height: 860,
     storage: { "audit.size": "12" },
   });
   await app.waitFor("id:article-document");
   await findProgress(app, "阅读进度显示");
-  expect(app.shows("id:article-wheel-normal")).toBe(false);
-  expect(app.shows("id:article-wheel-smooth")).toBe(false);
+  expect(app.shows("id:article-wheel-normal")).toBe(true);
+  expect(app.shows("id:article-wheel-smooth")).toBe(true);
+  await app.press("id:article-wheel-fast");
+  await app.waitUntil(() => app.storage()["sip.reading.wheelSpeed"] === "fast");
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 [INPUT]: sip_work.py 与本机开发共用构建锁。check-build-cache.py 统一 NSH 和图标依赖。ci_runner.py 核验的主干回执、四语词典、两份相同提交的干净副本。
-[OUTPUT]: 回归主干检查和排队规则。并行进行三端备包与本机回归。限制 NSH 并发。测试仅发现隔离目录的工具。只在全部通过后记录可复验的清单。
+[OUTPUT]: 验证离线引擎的跨章朗读。回归主干检查和排队规则。并行进行三端备包与本机回归。限制 NSH 并发。测试仅发现隔离目录的工具。只在全部通过后记录可复验的清单。
 [POS]: 预备和发布均调用 release.sh。verify 只读复核，不能自行写入版本或公开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -105,7 +105,7 @@ def check(sha, env):
             subprocess.run(args, cwd=TEST, stdout=output, stderr=subprocess.STDOUT, env=current, check=True)
         run(sys.executable, "-B", "scripts/assets-manifest.py", "--verify")
         run("node", "scripts/check-sip-guards.mjs")
-        run("node", "--test", "tests/VideoStage.test.mjs")
+        run("node", "--test", "tests/VideoStage.test.mjs", "tests/BookNarration.test.mjs")
         # 文件名有连字符，unittest discover 不会收集，必须逐个执行。
         for name in ("appimage-release", "desktop-release", "release-transfer", "sync-release",
                      "video-pair", "ci-dispatch", "ci-runner", "ci-candidate", "ci-draft", "sip-work"):

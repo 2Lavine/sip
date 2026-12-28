@@ -1,6 +1,6 @@
 /**
  * [INPUT]: NSH 提供平台、减少动态效果和本机存储。appStore 提供失败通知。
- * [OUTPUT]: 提供阅读进度显示偏好。Mac 正文和试读共用滚轮速度与平滑开关。
+ * [OUTPUT]: 提供阅读进度显示偏好。Mac 与 Windows 正文和试读共用滚轮速度与平滑开关。
  * [POS]: 设置页立即更新偏好。各项独立顺序写入，失败时回退到已保存值。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -42,8 +42,9 @@ export const readingProgressMode = progress.read;
 export const setReadingProgressMode = progress.set;
 
 const mac = platform.os === "macos";
-export const wheelSpeed = preference<ArticleWheelSpeed>("sip.reading.wheelSpeed", ["normal", "slow", "fast"], "articleWheel.saveError", mac);
-export const wheelMotion = preference("sip.reading.wheelMotion", ["smooth", "direct"] as const, "articleWheel.saveError", mac);
+const desktopWheel = mac || platform.os === "windows";
+export const wheelSpeed = preference<ArticleWheelSpeed>("sip.reading.wheelSpeed", ["normal", "slow", "fast"], "articleWheel.saveError", desktopWheel);
+export const wheelMotion = preference("sip.reading.wheelMotion", ["smooth", "direct"] as const, "articleWheel.saveError", desktopWheel);
 export const articleWheel = computed(() =>
   articleWheelSettings(platform.os, wheelSpeed.read(), wheelMotion.read() === "smooth" && !reduceMotion()),
 );

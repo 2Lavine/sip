@@ -1,5 +1,5 @@
 /**
- * [INPUT]: MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopPlatform 决定本机文件定位文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
+ * [INPUT]: mediaContextMenu 为播放页和右键菜单生成同一分 P 链接。MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopPlatform 决定本机文件定位文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
  * [OUTPUT]: 拖动时预览校准后的字幕。正式稿到达后再自动翻译。换位不改变栏宽。专注时保留同一播放会话。 播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别反馈音频与原生视频播放失败。在暂停、切集与卸载时强制落盘未满 45 秒的收听/观看心跳，杜绝短时段精听漏记。exports MediaWorkspace 视频点按、全屏、节目倍速与逐句跳转 with official YouTube embed-first playback (6s prewarm, 20s start/buffer watchdogs, chrome-free shield), 3-tier native stream failover with mid-play stall watchdog & pre-expiry renewal, in-video bilingual subtitle overlay, zero-reload native fullscreen, draggable split ratio, and collapsible companion panel
  * [POS]: SipShell 音视频工作区。主窗口和桌面字幕共用播放会话、跳转、静音与倍速。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -100,7 +100,7 @@ import {
   resolveFontFamily,
 } from "../utils/fonts";
 import { formatClock, formatDuration, formatRelativeTime } from "../utils/format";
-import { showEpisodeMediaContextMenu } from "../utils/mediaContextMenu";
+import { resolveWatchUrl as videoWatchUrl, showEpisodeMediaContextMenu } from "../utils/mediaContextMenu";
 import { normalizeSubColor } from "../utils/subtitleColors";
 import { isLiveGap, pieceAt, segmentProgress, wrapCjkLines } from "../utils/subtitlePieces";
 import { isCjk } from "../utils/subtitleText";
@@ -111,17 +111,6 @@ import { openYouTubeLogin } from "./YouTubeLoginDialog";
 
 const isBiliVideoId = (vid?: string | null): boolean => Boolean(vid && vid.startsWith("bili:"));
 const isTedVideoId = (vid?: string | null): boolean => Boolean(vid && vid.startsWith("ted:"));
-const videoWatchUrl = (vid: string, startSec = 0): string => {
-  if (vid.startsWith("bili:")) {
-    const bvid = vid.slice(5);
-    return `https://www.bilibili.com/video/${bvid}${startSec > 5 ? `?t=${Math.floor(startSec)}` : ""}`;
-  }
-  if (vid.startsWith("ted:")) {
-    const slug = vid.slice(4);
-    return `https://www.ted.com/talks/${slug}`;
-  }
-  return `https://www.youtube.com/watch?v=${vid}${startSec > 5 ? `&t=${Math.floor(startSec)}s` : ""}`;
-};
 import {
   ChevronDown,
   ChevronRight,

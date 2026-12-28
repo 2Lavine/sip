@@ -1,6 +1,6 @@
 /**
  * [INPUT]: revealFileLabel 按系统显示文件位置。videoDownload 统一视频选择。播放时间和 sipSettings 提供字幕预览起点与双语初值。depends on nsh (Clipboard, openUrl), nsh/desktop (Menu, MenuItem), sipApi from ../api/client, notify/notifyFileSaved from ../store/appStore, LocalMediaMeta/MediaEpisode from ../types, and isMacPlatform/unwrapSocialProxyUrl from ./socialMeta
- * [OUTPUT]: 本机图片另可定位文件、复制路径。exports resolveCleanPublicMediaUrl, copyImageToClipboard, downloadMediaAsset, downloadEpisodeMedia, buildImageContextMenu, showImageContextMenu, buildVideoContextMenu, showVideoContextMenu, buildEpisodeMediaContextMenu, and showEpisodeMediaContextMenu
+ * [OUTPUT]: resolveWatchUrl 为播放器与菜单保留分 P 和播放秒数。本机图片另可定位文件、复制路径。exports resolveCleanPublicMediaUrl, copyImageToClipboard, downloadMediaAsset, downloadEpisodeMedia, buildImageContextMenu, showImageContextMenu, buildVideoContextMenu, showVideoContextMenu, buildEpisodeMediaContextMenu, and showEpisodeMediaContextMenu
  * [POS]: Single zero-clutter native context-menu & media action hub powering images, inline social videos/GIFs, lightbox media, and MediaWorkspace audio/video players with SF Symbols and 120ms deduplication
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -69,10 +69,13 @@ export function resolveCleanPublicMediaUrl(
   return "";
 }
 
-function resolveWatchUrl(vid: string, startSec = 0): string {
+export function resolveWatchUrl(vid: string, startSec = 0): string {
   if (vid.startsWith("bili:")) {
-    const bvid = vid.slice(5);
-    return `https://www.bilibili.com/video/${bvid}${startSec >= 5 ? `?t=${Math.floor(startSec)}` : ""}`;
+    const [bvid, part] = vid.slice(5).split(":");
+    const query: string[] = [];
+    if (/^p[0-9]+$/.test(part) && Number(part.slice(1)) > 1) query.push("p=" + part.slice(1));
+    if (startSec >= 5) query.push("t=" + Math.floor(startSec));
+    return "https://www.bilibili.com/video/" + bvid + (query.length ? "?" + query.join("&") : "");
   }
   if (vid.startsWith("ted:")) {
     return `https://www.ted.com/talks/${vid.slice(4)}`;

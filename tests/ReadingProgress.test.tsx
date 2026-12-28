@@ -1,6 +1,6 @@
 /**
  * [INPUT]: articleWheelSettings 提供桌面滚轮配置。ReaderScale 与 Player 提供独立窗口、不同长度的正文及隔离存储。
- * [OUTPUT]: 验证普通滚轮配置与精确滚动往返。检查阅读进度位置、回顶往返、独立标签、短文和连续滚动淡出。
+ * [OUTPUT]: 验证 Mac 和 Windows 普通滚轮配置与精确滚动往返。检查阅读进度位置、回顶往返、独立标签、短文和连续滚动淡出。
  * [POS]: 覆盖真实阅读器。设置预览和电子书分别由 ReadingSettings 与 Shelf 测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -88,11 +88,14 @@ test("右侧 · 连续滚动重置 1.5 秒，淡出不改变正文宽度或位�
   await app.waitFor(top);
 });
 
-test("Mac 普通滚轮步长与缓动独立，其他桌面沿用原设置", () => {
+test("Mac 与 Windows 普通滚轮步长与缓动独立，其他平台沿用原设置", () => {
   expect(articleWheelSettings("macos", "normal", true)).toEqual({ smoothWheel: true, wheelLineHeight: 40 });
   expect(articleWheelSettings("macos", "slow", false)).toEqual({ smoothWheel: false, wheelLineHeight: 20 });
   expect(articleWheelSettings("macos", "fast", true).wheelLineHeight).toBe(60);
-  for (const os of ["windows", "linux"]) {
+  expect(articleWheelSettings("windows", "normal", true)).toEqual({ smoothWheel: true, wheelLineHeight: 40 });
+  expect(articleWheelSettings("windows", "slow", false)).toEqual({ smoothWheel: false, wheelLineHeight: 20 });
+  expect(articleWheelSettings("windows", "fast", true).wheelLineHeight).toBe(60);
+  for (const os of ["linux", "ios", "android"]) {
     expect(articleWheelSettings(os, "fast", false)).toEqual({ smoothWheel: true, wheelLineHeight: 0 });
   }
 });

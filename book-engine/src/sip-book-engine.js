@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PDF.js TextLayer 读取缓存的文本、字体与页坐标。qiaomu-reader 提供 CMaps 和 WASM。Foliate、Marked 与文本解析器加载其他书籍。book-engine.css 和系统滚动条决定可视范围。
- * [OUTPUT]: 选文和按住翻屏键时拦截重复翻页。按同一短句边界生成朗读内容与 CFI。 可见原句随位置回传。只有同书唯一匹配时跳转到接续原句。PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
+ * [OUTPUT]: 选文和按住翻屏键时拦截重复翻页。按 Foliate 当前章节索引连续生成朗读内容与 CFI，不在章节边界跳回开头。 可见原句随位置回传。只有同书唯一匹配时跳转到接续原句。PDF 按页加载笔迹和文本框，向宿主提交变更。通过 window.nsh.postMessage 通知宿主。PDF 选区遵循原字宽和行尾。PDF 封面跳过近纯白画布避免保存解码失败页。文本章节按受限 HTML 加载。换页前清除旧页偏移。videoChapterReady 单独返回当前章。视频任务独立于普通问答的长度预算。
  * [POS]: WKWebView 与 WebView2 的离线阅读画布。支持 EPUB、PDF、MOBI、AZW3、FB2、CBZ、Markdown、TXT 和 HTML。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -3347,9 +3347,16 @@ class SipBookController {
         sourceChars: pageText.length,
         truncated: false,
         cfi: loc.cfi || "",
-        page: (loc.index ?? 0) + 1,
+        page: (this.foliateSectionIndex(loc) ?? 0) + 1,
       });
     }
+  }
+
+  // Foliate relocate 的 current section 在 lastLocation.section.current；lastLocation.index 不存在。
+  foliateSectionIndex(loc = this.foliateView?.lastLocation) {
+    const source = loc || {};
+    const index = Number.isInteger(source.section?.current) ? source.section.current : source.index;
+    return Number.isInteger(index) && index >= 0 ? index : null;
   }
 
   async extractTtsItems(scope = "currentPage") {
@@ -3404,24 +3411,34 @@ class SipBookController {
     }
 
     if (this.mode === "foliate" && this.foliateView) {
+      const total = this.foliateView.book?.sections?.length ?? 0;
+      let curIdx = this.foliateSectionIndex();
       if (scope === "nextSection") {
         try {
-          const curIdx = this.foliateView.lastLocation?.index ?? 0;
-          const total = this.foliateView.book?.sections?.length ?? 0;
-          if (curIdx + 1 >= total) {
+          if (curIdx === null || curIdx + 1 >= total) {
             postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
             return;
           }
-          await this.foliateView.goTo(curIdx + 1);
+          const nextIdx = curIdx + 1;
+          // Foliate 在跳转失败时返回空值。此时旧章节仍在画布中。
+          const target = await this.foliateView.goTo(nextIdx);
+          if (target?.index !== nextIdx) {
+            postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+            return;
+          }
+          curIdx = nextIdx;
         } catch {
           postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
           return;
         }
       }
       const contents = this.foliateView.renderer?.getContents?.() || [];
+      if (curIdx === null) curIdx = contents[0]?.index ?? 0;
+      if (scope === "nextSection" && !contents.some(c => c.index === curIdx)) {
+        postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+        return;
+      }
       const loc = this.foliateView.lastLocation || {};
-      const curIdx = loc.index ?? 0;
-      const total = this.foliateView.book?.sections?.length ?? 0;
       const items = this.extractSectionSentencesWithCfi(
         contents,
         curIdx,

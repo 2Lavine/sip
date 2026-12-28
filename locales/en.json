@@ -71,8 +71,7 @@
     "folders": "Create lists from top-level folders",
     "merge": "Merge matching list names",
     "again": "Retry",
-    "addedBatch": "Import batch",
-    "news": "Queue books, build lists and link WeRead to local editions."
+    "addedBatch": "Import batch"
   },
   "syncV2": {
     "enableAll": "Turn on automatic sync across devices",
@@ -115,7 +114,6 @@
     "reuse": "Reuse existing key",
     "useDedicated": "Use dedicated key",
     "placeholder": "Dedicated speech API key",
-    "news": "DeepSeek reads with Stella or Tide using a model, transcription or dedicated key. Custom models now offer Anthropic Messages.",
     "highlight": "Highlight sentences while reading aloud",
     "language": "Reading language",
     "chinese": "Chinese",
@@ -150,11 +148,10 @@
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
   "release059": {
-    "bilibili": "Long Bilibili videos can now keep playing when the playback link expires. Sip requests a fresh link and resumes from the same position.",
     "assistant": "Ask for books, revisit related highlights, resume reading or download public-domain editions. Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
-    "books": "Browse illustrated lists first and check the language counts before opening a list. Explore 500 Gutenberg picks with Chinese introductions and 10 reading lists. Search Gutenberg and Fireside Folio together and choose an edition. Use Chinese variants, author pinyin, aliases or optional AI help with original titles. Download the Gutenberg catalog for offline search.",
-    "podcast": "Podcasts can load timed transcripts directly from episode and reading pages. Read along as captions become available. Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets. YouTube can use a recent local yt-dlp on first play and prefers original audio. Linux diagnostics flag missing codecs.",
-    "progress": "Press Space to page down in an article or Shift + Space to go back. Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder. Follow highlighted sentences during playback. In bilingual articles, switch between the original and Chinese next to the speed control.",
+    "books": "Browse illustrated lists first and check the language counts before opening a list. Explore 500 Gutenberg picks with Chinese introductions and 10 reading lists. Search Gutenberg and Fireside Folio together and choose an edition. Use Chinese variants, author pinyin, aliases or optional AI help with original titles. Download the Gutenberg catalog for offline search. Queue books, build lists and link WeRead to local editions. Fixed a freeze in WeRead settings and a bug that restarted audiobook narration at chapter boundaries.",
+    "podcast": "Podcasts can load timed transcripts directly from episode and reading pages. Read along as captions become available. Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets. YouTube can use a recent local yt-dlp on first play and prefers original audio. Linux diagnostics flag missing codecs. Bilibili links open the selected part. Long videos resume from the same position when links expire.",
+    "progress": "Press Space to page down in an article or Shift + Space to go back. Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder. Follow highlighted sentences during playback. In bilingual articles, switch between the original and Chinese next to the speed control. On Mac and Windows, adjust mouse wheel speed and smooth scrolling for articles. DeepSeek reads with Stella or Tide using a model, transcription or dedicated key. Custom models now offer Anthropic Messages.",
     "paper": "Preview four color palettes in Appearance. Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply. Reading and export actions are grouped in the More menu. Windows can download incremental updates in the background and install them on exit. You can also restart to update immediately."
   },
   "xiaowai": {
@@ -1470,8 +1467,7 @@
     "smooth": "Smooth scrolling",
     "hint": "Try the wheel over the sample. Only standard mouse wheels in articles are affected. Trackpads are unchanged.",
     "reduced": "Reduce Motion is on. Wheel scrolling is immediate.",
-    "saveError": "Could not save mouse wheel settings",
-    "news": "On Mac, adjust mouse wheel speed and smooth scrolling for articles."
+    "saveError": "Could not save mouse wheel settings"
   },
   "readingProgress": {
     "title": "Reading progress",
