@@ -1,9 +1,10 @@
 /**
  * [INPUT]: depends on expect, test from "nsh/test", ttsText, and ttsCatalog
- * [OUTPUT]: 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
+ * [OUTPUT]: 验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
  * [POS]: Automated regression suite guarding Sip's unified read-aloud TTS architecture
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { speechPlan, speechCut } from "../src/utils/speechPlan"
 import { expect, open, test } from "nsh/test";
 import {
   cleanTtsChoice,
@@ -17,7 +18,7 @@ import {
   ttsPreviewTextForVoice,
 } from "../src/utils/ttsCatalog";
 import {
-  chunkingForEngine,
+  articleSpeechBlocks, chunkingForEngine,
   cleanHtmlForSpeech,
   cleanMarkdownForSpeech,
   estimateWordMarks,
@@ -162,6 +163,10 @@ test("M5 使用手机端五个预设，不把版本号暴露成模型选项", ()
 test("Mac 已有设置保持原样，手动选择 M5 后逐个试听并保存五个音色", async () => {
   using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
   await app.waitFor("text:saved:edge/zh-CN-YunxiNeural");
+  await app.press("id:speech-highlight");
+  await app.waitFor("text:highlight:false");
+  await app.press("id:speech-highlight");
+  await app.waitFor("text:highlight:true");
   await app.press("id:tts-engine-m5");
   await app.waitFor("text:saved:m5/joe");
   expect(app.shows("text:自定义音色 ID")).toBe(false);
@@ -170,4 +175,41 @@ test("Mac 已有设置保持原样，手动选择 M5 后逐个试听并保存五
     await app.waitFor("text:preview:m5/" + id);
     await app.waitFor("text:saved:m5/" + id);
   }
+});
+
+test('中文语境按含义读数字，英文、日文和地址保持原样', () => {
+  for (const [raw,spoken] of [
+    ['今天读了128页。','今天读了一百二十八页。'],
+    ['2026年增长12.5%。','二零二六年增长百分之十二点五。'],
+    ['金额1,299元。','金额一千二百九十九元。'],
+    ['从2026-12-28开始。','从二零二六年十二月二十八日开始。'],
+    ['版本v1.2.3','版本一点二点三'],
+    ['价格￥34.50。','价格三十四点五零元。'],
+    ['电话138-1234-5678','电话一三八一二三四五六七八'],
+    ['验证码001208','验证码零零一二零八'],
+    ['早上08:05，体重62kg。','早上八点零五分，体重六十二千克。'],
+    ['读了１０００１页。','读了一万零一页。'],
+    ['访问https://example.org/a1','访问https://example.org/a1'],
+    ['The total is 12.5%.','The total is 12.5%.'],
+    ['これは第3章です。','これは第3章です。'],
+  ]) for (const engine of ["system","m5","edge","local","openai"]) expect(speechPlan(raw,engine).spoken).toBe(spoken)
+  expect(speechPlan('读PDF文件。','m5').spoken).toBe('读 P D F，文件。')
+  expect(speechPlan('读PDF文件。').spoken).toBe('读 PDF 文件。')
+  expect(speechPlan('用GitHub查看README。','m5').spoken).toBe('用 GitHub 查看 Read Me。')
+  expect(speechPlan('苹果发布了M5芯片。','m5').spoken).toBe('苹果发布了 M，五芯片。')
+  expect(speechPlan('用AI工具','system').spoken).toBe('用 A I 工具')
+  expect(speechCut('甲乙丙12.5%增长',5)).toBe(3)
+  expect(speechCut('甲乙GitHub平台',5)).toBe(2)
+  expect(speechCut('甲乙𠮷山',3)).toBe(2)
+  expect(speechCut('第一句。第二句。',96)).toBe(4)
+})
+
+test("双语按段号匹配重复原文，缺译文不向语音服务发送原文", () => {
+  const blocks = ["Hello there.", "Missing.", "Hello there."].map(plainText=>({kind:"paragraph",plainText,translatable:true}));
+  const zh = articleSpeechBlocks(blocks,{"Hello there.":"你好。再见。"},true,"edge");
+  expect(zh.missing).toBe(1);
+  expect(zh.rows.map(r=>r.block)).toEqual([0,0,2,2]);
+  expect(zh.rows.map(r=>r.text).join("")).toBe("你好。再见。你好。再见。");
+  expect(articleSpeechBlocks(blocks,{},false,"m5").rows.map(r=>r.text)).toEqual(blocks.map(b=>b.plainText));
+  expect(splitSpeechSentences("价格1,299元，增长12.5%。",chunkingForEngine("m5"))).toEqual(["价格1,299元，","增长12.5%。"]);
 });

@@ -1,9 +1,40 @@
 {
+  "syncV2": {
+    "enableAll": "Turn on automatic sync across devices",
+    "allOn": "Automatic sync across devices is on",
+    "allHint": "Choose the same private folder on iPhone and iPad. Sync books, subscriptions, notes, vocabulary, bookmarks, full clips, reading positions and excerpts, podcast progress, transcripts and study notes. Files are stored in plain text. Keys, chats and quick prompts require separate consent.",
+    "customize": "Customize what syncs",
+    "transcripts": "Transcripts and translations",
+    "clips": "Clipped articles",
+    "ai": "AI models and prompts",
+    "keys": "Transfer encrypted API keys",
+    "hint": "Use a separate passphrase of at least 12 characters. It stays on this device.",
+    "close": "Collapse",
+    "manage": "Manage keys",
+    "pass": "Enter at least 12 characters",
+    "upload": "Encrypt and upload",
+    "uploadCount": "Encrypt and upload (%{count})",
+    "sending": "Uploading…",
+    "uploaded": "Encrypted and uploaded %{count} API keys",
+    "mobile": "Mobile backup",
+    "shared": "Cross-device backup",
+    "restore": "Decrypt and restore",
+    "restoring": "Restoring…",
+    "restored": "Added %{added} keys and skipped %{skipped} existing keys"
+  },
+  "speech": {
+    "highlight": "Highlight sentences while reading aloud",
+    "orig": "Read original",
+    "zh": "Read Chinese",
+    "wait": "Wait for the translation before reading aloud.",
+    "partial": "Untranslated paragraphs will be skipped.",
+    "failed": "Could not save read-aloud settings."
+  },
   "release059": {
     "assistant": "Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
     "books": "Browse illustrated lists first and check the language counts before opening a list. Explore 500 Gutenberg picks with Chinese introductions and 10 reading lists. Search Gutenberg and Fireside Folio together and choose an edition. Use Chinese variants, author pinyin, aliases or optional AI help with original titles. Download the Gutenberg catalog for offline search.",
     "podcast": "Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets.",
-    "progress": "Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder.",
+    "progress": "Resume the same episode on Mac, iPhone or iPad. Reuse matching transcripts, translations and study notes through a private folder. Follow highlighted sentences during playback and choose the original or Chinese text in bilingual articles.",
     "paper": "Preview four color palettes in Appearance. Articles use a soft warm white with a light gray sidebar by default in light mode. Books keep their paper white background. Your reading color choices still apply. Reading and export actions are grouped in the More menu."
   },
   "xiaowai": {

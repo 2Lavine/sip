@@ -1,6 +1,8 @@
 # scripts/
 > L2 | Parent: ../AGENTS.md
 
+sync-sip-sync-core.sh: 按显式路径复制协议源码。核对两仓清单与 Rust 文件。
+
 sip_work.py - 以进程锁限制两仓并发。隔离测试目录。打包与安装前检查 Git 主干。
 test-sip-work.py - 临时 Git 仓库和命令替身核对排队、选测和过期构建拦截。
 verify-gutenberg.py: 用官方 RDF 归档检查五百个书号、标题、语种、许可标记和 EPUB 元数据。
@@ -12,9 +14,9 @@ sample-books.json: 仅提供六条书目与统计值。不含书评与封面。
 dev.sh: 构建前对齐 NSH 依赖。使用指定 Rust 工具链运行本地应用。
 macos_m5.py: 为 Apple Silicon 本机安装编译五音色。核对仓库包、旧版定稿包与运行时摘要。
 test-macos-m5.py: 离线核对五音色包成员、帧数、摘要和编译输入。检查拒绝损坏的包。
-sip_m5.mm: 独立进程核对权重，从标准输入读取正文，返回 WAV。
+sip_m5.mm: 模型内部按发音文本切段。独立进程核对权重，从标准输入读取正文，返回 WAV。
 M5Install.inc: 固定 0718f4d8 文件清单。安装时断点续传、自动换源并逐文件核对。
-M5Model.inc: 与移动版共用分词、音色提示和三张推理图。
+M5Model.inc: 按语种选择标记。截断后只重试一次。与移动版共用分词、音色提示和三张推理图。
 M5-NOTICE.txt: ONNX Runtime 与 M5 模型许可，随本机五音色安装包放入 Resources。
 install-local.sh: 编译与安装独占队列。退出前复验主干。SIP_M5_KIT 指向 assets/m5 时编入五音色。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。本机安装先清理旧缓存。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
 agent-startup-probe.rs: Windows CI 使用隔离程序记录助手是否被启动。只记动作类别和控制台状态。

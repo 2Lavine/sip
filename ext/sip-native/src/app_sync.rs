@@ -1,6 +1,6 @@
 /**
  * [INPUT]: rss_unsubscribe 按本机源 ID 应用远端删除时间。depends on state::SipState, rss_db::{RssDb, PersonalFeed, HighlightItem, SyncedQiaomuOverride, SyncedArticleMeta}, webdav_client::SyncTransport, book_db::sha256_bytes, subcast_core::{db, model::Show, vocab}, rusqlite, serde_json, chrono
- * [OUTPUT]: 独立授权快捷提示词同步。书页同步默认关闭。播客接续和问答默认关闭。同步音频随听字幕开关。exports AppSyncScopes, AppSyncReport, sync_all_domains, clear_app_sync_marks, synced_settings_changed
+ * [OUTPUT]: 字幕、剪藏和模型配置单独授权。独立授权快捷提示词同步。书页同步默认关闭。播客接续和问答默认关闭。同步音频随听字幕开关。exports AppSyncScopes, AppSyncReport, sync_all_domains, clear_app_sync_marks, synced_settings_changed
  * [POS]: Full-app multi-device synchronization engine in ext/sip-native syncing subscriptions, media shows, reading state/bookmarks, cross-modal highlights, FSRS vocabulary + known words, and AI reading memory (MEMORY.md) over zero-server SyncTransport (local cloud folder or WebDAV) with per-domain ETag fast-paths and conflict-free semantic merging
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -62,6 +62,12 @@ pub struct AppSyncScopes {
     pub settings: bool,
     #[serde(default)]
     pub quick_prompts: bool,
+    #[serde(default)]
+    pub transcripts: bool,
+    #[serde(default)]
+    pub clips: bool,
+    #[serde(default)]
+    pub ai_config: bool,
 }
 
 impl Default for AppSyncScopes {
@@ -79,6 +85,9 @@ impl Default for AppSyncScopes {
             memory: true,
             settings: true,
             quick_prompts: false,
+            transcripts: false,
+            clips: false,
+            ai_config: false,
         }
     }
 }
@@ -96,6 +105,14 @@ pub struct AppSyncReport {
     pub memory_synced: bool,
     #[serde(default)]
     pub settings_synced: bool,
+    #[serde(default)]
+    pub transcripts_synced: usize,
+    #[serde(default)]
+    pub clips_synced: usize,
+    #[serde(default)]
+    pub ai_config_synced: bool,
+    #[serde(default)]
+    pub v2_devices_seen: usize,
     pub subscriptions_changed_local: bool,
     pub media_shows_changed_local: bool,
     pub reading_state_changed_local: bool,
@@ -125,6 +142,9 @@ impl AppSyncReport {
             || self.vocab_synced > 0
             || self.memory_synced
             || self.settings_synced
+            || self.transcripts_synced > 0
+            || self.clips_synced > 0
+            || self.ai_config_synced
     }
 
     pub fn format_parts(&self) -> Vec<String> {
@@ -144,11 +164,17 @@ impl AppSyncReport {
         if self.vocab_synced > 0 {
             parts.push(format!("生词 {} 个", self.vocab_synced));
         }
+        if self.transcripts_synced > 0 {
+            parts.push(format!("字幕 {} 集", self.transcripts_synced));
+        }
+        if self.clips_synced > 0 {
+            parts.push(format!("剪藏 {} 篇", self.clips_synced));
+        }
         if self.memory_synced {
             parts.push("阅读记忆已更新".to_string());
         }
-        if self.settings_synced {
-            parts.push("阅读设置已同步".to_string());
+        if self.settings_synced || self.ai_config_synced {
+            parts.push("设置已同步".to_string());
         }
         parts
     }
@@ -2010,7 +2036,7 @@ async fn sync_memory(
 /// Explicit allowlist of portable SipSettings fields synced across devices.
 /// Machine-local paths (posterDirectory, clipFolderPath), private bridges,
 /// viewport pane widths, API keys, and AI memory (synced separately) are excluded.
-const SYNCED_SETTINGS_ALLOWLIST: &[&str] = &[
+pub(crate) const SYNCED_SETTINGS_ALLOWLIST: &[&str] = &[
     "fontFamily",
     "englishFontFamily",
     "englishFontSizeOffset",

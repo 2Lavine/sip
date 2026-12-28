@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 精读 Markdown、当前单集和朗读设置。复用共享 sipTts 控制器、ttsText 清洗分句与指纹续播、以及 TtsTransportBar 零抖动控制条。
- * [OUTPUT]: DeepReader 逐句朗读、按句拖动跳句、暂停态安全跳转、变速、可搜索音色与最近使用、跟随开关。readSentences 提取可朗读文本，resumeLine 恢复持久化进度。
+ * [OUTPUT]: 只高亮当前播放或暂停的短句。 DeepReader 逐句朗读、按句拖动跳句、暂停态安全跳转、变速、可搜索音色与最近使用、跟随开关。readSentences 提取可朗读文本，resumeLine 恢复持久化进度。
  * [POS]: 仅在精读面板朗读时挂载。切换节目或回到原声时安全停止当前朗读并持久化进度。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import { cleanup, effect, List, type ListRef, Text, View } from "nsh";
 import { companionPrefs } from "../store/appStore";
 import { resolveFontFamily } from "../utils/fonts";
 import { SIP_ACCENT } from "../utils/tokens";
-import { resolveActiveTtsProfile } from "../utils/ttsCatalog";
+import { speechHighlight, resolveActiveTtsProfile } from "../utils/ttsCatalog";
 import { sipTts } from "../utils/ttsController";
 import {
   chunkingForEngine,
@@ -70,7 +70,7 @@ export function DeepReader(p: { id: string; lines: string[]; close: () => void }
     }
   });
 
-  const activeIndex = () => (sipTts.isOwner(ownerId) ? sipTts.index() : startIndex);
+  const activeIndex = () => speechHighlight() && sipTts.isOwner(ownerId) && (sipTts.state() === "playing" || sipTts.state() === "paused") ? sipTts.index() : -1;
 
   return (
     <View class="flex-1" testID="read-panel">
@@ -80,7 +80,7 @@ export function DeepReader(p: { id: string; lines: string[]; close: () => void }
           sipTts.stop(ownerId);
           p.close();
         }}
-        onLocate={() => scrollToSentence(activeIndex())}
+        onLocate={() => scrollToSentence(sipTts.isOwner(ownerId) ? sipTts.index() : startIndex)}
         onRestart={() => sipTts.playIndex(0)}
         statusHint="点任意一句开始朗读"
       />

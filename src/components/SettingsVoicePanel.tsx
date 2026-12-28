@@ -1,6 +1,6 @@
 /**
  * [INPUT]: desktopFiles 提供本机路径或文件操作文案。recognition 读取本机默认模型。SIP_ACCENT 提供品牌橙。SettingsSegmentedTabs 与 SettingsSecretField 提供子标签切换与已保存密钥安全态。depends on nsh primitives (AudioPlayer, cleanup, computed, effect, signal, Text, View), Input from "nsh/base", sipApi, appStore, ttsCatalog (TTS_VOICE_CATALOG, persistTtsProfile, ttsPreviewTextForVoice), Icons, SipArt (SipSpinner), SipButton, SipTooltip
- * [OUTPUT]: M5 试听只在播放器应用倍速。exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
+ * [OUTPUT]: 所有引擎共用朗读高亮偏好。 M5 试听只在播放器应用倍速。exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
  * [POS]: Mounted as Settings › 语音与朗读 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,14 +18,14 @@ import { COHERE_ID, recognition } from "../store/transcription";
 import { SIP_ACCENT } from "../utils/tokens";
 import { t } from "../utils/i18n";
 import {
-  loadSystemVoices, systemVoices, resolveActiveTtsProfile,
+  speechHighlight, saveSpeechOption, loadSystemVoices, systemVoices, resolveActiveTtsProfile,
   persistTtsProfile,
   TTS_VOICE_CATALOG,
   ttsPreviewTextForVoice,
   type TtsVoiceOption,
 } from "../utils/ttsCatalog";
 import { Check, Cloud, Cpu, Download, ExternalLink, Ico, Mic, PenLine, Square, Volume2 } from "./Icons";
-import { SettingsSecretField, SettingsSegmentedTabs } from "./SettingsPrimitives";
+import { SettingsSwitchRow, SettingsSecretField, SettingsSegmentedTabs } from "./SettingsPrimitives";
 import { SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
 import { SipTooltip } from "./SipTooltip";
@@ -766,6 +766,8 @@ export function SettingsTtsSection() {
           />
         </View>
 
+        <SettingsSwitchRow title={t("speech.highlight")} testID="speech-highlight" checked={speechHighlight}
+          onToggle={() => void saveSpeechOption({sipSpeechHighlight:!speechHighlight()}).catch(() => notify(t("speech.failed"),"error"))} />
         {/* Engine Chips */}
         <View class="flex-row flex-wrap gap-1.5">
           <Each of={unifiedSettings()?.ttsPresets ?? []}>

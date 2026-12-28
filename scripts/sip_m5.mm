@@ -1,6 +1,6 @@
 // [INPUT]: 安装命令或标准输入的逐行 JSON、M5Model 和已校验的音色。
 // [OUTPUT]: 安装时输出进度。朗读时输出小端长度和 24 kHz 单声道 WAV。
-// [POS]: 仅在 Mac 私人构建中运行。正文不进入参数、文件名或日志。
+// [POS]: 归一化后的断句交给 M5Model。 仅在 Mac 私人构建中运行。正文不进入参数、文件名或日志。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #import <Foundation/Foundation.h>
 #include <algorithm>
@@ -33,23 +33,12 @@ static void render(sipm5::Model &model, NSDictionary *request) {
     if(![text isKindOfClass:NSString.class] || ![voice isKindOfClass:NSString.class] ||
        !text.length || text.length>4096 || !sipM5Voices()[voice])throw std::runtime_error("request");
     std::vector<int16_t> pcm;
-    // 切换引擎后旧阅读列表仍可能含长段。按组合字符边界拆开再拼接。
-    NSUInteger at=0;
-    int part=0;
-    while(at<text.length) {
-        NSUInteger n=std::min<NSUInteger>(62,text.length-at);
-        NSRange range=[text rangeOfComposedCharacterSequencesForRange:NSMakeRange(at,n)];
-        NSString *line=[[text substringWithRange:range] stringByTrimmingCharactersInSet:
-                        NSCharacterSet.whitespaceAndNewlineCharacterSet];
-        at=NSMaxRange(range);
-        if(!line.length)continue;
-        model.speak(line,voice,part++,[]{return false;},[&](NSData *chunk){
-            const auto samples=static_cast<const float *>(chunk.bytes);
-            for(size_t i=0;i<chunk.length/sizeof(float);i++)
-                pcm.push_back((int16_t)lrintf(std::clamp(samples[i],-1.f,1.f)*32767.f));
-        });
+    model.speak(text,voice,0,[]{return false;},[&](NSData *chunk){
+        const auto samples=static_cast<const float *>(chunk.bytes);
+        for(size_t i=0;i<chunk.length/sizeof(float);i++)
+            pcm.push_back((int16_t)lrintf(std::clamp(samples[i],-1.f,1.f)*32767.f));
         if(pcm.size()>24000*240)throw std::runtime_error("length");
-    }
+    });
     if(pcm.empty())throw std::runtime_error("empty");
     uint32_t size=uint32_t(pcm.size()*2);
     put32(44+size);
