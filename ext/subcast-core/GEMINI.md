@@ -9,7 +9,7 @@ assets/logo.png: Bundled PNG watermark used by `src/render.rs` when rendering me
 src/feeds.rs: 解析公开频道和节目。仅在解析失败后移除完整订阅尾部的网页。为文章源提供同一规则。
 src/picks.rs: 为探索发现、推荐与命令行提供内置音视频目录。按主题或标题定位订阅。
 src/picks.json: 保存节目的固定编号、来源、封面、语种和专题标签。中文节目使用中文播客标签。BestBlogs 补录项使用经预览的订阅地址。
-src/speech.rs: 系统朗读取本机音色。Windows 只显示启用的 SAPI 音色。旧音色缺失时按文本语言选择。
+src/speech.rs: 按密钥用途与官方地址选择 DeepSeek 凭据。系统朗读取本机音色。Windows 只显示启用的 SAPI 音色。旧音色缺失时按文本语言选择。
 src/lib.rs: 向宿主暴露录音、模型和转写能力。
 src/microphone.rs: CPAL 独占默认输入设备。跟读保留最近 30 秒。语音输入保留前 120 秒，失焦或心跳停顿后关麦。
 src/shadow.rs: 跟读和语音输入共用引擎。分段拼接保留中日文间距。语音输入禁止自行切换云服务。临时音频随任务销毁。
@@ -22,7 +22,7 @@ tests/windows_agent.rs: 验证 Claude 后台发现无调用、主动版本和登
 tests/agent_transport.rs、tests/fixtures/agent.py: 在启动时检查 Claude 提示词与权限。核对逐轮清理。用合成 CLI 验证三类协议的图片内容、全部代理入口、权限、预热、排队、换路径、异常退出、生图隔离和宿主退出时在途任务的清理。
 src/ai.rs: 伴读合并栏目简介、单集简介与字幕。时间点按需引用。生成播客导读、问答和译文。按模型限制字幕批次并保留原编号。
 src/db.rs: 以临时视图读取收藏记录并按单集去重。退订保留收藏单集和频道快照。收藏记录不可读时跳过单集清理。
-src/settings.rs: 为桌面端和命令行解析模型、语音和插图风格的默认设置。
+src/settings.rs: 保存自定义协议和朗读密钥偏好。为桌面端和命令行解析模型、语音和插图风格的默认设置。
 src/vocab.rs: 合并跨来源原句与时间点。复用生词本的复习与导出。
 src/ops.rs: 问答沿用取图阶段的取消标记。transcribe_private 禁用共享字幕读写与云端识别。桌面端和命令行共用媒体操作。在同一写事务内核验单集、更新收藏与同步记录。
 src/translate.rs: 调度免费翻译。向调用方返回成功的引擎。按直连或中转的长度限制拆分长句。

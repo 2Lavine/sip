@@ -6,7 +6,7 @@ shelfPlan 提供想读、书单、目录导入和微信关联的四语文案。
 bookAdvice 提供荐书、版本、依据和原文跳转文案。
 highlight.deleteWithThoughtShort 提供笔记删除弹窗标题。
 syncV2 提供设备同步授权和口令备份文案。
-speech 提供朗读高亮、双语切换和缺译提示。
+customApi 提供协议与地址提示。speech 提供朗读推荐、密钥来源、开通入口、朗读高亮、双语切换和缺译提示。
 m5 提供本机朗读与音色用途。
 release059 说明文章空格翻屏。将首播、原声与 Linux 诊断并入播客说明。将菜单分组并入外观说明。保留五项更新。
 moreMenu 提供文章、电子书和单集菜单四语文案。

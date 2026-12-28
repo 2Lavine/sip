@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 仅向已安装本机模型的 Mac 提供 M5 预设。article_vision 为本轮问题准备图片。Windows 后台扫描只读本机工具路径。TED 音频沿用当前资料目录中的工具。系统朗读兼容旧版 macos 引擎配置。episode_query 统一节目筛选、分页和预览收藏标记。study 提供时间轴与章节。transcript_history 提供上一版标识。transcription 控制转写。cohere 提供独立模型。walk_translation 提供批量标题 AI 翻译。depends on subcast_core::{ai, asr, db, llm, model, ops, settings}, state::{SipState, TaskSink}
- * [OUTPUT]: 按单集和版本读取转写中的字幕。任务退出后释放片段。公开本机待接续问答与已核验的跨端精读。仅显式创作返回本轮新图方案。阅读记忆保存后刷新推荐画像。保留 CLI 的列表入口。按发布时间分页列出订阅和独立单集，并在单集迁移后自动跟随解析规范 ID。校验 SubCast 本机模型 ID。云端服务独立读取模型。规范化 Gemini 模型 ID 并支持本地 Agent 模型拉取、真实对话级连通性测试（`test_llm_provider`）、`resolve_scenario_provider` 未就绪服务商自动降级默认引擎、`translate_titles` 支持 `titleTranslateMode`/`titleProvider` 可配置 AI 批量标题翻译、按引擎签名（`title-zh-sig`）自动失效旧缓存、`force` 强制重译及 B 站/微软/谷歌免费多引擎回退、并发池状态查询/重置与任务取消；`resolve_video_stream` 支持按流模式（`native-hls`/`proxy-hls`/`mp4`）分步容灾解析。exports SubCast media subscription, multi-engine transcription, translation, AI Guide, AI Q&A, Article AI Q&A, and settings handlers; unsubscribed YouTube channel previews fall back to `youtube::preview_channel_fallback` when the RSS feed is unavailable
+ * [OUTPUT]: 自定义模型回读已存协议。朗读预设只传密钥用途与可用状态。按单集和版本读取转写中的字幕。任务退出后释放片段。公开本机待接续问答与已核验的跨端精读。仅显式创作返回本轮新图方案。阅读记忆保存后刷新推荐画像。保留 CLI 的列表入口。按发布时间分页列出订阅和独立单集，并在单集迁移后自动跟随解析规范 ID。校验 SubCast 本机模型 ID。云端服务独立读取模型。规范化 Gemini 模型 ID 并支持本地 Agent 模型拉取、真实对话级连通性测试（`test_llm_provider`）、`resolve_scenario_provider` 未就绪服务商自动降级默认引擎、`translate_titles` 支持 `titleTranslateMode`/`titleProvider` 可配置 AI 批量标题翻译、按引擎签名（`title-zh-sig`）自动失效旧缓存、`force` 强制重译及 B 站/微软/谷歌免费多引擎回退、并发池状态查询/重置与任务取消；`resolve_video_stream` 支持按流模式（`native-hls`/`proxy-hls`/`mp4`）分步容灾解析。exports SubCast media subscription, multi-engine transcription, translation, AI Guide, AI Q&A, Article AI Q&A, and settings handlers; unsubscribed YouTube channel previews fall back to `youtube::preview_channel_fallback` when the RSS feed is unavailable
  * [POS]: 浏览器本机转写禁用共享与精校。详情与列表共用 episode_favorites。ops 在收藏写事务内解析迁移 ID。Native Rust bridge unifying SubCast's video/podcast/ASR/LLM engine into Sip
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -2207,7 +2207,7 @@ pub async fn test_llm_connection(
         Some(provider_id),
         model.filter(|s| !s.is_empty()),
     )?;
-    if !settings::provider_ready(&resolved) {
+    if resolved.provider.id != provider_id || !settings::provider_ready(&resolved) {
         return Err(anyhow!("请先填写该模型的 API Key 与模型名"));
     }
     let sink = NoopSink;
@@ -2286,7 +2286,7 @@ pub async fn tts_preview(state: &SipState, payload: &Value) -> Result<Value> {
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("你好，这是 Sip 细品语音朗读试听，慢下来，细品每一份好内容。");
     let rate = payload.get("rate").and_then(Value::as_f64).unwrap_or(1.0);
-    let req = speech::TtsRequest {
+    let mut req = speech::TtsRequest {
         engine: engine.to_string(),
         protocol: protocol.to_string(),
         base_url: payload
@@ -2308,7 +2308,15 @@ pub async fn tts_preview(state: &SipState, payload: &Value) -> Result<Value> {
         text: text.to_string(),
         rate: Some(rate),
         needs_key: preset.map(|p| p.needs_key),
+        deepseek_key_source: None,
     };
+    if engine == "deepseek" {
+        let s = settings::load_effective(&state.subcast)?;
+        let svc = &s["ttsServices"]["deepseek"];
+        req.protocol = "deepseek".into();
+        req.base_url = svc["baseUrl"].as_str().map(String::from);
+        req.deepseek_key_source = speech::key_source(&s, engine, "deepseek", svc["useSharedKey"] == true);
+    }
     let res = speech::synthesize(&state.subcast.data, req).await?;
     Ok(json!({
         "path": res.path,
@@ -2742,8 +2750,9 @@ pub fn get_unified_settings(state: &SipState) -> Result<Value> {
                 "id": p.id,
                 "name": p.name,
                 "group": p.group,
-                "protocol": p.protocol,
+                "protocol": saved["protocol"].as_str().filter(|v| !v.is_empty()).unwrap_or(p.protocol),
                 "baseUrl": eff_base,
+                "officialBaseUrl": p.base_url,
                 "model": eff_model,
                 "effort": saved["effort"].as_str().unwrap_or(""),
                 "needsKey": p.needs_key,
@@ -2775,6 +2784,8 @@ pub fn get_unified_settings(state: &SipState) -> Result<Value> {
         .iter()
         .map(|t| {
             let saved = &subcast["ttsServices"][t.id];
+            let shared = t.id == "deepseek" && saved["useSharedKey"] == true;
+            let key_source = speech::key_source(&subcast, t.id, t.protocol, shared);
             json!({
                 "id": t.id,
                 "name": t.name,
@@ -2782,10 +2793,13 @@ pub fn get_unified_settings(state: &SipState) -> Result<Value> {
                 "protocol": t.protocol,
                 "baseUrl": saved["baseUrl"].as_str().filter(|s| !s.is_empty()).unwrap_or(t.base_url),
                 "model": saved["model"].as_str().filter(|s| !s.is_empty()).unwrap_or(t.model),
-                "voice": saved["voice"].as_str().filter(|s| !s.is_empty()).unwrap_or(t.voice),
+                "voice": sanitize_tts_voice(t.protocol, saved["voice"].as_str().unwrap_or(""), t.voice),
                 "resource": saved["resource"].as_str().or(t.resource),
                 "needsKey": t.needs_key,
-                "hasKey": llm::get_key(&format!("tts.{}", t.id)).is_some() || llm::get_key(t.id).is_some(),
+                "hasKey": key_source.is_some(),
+                "keySource": key_source,
+                "hasDedicatedKey": t.id == "deepseek" && llm::get_key("tts.deepseek").is_some(),
+                "hasSharedKey": t.id == "deepseek" && speech::key_source(&subcast, t.id, t.protocol, true).is_some(),
             })
         })
         .collect();

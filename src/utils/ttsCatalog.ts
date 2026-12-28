@@ -1,9 +1,10 @@
 /**
- * [INPUT]: M5 可用性取自 Mac 原生预设。desktopPlatform 统一系统识别。depends on sipApi from ../api/client, unifiedSettings from ../store/appStore, and MacOsVoiceItem from ../types
- * [OUTPUT]: 保存跨引擎高亮和双语朗读侧。 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
+ * [INPUT]: providerKeys 提供密钥入口。M5 可用性取自 Mac 原生预设。desktopPlatform 统一系统识别。depends on sipApi from ../api/client, unifiedSettings from ../store/appStore, and MacOsVoiceItem from ../types
+ * [OUTPUT]: 提供云端开通入口和推荐顺序。保存跨引擎高亮和双语朗读侧。 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
  * [POS]: Single source of truth for TTS voice/model catalogs, active profile resolution, preview sample copy, and recent voice history across SettingsVoicePanel, TtsVoicePopover, and SipTtsController
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { providerKeys } from "./providerKeys";
 import { isMacPlatform } from "./desktopPlatform";
 import { signal } from "nsh";
 import { t } from "./i18n";
@@ -24,6 +25,8 @@ export interface TtsModelOption {
 export interface TtsVoiceCatalog {
   voices: TtsVoiceOption[];
   models?: TtsModelOption[];
+  keyUrl?: string;
+  setupUrl?: string;
   docsUrl?: string;
   docsLabel?: string;
 }
@@ -79,6 +82,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     ],
   },
   doubao: {
+    keyUrl: providerKeys["speech-doubao"],
+    setupUrl: "https://docs.volcengine.com/docs/doubao-voice/console-guidance?lang=zh",
     docsUrl: "https://www.volcengine.com/docs/6561/1257544",
     docsLabel: "豆包 2.0 官方音色列表",
     models: [
@@ -97,6 +102,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     ],
   },
   deepseek: {
+    keyUrl: providerKeys["deepseek"],
+    setupUrl: "https://api-docs.deepseek.com/guides/tts/",
     docsUrl: "https://api-docs.deepseek.com/guides/tts",
     docsLabel: "DeepSeek TTS 官方文档",
     voices: [
@@ -105,7 +112,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     ],
   },
   mimo: {
-    docsUrl: "https://platform.xiaomimimo.com/#/docs/api/text-to-speech/openai-api",
+    keyUrl: providerKeys["mimo"],
+    docsUrl: "https://mimo.mi.com/docs/zh-CN/api/audio/tts-post",
     docsLabel: "小米 MiMo 音色文档",
     models: [{ id: "mimo-v2.5-tts", label: "mimo-v2.5-tts" }],
     voices: [
@@ -121,6 +129,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     ],
   },
   qwen: {
+    keyUrl: providerKeys["qwen-cn"],
+    setupUrl: "https://help.aliyun.com/zh/model-studio/get-api-key",
     docsUrl: "https://help.aliyun.com/zh/model-studio/qwen-tts",
     docsLabel: "通义 Qwen-TTS 音色列表",
     models: [
@@ -140,6 +150,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     ],
   },
   openai: {
+    keyUrl: providerKeys["openai"],
+    setupUrl: "https://developers.openai.com/api/docs/guides/text-to-speech/",
     docsUrl: "https://platform.openai.com/docs/guides/text-to-speech#voice-options",
     docsLabel: "OpenAI 音色文档",
     models: [
@@ -150,6 +162,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     voices: OPENAI_VOICES,
   },
   siliconflow: {
+    keyUrl: providerKeys["siliconflow"],
+    setupUrl: "https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech",
     docsUrl: "https://docs.siliconflow.cn/cn/userguide/capabilities/text-to-speech",
     docsLabel: "硅基流动音色文档",
     models: [
@@ -168,6 +182,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     ],
   },
   minimax: {
+    keyUrl: providerKeys["minimax-cn"],
+    setupUrl: "https://platform.minimax.cn/docs/guides/quickstart",
     docsUrl: "https://platform.minimaxi.com/document/T2A%20V2",
     docsLabel: "MiniMax 官方音色文档",
     models: [
@@ -189,6 +205,8 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     ],
   },
   elevenlabs: {
+    keyUrl: "https://elevenlabs.io/app/api/api-keys",
+    setupUrl: "https://elevenlabs.io/docs/eleven-api/guides/cookbooks/text-to-speech",
     docsUrl: "https://elevenlabs.io/app/voice-library",
     docsLabel: "ElevenLabs 音色库",
     models: [
@@ -248,6 +266,14 @@ export function loadSystemVoices(): void {
     .then(({ voices }) => systemVoices.set(voices ?? []))
     .catch(() => systemVoices.set([]))
     .finally(() => loadingSystemVoices.set(false));
+}
+
+export function ttsRecommendation(id: string) {
+  return id === "deepseek" ? 0 : id === "doubao" ? 1 : 2;
+}
+
+export function ttsVoiceId(engine: string, id: string) {
+  return engine === "deepseek" ? (id.trim().toLowerCase() === "tide" ? "tide" : "stella") : id;
 }
 
 export const TTS_ENGINE_LABELS: Record<string, string> = {
@@ -369,7 +395,7 @@ export function resolveActiveTtsProfile(): TtsProfile {
     (system ? "" : "zh-CN-YunxiNeural");
   return {
     engine,
-    voice: engine === "system" && /^(?:Tingting|Samantha|.*Neural)$/.test(voice) ? "" : voice,
+    voice: engine === "system" && /^(?:Tingting|Samantha|.*Neural)$/.test(voice) ? "" : ttsVoiceId(engine, voice),
     protocol: system ? "system" : (typeof svc.protocol === "string" && svc.protocol) || preset?.protocol,
     model: (typeof svc.model === "string" && svc.model) || preset?.model,
     baseUrl: (typeof svc.baseUrl === "string" && svc.baseUrl) || preset?.baseUrl,
@@ -397,7 +423,7 @@ export function isTtsEngineReady(engine: string): boolean {
 }
 
 export function getTtsModelOptions(engine: string, currentModel?: string): TtsModelOption[] {
-  if (engine === "m5") return [];
+  if (engine === "m5" || engine === "deepseek") return [];
   const base = TTS_VOICE_CATALOG[engine]?.models ? [...(TTS_VOICE_CATALOG[engine]?.models ?? [])] : [];
   const presetModel = findTtsPreset(engine)?.model?.trim();
   if (presetModel && !base.some((m) => m.id === presetModel)) {

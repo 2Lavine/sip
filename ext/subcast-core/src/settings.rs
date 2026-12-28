@@ -1,5 +1,5 @@
 //! [INPUT]: 内置配置和已保存的偏好。
-//! [OUTPUT]: 解析语音、模型与插图默认风格，向桌面端和命令行提供一致的设置。
+//! [OUTPUT]: 自定义模型支持两种协议。朗读保留 DeepSeek 密钥选择。解析语音、模型与插图默认风格，向桌面端和命令行提供一致的设置。
 //! [POS]: 读取与写回配置。图像生成由调用方发起。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::{agents, cloud, ctx::CoreCtx, llm, ops, speech};
@@ -81,7 +81,7 @@ pub const PROVIDER_PRESETS: &[ProviderPreset] = &[
     ProviderPreset { id: "ollama", name: "Ollama", group: "local", protocol: "openai", base_url: "http://127.0.0.1:11434/v1", model: "qwen3.5", needs_key: false, models: &["qwen3.5", "gemma4", "gpt-oss:20b"] },
     ProviderPreset { id: "lmstudio", name: "LM Studio", group: "local", protocol: "openai", base_url: "http://127.0.0.1:1234/v1", model: "", needs_key: false, models: &[] },
     ProviderPreset { id: "magpie", name: "Magpie", group: "local", protocol: "openai", base_url: "http://127.0.0.1:3425/v1", model: "", needs_key: false, models: &[] },
-    ProviderPreset { id: "custom", name: "其他（OpenAI 兼容）", group: "provider", protocol: "openai", base_url: "", model: "", needs_key: true, models: &[] },
+    ProviderPreset { id: "custom", name: "自定义（OpenAI / Anthropic）", group: "provider", protocol: "openai", base_url: "", model: "", needs_key: true, models: &[] },
 ];
 
 pub const ASR_PRESETS: &[AsrServicePreset] = &[
@@ -751,12 +751,27 @@ pub fn resolve_tts_request(
         text: text.to_string(),
         rate: Some(rate),
         needs_key: svc["needsKey"].as_bool(),
+        deepseek_key_source: if engine == "deepseek" {
+            speech::key_source(&s, engine, "deepseek", svc["useSharedKey"] == true)
+        } else { None },
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_anthropic_protocol_round_trip() {
+        let mut s = defaults_json();
+        s["providers"]["custom"] = json!({"model":"my-model","baseUrl":"https://relay.example/v1"});
+        for protocol in ["openai", "anthropic", "openai"] {
+            let provider = resolve_id_from_settings(&s, "custom", None, None).unwrap().provider;
+            assert_eq!(provider.protocol, protocol);
+            assert_eq!(provider.model, "my-model");
+            s["providers"]["custom"]["protocol"] = json!(if protocol == "openai" { "anthropic" } else { "openai" });
+        }
+    }
 
     #[test]
     fn get_and_set_path_preserves_unknown_fields() {
