@@ -1,6 +1,6 @@
 /**
- * [INPUT]: 中文界面断言指定 zh-CN。depends on open/expect/test from "nsh/test" and App.tsx / tests/Subscriptions.tsx, PixelFriends scene data, Hacker Books 完整或示例快照、相对模块定位的 EPUB、resolveFontFamily
- * [OUTPUT]: 验证指南只展示四套配色。 默认只展示精选书单和公版书库。助理入口兼容已切换的角色。核对 Sip 首推、乔木剪藏折叠及各自商店入口。验证播客下方字幕与设置。检查含精读或仅含速览的简报及再次进入。验证 macOS 关窗时继续运行，并可从 Dock 重开。检查侧栏和阅读设置中的选文工具位置。 验证启动直达阅读、四季指南翻页、快捷键、发现入口与弹层拦截、本机字体选择弹窗与搜索。full end-to-end headless verification of Sip (细品): WeChat channel sync, Tw93 RSS discovery/subscribe, SubCast companion panel underline tabs (字幕/精读/问答/卡片), Aa in-video bilingual overlay settings, 书架内发现与返回、draggable Splitters, zero-reload Fullscreen toggle, Knowledge Studio, MCP 安装指引、自动导入与 Cmd+K
+ * [INPUT]: BooksApp 仅替换指定书目的远程评论。中文界面断言指定 zh-CN。depends on open/expect/test from "nsh/test" and App.tsx / tests/Subscriptions.tsx, PixelFriends scene data, Hacker Books 完整或示例快照、相对模块定位的 EPUB、resolveFontFamily
+ * [OUTPUT]: 核对书评和详情一起显示与收起。验证指南只展示四套配色。 默认只展示精选书单和公版书库。助理入口兼容已切换的角色。核对 Sip 首推、乔木剪藏折叠及各自商店入口。验证播客下方字幕与设置。检查含精读或仅含速览的简报及再次进入。验证 macOS 关窗时继续运行，并可从 Dock 重开。检查侧栏和阅读设置中的选文工具位置。 验证启动直达阅读、四季指南翻页、快捷键、发现入口与弹层拦截、本机字体选择弹窗与搜索。full end-to-end headless verification of Sip (细品): WeChat channel sync, Tw93 RSS discovery/subscribe, SubCast companion panel underline tabs (字幕/精读/问答/卡片), Aa in-video bilingual overlay settings, 书架内发现与返回、draggable Splitters, zero-reload Fullscreen toggle, Knowledge Studio, MCP 安装指引、自动导入与 Cmd+K
  * [POS]: Automated regression suite run via `nsh test`
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -320,7 +320,7 @@ test("Sip (细品) E2E 2: SubCast Underline Tabs, Aa Podcast Captions, Draggable
 });
 
 test("Sip (细品) E2E 3: Ebook Bookshelf (6 Starter Books), BookReader HUD/Inspector/Aa, Discover Books, Highlights Book Filter, Vocab AnkiConnect & Settings Books", async () => {
-  using app = await open("./App.tsx", { platform: "macos", locale: "zh-CN" });
+  using app = await open("./tests/BooksApp.tsx", { platform: "macos", locale: "zh-CN" });
   await app.setViewport(1380, 860);
 
   // 1. Open Bookshelf from Sidebar and verify 6 bundled public-domain starter EPUBs + Finder Drop Zone + Split Import Menu
@@ -384,10 +384,12 @@ test("Sip (细品) E2E 3: Ebook Bookshelf (6 Starter Books), BookReader HUD/Insp
   await app.waitFor("id:hb-book-OL17373843W");
   await app.press("id:hb-book-OL17373843W");
   await app.waitFor("id:hb-detail-close");
-  await app.waitUntil(() => app.shows("text:Hacker News 精选书评") || app.shows("text:示例书目，仅含图书信息。"));
+  await app.waitFor("text:Hacker News 精选书评");
+  expect(app.shows("text:推荐从第一章的时间线读起。")).toBe(true);
   await app.press("id:hb-detail-close");
   expect(app.shows("id:hb-detail-close")).toBe(false);
   expect(app.shows("text:Hacker News 精选书评")).toBe(false);
+  expect(app.shows("text:推荐从第一章的时间线读起。")).toBe(false);
   expect(app.shows("text:公版书库")).toBe(true);
   expect(app.shows("text:网络书源")).toBe(false);
   expect(app.shows("id:discover-manage-sources-btn")).toBe(false);
