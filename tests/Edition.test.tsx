@@ -299,3 +299,39 @@ test("速览 · 切期丢弃旧回执，返回后不把展示名称当来源编�
   await app.wait(800);
   expect(app.accessibility(fewer)?.selected).toBe(false);
 });
+
+test("简报 · 原位文章支持空格翻屏、上下键滚动与 J/K 切换上下篇", async () => {
+  using app = await launch({ "issue.long": "1" });
+  await visit(app);
+  await app.press("id:briefing-cta-1");
+  await app.waitFor("id:briefing-inline-reader");
+  await app.waitFor("id:article-document");
+  await app.waitFor("text:必精读 1 / 3");
+  await app.wait(300);
+
+  const area = "id:article-scroll";
+  const y = () => app.layout(area)!.y - app.layout("id:article-document")!.y;
+  const top = y();
+  const h = app.layout(area)!.height;
+  async function key(k: string) {
+    await app.keyboard.press(k);
+    await app.wait(480);
+    return y();
+  }
+
+  const paged = await key("space");
+  expect(paged - top).toBeGreaterThan(h * 0.7);
+  expect(paged - top).toBeLessThan(h);
+  expect(Math.abs(await key("shift+space") - top)).toBeLessThan(3);
+
+  const stepped = await key("down");
+  expect(stepped - top).toBeGreaterThan(30);
+  expect(stepped - top).toBeLessThan(h * 0.5);
+  expect(app.shows("text:必精读 1 / 3")).toBe(true);
+  expect(Math.abs(await key("up") - top)).toBeLessThan(3);
+
+  await app.keyboard.press("j");
+  await app.waitFor("text:必精读 2 / 3");
+  await app.keyboard.press("k");
+  await app.waitFor("text:必精读 1 / 3");
+});

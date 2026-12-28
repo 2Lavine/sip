@@ -336,3 +336,32 @@ test("文章内搜索框输入空格不移动正文，离开输入后可在结�
   await app.wait(450);
   expect(after - app.layout(doc)!.y).toBeGreaterThan(200);
 });
+
+test("正文上下键小步滚动当前文章不切篇，J/K 切换上下篇", async () => {
+  using app = await reader();
+  const area = "id:article-scroll";
+  await app.waitFor("id:article-document");
+  await app.waitFor("text:河畔观察手记 · 1 篇");
+  await app.wait(300);
+
+  const y = () => app.layout(area)!.y - app.layout("id:article-document")!.y;
+  const top = y();
+  const h = app.layout(area)!.height;
+
+  await app.keyboard.press("down");
+  await app.wait(480);
+  const afterDown = y();
+  expect(afterDown - top).toBeGreaterThan(30);
+  expect(afterDown - top).toBeLessThan(h * 0.5);
+  expect(app.shows("text:河畔观察手记 · 1 篇")).toBe(true);
+
+  await app.keyboard.press("up");
+  await app.wait(480);
+  expect(Math.abs(y() - top)).toBeLessThan(3);
+  expect(app.shows("text:河畔观察手记 · 1 篇")).toBe(true);
+
+  await app.keyboard.press("j");
+  await app.waitFor("text:河畔观察手记 · 2 篇");
+  await app.keyboard.press("k");
+  await app.waitFor("text:河畔观察手记 · 1 篇");
+});

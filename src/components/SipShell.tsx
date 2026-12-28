@@ -20,6 +20,7 @@ import { openBookReader, openBookshelf, triggerBookReaderNav } from "../store/bo
 import {
   activeArticle,
   activeChannel,
+  activeForYouReadingTarget,
   activeTasks,
   activeEpisodeDetail,
   aiArtifactModal,
@@ -513,6 +514,11 @@ export function SipShell(props: PosterOptions = {}) {
     articleKeys = keys;
     return () => { if (articleKeys === keys) articleKeys = undefined; };
   }
+  let forYouStep: ((delta: -1 | 1) => void) | undefined;
+  function registerForYouStep(step: (delta: -1 | 1) => void) {
+    forYouStep = step;
+    return () => { if (forYouStep === step) forYouStep = undefined; };
+  }
   const walking = () => activeChannel().mode === "walk";
   const readingBook = () => activeChannel().mode === "book-reader";
   const isSocialCards = () =>
@@ -532,10 +538,13 @@ export function SipShell(props: PosterOptions = {}) {
   };
   const isStudioMode = () =>
     isKnowledgeOrUtilityMode() || walking() || fromWalk() || readingBook() || isSocialCards();
-  // True only when ArticleReader is mounted (standard article stream or single-article drill-down from Walk)
+  const isForYouReading = () =>
+    activeChannel().mode === "recommend" && Boolean(activeForYouReadingTarget());
+  // True only when ArticleReader is mounted (standard article stream, Walk drill-down, or ForYou inline reader)
   const isArticleReadingView = () =>
     (!isStudioMode() && !isEffectiveMediaView()) ||
-    (fromWalk() && activeChannel().mode !== "media");
+    (fromWalk() && activeChannel().mode !== "media") ||
+    isForYouReading();
   // 专注阅读仍可用 J/K 浏览同一列表。
   const isStreamNavigableView = () =>
     !isStudioMode() && (!isEffectiveMediaView() || activeChannel().mode === "clips");
@@ -661,6 +670,17 @@ export function SipShell(props: PosterOptions = {}) {
     if (overlayBlocked() || downloadRequest() || postUpdateNotice() || magicClip()) return;
     if (readingBook()) triggerBookReaderNav(direction > 0 ? "next" : "prev");
     else if (isArticleReadingView()) articleKeys?.page(direction);
+  }
+  function scrollArticle(direction: 1 | -1) {
+    if (overlayBlocked() || downloadRequest() || postUpdateNotice() || magicClip()) return;
+    if (isArticleReadingView()) articleKeys?.scroll(direction);
+  }
+  function stepArticle(delta: -1 | 1) {
+    if (isForYouReading()) {
+      forYouStep?.(delta);
+      return;
+    }
+    if (isStreamNavigableView()) navigateStream(delta);
   }
   cleanup(watchXiaowai(() => lifecycle() !== "active" || overlayBlocked() || hideColumns() || isMediaPlaying()));
   function media(action:PlayerAction){
@@ -863,7 +883,7 @@ export function SipShell(props: PosterOptions = {}) {
           return;
         }
         if (media("back")) return;
-        if (isStreamNavigableView()) navigateStream(1);
+        stepArticle(1);
       },
       down: () => {
         if (overlayBlocked()) return;
@@ -872,6 +892,10 @@ export function SipShell(props: PosterOptions = {}) {
           return;
         }
         if (media("next")) return;
+        if (isArticleReadingView()) {
+          scrollArticle(1);
+          return;
+        }
         if (isStreamNavigableView()) navigateStream(1);
       },
       up: () => {
@@ -881,6 +905,10 @@ export function SipShell(props: PosterOptions = {}) {
           return;
         }
         if (media("previous")) return;
+        if (isArticleReadingView()) {
+          scrollArticle(-1);
+          return;
+        }
         if (isStreamNavigableView()) navigateStream(-1);
       },
       "shift+left": () => {
@@ -934,10 +962,10 @@ export function SipShell(props: PosterOptions = {}) {
         if (!overlayBlocked()) media("slower");
       },
       n: () => {
-        if (!overlayBlocked() && isStreamNavigableView()) navigateStream(1);
+        if (!overlayBlocked()) stepArticle(1);
       },
       p: () => {
-        if (!overlayBlocked() && isStreamNavigableView()) navigateStream(-1);
+        if (!overlayBlocked()) stepArticle(-1);
       },
       left: () => {
         if (lightboxActive()) {
@@ -1109,7 +1137,7 @@ export function SipShell(props: PosterOptions = {}) {
           return;
         }
         if (media("toggle")) return;
-        if (isStreamNavigableView()) navigateStream(-1);
+        stepArticle(-1);
       },
       pagedown: () => page(1),
       pageup: () => page(-1),
@@ -1195,7 +1223,7 @@ export function SipShell(props: PosterOptions = {}) {
           </If>
         </If>
         <If when={activeChannel().mode === "recommend"}>
-          <ForYouView />
+          <ForYouView registerKeys={registerKeys} registerStep={registerForYouStep} />
         </If>
         <If when={activeChannel().mode === "assistant"}>
           <LearningAssistantView />

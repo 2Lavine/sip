@@ -355,6 +355,7 @@ const articleContextMenu = () => [
 
 export interface ArticleKeys {
   page(direction: 1 | -1): void;
+  scroll(direction: 1 | -1): void;
   cancelSelection(): boolean;
 }
 
@@ -1977,30 +1978,43 @@ export function ArticleReader(props: {
 
   effect(articleNoteSelection.validate);
 
-  if (props.registerKeys) cleanup(props.registerKeys({
-    cancelSelection() {
-      if (!selectedText() || selectionNoteOpen() || savingSelection()) return false;
-      (dual() ? dualRef : passageRef)?.node.clearSelection();
-      dismissSelection();
-      return true;
-    },
-    page(direction) {
-      if (!articleScrollRef || !measuredHeight || !viewportHeight || !activeArticle() || articleLoading() ||
-          selecting || selectedText() || selectionNoteOpen() || articleAnswerSelection.selection() ||
-          articleNoteSelection.active() || articleFindOpen() || reviewOpen() || noteComposerOpen() ||
-          (companionActive && inspectorVisible())) return;
-      // 正文滚动容器已扣除顶栏和朗读栏。短窗至少前进四分之三屏。
-      const line = editorialTextStyles().root.lineHeight;
-      const step = Math.max(1, Math.floor(viewportHeight * 0.75), (Math.floor(viewportHeight / line) - 2) * line);
+  if (props.registerKeys) {
+    const canKeyboardScroll = () => Boolean(
+      articleScrollRef && measuredHeight && viewportHeight && activeArticle() && !articleLoading() &&
+      !selecting && !selectedText() && !selectionNoteOpen() && !articleAnswerSelection.selection() &&
+      !articleNoteSelection.active() && !articleFindOpen() && !reviewOpen() && !noteComposerOpen() &&
+      !(companionActive && inspectorVisible())
+    );
+    const scrollByStep = (delta: number) => {
+      if (!canKeyboardScroll() || !articleScrollRef) return;
       const max = Math.max(0, measuredHeight - viewportHeight);
       const base = pageTarget ?? currentArticleScrollY;
-      const y = Math.max(0, Math.min(max, base + direction * step));
+      const y = Math.max(0, Math.min(max, base + delta));
       if (Math.abs(y - base) < 1) return;
       manualScroll();
       pageTarget = y;
       articleScrollRef.scrollTo({ y, animated: !reduceMotion() });
-    },
-  }));
+    };
+    cleanup(props.registerKeys({
+      cancelSelection() {
+        if (!selectedText() || selectionNoteOpen() || savingSelection()) return false;
+        (dual() ? dualRef : passageRef)?.node.clearSelection();
+        dismissSelection();
+        return true;
+      },
+      page(direction) {
+        // 正文滚动容器已扣除顶栏和朗读栏。短窗至少前进四分之三屏。
+        const line = editorialTextStyles().root.lineHeight;
+        const step = Math.max(1, Math.floor(viewportHeight * 0.75), (Math.floor(viewportHeight / line) - 2) * line);
+        scrollByStep(direction * step);
+      },
+      scroll(direction) {
+        const line = editorialTextStyles().root.lineHeight;
+        const step = Math.max(48, Math.round(line * 3));
+        scrollByStep(direction * step);
+      },
+    }));
+  }
 
   effect(() => { if (!inspectorVisible()) companionActive = false; });
 

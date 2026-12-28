@@ -118,9 +118,12 @@ sipApi.markBriefingItemsRead=async (ids,read=true)=>{
 sipApi.getArticle=async (id)=>{
   if (await Storage.getItem("issue.article-error")) throw new Error("正文暂时不可用");
   const item=edition(today).deepReads.find(entry=>entry.id===id);
+  const longBody = (await Storage.getItem("issue.long"))
+    ? Array.from({ length: 40 }, (_, i) => `<p>第 ${i + 1} 段：落日穿过一丛芦苇，在水面上留下一条细长的光带，微风吹动岸边草木，让人静下心来慢慢阅读这一整篇长文。</p>`).join("")
+    : "<p>落日穿过一丛芦苇，在水面上留下一条细长的光带。</p>";
   return {article:{id,origin:"personal",sourceName:"自然笔记",sourceId:"source",isRead:true,
     link:"",publishedTs:1,title:item?.title || "河岸边的故事",summary:item?.hook || "",
-    contentHtml:"<p>落日穿过一丛芦苇，在水面上留下一条细长的光带。</p>",
+    contentHtml:longBody,
     isBookmarked:false,hasRewrite:false,hasTranslation:false} as RssArticle};
 };
 let events = 0;

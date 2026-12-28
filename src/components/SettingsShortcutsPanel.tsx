@@ -52,8 +52,10 @@ const IN_APP_SHORTCUT_GROUPS: readonly ReferenceShortcutGroup[] = [
     title: "阅读与双语",
     items: [
       ["F / Esc", "专注阅读 / 恢复分栏"],
+      ["Space / ⇧Space", "正文下/上翻屏"],
+      ["↑ / ↓", "正文上下滚动"],
       ["T", "切换双语 / 中文 / 原文"],
-      ["j / k", "下一篇 / 上一篇（含漫步）"],
+      ["j / k", "下一篇 / 上一篇（含今日细品与漫步）"],
       ["e", "标为已读并继续下一篇"],
       ["s / m", "收藏 / 已读"],
       ["r / o", "朗读 / 打开原文"],
