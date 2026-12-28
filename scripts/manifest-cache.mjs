@@ -1,5 +1,5 @@
 /**
- * [INPUT]: NSH 0.11.1 的签名清单、包、更新公钥、双架构归档和上一版归档。
+ * [INPUT]: NSH 0.11.1 的签名清单、包、更新公钥、双架构归档、Windows ZIP、差分包与上一版归档。
  * [OUTPUT]: 只恢复验签通过且与本轮输入相同的整套清单、差分包、热更新包与多语言说明。
  * [POS]: release.sh 的本地复用检查。此模块不签名。未命中时仍由 nsh update-manifest 生成。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -85,11 +85,13 @@ function checkedFiles (config, tmp) {
     selected.push(name)
   }
   const platforms = ['macos-aarch64', 'macos-x86_64']
+  if (existsSync(join(target, 'Sip-' + version + '-windows-x86_64.zip'))) platforms.push('windows-x86_64')
   assert.deepEqual(Object.keys(manifest.platforms).sort(), platforms)
   for (const platform of platforms) {
     const item = manifest.platforms[platform]
     const name = 'Sip-' + version + '-' + platform
-    signedFile(target, name + '.tar.gz', item)
+    assert(Number.isSafeInteger(item.size) && item.size > 0)
+    signedFile(target, name + (platform === 'windows-x86_64' ? '.zip' : '.tar.gz'), item)
     for (const delta of item.deltas ?? []) {
       const patch = name + '.from-' + delta.from + '.patch'
       signedFile(old, patch, delta)
@@ -104,7 +106,7 @@ function main () {
   const config = JSON.parse(read(entry))
   const version = execFileSync('nsh', ['--version'], { encoding: 'utf8' }).trim()
   assert.match(version, /^nsh 0\.11\.1(?:\s|$)/)
-  const previous = files(archives, /^Sip-.*-macos-.*\.(tar\.gz|zip)$/)
+  const previous = files(archives, /^Sip-.*-(?:macos-.*\.(?:tar\.gz|zip)|windows-x86_64\.zip)$/)
     .filter(name => !name.startsWith('Sip-' + config.version + '-'))
     .map(name => [name, hash(join(archives, name))])
   const tmp = mkdtempSync(join(dirname(resolve(target)), 'manifest-check-'))

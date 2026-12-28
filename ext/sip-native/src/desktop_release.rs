@@ -1,12 +1,55 @@
 /**
- * [INPUT]: 通过 http_client 获取 Sip 最近一次正式发布及其文件清单。
- * [OUTPUT]: latest_windows 返回有完整安装包的正式版本号和文件大小。
- * [POS]: 仅供设置页手动检查。应用不运行下载的文件，不改动 NSH 的安装逻辑。
+ * [INPUT]: 检查当前程序目录和资料路径。通过 http_client 获取 Sip 最近一次正式发布及其文件清单。
+ * [OUTPUT]: can_replace_windows 检查独立目录。latest_windows 返回有完整安装包的正式版本号和文件大小。
+ * [POS]: 只读检查。NSH 负责验签、下载和替换。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
+use std::path::Path;
 use std::time::Duration;
+
+// NSH 替换程序目录下的所有条目。拒绝混放资料、目录链接和解压到公共目录的副本。
+pub(crate) fn can_replace_windows(state: &crate::state::SipState) -> bool {
+    cfg!(windows)
+        && std::env::current_exe().is_ok_and(|exe| {
+            exe.parent().is_some_and(|root| {
+                dedicated_directory(root, &[&state.data_dir, &state.subcast.data]).unwrap_or(false)
+            })
+        })
+}
+
+fn dedicated_directory(root: &Path, data_dirs: &[&Path]) -> Result<bool> {
+    let root = root.canonicalize()?;
+    for dir in data_dirs {
+        if dir.canonicalize()?.starts_with(&root) {
+            return Ok(false);
+        }
+    }
+    if !root.join("Sip.exe").is_file() || !root.join("nsh/assets/nsh-updater.json").is_file() {
+        return Ok(false);
+    }
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let name = entry.file_name();
+        let known = match name.to_str() {
+            Some("nsh") => kind.is_dir(),
+            Some(
+                "Sip.exe"
+                | "dxcompiler.dll"
+                | "dxcompiler.LICENSE-LLVM.txt"
+                | "dxcompiler.LICENSE-MIT.txt"
+                | "dxcompiler.LICENSE-MS.txt",
+            ) => kind.is_file(),
+            _ => false,
+        };
+        if !known {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
 
 pub(crate) async fn latest_windows() -> Result<Value> {
     let release = crate::http_client::client()
@@ -57,6 +100,22 @@ fn windows_asset(release: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn windows_desktop_replacement_requires_a_dedicated_directory() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let app = temp.path().join("Sip 测试");
+        std::fs::create_dir_all(app.join("nsh/assets"))?;
+        for file in ["Sip.exe", "nsh/assets/nsh-updater.json", "dxcompiler.dll"] {
+            std::fs::write(app.join(file), b"test")?;
+        }
+        assert!(dedicated_directory(&app, &[temp.path()])?);
+        assert!(!dedicated_directory(&app, &[&app.join("nsh")])?);
+        std::fs::write(app.join("笔记.txt"), b"keep")?;
+        assert!(!dedicated_directory(&app, &[])?);
+        assert_eq!(std::fs::read(app.join("笔记.txt"))?, b"keep");
+        Ok(())
+    }
+
     #[test]
     fn windows_desktop_ignores_drafts_other_platforms_and_unrelated_downloads() -> Result<()> {
         let release = json!({

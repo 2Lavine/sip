@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [INPUT]: release-macos.sh 核对 NSH 版本、构建 CLI 启动器并为符号工具定位 LLVM。check-build-cache.py 统一图标与宿主依赖。NSH、gh、ci_candidate.py、macos_sign.py、desktop_release.py、release_transfer.py、notarized_cache.py、manifest-cache.mjs、本机签名与 Apple 公证凭证。
-# [OUTPUT]: 包含 Safari 扩展的版本必须整包更新。两种架构都交给 Cargo 核对目标版本。清单可附英文、繁体中文和日文说明。全平台正式发布包含已验证的 AppImage。SIP_RELEASE_APP_VERSION 指定 MCP 和 CLI 包版本。builds signed NSH OTA hot-update packages (.nshpkg) or full notarized macOS releases (.tar.gz + zstd binary diff patches + notarized DMG installer), writes signed latest.json + latest.json.sig, and publishes to GitHub Releases (joeseesun/sip)
+# [OUTPUT]: 全平台候选验收后将 Windows ZIP 和差分写入签名清单。包含 Safari 扩展的版本必须整包更新。两种架构都交给 Cargo 核对目标版本。清单可附英文、繁体中文和日文说明。全平台正式发布包含已验证的 AppImage。SIP_RELEASE_APP_VERSION 指定 MCP 和 CLI 包版本。builds signed NSH OTA hot-update packages (.nshpkg) or full notarized macOS releases (.tar.gz + zstd binary diff patches + notarized DMG installer), writes signed latest.json + latest.json.sig, and publishes to GitHub Releases (joeseesun/sip)
 # [POS]: 并行构建三端。--stage-ci 只写入未公开草稿。--from-ci 复核后直接采用同一批产物。正式发布复核产物后同步官网和 README。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -euo pipefail
@@ -514,7 +514,7 @@ if [[ "$MODE" == "app" ]]; then
       sleep 0.5
     done
   done
-  elapsed "应用归档已就绪，与镜像公证和桌面验包并行生成差分"
+  elapsed "应用归档已就绪，镜像公证继续在后台进行"
   for prev in "$ARCHIVE_DIR"/Sip-*-macos-*.tar.gz "$ARCHIVE_DIR"/Sip-*-macos-*.zip; do
     if [[ -f "$prev" && "$(basename "$prev")" != "Sip-${NEW_VER}-macos-"* ]]; then
       echo "    ↳ 发现上一版本归档，自动生成 zstd 差分补丁：$(basename "$prev")"
@@ -540,6 +540,26 @@ else
   fi
 fi
 
+# 保持 ARCHIVES 只用于 Mac 差分基准。签名必须等到两端 CI 文件均已验收。
+if [[ -n "$DESKTOP_PID" ]]; then
+  if ! wait "$DESKTOP_PID"; then
+    DESKTOP_PID=""
+    echo "桌面构建或验包失败，未发布。修复后可复用其他已验证产物。" >&2
+    exit 1
+  fi
+  DESKTOP_PID=""
+  WINDOWS_ZIP="$OUT_DIR/Sip-$NEW_VER-windows-x86_64.zip"
+  [[ -s "$WINDOWS_ZIP" ]] || { echo "缺少 Windows 更新包" >&2; exit 1; }
+  MANIFEST_ARGS=("$WINDOWS_ZIP" "${MANIFEST_ARGS[@]}")
+  if [[ "$NEW_VER" != "$CUR_VER" ]]; then
+    WIN_BASE="$(python3 -B scripts/ci_verify.py windows-base "$ARCHIVE_DIR" "$CUR_VER")"
+    if [[ -n "$WIN_BASE" ]]; then
+      MANIFEST_ARGS+=(--previous "$WIN_BASE")
+    fi
+  fi
+  elapsed "Windows 和 Linux 候选包已验证"
+fi
+
 echo "==> 3/3 生成签名更新清单 (latest.json + latest.json.sig)..."
 MANIFEST_CACHE=0
 if [[ "$MODE" == app && "$BETA_CHANNEL" == 0 && "${DO_NOTARIZE:-0}" == 1 &&
@@ -559,15 +579,6 @@ fi
 elapsed "签名清单已生成"
 if [[ "$MODE" == app ]]; then
   finish_macos_packages
-  if [[ -n "$DESKTOP_PID" ]]; then
-    if ! wait "$DESKTOP_PID"; then
-      DESKTOP_PID=""
-      echo "桌面构建或验包失败，未发布。修复后可复用其他已验证产物。" >&2
-      exit 1
-    fi
-    DESKTOP_PID=""
-    elapsed "三端候选包已验证"
-  fi
 fi
 # 仅当所有平台验收成功时才允许发布目录出现清单。
 test -s "$MANIFEST_TMP/latest.json" && test -s "$MANIFEST_TMP/latest.json.sig" || exit 1
@@ -580,7 +591,7 @@ RELEASE_BODY_FILE="$OUT_DIR/RELEASE_NOTES.md"
 cp "$NOTES_FILE" "$RELEASE_BODY_FILE"
 {
   printf "\n### SHA-256\n\n\`\`\`text\n"
-  for asset in "$OUT_DIR"/Sip-*-macos-*.dmg "$OUT_DIR"/Sip-*-macos-*.tar.gz "$OUT_DIR"/Sip-*-macos-*.patch "$OUT_DIR"/*.nshpkg "$OUT_DIR"/Sip-*-windows-*.zip "$OUT_DIR"/Sip-*-linux-*.tar.gz "$OUT_DIR"/Sip-*-linux-*.AppImage; do
+  for asset in "$OUT_DIR"/Sip-*-macos-*.dmg "$OUT_DIR"/Sip-*-macos-*.tar.gz "$OUT_DIR"/Sip-*-macos-*.patch "$OUT_DIR"/*.nshpkg "$OUT_DIR"/Sip-*-windows-*.zip "$OUT_DIR"/Sip-*-windows-*.patch "$OUT_DIR"/Sip-*-linux-*.tar.gz "$OUT_DIR"/Sip-*-linux-*.AppImage; do
     if [[ -f "$asset" ]]; then
       shasum -a 256 "$asset" | awk -v name="$(basename "$asset")" '{print $1 "  " name}'
     fi
@@ -734,6 +745,12 @@ if [[ "$MODE" == "app" && ${#ARCHIVES[@]} -gt 0 ]]; then
     done
   fi
   rm -f "$ARCHIVE_DIR"/Sip-*-macos-*.tar.gz "$ARCHIVE_DIR"/Sip-*-macos-*.zip
+  if [[ -n "$DESKTOP_SOURCE" && -f "$OUT_DIR/Sip-$NEW_VER-windows-x86_64.zip" ]]; then
+    if [[ "$CUR_VER" != "$NEW_VER" && -f "$ARCHIVE_DIR/Sip-$CUR_VER-windows-x86_64.zip" ]]; then
+      mv "$ARCHIVE_DIR/Sip-$CUR_VER-windows-x86_64.zip" "$PREV_DIR/Sip-previous-windows-x86_64.zip"
+    fi
+    cp "$OUT_DIR/Sip-$NEW_VER-windows-x86_64.zip" "$ARCHIVE_DIR/"
+  fi
   for a in "${ARCHIVES[@]}"; do
     cp "$a" "$ARCHIVE_DIR/"
   done
