@@ -8,7 +8,7 @@ import { matchesDomain, normalizeHost } from "../lib/domainRules";
 import { getBrowserRuntime, loadSettings, sendBgMessage, watchSettings } from "../lib/storage";
 import type { ExtSettings } from "../lib/types";
 import type { XContact, XContactOp } from "../lib/xTools/contacts";
-import { ARTICLE, USER_CELL, currentOwner, readFollowingCells, readPost } from "../lib/xTools/dom";
+import { ARTICLE, USER_CELL, currentOwner, readFollowingCells } from "../lib/xTools/dom";
 import { XInteractionTracker } from "../lib/xTools/interactions";
 import { XMentionPicker } from "../lib/xTools/mentionPicker";
 import { XMomentum } from "../lib/xTools/momentum";
@@ -59,21 +59,26 @@ export default defineContentScript({
         scan();
       }, 180);
     };
+    const FOLLOW_DEBOUNCE_MS = 1000;
     const pendingFollow = new Map<string, { handle: string; displayName: string; avatar: string; following: boolean }>();
     const seenFollow = new Map<string, string>();
     let followTimer: ReturnType<typeof setTimeout> | null = null;
-    const flushFollowing = () => {
-      followTimer = null;
-      if (!pendingFollow.size || !owner || !settings.xMentionsEnabled || !active()) return;
+    let owner = "";
+
+    const flushFollowing = (): Promise<void> => {
+      if (followTimer) {
+        clearTimeout(followTimer);
+        followTimer = null;
+      }
+      if (!pendingFollow.size || !owner || !settings.xMentionsEnabled || !active()) return Promise.resolve();
       const who = owner;
       const batch = [...pendingFollow.values()].slice(0, 200);
       for (const item of batch) pendingFollow.delete(item.handle);
-      void contactOp<{ added?: number }>({ op: "follow", owner: who, items: batch })
-        .then((res) => {
-          if (res?.added) void loadContacts(who, true).catch(() => {});
-        })
+      const req = contactOp<{ added?: number }>({ op: "follow", owner: who, items: batch })
+        .then(() => {})
         .catch(() => {});
-      if (pendingFollow.size) followTimer = setTimeout(flushFollowing, 400);
+      if (pendingFollow.size) followTimer = setTimeout(() => void flushFollowing(), FOLLOW_DEBOUNCE_MS);
+      return req;
     };
     const queueFollowing = (
       items: Array<{ handle?: string; displayName?: string; avatar?: string; following?: boolean }>,
@@ -90,7 +95,7 @@ export default defineContentScript({
         pendingFollow.set(handle, { handle, displayName, avatar, following: item.following });
       }
       if (pendingFollow.size && !followTimer && owner && settings.xMentionsEnabled && active()) {
-        followTimer = setTimeout(flushFollowing, 400);
+        followTimer = setTimeout(() => void flushFollowing(), FOLLOW_DEBOUNCE_MS);
       }
     };
     window.addEventListener("message", (e) => {
@@ -111,30 +116,12 @@ export default defineContentScript({
       }
     });
 
-    // -- 通讯录缓存：打开 @ 时即时筛选，不逐字请求后台。 --
-    let owner = "";
-    let contacts: XContact[] = [];
-    let contactsOwner = "";
-    let contactsLoad: Promise<XContact[]> | null = null;
-    const seenProfiles = new Map<string, string>();
-    const loadContacts = (who: string, force = false) => {
-      if (!force && contactsOwner === who && contactsLoad) return contactsLoad;
-      contactsOwner = who;
-      contactsLoad = contactOp<XContact[]>({ op: "list", owner: who }).then(
-        (list) => {
-          if (contactsOwner === who) contacts = list;
-          return list;
-        },
-        (e) => {
-          contactsLoad = null;
-          throw e;
-        },
-      );
-      return contactsLoad;
-    };
-
+    // -- 懒加载通讯录：平时不在页面驻留全量联系人，打开 @ 时先落盘待写入关注再拉取。 --
     const picker = new XMentionPicker({
-      list: (who) => loadContacts(who, true),
+      list: async (who) => {
+        if (who === owner && pendingFollow.size) await flushFollowing();
+        return contactOp<XContact[]>({ op: "list", owner: who });
+      },
       use: (who, handle) => void contactOp({ op: "use", owner: who, handle }).catch(() => {}),
       manage: async () => {
         const res = await sendBgMessage<{ ok?: boolean; error?: string }>({ type: "SIP_OPEN_OPTIONS_X" });
@@ -149,9 +136,7 @@ export default defineContentScript({
           kind,
           postId: p.id,
           contact: { handle: p.handle, displayName: p.displayName, avatar: p.avatar },
-        })
-          .then(() => loadContacts(who, true))
-          .catch(() => {}),
+        }).catch(() => {}),
     });
     const viewCounts = new XViewCounts(views, () => post("PROBE"));
     const momentum = new XMomentum(views);
@@ -159,25 +144,6 @@ export default defineContentScript({
     let settings: ExtSettings = await loadSettings();
     const active = () => settings.enabled && !matchesDomain(normalizeHost(location.hostname), settings.disabledDomains);
     let ticker: ReturnType<typeof setInterval> | null = null;
-
-    function refreshProfiles(who: string): void {
-      if (!contacts.length) return;
-      const known = new Set(contacts.map((c) => c.handle));
-      const updates: Array<{ handle: string; displayName: string; avatar: string }> = [];
-      for (const article of document.querySelectorAll(ARTICLE)) {
-        const p = readPost(article);
-        if (!p || !known.has(p.handle)) continue;
-        const stamp = `${p.displayName}|${p.avatar}`;
-        if (seenProfiles.get(p.handle) === stamp) continue;
-        seenProfiles.set(p.handle, stamp);
-        const c = contacts.find((x) => x.handle === p.handle);
-        if (c && (c.displayName !== p.displayName && p.displayName || c.avatar !== p.avatar && p.avatar)) {
-          updates.push({ handle: p.handle, displayName: p.displayName, avatar: p.avatar });
-        }
-      }
-      while (seenProfiles.size > 600) seenProfiles.delete(seenProfiles.keys().next().value!);
-      if (updates.length) void contactOp({ op: "refresh", owner: who, items: updates.slice(0, 60) }).then(() => loadContacts(who, true)).catch(() => {});
-    }
 
     function scan(): void {
       if (!document.body) return;
@@ -188,20 +154,19 @@ export default defineContentScript({
       const who = currentOwner();
       if (who !== owner) {
         owner = who;
-        seenProfiles.clear();
         seenFollow.clear();
         pendingFollow.clear();
         if (who) {
           void contactOp({ op: "observe", owner: who }).catch(() => {});
-          void loadContacts(who).catch(() => {});
           post("ASK");
         }
       }
-      if (who && contactsOwner === who) refreshProfiles(who);
       if (who) {
-        const cells = readFollowingCells();
-        if (cells.length) queueFollowing(cells);
-        if (pendingFollow.size && !followTimer) followTimer = setTimeout(flushFollowing, 400);
+        if (document.querySelector(USER_CELL)) {
+          const cells = readFollowingCells();
+          if (cells.length) queueFollowing(cells);
+        }
+        if (pendingFollow.size && !followTimer) followTimer = setTimeout(() => void flushFollowing(), FOLLOW_DEBOUNCE_MS);
       }
     }
 
@@ -222,6 +187,12 @@ export default defineContentScript({
 
     await domReady();
     apply();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && pendingFollow.size) void flushFollowing();
+    });
+    window.addEventListener("pagehide", () => {
+      if (pendingFollow.size) void flushFollowing();
+    });
     watchSettings(() => {
       void loadSettings().then((next) => {
         settings = next;
@@ -233,15 +204,18 @@ export default defineContentScript({
     new MutationObserver((records) => {
       for (const r of records) {
         if (ours(r.target)) continue;
+        if (r.type === "attributes") {
+          if (r.target.nodeType === 1 && (r.target as Element).matches('[role="group"]')) {
+            schedule();
+            return;
+          }
+          continue;
+        }
         for (const n of r.addedNodes) {
           if (n.nodeType === 1 && ((n as Element).matches(watched) || (n as Element).querySelector(watched))) {
             schedule();
             return;
           }
-        }
-        if (r.type === "attributes") {
-          schedule();
-          return;
         }
       }
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label"] });

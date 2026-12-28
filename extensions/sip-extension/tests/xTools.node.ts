@@ -203,6 +203,7 @@ test("页面钩子：只读提取浏览量，不改响应，暂停后停止", as
   const sandbox: Record<string, unknown> = {
     XMLHttpRequest: FakeXHR,
     Node: class {},
+    setTimeout,
     location: { origin: "https://x.com" },
     document: { querySelectorAll: () => [] },
     fetch: async () => new Response(body, { status: 200 }),
@@ -223,8 +224,10 @@ test("页面钩子：只读提取浏览量，不改响应，暂停后停止", as
     users: [{ handle: "dotey", displayName: "宝玉", avatar: "https://pbs.twimg.com/profile_images/1/b.jpg", following: true }],
   });
   await fetchFn("https://x.com/other.json");
+  await fetchFn("https://x.com/i/api/2/badge_count/badge_count.json");
+  await fetchFn("https://x.com/i/api/2/live_pipeline/events");
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(messages.length, 2, "非 API 地址不解析");
+  assert.equal(messages.length, 2, "非目标接口不解析");
   for (const fn of listeners) fn({ source: sandbox, data: { source: "sip-x-tools", type: "PAUSE", paused: true } });
   await fetchFn("https://x.com/i/api/graphql/abc/HomeTimeline");
   await new Promise((r) => setTimeout(r, 20));

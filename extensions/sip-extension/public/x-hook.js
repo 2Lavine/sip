@@ -8,12 +8,22 @@
   if (window.__SIP_X_HOOK_INSTALLED__) return;
   window.__SIP_X_HOOK_INSTALLED__ = true;
 
-  const wantApi = (u) => /\/i\/api\/(?:graphql|2)\//.test(u);
+  const wantApi = (u) =>
+    /\/i\/api\/(?:graphql|2)\//.test(u) &&
+    !/\/(?:client_event|badge_count|live_pipeline|dm\/|notifications\/badge|grok)/i.test(u);
   const MAX_VIEWS = 5000;
   const MAX_USERS = 5000;
+  const MAX_QUEUE = 60;
   const views = new Map();
   const users = new Map();
+  const queue = [];
+  let draining = false;
   let paused = false;
+
+  const scheduleIdle =
+    typeof window.requestIdleCallback === "function"
+      ? (fn) => window.requestIdleCallback(fn, { timeout: 120 })
+      : (fn) => setTimeout(fn, 0);
 
   const post = (map) => {
     if (Object.keys(map).length) window.postMessage({ source: "sip-x-hook", type: "VIEWS", views: map }, location.origin);
@@ -96,11 +106,12 @@
     }
   }
 
-  // -- 首屏数据可能早于本脚本到达。按需从帖子的 React 属性补读。 --
+  // -- 首屏数据可能早于本脚本到达。按需从尚未显示浏览量的帖子 React 属性补读。 --
   function probe() {
     const out = {};
     const articles = document.querySelectorAll('article[data-testid="tweet"]');
     for (let i = 0; i < articles.length; i++) {
+      if (articles[i].querySelector(".sip-xv")) continue;
       for (const el of [articles[i], articles[i].querySelector('[role="group"]')]) {
         if (!el) continue;
         const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
@@ -113,9 +124,10 @@
     post(out);
   }
 
-  const handle = (body) => {
+  const parseOne = (body) => {
     if (paused) return;
     try {
+      if (typeof body === "string" && !body.includes('"views"') && !body.includes('"following"')) return;
       const data = typeof body === "string" ? JSON.parse(body) : body;
       if (!data || typeof data !== "object") return;
       const viewsOut = {};
@@ -125,6 +137,33 @@
       if (usersOut.size) postUsers([...usersOut.values()]);
     } catch {
       /* 非 JSON 响应 */
+    }
+  };
+
+  const drain = (deadline) => {
+    draining = false;
+    if (paused) {
+      queue.length = 0;
+      return;
+    }
+    while (queue.length) {
+      parseOne(queue.shift());
+      if (deadline && !deadline.didTimeout && deadline.timeRemaining() < 4) break;
+    }
+    if (queue.length) {
+      draining = true;
+      scheduleIdle(drain);
+    }
+  };
+
+  const handle = (body) => {
+    if (paused || !body) return;
+    if (typeof body === "string" && !body.includes('"views"') && !body.includes('"following"')) return;
+    if (queue.length >= MAX_QUEUE) queue.shift();
+    queue.push(body);
+    if (!draining) {
+      draining = true;
+      scheduleIdle(drain);
     }
   };
 

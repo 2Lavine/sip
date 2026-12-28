@@ -21,13 +21,18 @@ function area(): Area | null {
 
 const toPinyin = (text: string) => pinyin(text, { toneType: "none", type: "array" });
 
+const cache = new WeakMap<Area, XContactStore>();
 let queue: Promise<unknown> = Promise.resolve();
 
 export function runContactOp(op: XContactOp, storage: Area | null = area()): Promise<unknown> {
   const task = queue.then(async () => {
     if (!storage) throw new Error("浏览器存储不可用");
-    const raw = (await storage.get(X_CONTACTS_KEY))?.[X_CONTACTS_KEY];
-    const store: XContactStore = raw && typeof raw === "object" ? (raw as XContactStore) : {};
+    let store = cache.get(storage);
+    if (!store) {
+      const raw = (await storage.get(X_CONTACTS_KEY))?.[X_CONTACTS_KEY];
+      store = raw && typeof raw === "object" ? (raw as XContactStore) : {};
+      cache.set(storage, store);
+    }
     const { changed, result } = applyContactOp(store, op, { toPinyin });
     if (changed) await storage.set({ [X_CONTACTS_KEY]: store });
     return result;

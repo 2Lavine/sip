@@ -59,44 +59,63 @@ export class XViewCounts {
   scan(): void {
     if (!this.enabled) return;
     let needProbe = false;
+    type WriteOp =
+      | { kind: "remove"; node: HTMLElement }
+      | { kind: "paint"; bar: HTMLElement; existing: HTMLElement | null; before: Element | null; id: string; count: number; cell: boolean };
+    const writes: WriteOp[] = [];
+    // 先批量读 DOM 与布局，再统一写回，避免循环内读写交替引发强制回流。
     document.querySelectorAll(ARTICLE).forEach((article) => {
-      if (this.paint(article)) needProbe = true;
+      const bar = actionBar(article);
+      if (!bar) return;
+      const existing = bar.querySelector<HTMLElement>(":scope > .sip-xv");
+      const id = readId(article);
+      if (!id) {
+        if (existing) writes.push({ kind: "remove", node: existing });
+        return;
+      }
+      const native = bar.querySelector<HTMLElement>('a[href*="/analytics"]');
+      let count = this.views.get(id);
+      if (count == null) {
+        const fromLabel = viewsFromLabel(bar);
+        if (fromLabel != null) {
+          count = fromLabel;
+          this.views.set(id, fromLabel);
+        }
+      }
+      // 已画好且浏览量未变、无原生浏览量节点时直接跳过，不触碰任何布局属性。
+      if (existing && !native && count != null && existing.dataset.v === `${id}:${count}`) return;
+      if (native && native.offsetWidth > 0 && native.offsetHeight > 0) {
+        if (existing) writes.push({ kind: "remove", node: existing });
+        return;
+      }
+      if (count == null) {
+        if (existing) writes.push({ kind: "remove", node: existing });
+        if (!this.probed.has(id)) {
+          this.probed.add(id);
+          needProbe = true;
+        }
+        return;
+      }
+      let before = bar.querySelector('[data-testid="bookmark"],[data-testid="removeBookmark"]');
+      while (before && before.parentElement !== bar) before = before.parentElement;
+      const cell = existing
+        ? existing.classList.contains("cell")
+        : Boolean(before) && parseFloat(getComputedStyle(before as Element).flexGrow) > 0;
+      writes.push({ kind: "paint", bar, existing, before, id, count, cell });
     });
-    if (needProbe) this.requestProbe();
-  }
-
-  /** 返回真表示需要从 React 属性补读。 */
-  private paint(article: Element): boolean {
-    const bar = actionBar(article);
-    if (!bar) return false;
-    const existing = bar.querySelector<HTMLElement>(":scope > .sip-xv");
-    const native = bar.querySelector<HTMLElement>('a[href*="/analytics"]');
-    const id = readId(article);
-    if (!id || (native && native.offsetWidth > 0 && native.offsetHeight > 0)) {
-      existing?.remove();
-      return false;
-    }
-    let count = this.views.get(id);
-    if (count == null) {
-      const fromLabel = viewsFromLabel(bar);
-      if (fromLabel != null) {
-        count = fromLabel;
-        this.views.set(id, fromLabel);
+    for (const op of writes) {
+      if (op.kind === "remove") {
+        op.node.remove();
+      } else {
+        const wrap = op.existing ?? this.widget();
+        this.update(wrap, op.id, op.count);
+        wrap.classList.toggle("cell", op.cell);
+        if (!op.existing || (op.before && wrap.nextElementSibling !== op.before)) {
+          op.bar.insertBefore(wrap, op.before ?? null);
+        }
       }
     }
-    if (count == null) {
-      existing?.remove();
-      if (this.probed.has(id)) return false;
-      this.probed.add(id);
-      return true;
-    }
-    let before = bar.querySelector('[data-testid="bookmark"],[data-testid="removeBookmark"]');
-    while (before && before.parentElement !== bar) before = before.parentElement;
-    const wrap = existing ?? this.widget();
-    this.update(wrap, id, count);
-    wrap.classList.toggle("cell", Boolean(before) && parseFloat(getComputedStyle(before as Element).flexGrow) > 0);
-    if (!existing || (before && wrap.nextElementSibling !== before)) bar.insertBefore(wrap, before ?? null);
-    return false;
+    if (needProbe) this.requestProbe();
   }
 
   private widget(): HTMLElement {

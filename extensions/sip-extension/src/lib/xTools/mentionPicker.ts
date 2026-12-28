@@ -360,8 +360,11 @@ export class XMentionPicker {
       state.position();
     };
 
+    let styled = false;
     const sync = () => {
       const row = toolbar.querySelector('[data-testid="ScrollSnap-List"],[role="tablist"]') ?? toolbar.querySelector("nav");
+      const targetParent = row ?? toolbar;
+      if (hostEl.parentElement === targetParent && styled) return;
       if (row) {
         if (hostEl.parentElement !== row) row.append(hostEl);
       } else if (hostEl.parentElement !== toolbar) {
@@ -376,6 +379,7 @@ export class XMentionPicker {
       for (const [k, v] of Object.entries({ "--qm-accent": getComputedStyle(glyph).color, "--qm-button-size": `${size}px`, "--qm-icon-size": `${iconSize}px` })) {
         if (hostEl.style.getPropertyValue(k) !== v) hostEl.style.setProperty(k, v);
       }
+      styled = true;
     };
 
     const remember = () => {
