@@ -1,6 +1,6 @@
 /**
  * [INPUT]: test_state 提供隔离数据库。同步测试共用 TEST_SYNC_LOCK，避免争用进程内同步标记。
- * [OUTPUT]: 验证移动设备分组、原件下载、字幕和独立密钥备份。验证换目录时撤销书页和快捷提示词授权。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
+ * [OUTPUT]: 接收移动书单和想读，排除微信关联。验证移动设备分组、原件下载、字幕和独立密钥备份。验证换目录时撤销书页和快捷提示词授权。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
  * [POS]: Test module included under #[cfg(test)] in book_webdav.rs
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1874,10 +1874,21 @@ fn sync_v2_desktop_mobile_roundtrip_books_folders_transcripts_and_keys() {
         let bgz = encode_json_gz(&mob_books).unwrap();
         let sgz = encode_json_gz(&mob_subs).unwrap();
         let tgz = encode_json_gz(&mob_tr_idx).unwrap();
+        // 模拟移动端先上传书单。原书仍按需下载。私有键不得写入桌面。
+        let entry = |value: &str| serde_json::json!({"at":5000,"rev":mobile_id,"value":value});
+        let records = serde_json::json!({
+            "list:phone": entry("移动书单"),
+            (format!("in:phone:{book_hash}")): entry("1"),
+            (format!("want:{book_hash}")): entry("42"),
+            "link:wr-private": entry(&book_hash)
+        });
+        let lists = encode_json_gz(&records).unwrap();
         let mut domain_hashes = BTreeMap::new();
         domain_hashes.insert(DOMAIN_BOOKS.into(), sha256_hex(&bgz));
         domain_hashes.insert(DOMAIN_SUBSCRIPTIONS.into(), sha256_hex(&sgz));
         domain_hashes.insert(DOMAIN_TRANSCRIPTS_INDEX.into(), sha256_hex(&tgz));
+        domain_hashes.insert("book_lists".into(), sha256_hex(&lists));
+        client.put_bytes(&device_domain_path(mobile_id, "book_lists"), lists, "application/gzip").await.unwrap();
         client.put_bytes(&device_domain_path(mobile_id, DOMAIN_BOOKS), bgz, "application/gzip").await.unwrap();
         client.put_bytes(&device_domain_path(mobile_id, DOMAIN_SUBSCRIPTIONS), sgz, "application/gzip").await.unwrap();
         client.put_bytes(&device_domain_path(mobile_id, DOMAIN_TRANSCRIPTS_INDEX), tgz, "application/gzip").await.unwrap();
@@ -1902,6 +1913,13 @@ fn sync_v2_desktop_mobile_roundtrip_books_folders_transcripts_and_keys() {
 
     // Run full Desktop sync!
     state.rt.block_on(webdav_sync_now(&state, true)).unwrap();
+
+    let lists = crate::shelf_lists::request(state.rss_db.lock().conn(), &serde_json::json!({})).unwrap();
+    let values = &lists["values"];
+    assert_eq!(values["list:phone"], "移动书单");
+    assert_eq!(values[format!("in:phone:{book_hash}")], "1");
+    assert_eq!(values[format!("want:{book_hash}")], "42");
+    assert!(values.get("link:wr-private").is_none());
 
     // 1. Verify cloud-only book from iPhone appeared & downloads exact bytes via NFC fallback
     let discovered = state.book_db.lock().find_by_hash(&book_hash).unwrap().unwrap();

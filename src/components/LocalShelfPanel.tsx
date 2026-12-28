@@ -1,10 +1,13 @@
 /**
- * [INPUT]: shelfSession 保存首行和检索。ShelfGrid 响应按键选择。本地书籍、查询词、状态和格式筛选，以及父组件的发现、导入与右键菜单。
+ * [INPUT]: ShelfBar 提供整理入口。续读区跳过隐藏项。shelfSession 保存首行和检索。ShelfGrid 响应按键选择。本地书籍、查询词、状态和格式筛选，以及父组件的发现、导入与右键菜单。
  * [OUTPUT]: LocalShelfPanel 渲染续读卡片（最多三本）、虚拟网格或列表（含新书标记）和本地书摘。网格与清单切换时从同一本书开始挂载。
  * [POS]: BookshelfView 的本地分页。切到云端后由父组件保留筛选和选书状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, List, signal, type Signal, Text, View } from "nsh";
+import {ShelfBar,ShelfUndo} from "../shelfDesk"
+import {desk} from "../shelfHost"
+import {localKey} from "../shelfPlan"
 import { Menu } from "nsh/desktop";
 import { activeChannel } from "../store/appStore";
 import {
@@ -143,7 +146,7 @@ export function LocalShelfPanel(p: {
 
   exposeShelfResults(filteredBooks, b => void openBookReader(b.id));
   const viewport = shelfViewport(shelves.local, filteredBooks, b => b.id, () => ({ columns: 1, height: 80 }));
-  const heroBooks = computed(() => readingBooks().slice(0, resumeCardCount(p.width())));
+  const heroBooks = computed(() => readingBooks().filter(b=>b.status!=="finished"&&!desk.v()["hide:"+localKey(b.id,b.fileHash)]).slice(0, resumeCardCount(p.width())));
 
   const selected = computed(() => books().find((b) => b.id === p.selectedId()));
 
@@ -290,6 +293,7 @@ export function LocalShelfPanel(p: {
             </View>
           </View>
         </If>
+        <View class="px-4"><ShelfBar/><ShelfUndo/></View>
         {/* Filter & Format Strip */}
         <View class="flex-row items-center justify-between flex-wrap px-6 py-4 gap-2">
           <SipSegmentedControl<typeof activeFilter extends () => infer U ? U : string>
