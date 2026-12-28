@@ -74,7 +74,25 @@ def run(extension, evidence):
         def handle(route):
             url = route.request.url
             if "/i/api/graphql/" in url:
-                body = {"data": {"timeline": [{"rest_id": "222", "views": {"count": "98765"}, "legacy": {"id_str": "222"}}]}}
+                body = {
+                    "data": {
+                        "timeline": [
+                            {
+                                "rest_id": "222",
+                                "views": {"count": "98765"},
+                                "legacy": {"id_str": "222"},
+                                "core": {
+                                    "user_results": {
+                                        "result": {
+                                            "core": {"screen_name": "dotey", "name": "宝玉"},
+                                            "relationship_perspectives": {"following": True},
+                                        }
+                                    }
+                                },
+                            }
+                        ]
+                    }
+                }
                 route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
             elif urlsplit(url).netloc == "x.com":
                 route.fulfill(status=200, content_type="text/html; charset=utf-8", body=page_html())
@@ -106,14 +124,15 @@ def run(extension, evidence):
             stored = None
             for _ in range(30):
                 stored = worker.evaluate("async()=>(await chrome.storage.local.get('sip_x_contacts_v1')).sip_x_contacts_v1")
-                if stored and stored.get("me_test", {}).get("contacts"):
+                handles = {c["handle"] for c in (stored or {}).get("me_test", {}).get("contacts", [])}
+                if {"vista8", "dotey"} <= handles:
                     break
                 page.wait_for_timeout(100)
-            contact = stored["me_test"]["contacts"][0]
-            assert contact["handle"] == "vista8" and contact["likeCount"] == 1, contact
-            assert "xyqm" in contact["search"], contact["search"]
+            by_handle = {c["handle"]: c for c in stored["me_test"]["contacts"]}
+            assert by_handle["vista8"]["likeCount"] == 1 and "xyqm" in by_handle["vista8"]["search"], by_handle
+            assert by_handle["dotey"]["following"] is True and "baoyu" in by_handle["dotey"]["search"], by_handle
 
-            # -- @ 按钮：拼音检索并插入 --
+            # -- @ 按钮：拼音检索已关注与互动联系人并插入 --
             editor = page.locator("[data-testid=tweetTextarea_0]")
             editor.click()
             page.keyboard.type("你好")
@@ -124,6 +143,9 @@ def run(extension, evidence):
             expect(picker).to_be_visible()
             search = picker.locator("input")
             expect(search).to_be_focused()
+            search.fill("baoyu")
+            expect(picker.locator(".option")).to_have_count(1)
+            expect(picker.locator(".option").first).to_contain_text("@dotey")
             search.fill("xyqm")
             expect(picker.locator(".option")).to_have_count(1)
             expect(picker.locator(".option").first).to_contain_text("@vista8")

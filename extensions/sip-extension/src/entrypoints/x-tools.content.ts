@@ -8,7 +8,7 @@ import { matchesDomain, normalizeHost } from "../lib/domainRules";
 import { getBrowserRuntime, loadSettings, sendBgMessage, watchSettings } from "../lib/storage";
 import type { ExtSettings } from "../lib/types";
 import type { XContact, XContactOp } from "../lib/xTools/contacts";
-import { ARTICLE, currentOwner, readPost } from "../lib/xTools/dom";
+import { ARTICLE, USER_CELL, currentOwner, readFollowingCells, readPost } from "../lib/xTools/dom";
 import { XInteractionTracker } from "../lib/xTools/interactions";
 import { XMentionPicker } from "../lib/xTools/mentionPicker";
 import { XMomentum } from "../lib/xTools/momentum";
@@ -59,18 +59,56 @@ export default defineContentScript({
         scan();
       }, 180);
     };
-    window.addEventListener("message", (e) => {
-      if (e.source !== window || e.data?.source !== "sip-x-hook" || e.data.type !== "VIEWS") return;
-      const incoming = e.data.views;
-      if (!incoming || typeof incoming !== "object") return;
-      let changed = false;
-      for (const [id, n] of Object.entries(incoming)) {
-        if (!/^\d+$/.test(id) || typeof n !== "number" || !Number.isFinite(n) || views.get(id) === n) continue;
-        if (views.size >= 5000 && !views.has(id)) views.delete(views.keys().next().value!);
-        views.set(id, n);
-        changed = true;
+    const pendingFollow = new Map<string, { handle: string; displayName: string; avatar: string; following: boolean }>();
+    const seenFollow = new Map<string, string>();
+    let followTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushFollowing = () => {
+      followTimer = null;
+      if (!pendingFollow.size || !owner || !settings.xMentionsEnabled || !active()) return;
+      const who = owner;
+      const batch = [...pendingFollow.values()].slice(0, 200);
+      for (const item of batch) pendingFollow.delete(item.handle);
+      void contactOp<{ added?: number }>({ op: "follow", owner: who, items: batch })
+        .then((res) => {
+          if (res?.added) void loadContacts(who, true).catch(() => {});
+        })
+        .catch(() => {});
+      if (pendingFollow.size) followTimer = setTimeout(flushFollowing, 400);
+    };
+    const queueFollowing = (
+      items: Array<{ handle?: string; displayName?: string; avatar?: string; following?: boolean }>,
+    ) => {
+      for (const item of items) {
+        const handle = typeof item?.handle === "string" ? item.handle.toLowerCase() : "";
+        if (!handle || typeof item.following !== "boolean") continue;
+        const displayName = typeof item.displayName === "string" ? item.displayName : "";
+        const avatar = typeof item.avatar === "string" ? item.avatar : "";
+        const stamp = `${item.following ? 1 : 0}|${displayName}|${avatar}`;
+        if (seenFollow.get(handle) === stamp) continue;
+        if (seenFollow.size >= 5000 && !seenFollow.has(handle)) seenFollow.delete(seenFollow.keys().next().value!);
+        seenFollow.set(handle, stamp);
+        pendingFollow.set(handle, { handle, displayName, avatar, following: item.following });
       }
-      if (changed) schedule();
+      if (pendingFollow.size && !followTimer && owner && settings.xMentionsEnabled && active()) {
+        followTimer = setTimeout(flushFollowing, 400);
+      }
+    };
+    window.addEventListener("message", (e) => {
+      if (e.source !== window || e.data?.source !== "sip-x-hook") return;
+      if (e.data.type === "VIEWS") {
+        const incoming = e.data.views;
+        if (!incoming || typeof incoming !== "object") return;
+        let changed = false;
+        for (const [id, n] of Object.entries(incoming)) {
+          if (!/^\d+$/.test(id) || typeof n !== "number" || !Number.isFinite(n) || views.get(id) === n) continue;
+          if (views.size >= 5000 && !views.has(id)) views.delete(views.keys().next().value!);
+          views.set(id, n);
+          changed = true;
+        }
+        if (changed) schedule();
+      } else if (e.data.type === "FOLLOWING" && Array.isArray(e.data.users)) {
+        queueFollowing(e.data.users);
+      }
     });
 
     // -- 通讯录缓存：打开 @ 时即时筛选，不逐字请求后台。 --
@@ -151,12 +189,20 @@ export default defineContentScript({
       if (who !== owner) {
         owner = who;
         seenProfiles.clear();
+        seenFollow.clear();
+        pendingFollow.clear();
         if (who) {
           void contactOp({ op: "observe", owner: who }).catch(() => {});
           void loadContacts(who).catch(() => {});
+          post("ASK");
         }
       }
       if (who && contactsOwner === who) refreshProfiles(who);
+      if (who) {
+        const cells = readFollowingCells();
+        if (cells.length) queueFollowing(cells);
+        if (pendingFollow.size && !followTimer) followTimer = setTimeout(flushFollowing, 400);
+      }
     }
 
     function apply(): void {
@@ -165,9 +211,9 @@ export default defineContentScript({
       momentum.setEnabled(on && settings.xMomentumEnabled);
       picker.setEnabled(on && settings.xMentionsEnabled);
       tracker.setEnabled(on && settings.xMentionsEnabled);
-      const needViews = on && (settings.xViewCountsEnabled || settings.xMomentumEnabled);
-      post("PAUSE", { paused: !needViews });
-      if (needViews) post("ASK");
+      const needHook = on && (settings.xViewCountsEnabled || settings.xMomentumEnabled || settings.xMentionsEnabled);
+      post("PAUSE", { paused: !needHook });
+      if (needHook) post("ASK");
       if (ticker) clearInterval(ticker);
       // 传播表现需要隔一段时间再看一次同一条帖子。
       ticker = on && settings.xMomentumEnabled ? setInterval(scan, 60_000) : null;
@@ -182,7 +228,7 @@ export default defineContentScript({
         apply();
       });
     });
-    const watched = `${ARTICLE},[contenteditable="true"],[data-testid="toolBar"],[role="dialog"],[data-testid="AppTabBar_Profile_Link"],[role="group"]`;
+    const watched = `${ARTICLE},${USER_CELL},[contenteditable="true"],[data-testid="toolBar"],[role="dialog"],[data-testid="AppTabBar_Profile_Link"],[role="group"]`;
     const ours = (n: Node) => (n.nodeType === 1 ? (n as Element) : n.parentElement)?.closest?.(".sip-xv,.sip-xm,.sip-x-mention-host");
     new MutationObserver((records) => {
       for (const r of records) {

@@ -82,6 +82,53 @@ test("置顶优先，本帖相关的人排最前且可检索", () => {
   assert.deepEqual(mergeRelated([{ handle: "z", displayName: "Zed", avatar: "" }], list, "ze").map((c) => c.handle), ["z"]);
 });
 
+test("通讯录：收录已关注的人、支持拼音检索、置顶与互动排在前面、取关清理无互动项", () => {
+  const store: XContactStore = {};
+  const ctx = { toPinyin, now: 10_000 };
+  applyContactOp(
+    store,
+    {
+      op: "follow",
+      owner: "me",
+      items: [
+        { handle: "dotey", displayName: "宝玉", avatar: "https://pbs.twimg.com/profile_images/1/b.jpg", following: true },
+        { handle: "me", displayName: "自己", following: true },
+      ],
+    },
+    ctx,
+  );
+  applyContactOp(
+    store,
+    { op: "interact", owner: "me", kind: "like", postId: "55", contact: { handle: "vista8", displayName: "向阳乔木" } },
+    ctx,
+  );
+  const list = applyContactOp(store, { op: "list", owner: "me" }).result as XContact[];
+  assert.deepEqual(list.map((c) => c.handle), ["vista8", "dotey"], "互动过的排在未互动的已关注前面");
+  assert.equal(contactGroup(list[1]!, ctx.now), "已关注");
+  assert.ok(matchesQuery(list[1]!, "baoyu"));
+  assert.ok(matchesQuery(list[1]!, "by"));
+
+  // 删除后不再自动因关注收录
+  applyContactOp(store, { op: "remove", owner: "me", handle: "dotey" }, ctx);
+  applyContactOp(store, { op: "follow", owner: "me", items: [{ handle: "dotey", displayName: "宝玉", following: true }] }, ctx);
+  assert.equal((applyContactOp(store, { op: "list", owner: "me" }).result as XContact[]).some((c) => c.handle === "dotey"), false);
+
+  // 取关清理无互动联系人，保留互动过的联系人
+  applyContactOp(
+    store,
+    { op: "follow", owner: "me", items: [{ handle: "karpathy", displayName: "Andrej", following: true }, { handle: "vista8", following: true }] },
+    ctx,
+  );
+  applyContactOp(
+    store,
+    { op: "follow", owner: "me", items: [{ handle: "karpathy", following: false }, { handle: "vista8", following: false }] },
+    ctx,
+  );
+  const after = applyContactOp(store, { op: "list", owner: "me" }).result as XContact[];
+  assert.deepEqual(after.map((c) => c.handle), ["vista8"]);
+  assert.equal(after[0]!.following, false);
+});
+
 test("计数解析与格式化", () => {
   assert.equal(parseCount("1,234"), 1234);
   assert.equal(parseCount("1.2K"), 1200);
@@ -129,7 +176,24 @@ test("页面钩子：只读提取浏览量，不改响应，暂停后停止", as
   class FakeXHR {
     open() {}
   }
-  const body = JSON.stringify({ data: { tweet: { rest_id: "42", views: { count: "1234" }, legacy: { id_str: "42" } } } });
+  const body = JSON.stringify({
+    data: {
+      tweet: {
+        rest_id: "42",
+        views: { count: "1234" },
+        legacy: { id_str: "42" },
+        core: {
+          user_results: {
+            result: {
+              core: { screen_name: "dotey", name: "宝玉" },
+              avatar: { image_url: "https://pbs.twimg.com/profile_images/1/b.jpg" },
+              relationship_perspectives: { following: true },
+            },
+          },
+        },
+      },
+    },
+  });
   const sandbox: Record<string, unknown> = {
     XMLHttpRequest: FakeXHR,
     Node: class {},
@@ -145,12 +209,18 @@ test("页面钩子：只读提取浏览量，不改响应，暂停后停止", as
   const res = await fetchFn("https://x.com/i/api/graphql/abc/TweetDetail");
   assert.equal(await res.text(), body, "页面拿到的响应保持原样");
   await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { source: "sip-x-hook", type: "VIEWS", views: { "42": 1234 } });
+  const plain = messages.map((m) => JSON.parse(JSON.stringify(m)));
+  assert.deepEqual(plain[0], { source: "sip-x-hook", type: "VIEWS", views: { "42": 1234 } });
+  assert.deepEqual(plain[1], {
+    source: "sip-x-hook",
+    type: "FOLLOWING",
+    users: [{ handle: "dotey", displayName: "宝玉", avatar: "https://pbs.twimg.com/profile_images/1/b.jpg", following: true }],
+  });
   await fetchFn("https://x.com/other.json");
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(messages.length, 1, "非 API 地址不解析");
+  assert.equal(messages.length, 2, "非 API 地址不解析");
   for (const fn of listeners) fn({ source: sandbox, data: { source: "sip-x-tools", type: "PAUSE", paused: true } });
   await fetchFn("https://x.com/i/api/graphql/abc/HomeTimeline");
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(messages.length, 1, "暂停后不再解析");
+  assert.equal(messages.length, 2, "暂停后不再解析");
 });

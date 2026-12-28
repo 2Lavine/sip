@@ -11,6 +11,7 @@ export interface XContact {
   avatar: string;
   note: string;
   pinned: boolean;
+  following?: boolean;
   replyCount: number;
   likeCount: number;
   repostCount: number;
@@ -44,12 +45,17 @@ export type XContactOp =
     }
   | { op: "use"; owner: string; handle: string }
   | { op: "refresh"; owner: string; items: Array<{ handle: string; displayName?: string; avatar?: string }> }
+  | {
+      op: "follow";
+      owner: string;
+      items: Array<{ handle: string; displayName?: string; avatar?: string; following: boolean }>;
+    }
   | { op: "put"; owner: string; contact: { handle: string; displayName?: string; note?: string; pinned?: boolean } }
   | { op: "remove"; owner: string; handle: string };
 
 export type PinyinFn = (text: string) => string[];
 
-export const MAX_CONTACTS = 800;
+export const MAX_CONTACTS = 4000;
 export const MAX_RECEIPTS = 3000;
 export const RECENT_DAYS = 14;
 const DAY = 86_400_000;
@@ -136,7 +142,10 @@ export function matchesQuery(c: Pick<XContact, "handle" | "displayName" | "note"
 
 export function sortContacts(list: XContact[]): XContact[] {
   return list.slice().sort((a, b) =>
-    Number(b.pinned) - Number(a.pinned) || b.activity - a.activity || a.handle.localeCompare(b.handle));
+    Number(b.pinned) - Number(a.pinned) ||
+    b.activity - a.activity ||
+    Number(Boolean(b.following)) - Number(Boolean(a.following)) ||
+    a.handle.localeCompare(b.handle));
 }
 
 export function interactionLabel(c: Pick<XContact, "replyCount" | "likeCount" | "repostCount">): string {
@@ -150,7 +159,10 @@ export function interactionLabel(c: Pick<XContact, "replyCount" | "likeCount" | 
 export function contactGroup(c: Partial<XContact>, now = Date.now()): string {
   if (c.related) return "本帖相关";
   if (c.pinned) return "置顶";
-  return (c.lastInteractionAt ?? 0) > now - RECENT_DAYS * DAY ? "最近互动" : "全部联系人";
+  const last = c.lastInteractionAt ?? 0;
+  if (last > 0 && last > now - RECENT_DAYS * DAY) return "最近互动";
+  if (c.following) return "已关注";
+  return "全部联系人";
 }
 
 /** 本帖相关的人排在前面，其余按置顶和最近互动。 */
@@ -293,6 +305,64 @@ export function applyContactOp(
         }
       }
       return { changed, result: {} };
+    }
+    case "follow": {
+      let changed = !existing;
+      let added = 0;
+      for (const item of (Array.isArray(op.items) ? op.items : []).slice(0, 200)) {
+        const handle = contactHandle(item?.handle);
+        if (!handle || handle === owner) continue;
+        if (item.following === true) {
+          if (book.removed.includes(handle)) continue;
+          const existingContact = find(handle);
+          const name = cleanText(item.displayName, 80);
+          const avatar = avatarURL(item.avatar);
+          if (!existingContact) {
+            const contact = emptyContact(handle, name, avatar);
+            contact.following = true;
+            index(contact);
+            book.contacts.push(contact);
+            changed = true;
+            added += 1;
+          } else {
+            let dirty = false;
+            if (!existingContact.following) {
+              existingContact.following = true;
+              dirty = true;
+            }
+            if (name && name !== existingContact.displayName) {
+              existingContact.displayName = name;
+              dirty = true;
+            }
+            if (avatar && avatar !== existingContact.avatar) {
+              existingContact.avatar = avatar;
+              dirty = true;
+            }
+            if (dirty) {
+              index(existingContact);
+              changed = true;
+            }
+          }
+        } else if (item.following === false) {
+          const existingContact = find(handle);
+          if (existingContact?.following) {
+            existingContact.following = false;
+            changed = true;
+            if (
+              !existingContact.pinned &&
+              !existingContact.note &&
+              !existingContact.activity &&
+              !existingContact.replyCount &&
+              !existingContact.likeCount &&
+              !existingContact.repostCount
+            ) {
+              book.contacts = book.contacts.filter((c) => c.handle !== handle);
+            }
+          }
+        }
+      }
+      if (changed) prune(book);
+      return { changed, result: { added } };
     }
     case "put": {
       const handle = contactHandle(op.contact?.handle);

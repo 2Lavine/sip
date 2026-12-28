@@ -68,7 +68,7 @@ export function renderXTools(settings: ExtSettings): string {
         <div class="item col">
           <div class="item-info">
             <span class="item-label">常用联系人</span>
-            <span class="item-desc">回复、点赞或转帖后自动收录，只存在本机。备注可用于搜索。</span>
+            <span class="item-desc">浏览 X 关注页，或回复、点赞、转帖后自动收录，只存在本机。备注可用于搜索。</span>
           </div>
           <div id="xContactsMount"></div>
         </div>
@@ -120,7 +120,7 @@ function avatar(c: XContact): string {
 
 function row(c: XContact): string {
   const status = state.rowStatus.get(c.handle);
-  const meta = [`@${c.handle}`, interactionLabel(c)].filter(Boolean).join(" · ");
+  const meta = [`@${c.handle}`, c.following ? "已关注" : "", interactionLabel(c)].filter(Boolean).join(" · ");
   const armed = state.armed === c.handle;
   return `
     <div class="xc-row" data-handle="${esc(c.handle)}">
@@ -155,6 +155,7 @@ function draw(): void {
   }
   const filtered = state.contacts.filter((c) => matchesQuery(c, state.query));
   const shown = filtered.slice(0, state.limit);
+  const followingCount = state.contacts.filter((c) => c.following).length;
   const owners = state.owners.length > 1
     ? `<div class="seg xc-owners">${state.owners.map((o) => `<button type="button" class="seg-btn ${o.handle === state.owner ? "active" : ""}" data-xc-owner="${esc(o.handle)}">@${esc(o.handle)}</button>`).join("")}</div>`
     : `<span class="xc-owner">当前账号 @${esc(state.owner)}</span>`;
@@ -162,6 +163,7 @@ function draw(): void {
     <div class="xc">
       <div class="xc-bar">
         ${owners}
+        <a class="btn btn-sm" href="https://x.com/${esc(state.owner)}/following" target="_blank" rel="noopener">去 X 关注页同步</a>
         <input class="input xc-search" id="xcSearch" value="${esc(state.query)}" placeholder="搜索昵称、拼音、账号或备注" aria-label="搜索联系人" />
       </div>
       <form class="xc-add" id="xcAdd">
@@ -170,9 +172,9 @@ function draw(): void {
         <button type="submit" class="btn btn-pri" ${state.adding ? "disabled" : ""}>${state.adding ? '<span class="xc-spin" aria-hidden="true"></span>添加中…' : "添加"}</button>
         <span class="xc-status ${state.addResult ? (state.addResult.ok ? "ok" : "err") : ""}" role="status">${state.addResult ? esc(state.addResult.text) : ""}</span>
       </form>
-      <div class="xc-count">${state.query ? `找到 ${filtered.length} 位` : `共 ${state.contacts.length} 位`}</div>
+      <div class="xc-count">${state.query ? `找到 ${filtered.length} 位` : `共 ${state.contacts.length} 位${followingCount ? ` · 已关注 ${followingCount} 位` : ""}`}</div>
       <div class="xc-list">
-        ${shown.length ? shown.map(row).join("") : `<div class="xc-empty">${state.query ? "没有找到，换个关键词试试。" : "还没有联系人。在 X 上回复、点赞或转帖后会自动出现。"}</div>`}
+        ${shown.length ? shown.map(row).join("") : `<div class="xc-empty">${state.query ? "没有找到，换个关键词试试。" : "还没有联系人。去 X 关注页滑一下，或回复、点赞、转帖后会自动出现。"}</div>`}
       </div>
       ${filtered.length > shown.length ? `<button type="button" class="btn btn-sm xc-more" data-xc-more>再显示 ${Math.min(40, filtered.length - shown.length)} 位</button>` : ""}
     </div>`;
@@ -202,7 +204,11 @@ function replace(contact: XContact): void {
   const i = state.contacts.findIndex((c) => c.handle === contact.handle);
   if (i >= 0) state.contacts[i] = contact;
   else state.contacts.unshift(contact);
-  state.contacts.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.activity - a.activity || a.handle.localeCompare(b.handle));
+  state.contacts.sort((a, b) =>
+    Number(b.pinned) - Number(a.pinned) ||
+    b.activity - a.activity ||
+    Number(Boolean(b.following)) - Number(Boolean(a.following)) ||
+    a.handle.localeCompare(b.handle));
 }
 
 function bind(): void {

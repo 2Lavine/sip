@@ -8,6 +8,7 @@ import { avatarURL, contactHandle } from "./contacts.ts";
 
 export const ARTICLE = 'article[data-testid="tweet"]';
 export const EDITOR = '[contenteditable="true"][data-testid^="tweetTextarea_"]';
+export const USER_CELL = '[data-testid="UserCell"]';
 const NESTED = '[data-testid="quoteTweet"], [data-testid="card.wrapper"], div[role="link"][tabindex="0"]';
 const VIEW_WORDS = "(?:views?|次观看|次查看|次浏览|次瀏覽|次觀看|浏览|瀏覽|件の表示|조회|vues?|Aufrufe?|visualizaciones|visualizações|visualizzazioni|просмотр)";
 
@@ -136,4 +137,35 @@ export function composerScope(editor: Element): Element | null {
 export function isDarkPage(doc: Document = document): boolean {
   const rgb = getComputedStyle(doc.body).backgroundColor.match(/\d+/g)?.slice(0, 3).map(Number);
   return Boolean(rgb && rgb.length === 3 && rgb.reduce((a, b) => a + b, 0) < 350);
+}
+
+/** 从关注列表或推荐卡片的 UserCell 里读取已关注的账号（带「正在关注」按钮的项）。 */
+export function readFollowingCells(
+  doc: Document = document,
+): Array<{ handle: string; displayName: string; avatar: string; following: true }> {
+  const out: Array<{ handle: string; displayName: string; avatar: string; following: true }> = [];
+  const seen = new Set<string>();
+  for (const cell of doc.querySelectorAll(USER_CELL)) {
+    if (!cell.querySelector('[data-testid$="-unfollow"]')) continue;
+    let handle = "";
+    let displayName = "";
+    let avatar = "";
+    for (const a of cell.querySelectorAll<HTMLAnchorElement>('a[href^="/"]')) {
+      const href = a.getAttribute("href") ?? "";
+      if (!/^\/[a-zA-Z0-9_]{1,15}\/?$/.test(href)) continue;
+      const h = contactHandle(href.slice(1));
+      if (!h) continue;
+      if (!handle) handle = h;
+      if (h !== handle) continue;
+      const img = a.querySelector<HTMLImageElement>("img");
+      if (img && !avatar) avatar = avatarURL(img.src);
+      const text = (a.textContent ?? "").trim();
+      if (text && !text.startsWith("@") && !displayName) displayName = text;
+    }
+    if (handle && !seen.has(handle)) {
+      seen.add(handle);
+      out.push({ handle, displayName, avatar, following: true });
+    }
+  }
+  return out;
 }

@@ -404,7 +404,7 @@ export class XMentionPicker {
       state.index = 0;
       list.replaceChildren();
       if (!items.length) {
-        list.append(el("p", "empty", input.value ? "没有找到，换个关键词试试。" : "还没有常用联系人。回复、点赞或转帖后会自动收录，也可以在「管理」里添加。"));
+        list.append(el("p", "empty", input.value ? "没有找到，换个关键词试试。" : "还没有常用联系人。浏览关注页，或回复、点赞、转帖后会自动收录，也可以在「管理」里添加。"));
       } else {
         let last = "";
         const grouped = items.length > 3;
@@ -432,7 +432,7 @@ export class XMentionPicker {
           }
           const info = el("span", "info");
           const meta = [`@${c.handle}`];
-          const detail = c.note || interactionLabel(c);
+          const detail = c.note || interactionLabel(c) || (c.following ? "已关注" : "");
           if (detail) meta.push(detail);
           info.append(el("b", undefined, c.displayName || `@${c.handle}`), el("small", undefined, meta.join(" · ")));
           b.append(avatar, info);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: X 网页自己请求的 GraphQL / REST 响应与帖子 React 属性。
- * [OUTPUT]: 通过 postMessage 提供帖子编号到浏览量的映射，不发起任何额外请求。
+ * [OUTPUT]: 通过 postMessage 提供帖子浏览量与当前账号已关注的用户信息，不发起任何额外请求。
  * [POS]: 由 x-tools 内容脚本在 document_start 注入页面上下文。展示与开关留在隔离内容脚本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,19 +10,25 @@
 
   const wantApi = (u) => /\/i\/api\/(?:graphql|2)\//.test(u);
   const MAX_VIEWS = 5000;
+  const MAX_USERS = 5000;
   const views = new Map();
+  const users = new Map();
   let paused = false;
 
   const post = (map) => {
     if (Object.keys(map).length) window.postMessage({ source: "sip-x-hook", type: "VIEWS", views: map }, location.origin);
   };
 
-  const remember = (id, n) => {
-    if (views.size >= MAX_VIEWS && !views.has(id)) views.delete(views.keys().next().value);
-    views.set(id, n);
+  const postUsers = (list) => {
+    if (list.length) window.postMessage({ source: "sip-x-hook", type: "FOLLOWING", users: list }, location.origin);
   };
 
-  function collect(root, out, maxDepth) {
+  const remember = (map, id, val, max) => {
+    if (map.size >= max && !map.has(id)) map.delete(map.keys().next().value);
+    map.set(id, val);
+  };
+
+  function collect(root, viewsOut, usersOut, maxDepth) {
     const seen = new Set();
     const stack = [[root, 0]];
     while (stack.length) {
@@ -40,8 +46,33 @@
         const key = String(id);
         const n = Number(raw);
         if (views.get(key) !== n) {
-          remember(key, n);
-          out[key] = n;
+          remember(views, key, n, MAX_VIEWS);
+          viewsOut[key] = n;
+        }
+      }
+      if (usersOut) {
+        const rel =
+          typeof o.relationship_perspectives?.following === "boolean"
+            ? o.relationship_perspectives.following
+            : typeof o.legacy?.following === "boolean"
+              ? o.legacy.following
+              : typeof o.following === "boolean"
+                ? o.following
+                : null;
+        if (rel !== null) {
+          const screenName = o.core?.screen_name ?? o.legacy?.screen_name ?? o.screen_name;
+          if (typeof screenName === "string" && /^[a-zA-Z0-9_]{1,15}$/.test(screenName)) {
+            const handle = screenName.toLowerCase();
+            const prev = users.get(handle);
+            const displayName = String(o.core?.name ?? o.legacy?.name ?? o.name ?? "").trim().slice(0, 80) || prev?.displayName || "";
+            const avatar = String(o.avatar?.image_url ?? o.legacy?.profile_image_url_https ?? o.profile_image_url_https ?? "") || prev?.avatar || "";
+            const stamp = `${rel ? 1 : 0}|${displayName}|${avatar}`;
+            if (prev?.stamp !== stamp) {
+              const entry = { handle, displayName, avatar, following: rel, stamp };
+              remember(users, handle, entry, MAX_USERS);
+              usersOut.set(handle, { handle, displayName, avatar, following: rel });
+            }
+          }
         }
       }
       if (d >= maxDepth) continue;
@@ -75,7 +106,7 @@
         const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$") || k.startsWith("__reactInternalInstance$"));
         let fiber = key ? el[key] : null;
         for (let step = 0; fiber && step < 25; step++, fiber = fiber.return) {
-          if (fiber.memoizedProps && typeof fiber.memoizedProps === "object") collect(fiber.memoizedProps, out, 3);
+          if (fiber.memoizedProps && typeof fiber.memoizedProps === "object") collect(fiber.memoizedProps, out, null, 3);
         }
       }
     }
@@ -87,9 +118,11 @@
     try {
       const data = typeof body === "string" ? JSON.parse(body) : body;
       if (!data || typeof data !== "object") return;
-      const out = {};
-      collect(data, out, 30);
-      post(out);
+      const viewsOut = {};
+      const usersOut = new Map();
+      collect(data, viewsOut, usersOut, 30);
+      post(viewsOut);
+      if (usersOut.size) postUsers([...usersOut.values()]);
     } catch {
       /* 非 JSON 响应 */
     }
@@ -97,8 +130,14 @@
 
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.data?.source !== "sip-x-tools") return;
-    if (e.data.type === "ASK") post(Object.fromEntries(views));
-    else if (e.data.type === "PROBE" && !paused) probe();
+    if (e.data.type === "ASK") {
+      post(Object.fromEntries(views));
+      const followed = [];
+      for (const u of users.values()) {
+        if (u.following) followed.push({ handle: u.handle, displayName: u.displayName, avatar: u.avatar, following: true });
+      }
+      postUsers(followed);
+    } else if (e.data.type === "PROBE" && !paused) probe();
     else if (e.data.type === "PAUSE") paused = e.data.paused === true;
   });
 
