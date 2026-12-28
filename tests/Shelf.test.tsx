@@ -1,6 +1,6 @@
 /**
  * [INPUT]: BookReaderWorkspace 提供页脚排版。ReaderScale 模拟书架与侧栏的多文件拖入。ReaderScale 的书架窗口和空画布。Shelf.tsx 的本地样本、原生书架和 NSH 无界面测试引擎。
- * [OUTPUT]: 验证古腾堡精选入口和书目按需下载。核对同步窗口可见高度。核对新书标记和续读卡片数量。验证书源开关与在线书籍预检。分书源验证大书架滚动挂载范围。换视图与换列时保留同一本书。验证固定页码去重、窄栏章名收起和已存阅读位置。隐藏文字时保留翻页和返回。验证查找、切换书源、首行与读书返回。验证无评分书检索、找书换词、空清单和失败重试。验证详情中的个人与全书划线数。覆盖单书暂停、隐藏和恢复。检查浮层拦截与关闭、书目复用、发现返回、导入方向、虚拟滚动和书摘交互，避免访问真实账户。
+ * [OUTPUT]: 验证首屏书单与切回精选书单、古腾堡精选入口和书目按需下载。核对同步窗口可见高度。核对新书标记和续读卡片数量。验证书源开关与在线书籍预检。分书源验证大书架滚动挂载范围。换视图与换列时保留同一本书。验证固定页码去重、窄栏章名收起和已存阅读位置。隐藏文字时保留翻页和返回。验证查找、切换书源、首行与读书返回。验证无评分书检索、找书换词、空清单和失败重试。验证详情中的个人与全书划线数。覆盖单书暂停、隐藏和恢复。检查浮层拦截与关闭、书目复用、发现返回、导入方向、虚拟滚动和书摘交互，避免访问真实账户。
  * [POS]: nsh test 自动执行的书架回归用例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -227,6 +227,8 @@ test("书架内发现支持原路返回，保留列表、选书和分章", async
   await app.press("id:popup-dismiss");
   await app.press("id:shelf-discover");
   await app.waitFor("id:shelf-discovery-back");
+  await app.waitFor("id:pick-feature");
+  await app.press("id:discover-tab-hackerbooks");
   await app.waitFor("text:静态书目 1");
   expect(app.shows("text:✓ 想读")).toBe(false);
   expect(app.shows("id:bookshelf-import-more-btn")).toBe(false);
@@ -333,6 +335,8 @@ test("发现好书默认隐藏乔木书库与盗版链接，换词后只接受�
   await app.setViewport(1080, 680);
   await app.waitFor("id:shelf-discover");
   await app.press("id:shelf-discover");
+  await app.waitFor("id:pick-feature");
+  await app.press("id:discover-tab-hackerbooks");
   await app.waitFor("text:静态书目 1");
   expect(app.shows("text:乔木书库")).toBe(false);
   expect(app.shows("text:网络书源")).toBe(false);

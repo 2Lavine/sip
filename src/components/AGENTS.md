@@ -96,9 +96,9 @@ AmbientRecallCards.tsx: 返回按钮隐藏长篇名。主动记忆闪电（`Ambi
 BriefingQuickSection.tsx: 卡片和目录共用多看、减少推荐操作。写入期间锁定同一条反馈。按来源组合速览卡片与目录。只看未读时提供返回全部。
 hackerBooks.ts: 缓存规范书名。调用方传入匹配函数。书架和命令面板共享书目、质量排序与书名作者索引。搜索可命中无评分图书。
 BookSearchState.tsx: 每个在线书源独立记录检索版本。按等待、空结果、失败显示下一步。
-GutenbergCollections.tsx: 按宽度陈列一至三份书单。独立滚动目录选择书单。
-GutenbergShelf.tsx: 按书单顺序或分页展示荐语。点书预览版本。入架与阅读复用父级动作。
-DiscoverBooksPanel.tsx: 古腾堡、OPDS 和插件按作品合并。用户主动补搜外文原名。精选和搜索按书号共用荐语和入架状态。用户主动下载或更新古腾堡离线书目。多源共用别名。默认搜索精选书单和公版书库。乔木书库与自定义网络书源均由 Labs 实验开关控制。
+GutenbergCollections.tsx: 用四季画稿和语种计数展示书单。窄窗优先保留文字。目录独立滚动。
+GutenbergShelf.tsx: 保留推荐书单下标。分类按需展开，单双列展示荐语。点书预览版本。入架与阅读复用父级动作。
+DiscoverBooksPanel.tsx: 默认展示编辑书单。离线书目入口放在书格后。古腾堡、OPDS 和插件按作品合并。用户主动补搜外文原名。精选和搜索按书号共用荐语和入架状态。用户主动下载或更新古腾堡离线书目。多源共用别名。默认搜索精选书单和公版书库。乔木书库与自定义网络书源均由 Labs 实验开关控制。
 CalibreKindleModals.tsx: 本机多词命中按编号去重。用 metadata.db 说明 Calibre 根目录。导入和推送统一使用 SipDialog。Global desktop power-tool modals for native Rust Calibre `metadata.db` import and Kindle/KOReader wireless delivery + bidirectional progress & annotation sync (SSH `.sdr`, USB, and `My Clippings.txt`).
 SettingsBooksPanel.tsx: 书库位置显示跨平台路径提示。Standalone Settings › 书库与同步 panel with segmented sub-tabs (本地书库与云同步 / 微信读书), WebDAV cloud sync, WatchFolders auto-ingestion, copy/link storage mode, custom library folder, starter books restore, custom fonts, Calibre, and Kindle/KOReader sync.
 TranscriptionControls.tsx: 首次和重新识别共用引擎与语言选择。按任务阶段提供暂停、继续和停止。
