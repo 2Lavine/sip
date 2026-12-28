@@ -1,5 +1,5 @@
 //! [INPUT]: 独立临时三库与本机回环 mock OpenAI 服务，覆盖并发推理、自定义个性、记忆隔离、取消与限额边界。
-//! [OUTPUT]: 核验柴主编与卡皮巴拉真实并发推理及小歪归纳、状态机流转、只读无副作用、记忆关闭隔离私有资料、与聊天取消互不干扰及错误/超时如实报告。
+//! [OUTPUT]: 核验文章身份、全文末段和分段汇总。核验柴主编与卡皮巴拉真实并发推理及小歪归纳、状态机流转、只读无副作用、记忆关闭隔离私有资料、与聊天取消互不干扰及错误/超时如实报告。
 //! [POS]: 多助理只读协作引擎（team.rs）的集成与回归测试。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -344,7 +344,10 @@ fn team_cancel_before_start_and_immediate_retry_do_not_race() -> Result<()> {
     assert!(cancel_job(dir, "second"));
     let third = register_job(dir, "third")?;
     drop(second);
-    assert_eq!(query_stage(dir, Some("third")), "working");
+    assert_eq!(query_stage(dir, Some("third"))["stage"], "working");
+    third.job.set_stage(TeamStage::Reading { part: 2, parts: 3 });
+    assert_eq!(query_stage(dir, Some("third")), json!({"stage":"working", "part":2, "parts":3}));
+    assert_eq!(query_stage(dir, Some("second")), json!({"stage":"idle"}));
     cancel_for_privacy(dir);
     assert!(third.job.is_cancelled());
     Ok(())
@@ -598,6 +601,70 @@ fn team_reports_worker_errors_and_timeouts_honestly() -> Result<()> {
         Ok::<(), anyhow::Error>(())
     })?;
 
+    assert!(load_messages(dir.path()).is_empty());
+    Ok(())
+}
+
+#[test]
+fn team_article_binds_source_keeps_tail_and_synthesizes_all_sections() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let state = Arc::new(make_test_state(dir.path()));
+    for (id, size) in [("short", 7800), ("long", 26000)] {
+        let body = format!("开头凭证<script>隐藏脚本</script>{}结尾凭证。", "文".repeat(size));
+        seed_local_article(&state, id, "观测记录", &body)?;
+    }
+    state.rss_db.lock().upsert_articles(&[RssArticle {
+        id: "missing".into(), title: "观测记录".into(), source_id: "src-local".into(),
+        summary: "只有摘要".into(), link: "http://127.0.0.1/private".into(),
+        origin: "personal".into(), ..Default::default()
+    }])?;
+    let recorded = Arc::new(Mutex::new(Vec::<String>::new()));
+    state.rt.block_on(async {
+        let rec = Arc::clone(&recorded);
+        let (addr, server) = start_mock_server(move |req| {
+            let rec = Arc::clone(&rec);
+            async move {
+                let input = req["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap();
+                rec.lock().unwrap().push(input.to_string());
+                if input.contains("结尾凭证") {
+                    chat_ok("### 末段分析\n\n- **日期**")
+                } else {
+                    chat_ok("### 前段分析\n\n- [原文](sip://open/article/long)")
+                }
+            }
+        }).await?;
+        configure_mock_ollama(&state, addr).await?;
+        let request = |id: &str, title: &str| json!({
+            "action": "runArticle", "jobId": "full", "providerId": "ollama",
+            "articleId": id, "articleTitle": title, "question": "分析原文", "context": ""
+        });
+        for (id, title) in [("missing", "观测记录"), ("short", "过期标题"), ("gone", "观测记录")] {
+            let err = run_team(&state, &request(id, title)).await.unwrap_err();
+            assert!(err.to_string().contains("XIAOWAI_NO_BODY"));
+        }
+        assert!(recorded.lock().unwrap().is_empty());
+        let short = run_team(&state, &request("short", "观测记录")).await?;
+        assert_eq!(short["article"]["parts"], 1);
+        assert_eq!(short["article"]["chars"], 7809);
+        assert!(short["sources"][0].as_str().unwrap().contains("sip://open/article/short"));
+        let calls = std::mem::take(&mut *recorded.lock().unwrap());
+        assert_eq!(calls.len(), 3);
+        assert!(calls.iter().all(|q| q.contains("开头凭证") && q.contains("结尾凭证") && !q.contains("隐藏脚本")));
+        let long = run_team(&state, &request("long", "观测记录")).await?;
+        assert_eq!(long["article"]["parts"], 2);
+        for worker in long["workers"].as_array().unwrap() {
+            let md = worker["answer"].as_str().unwrap();
+            assert!(md.contains("[原文](sip://open/article/long)") && md.contains("- **日期**"));
+        }
+        let calls = recorded.lock().unwrap();
+        assert_eq!(calls.len(), 5);
+        assert!(calls[..2].iter().all(|q| q.contains("开头凭证")));
+        assert!(calls[2..4].iter().all(|q| q.contains("结尾凭证")));
+        assert!(calls[4].contains("前段分析") && calls[4].contains("末段分析"));
+        server.abort();
+        Ok::<_, anyhow::Error>(())
+    })?;
+    assert!(!state.rss_read().get_article("long")?.unwrap().is_read);
     assert!(load_messages(dir.path()).is_empty());
     Ok(())
 }

@@ -1,13 +1,13 @@
 /**
- * [INPUT]: threadLedger 提供发送键。assistantSessionId 隔离交互卡片。assistantLinks 生成站内预览地址。assistantThinking 提供等待文案。aiErrorAction 识别登录与配置问题。AssistantChatRow 为问题带回原句。assistantNextStep 选择原句追问。assistantPickReason 为展示、复制和朗读提供推荐理由。助理聊天记录、流式回复、推荐反馈和会话滚动控制器。
+ * [INPUT]: threadLedger 提供发送键。assistantSessionId 隔离交互卡片。assistantMarkdown 提供排版与站内链接。assistantThinking 提供等待文案。aiErrorAction 识别登录与配置问题。AssistantChatRow 为问题带回原句。assistantNextStep 选择原句追问。assistantPickReason 为展示、复制和朗读提供推荐理由。助理聊天记录、流式回复、推荐反馈和会话滚动控制器。
  * [OUTPUT]: 按发送键上报消息位置。回答末尾显示可展开的来源。显示工具调用的实际结果摘要。主动短聊从本机资料卡打开出处和字幕起点。练习只插在指定消息之后。推荐反馈使用卡片右上角图标。问题上方保留完整引文。收起引文后回到问题。出处可展开答题时使用的前后文。回到对话时保留各段的展开状态。已完成与流式回复、提问气泡与原句引用统一跟随独立助理排版与主题样式，消除流式结束跳变。转发用户气泡复制/填回/重试与内联图片重画回调。展示回复、选读、观点对照和生成状态。原卡展示续读原句和对读问题。双出处按原段顺序编号。中断时保留可读片段、原文入口和恢复动作。朗读和复制带上出处。
  * [POS]: 学习助理的聊天内容，独立于导航、首访及学习卡。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { Clipboard, colorScheme, computed, Image, openUrl, signal, Text, View, type JSX, type ViewRef } from "nsh";
+import { Clipboard, computed, Image, openUrl, signal, Text, View, type JSX, type ViewRef } from "nsh";
 import type { TextViewSelectionEvent } from "nsh/base";
 import { type AssistantChatRow, assistantSessionId, activeAssistantPersona, assistantBusy, assistantHeartbeatBusy, assistantMessages, assistantNextStep, assistantStatusText, assistantStreamMessageId, assistantStreamText, refreshAssistantNextStep } from "../store/assistant";
-import { companionPrefs, episodes, notify, openAiProviderSettings, sipSettings, type AssistantDensity } from "../store/appStore";
+import { companionPrefs, episodes, notify, openAiProviderSettings, sipSettings } from "../store/appStore";
 import { sendKeyOf } from "../utils/threadLedger";
 import { classifyAiError } from "../utils/aiErrorAction";
 import { recommendationKey, savePreference, savingPreference } from "../store/recommendation";
@@ -15,23 +15,22 @@ import type { AssistantPickCard, AssistantResourceRef, AssistantStudy } from "..
 import { assistantAnswerText, passageStudy, singlePickQuestionKey } from "../utils/assistantNextStep";
 import { localizedPick } from "../utils/assistantPickReason";
 import {
-  type AssistantMediaTimestampContext,
   isRawFeedUrl,
-  prepareAssistantMarkdown,
   resolveAssistantMessageMediaContext,
 } from "../utils/assistantLinks";
 import { resolveAssistantAvatarSource } from "../utils/assistantPersonas";
 import { pickAssistantThinkingLine } from "../utils/assistantThinking";
 import { resolveFontFamily } from "../utils/fonts";
-import { formatClock, formatDuration } from "../utils/format";
+import { formatDuration } from "../utils/format";
 import { resolvedUiLocale, t } from "../utils/i18n";
-import { activeThemePalette, SIP_ACCENT } from "../utils/tokens";
+import { SIP_ACCENT } from "../utils/tokens";
 import { SipButton } from "./SipButton";
 import { SipTooltip } from "./SipTooltip";
 import { createStudyExcerpt, StudyExcerptToggle } from "./AssistantExcerpt";
 import { AssistantRelatedPassage, type AssistantRelatedPassageSession, createAssistantRelatedPassage } from "./AssistantRelatedPassage";
 import { AssistantMemorySources } from "./AssistantMemorySources";
 import { AssistantResourceCards } from "./AssistantResourceCards";
+import { assistantTextStyles, prepareMessageLinks } from "./assistantMarkdown";
 import { AiArtifactMessage } from "./AiArtifactCard";
 import { AiStreamCaret } from "./AiChatEmptyIntro";
 import { AiAnswerActionBar, AiThinkingPill, type ChatAutoScrollController } from "./AiChatPrimitives";
@@ -42,12 +41,6 @@ import { BookOpen, Check, EyeOff, Heart, Ico, RotateCcw, Rss, Tv } from "./Icons
 // 记住本轮的证据对象。相同文章在不同回答中可独立展开，清空历史后自动释放。
 const openContexts = new WeakSet<NonNullable<AssistantPickCard["sourceContext"]>>();
 const brokenPickCovers = signal<Record<string, boolean>>({});
-
-const ASSISTANT_DENSITY_PRESETS: Record<AssistantDensity, { lineHeight: number; paraSpacing: number; letterSpacing: number }> = {
-  compact: { lineHeight: 1.58, paraSpacing: 0.55, letterSpacing: 0 },
-  comfortable: { lineHeight: 1.74, paraSpacing: 0.85, letterSpacing: 0 },
-  relaxed: { lineHeight: 1.92, paraSpacing: 1.15, letterSpacing: 0.35 },
-};
 
 // 展开的是这次回答采用的前后文。右侧入口仍然打开书库中的当前版本。
 function StudySource(props: { card: AssistantPickCard; open: () => void; number?: number }) {
@@ -143,68 +136,7 @@ export function AssistantConversation(props: {
     return -1;
   });
 
-  const assistantMarkdownStyles = computed(() => {
-    const prefs = companionPrefs();
-    const d = ASSISTANT_DENSITY_PRESETS[prefs.assistantDensity];
-    const fs = prefs.assistantFontSize;
-    const ff = resolveFontFamily(prefs.assistantFont);
-    const pal = activeThemePalette(colorScheme());
-    return {
-      root: {
-        fontSize: fs,
-        lineHeight: Math.round(fs * d.lineHeight),
-        fontFamily: ff,
-        letterSpacing: d.letterSpacing,
-      },
-      paragraph: {
-        marginBottom: Math.round(fs * d.paraSpacing),
-      },
-      heading: {
-        fontFamily: ff,
-        marginTop: Math.round(fs * 0.9),
-        marginBottom: Math.round(fs * 0.35),
-      },
-      heading1: { fontSize: Math.round(fs * 1.28), lineHeight: Math.round(fs * 1.68) },
-      heading2: { fontSize: Math.round(fs * 1.16), lineHeight: Math.round(fs * 1.55) },
-      heading3: { fontSize: Math.round(fs * 1.07), lineHeight: Math.round(fs * 1.46) },
-      blockquote: {
-        borderLeftWidth: 0,
-        borderWidth: 0,
-        backgroundColor: pal.list,
-        color: pal.muted,
-        borderRadius: 10,
-        paddingLeft: 13,
-        paddingRight: 13,
-        paddingTop: 9,
-        paddingBottom: 9,
-        marginTop: 6,
-        marginBottom: Math.round(fs * d.paraSpacing),
-      },
-      link: {
-        color: SIP_ACCENT.link(colorScheme()),
-      },
-      code: {
-        backgroundColor: pal.card,
-        paddingHorizontal: 4,
-        paddingVertical: 1,
-        borderRadius: 4,
-      },
-      codeBlock: {
-        backgroundColor: pal.list,
-        borderWidth: 1,
-        borderColor: pal.border,
-        borderRadius: 8,
-        padding: 10,
-        marginTop: 6,
-        marginBottom: Math.round(fs * d.paraSpacing),
-      },
-      rule: {
-        borderTopColor: pal.border,
-        marginTop: 12,
-        marginBottom: 12,
-      },
-    };
-  });
+  const assistantMarkdownStyles = computed(assistantTextStyles);
 
   function asRec(card: AssistantPickCard) {
     return {
@@ -494,41 +426,6 @@ export function AssistantConversation(props: {
     { id: "copyLink", label: t("assistant.linkCopyOriginal") },
     { id: "copy" },
   ]);
-
-  function prepareMessageLinks(
-    raw: string,
-    streaming: boolean,
-    mediaContext?: AssistantMediaTimestampContext
-  ) {
-    return prepareAssistantMarkdown(raw, {
-      streaming,
-      mediaContext,
-      bareFeedLabel: t("assistant.linkBareFeedLabel"),
-      formatHint: (classified, title) => {
-        if (classified.type === "preview") {
-          if (classified.target.kind === "media") return t("assistant.linkHintPreviewMedia", { title });
-          if (classified.target.kind === "social") return t("assistant.linkHintPreviewSocial", { title });
-          return t("assistant.linkHintPreviewRss", { title });
-        }
-        if (classified.type === "discover_book") {
-          return t("assistant.linkHintDiscoverBook", { title });
-        }
-        if (classified.type === "play_media") {
-          return t("assistant.linkHintPlayMedia", {
-            time: formatClock(classified.seconds),
-            title: title || "",
-          });
-        }
-        if (classified.type === "open") {
-          if (classified.kind === "media") return t("assistant.linkHintOpenMedia", { title });
-          if (classified.kind === "book") return t("assistant.linkHintOpenBook", { title });
-          if (classified.kind === "highlight") return t("assistant.linkHintOpenHighlight", { title });
-          return t("assistant.linkHintOpenArticle", { title });
-        }
-        return t("assistant.linkHintPreviewArticle", { title });
-      },
-    });
-  }
 
   const preparedStream = computed(() => {
     if (!assistantBusy()) return null;

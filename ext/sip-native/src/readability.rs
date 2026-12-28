@@ -1,6 +1,6 @@
 /**
  * [INPUT]: article_media 在正文精简前提取直链视频、封面与清晰图。depends on dom_smoothie, dom_query, htmd, flate2, reqwest, regex, chrono, parking_lot, serde_json, state::SipState, wk_cookies::fetch_page_via_wkwebview_with_script
- * [OUTPUT]: clean_converted_markdown 清理链接内 &#10; 实体与多余空行（不改动围栏代码块）。normalize_wechat_dom / normalize_zhihu_dom 幂等还原公众号语义结构与剥离知乎直答注入链。scoped_markdown 清理指定正文并保留代码。clean_html_fragment 复用水合懒加载与片段净化。is_wechat_verification_page 识别微信「环境异常」拦截并在抓取失败时回退 EveryInfra 云端提取。网页预览与剪藏共享视频地址。纯视频页保留标题和播放入口。exports ExtractedArticle, extract_from_html, fetch_and_extract_article, html_to_markdown, build_obsidian_clipper_markdown, google_doc_mobilebasic_url, is_google_doc_editor_shell, detect_x_short_link_post, and wayback_page_url
+ * [OUTPUT]: 全文分析复用网页请求标识与弱正文判定。 clean_converted_markdown 清理链接内 &#10; 实体与多余空行（不改动围栏代码块）。normalize_wechat_dom / normalize_zhihu_dom 幂等还原公众号语义结构与剥离知乎直答注入链。scoped_markdown 清理指定正文并保留代码。clean_html_fragment 复用水合懒加载与片段净化。is_wechat_verification_page 识别微信「环境异常」拦截并在抓取失败时回退 EveryInfra 云端提取。网页预览与剪藏共享视频地址。纯视频页保留标题和播放入口。exports ExtractedArticle, extract_from_html, fetch_and_extract_article, html_to_markdown, build_obsidian_clipper_markdown, google_doc_mobilebasic_url, is_google_doc_editor_shell, detect_x_short_link_post, and wayback_page_url
  * [POS]: Unified 3-layer web content extraction engine in ext/sip-native (Layer 0 site-specific extractors -> Layer 1 pure-Rust HTML5 dom_smoothie -> Layer 2 macOS offscreen WKWebView + embedded Defuddle -> polite Wayback fallback) with Pandoc/footnote/MathML protection, Google Docs /mobilebasic, and X short-post auto-expansion
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 const DEFUDDLE_JS_GZ: &[u8] = include_bytes!("../assets/sip-defuddle.js.gz");
 static DEFUDDLE_JS: OnceLock<String> = OnceLock::new();
 
-const DESKTOP_SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
+pub(crate) const DESKTOP_SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
 const WAYBACK_UA: &str = "Sip/1.0 (+https://sip.qiaomu.ai)";
 const MATH_PLACEHOLDER: &str = "\u{E000}";
 const SIP_ANCHOR_PREFIX: &str = "#sip-anchor:";
@@ -1606,7 +1606,7 @@ pub fn extract_from_html(raw_html: &str, url: &str) -> Result<ExtractedArticle> 
     })
 }
 
-fn looks_like_weak_or_js_shell(art: &ExtractedArticle) -> bool {
+pub(crate) fn looks_like_weak_or_js_shell(art: &ExtractedArticle) -> bool {
     let char_count = art.text_content.chars().count();
     if char_count < 140 {
         return true;
