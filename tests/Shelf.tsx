@@ -1,6 +1,6 @@
 /**
  * [INPUT]: BookshelfView、应用存储和本地合成书籍。加载默认界面主题。用 setLocale 固定中文断言。
- * [OUTPUT]: 下载后刷新沿用合成微信书架。模拟书单变更、目录重试和文件读取失败。模拟同步范围保存。合成公共目录、版本下载与模型原名。模拟离线书目的按需安装。模拟精选书下载与书架刷新。提供三档窗口的续读和新书样本。模拟书源延迟、空结果与失败。为书架测试挂载窗口，记录首屏实际读取过书名的书籍数。
+ * [OUTPUT]: 下载后刷新沿用合成微信书架。模拟书单变更、目录重试和文件读取失败。模拟坚果云多目录、同步范围与检查结果。合成公共目录、版本下载与模型原名。模拟离线书目的按需安装。模拟精选书下载与书架刷新。提供三档窗口的续读和新书样本。模拟书源延迟、空结果与失败。为书架测试挂载窗口，记录首屏实际读取过书名的书籍数。
  * [POS]: 只在测试入口替换发现、微信读书、单书策略和存储请求，生产入口不导入它。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -253,6 +253,8 @@ let mockWebDav: WebDavStatus = {
   },
 };
 sipApi.getWebDavStatus = async () => mockWebDav;
+sipApi.discoverWebDav = async () => ({ rooms:[{name:"sip", marked:true},{name:"SipBooks",marked:false}] });
+sipApi.checkWebDav = async ({action}) => action==="start"?{id:"sample",time:1}:{pending:false,received:75,cleaned:true};
 sipApi.testWebDav = async () => ({
   ok: true,
   latencyMs: 42,

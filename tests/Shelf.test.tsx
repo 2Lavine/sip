@@ -1,6 +1,6 @@
 /**
  * [INPUT]: BookReaderWorkspace 提供页脚排版。ReaderScale 模拟书架与侧栏的多文件拖入。ReaderScale 的书架窗口和空画布。Shelf.tsx 的本地样本、原生书架和 NSH 无界面测试引擎。
- * [OUTPUT]: 覆盖目录重试、整理撤销、文件校验及查书。验证三端一键同步后仍可逐项调整。验证首屏书单与切回精选书单、古腾堡精选入口和书目按需下载。核对同步窗口可见高度。核对新书标记和续读卡片数量。验证书源开关与在线书籍预检。分书源验证大书架滚动挂载范围。换视图与换列时保留同一本书。验证固定页码去重、窄栏章名收起和已存阅读位置。隐藏文字时保留翻页和返回。验证查找、切换书源、首行与读书返回。验证无评分书检索、找书换词、空清单和失败重试。验证详情中的个人与全书划线数。覆盖单书暂停、隐藏和恢复。检查浮层拦截与关闭、书目复用、发现返回、导入方向、虚拟滚动和书摘交互，避免访问真实账户。
+ * [OUTPUT]: 覆盖目录重试、整理撤销、文件校验及查书。验证私人目录手选、上传确认和单项调整。验证首屏书单与切回精选书单、古腾堡精选入口和书目按需下载。核对同步窗口可见高度。核对新书标记和续读卡片数量。验证书源开关与在线书籍预检。分书源验证大书架滚动挂载范围。换视图与换列时保留同一本书。验证固定页码去重、窄栏章名收起和已存阅读位置。隐藏文字时保留翻页和返回。验证查找、切换书源、首行与读书返回。验证无评分书检索、找书换词、空清单和失败重试。验证详情中的个人与全书划线数。覆盖单书暂停、隐藏和恢复。检查浮层拦截与关闭、书目复用、发现返回、导入方向、虚拟滚动和书摘交互，避免访问真实账户。
  * [POS]: nsh test 自动执行的书架回归用例。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -305,16 +305,26 @@ test("WebDAV 未配置时不打扰顶栏，配置同步后顶栏仍保持精简�
   await app.type("id:webdav-user-input", "reader@example.com");
   await app.type("id:webdav-pass-input", "app-token-123");
   await app.press("id:webdav-test-btn");
-  await app.waitFor("text:✓ 连接正常 · 42ms · 发现 3 本已有电子书");
+  await app.waitFor("id:webdav-room-sip");
+  expect(app.shows("id:webdav-save-btn")).toBe(false);
+  await app.press("id:webdav-room-sip");
 
   await app.press("id:webdav-save-btn");
-  await app.waitFor("text:✓ 同步完成：已是最新");
+  await app.waitFor("text:✓ 已保存云同步配置");
   // 保存后自动收起表单，仅保留简洁状态卡片与「修改配置」
   await app.waitFor("id:webdav-edit-toggle");
-  await app.press("id:webdav-unified");
+  expect(app.shows("id:webdav-scope-clips")).toBe(false);
+  await app.press("id:webdav-auto-sync");
+  await app.waitFor("id:webdav-approve");
+  expect(app.shows("id:webdav-unified-on")).toBe(false);
+  await app.press("id:webdav-approve");
   await app.waitFor("id:webdav-unified-on");
   await app.press("id:webdav-customize");
   await app.waitFor("id:webdav-scope-transcripts");
+  await app.press("id:webdav-check");
+  await app.waitFor("text:查看结果");
+  await app.press("id:webdav-check");
+  await app.waitFor("text:已收到手机回传的 75%，双向检查通过。测试文件已清理。");
   await app.press("id:webdav-scope-clips");
   await app.waitFor("id:webdav-unified");
   expect(app.shows("id:webdav-user-input")).toBe(false);

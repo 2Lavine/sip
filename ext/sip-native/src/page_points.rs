@@ -1,12 +1,12 @@
 //! [INPUT]: 阅读器交付书籍内容摘要、公开文章链接、原句与阅读比例。
-//! [OUTPUT]: 书页按文档摘要合并。每台设备只发送自己的原句与位置。本地书页断点。仅显式授权的目录接收和发送本机书页。
+//! [OUTPUT]: 只为已合并的进度文件发送摘要回执。每台设备只发送自己的原句与位置。本地书页断点。仅显式授权的目录接收和发送本机书页。
 //! [POS]: 两端共用冲突规则。保留原生 CFI、页码、标注和媒体时钟。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::listening::{hash, token};
-use anyhow::{Result, ensure};
-use rusqlite::{Connection, OptionalExtension, params};
+use anyhow::{ensure, Result};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 pub const FOLDER: &str = "_sip/v2/reading";
 pub const CAP: usize = 2 * 1024 * 1024;
@@ -194,10 +194,32 @@ mod tests {
         Ok(())
     }
 }
+// 回执独立于旧版严格校验的阅读副本。只包含设备编号和已提交的文件摘要。
+fn receipt_path(device: &str) -> String {
+    format!("{FOLDER}/{device}.ack.json")
+}
+
+fn acknowledges(data: &[u8], own: &str, digest: &str) -> bool {
+    data.len() <= 4096
+        && serde_json::from_slice::<BTreeMap<String, String>>(data)
+            .is_ok_and(|map| map.len() <= 32 && map.get(own).is_some_and(|v| v == digest))
+}
+
+#[test]
+fn receipt_matches_exact_reading_copy() {
+    let own = hash("my device");
+    let digest = hash("25%");
+    let receipt = serde_json::to_vec(&BTreeMap::from([(own.clone(), digest.clone())])).unwrap();
+    assert!(acknowledges(&receipt, &own, &digest));
+    assert!(!acknowledges(&receipt, &own, &hash("75%")));
+    assert!(!acknowledges(&receipt, &hash("another device"), &digest));
+    assert!(!acknowledges(b"{}", &own, &digest));
+}
+
 pub async fn exchange(
     state: &crate::state::SipState,
     client: &crate::webdav_client::SyncTransport,
-) -> Result<usize> {
+) -> Result<(usize, Option<bool>)> {
     let own = crate::podcast_exchange::device(&state.subcast.db.lock())?;
     for dir in ["_sip", "_sip/v2", FOLDER] {
         client.listening_guard(dir)?;
@@ -205,9 +227,21 @@ pub async fn exchange(
     }
     let mut count = 0;
     let mut prior = None;
+    let mut receipts = BTreeMap::new();
+    let mut answers = Vec::new();
     let mut peers = 0;
     for entry in client.propfind(FOLDER, "1").await? {
         if entry.is_dir {
+            continue;
+        }
+        if let Some(id) = entry.name.strip_suffix(".ack.json").filter(|id| token(id)) {
+            if let crate::webdav_client::SyncTransport::WebDav(dav) = client {
+                if entry.size <= 4096 && answers.len() < 32 {
+                    if let Ok(Some(data)) = dav.check_file(&receipt_path(id)).await {
+                        answers.push((id.to_string(), data));
+                    }
+                }
+            }
             continue;
         }
         let Some(id) = entry.name.strip_suffix(".json").filter(|n| token(n)) else {
@@ -226,6 +260,7 @@ pub async fn exchange(
             continue;
         }
         count += merge(state.book_db.lock().conn(), id, &bytes)?;
+        receipts.insert(id.to_string(), hash(&bytes));
     }
     let packet = encode(state.book_db.lock().conn(), &own)?;
     if prior.as_ref() != Some(&packet) {
@@ -239,7 +274,23 @@ pub async fn exchange(
             "阅读副本回读失败"
         );
     }
-    Ok(count)
+    let mut confirmed = None;
+    if matches!(client, crate::webdav_client::SyncTransport::WebDav(_)) {
+        let digest = hash(&packet);
+        if !serde_json::from_slice::<Packet>(&packet)?.items.is_empty() {
+            confirmed =
+                Some(answers.iter().any(|(id, data)| {
+                    receipts.contains_key(id) && acknowledges(data, &own, &digest)
+                }));
+        }
+        let data = serde_json::to_vec(&receipts)?;
+        if !receipts.is_empty() && !answers.iter().any(|(id, old)| id == &own && old == &data) {
+            client
+                .put_bytes(&receipt_path(&own), data, "application/json")
+                .await?;
+        }
+    }
+    Ok((count, confirmed))
 }
 
 // 只在本机把标识映射回现有文章和书籍。分开持锁，避免跨库反向等待。

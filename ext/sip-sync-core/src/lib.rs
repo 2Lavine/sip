@@ -1,5 +1,5 @@
 //! [INPUT]: Pure-Rust submodules implementing sip-sync-v2 clocks, paths, anchors, schemas, merges, and encrypted key bundles.
-//! [OUTPUT]: Unified public API for both desktop (ext/sip-native) and mobile (ext/sip-pocket).
+//! [OUTPUT]: Isolated reading roundtrip and unified public API for both desktop (ext/sip-native) and mobile (ext/sip-pocket).
 //! [POS]: Root module of sip-sync-core.
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -8,6 +8,7 @@ pub mod crypto;
 pub mod hlc;
 pub mod merge;
 pub mod paths;
+pub mod roundtrip;
 pub mod schema;
 
 pub use anchor::*;

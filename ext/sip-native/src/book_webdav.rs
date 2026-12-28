@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on webdav_client::WebDavClient, book_db::{BookDb, BookItem, BookBookmark, BookChatSession, sha256_bytes, supported_book_format}, rss_db::{RssDb, HighlightItem}, state::SipState, chrono, serde_json
- * [OUTPUT]: 切换目标时重置设备摘要与新增授权。书页按设备交换。换目录撤销授权。播客听读随云盘同步，换目录清除授权。exports WebDavConfig, WebDavStatus, WebDavSyncReport, webdav_get_status, webdav_get_status_with_detect, webdav_save_config, webdav_test_connection, webdav_sync_now, ensure_book_downloaded, and core merge/sync engine
+ * [OUTPUT]: 发现已有私人目录。切换目标时重置设备摘要与新增授权。书页按设备交换。换目录撤销授权。播客听读随云盘同步，换目录清除授权。exports WebDavConfig, WebDavStatus, WebDavSyncReport, webdav_get_status, webdav_get_status_with_detect, webdav_save_config, webdav_test_connection, webdav_sync_now, ensure_book_downloaded, and core merge/sync engine
  * [POS]: 换目录时撤销快捷提示词授权。启用时单独检查移动端副本。Bidirectional WebDAV book library synchronization engine syncing books, covers, progress, bookmarks, highlights, AI chats, and drafts with zero-conflict semantic merging and on-demand cloud downloads
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -20,6 +20,9 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+#[path = "webdav_check.rs"]
+pub mod check;
 
 const WEBDAV_CONFIG_KEY: &str = "webdav_config";
 const WEBDAV_PASSWORD_KEY: &str = "webdav_password";
@@ -393,6 +396,11 @@ pub fn webdav_save_config(state: &SipState, payload: &Value) -> Result<Value> {
             cfg.scopes = parsed;
         }
     }
+    if (cfg.url != prev_url || cfg.username != prev_user)
+        && payload["password"].as_str().unwrap_or_default().is_empty()
+        && !get_password(state).is_empty() {
+        return Err(anyhow!("更换地址或账号需重新填写应用密码"));
+    }
     if let Some(pw) = payload.get("password").and_then(Value::as_str) {
         if !pw.is_empty() {
             state.set_local_api_key(WEBDAV_PASSWORD_KEY, pw)?;
@@ -493,7 +501,9 @@ pub async fn webdav_test_connection(state: &SipState, payload: &Value) -> Result
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or(&saved.username);
-        let saved_pw = get_password(state);
+        let saved_pw = if normalize_base_url(url)? == saved.url && username == saved.username {
+            get_password(state)
+        } else { String::new() };
         let password = payload
             .get("password")
             .and_then(Value::as_str)
@@ -506,11 +516,26 @@ pub async fn webdav_test_connection(state: &SipState, payload: &Value) -> Result
         if username.trim().is_empty() || password.is_empty() {
             return Err(anyhow!("请填写账号和密码"));
         }
+        if payload["discover"] == true {
+            let root = WebDavClient::new(url, "/", username, password)?;
+            let mut rooms = Vec::new();
+            for folder in root.propfind("", "1").await?.into_iter().filter(|f| f.is_dir &&
+                (f.name.eq_ignore_ascii_case("sip") || f.name.eq_ignore_ascii_case("sipbooks"))).take(8) {
+                let marked = root.propfind(&folder.name, "1").await?.iter().any(|item| item.is_dir && item.name=="_sip");
+                rooms.push(json!({"name": folder.name, "marked": marked}));
+            }
+            return Ok(json!({"rooms":rooms}));
+        }
         let client = WebDavClient::new(url, remote_dir, username, password)?;
         (SyncTransport::WebDav(client), normalize_remote_dir(remote_dir))
     };
 
     let res = transport.test_connection().await?;
+    if payload["verifyWrite"] == true {
+        if let SyncTransport::WebDav(client) = &transport {
+            check::write_access(client).await?;
+        }
+    }
     let remote_book_count = res
         .entries
         .iter()
@@ -973,6 +998,9 @@ pub async fn run_sync_with_client(
         }
     }
 
+    let reading = if cfg.scopes.page_points {
+        Some(crate::page_points::exchange(state,client).await?)
+    } else { None };
     let mut books_up_to_date = true;
     if cfg.scopes.books {
         books_up_to_date = run_books_sync_phase(state, client, &mut cfg, force_scan, now, &mut report).await?;
@@ -1004,10 +1032,12 @@ pub async fn run_sync_with_client(
         report.summary=if books_up_to_date && !app_had_activity {summary}else{format!("{} · {}",report.summary,summary)};
     }
 
-    if cfg.scopes.page_points {
-        let n=crate::page_points::exchange(state,client).await?;
+    if let Some((n,confirmed))=reading {
         if n>0 {report.up_to_date=false;}
         report.summary.push_str(&format!(" · 接收阅读位置 {n} 处"));
+        if let Some(received)=confirmed {
+            report.summary.insert_str(0, if received {"另一台设备已接收本机阅读位置 · "} else {"阅读位置已存到云盘，等待其他设备确认 · "});
+        }
     }
 
     // Bump index.json app_revision when any app domain pushed changes so other devices invalidate their 1-HEAD fast path

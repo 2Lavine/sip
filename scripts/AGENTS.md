@@ -1,6 +1,8 @@
 # scripts/
 > L2 | Parent: ../AGENTS.md
 
+test-neutts.py - 用合成归档核验运行库位置和离线包边界。
+neutts.py: 固定官方版本和摘要，生成授权包并为桌面提取原生库。
 sync-sip-sync-core.sh: 按显式路径复制协议源码。核对两仓清单与 Rust 文件。
 
 sip_work.py - 以进程锁限制两仓并发。隔离测试目录。打包与安装前检查 Git 主干。
@@ -21,7 +23,7 @@ M5-NOTICE.txt: ONNX Runtime 与 M5 模型许可，随本机五音色安装包放
 install-local.sh: 编译与安装独占队列。退出前复验主干。SIP_M5_KIT 指向 assets/m5 时编入五音色。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。本机安装先清理旧缓存。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
 agent-startup-probe.rs: Windows CI 使用隔离程序记录助手是否被启动。只记动作类别和控制台状态。
 check-mcp.py: 从应用清单核对 MCP 初始化返回的版本。用隔离资料目录验证 480 次本机 MCP POST。覆盖长短连接、分段、分块、读写令牌和未鉴权请求。
-prepare-linux-appimage.sh: 核对固定打包工具与运行时的公开摘要。为 NSH 提供工具包装器。
+prepare-linux-appimage.sh: AppImage 封装前补入 NeuTTS 库与许可。 核对固定打包工具与运行时的公开摘要。为 NSH 提供工具包装器。
 verify-linux-appimage.py: 启动最终 AppImage。核对实际程序、清单、TSX 包与两项本机握手。等程序和启动器依次退出。
 check-build-cache.py: Windows 与 Linux 按目标版本隔离原生程序。seed 用 sip-native 的 Cargo.lock 初始化 NSH 两套工作区。已有同版锁保持不变。从原生源码、配置和工具链计算缓存键。对比 NSH 构建记录与程序摘要。记录 Cargo 库复用量。
 check-video-pair.py: 运行 `python3 scripts/check-video-pair.py A.mp4 B.mp4`。用 FFmpeg 核对时钟与音频。列出低变化区间供复看。固定配音重绘时加 `--locked`。
@@ -38,7 +40,7 @@ test-ci-candidate.py: 双架构差分验收不能代替三端验收。限定缺�
 test-ci-draft.py: 拒绝接手有附件的候选。验证修改目标提交时保留版本标签。模拟预传、同版刷新、拒绝手工改动和最终清单上传顺序。全程离线。
 macos_cli.py: 核验签名后的宿主和启动器架构。通过软链接测试版本、错误码、独立书库、MCP 工具去重、连续请求与解码。
 macos_safari.py: 隔离构建 Safari 扩展。校验双架构、宿主、版本与网页清单。
-macos_sign.py: 新构建签名后运行原生 CLI 验收。缓存只验签。为 Sip 助理语音输入和跟读写入四语用途说明。先签 Safari 扩展和 CLI，再签主程序。复验音频输入权限仅归主程序。
+macos_sign.py: Apple Silicon 随包签入 NeuTTS 运行库。 新构建签名后运行原生 CLI 验收。缓存只验签。为 Sip 助理语音输入和跟读写入四语用途说明。先签 Safari 扩展和 CLI，再签主程序。复验音频输入权限仅归主程序。
 release-macos.sh: 核对 NSH CLI 与原生库的精确版本。为本机安装和发布选用同版 Cargo 与 LLVM。用 rustc 独立编译 CLI 启动器。release.sh 在签名后按架构并行公证与制镜。任一步失败即停止该架构并清理失败镜像。等待全部架构通过后移交文件。
 release_api.py: 统一包名和只读查询。核对 AppImage 线上大小与校验原文。并发核对线上文件大小及清单、签名原文。
 desktop_release.py: 自动候选缺失原回执时禁止另行派发。统一三个平台的版本数据。本机与云端按同次 Linux 验收采集压缩包与独立 AppImage。本机以 GitHub 摘要复核原始 ZIP。按提交、版本和构建号派发并复用 CI 任务。Windows 检查时只临时下载。成功后复核任务次数和产物编号。仅将核验后的安装包与校验文件送入发布目录。
@@ -47,8 +49,8 @@ test-agent-shutdown.py: 验证外部 PATH 的程序不可见。收到模拟程�
 test-release-transfer.py: 拒绝来源、草稿和摘要不符的 Intel 镜像。模拟草稿上传。验证 AppImage 云端复验、上传顺序与旧草稿续传。覆盖远端半成品、目标变化、续传拒绝和清单顺序。
 test-appimage-release.py: 模拟 AppImage 候选、摘要、作业运行次数及线上响应。覆盖缓存损坏、链接替换与临时目录隔离。
 test-desktop-release.py: 拒绝错误的内置 Safari 标识或版本。核对候选版本写入前后的原生缓存键。核对 LLVM 缺失与已有动态库目录。核对 NSH 冷启动、混版锁修复和同版缓存复用。用 Bash 和模拟工具验证归档、公证、制镜与签名失败后停止移交。用微型 ZIP 和 tar.gz 验证候选包。用 NSBundle 逐语言读麦克风说明。拒绝 CLI 误签权限。覆盖临时包隔离、原生缓存损坏、公证失败、源码漂移、失败中断、缓存续跑与版本不符。
-test-sync-release.py: 检查 Homebrew 两种架构和工作流范围。检查仓库 README 只含一组 AppImage 标记。覆盖完整版、热更新、缺件与中英文 AppImage 校验。测试清单原文、线上大小、完整包、热更新、查询重试、分批上传、超时和新版本抢先发布。
-sync-release.py: --with-cask 同步 Sip 的 Homebrew 配方，复验双架构校验值。从完整正式版读取 AppImage。校验文件与安装包匹配时更新官网和 README。校验各平台 GitHub 产物。仅对短暂读取错误重试。SIP_WAIT_FOR_DESKTOP=1 时等齐安装包与校验文件。并发校验官网五个入口，再提交 README。
+test-sync-release.py: 验证官网清单、双语下载和 OTA 构建号。检查 Homebrew 两种架构和工作流范围。检查仓库 README 只含一组 AppImage 标记。覆盖完整版、热更新、缺件与中英文 AppImage 校验。测试清单原文、线上大小、完整包、热更新、查询重试、分批上传、超时和新版本抢先发布。
+sync-release.py: 从 release.json 验证版本标签。核对双语直达下载。--with-cask 同步 Sip 的 Homebrew 配方，复验双架构校验值。从完整正式版读取 AppImage。校验文件与安装包匹配时更新官网和 README。校验各平台 GitHub 产物。仅对短暂读取错误重试。SIP_WAIT_FOR_DESKTOP=1 时等齐安装包与校验文件。并发校验官网五个入口，再提交 README。
 notarized_cache.py: 核对应用权限、签名摘要、归档和镜像。复验票据与镜像内应用后恢复双架构产物。
 manifest-cache.mjs: 全平台缓存复用前校验 Windows ZIP 与差分。复验 NSH 0.11.1 清单和热更新签名。比对代码、说明、归档与差分基准。只移交同一快照。
 release.sh: 先发 Mac 可指定本机登记的空草稿。向 CI 报告 Mac 完成和云端就绪。父进程确认后再签名。全平台候选收齐 Windows ZIP 后生成差分和签名清单。Safari 扩展变更仅允许整包更新。每个架构先移除旧启动程序，让 Cargo 核对版本。应用打包使用所选工具链的 LLVM。构建前对齐 NSH 依赖。--stage-ci 只预传。--from-ci 复验原文件后公开并同步渠道。清单支持简中、繁中、英文和日文说明。全平台正式发布附带已验证的 AppImage。向 Rust 构建传递目标应用版本。全平台模式并行构建三端。Mac 串行编译两种架构。由 macos_sign.py 统一签名。权限变化拦截 OTA。并行公证、制镜与生成差分。全部通过后移交清单。--prepare 只准备候选包。--resume-draft 仅续传原草稿。并发校验线上下载。演练用临时 nsh.json 核对目标版本。按暂存目录大小加 128 MiB 生成 HFS+ 镜像。双轨双频道发版脚本（`ota`/`app` × `stable`/`beta`）：`ota` 模式内置 `git diff` 原生层改动护栏（`--force-ota` 可覆写）；`app` 模式生成剥离本地符号 (`strip -x`)、Developer ID 签名并经 Apple notarization 公证装订的双架构应用与 DMG、zstd 差分补丁、多语言 `--notes-en`/`--notes-zh-tw`、签名 `latest.json(.sig)`，上传后自动执行线上 HTTP 200 与 `content-length` 逐字节验真，正式版完成后同步官网与 README。仅发布时执行。

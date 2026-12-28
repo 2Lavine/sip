@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on reqwest, roxmltree, base64, urlencoding, tokio, anyhow, dirs, serde
- * [OUTPUT]: 书籍流式传输与设备目录拒绝链接。听读域检查链接和下载上限。exports WebDavClient, LocalSyncClient, SyncTransport, DetectedCloudFolder, detect_cloud_folders, WebDavEntry, WebDavHead, WebDavTestResult
+ * [OUTPUT]: 限制检查回执为 4 KB。书籍流式传输与设备目录拒绝链接。听读域检查链接和下载上限。exports WebDavClient, LocalSyncClient, SyncTransport, DetectedCloudFolder, detect_cloud_folders, WebDavEntry, WebDavHead, WebDavTestResult
  * [POS]: Unified transport layer for ext/sip-native book cloud synchronization supporting both RFC 4918 WebDAV and zero-config local cloud drive folders (iCloud / Nutstore Desktop / OneDrive / Dropbox)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -631,6 +631,7 @@ impl WebDavClient {
 
         let builder = Client::builder()
             .user_agent("Sip-WebDAV/1.0 (macOS)")
+            .redirect(reqwest::redirect::Policy::none())
             .http1_only()
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(180))
@@ -950,6 +951,19 @@ impl WebDavClient {
             etag,
             content_length,
         }))
+    }
+
+    pub(super) async fn check_file(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        let url = self.build_url(path, false);
+        let mut response = self.send_with_retry(Method::GET, &url, &[], None).await?;
+        if matches!(response.status().as_u16(), 404 | 409) { return Ok(None) }
+        anyhow::ensure!(response.status().is_success(), "读取测试进度失败");
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            anyhow::ensure!(bytes.len() + chunk.len() <= 4096, "测试进度过大");
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(Some(bytes))
     }
 
     pub async fn get_bytes(&self, rel_path: &str) -> Result<Option<(Vec<u8>, Option<String>)>> {

@@ -179,7 +179,9 @@ ReadingProgress.tsx: 返回原段短暂标记视口锚点。连续滚动共用�
 ReadingProgressSettings.tsx: 选择进度样式。Mac 与 Windows 试读区共用正文滚轮偏好。独立样文支持手动滚动与演示。可选 `borderedTop` 控制外部分割线。
 BookLookupSettings.tsx: 读写电子书浮卡偏好。分开设置双击动作、选文翻译与目标语言。
 SettingsReadingPanel.tsx: 嵌入 BookLookupSettings。Settings › 阅读与输出 panel，使用顶部四子标签（正文与布局 / 双语与翻译 / 音视频字幕 / 选文与导出）收敛阅读设置：双栏并排 `article-tabs` / `media-tabs`、独立 `阅读体验`（进度+计时器+后台预加载）、统一分段控件的双语与查词、集中管理的音视频字幕开关与 `SubtitleStyleEditor`、双列紧凑选文工具栏与拆分的金句海报/知识卡片（目录失焦/选中即存），注册锚点 reading-progress、article-tabs、media-tabs、prefetch、bilingual、subtitles、selection、poster；全局剪藏快捷键统一收归「快捷键」页。
-SettingsVoicePanel.tsx: 提供语音密钥入口。支持 DeepSeek 双音色、密钥切换与试听。允许关闭短句高亮。M5 试听由播放器应用倍速。系统音色优先显示当前选择与前十二项。Standalone Settings › 语音与朗读 panel with segmented sub-tabs for ASR (mutually exclusive local/cloud mode tabs + saved-key masking) and TTS (hydrated engine/voice/rate read-aloud settings with click-to-preview voice chips, sequence-token cancellation, and auto-save on ready engines).
+LocalVoiceModels.tsx: 首屏展示轻量模型与已下载项。展示下载进度和取消入口。
+NeuDownload.tsx: 设置与朗读弹窗共用下载进度。核验后保存声音，保留期间的新选择。
+SettingsVoicePanel.tsx: 切换本机模型时保存匹配的音色。下载或导入 NeuTTS 后启用。倍速交给播放器。 提供语音密钥入口。支持 DeepSeek 双音色、密钥切换与试听。允许关闭短句高亮。M5 试听由播放器应用倍速。系统音色优先显示当前选择与前十二项。Standalone Settings › 语音与朗读 panel with segmented sub-tabs for ASR (mutually exclusive local/cloud mode tabs + saved-key masking) and TTS (hydrated engine/voice/rate read-aloud settings with click-to-preview voice chips, sequence-token cancellation, and auto-save on ready engines).
 SettingsSocialPanel.tsx: Pinterest 提供登录、退出和公开订阅。公众号设置打开时每秒读取本机冷却状态，关闭即停。 Standalone Settings › 社交平台 workspace ([X] [微博] [即刻] [知乎] [公众号] [YouTube] [B 站] [更多平台], with feature-flagged [小红书] via `SHOW_XHS_UI_ENTRY`) uniting account connection, inline per-platform subscriptions, X Bookmarks, WeChat MP dual-track setup, and collapsed advanced options.
 SocialWechatTab.tsx: 公众号设置显示会话检测和直连冷却。到期恢复检测。保留极致了与自定义桥接设置。
 WechatCatalogPanel.tsx: Discover › 微信公众号 panel offering instant 0-cost local filtering over 375+ BestBlogs & curated free WeChat feeds, with explicit on-demand Dajiala direct-subscribe (~¥0.14) and account search (~¥4, 10m cache) shown only when configured.
@@ -213,7 +215,7 @@ SettingsView.tsx: Mac 与 Windows 可检索文章滚轮设置。按协议与云�
 SipShell.tsx: 按当前栏目分派翻屏键。首页空闲且无播放时允许猫提示。活动、图表、灯箱和登录宿主首次使用时挂载。剪贴板提示与浮层共用过渡。监听图标挑战。专注和弹窗期间延后提示。按灯箱当前页传入原帖。挂载学习助理与主动提醒。播放页专注时隐藏导航和节目列表。Esc 先收起画面。全局不展示本机工具升级提示。全局挂载视频下载窗口。书架接管本页查找与退出。承载侧栏与发现页的退订确认。发现页优先处理本地查找与清空。侧栏编辑优先响应 Esc。设置栏使用独立查找焦点。后退优先返回关联阅读、设置、预览和漫步。前进恢复栏目。统一分栏操作与命令面板。专注阅读不改列宽，切换频道时退出。重复按查找键可重新聚焦列表搜索。窄窗按需显示订阅侧栏。Esc 先关弹层，再收起侧栏或伴读栏。文章列表用 ⌘F 查找。弹窗接管最上层的操作提示。节目页用 ⌘F 搜索字幕，非编辑态支持 ⌘V 一键直读/预览剪贴板链接，并在窗口回到前台时展示无感剪贴板智能胶囊。裸单键快捷键严格按活跃视图作用域隔离（文章阅读 / 音视频 / 电子书 / 漫步 / 灯箱 / 动态卡片），知识本（含生词拼写）、书架、发现与设置页屏蔽文章/媒体单字母快捷键。全局挂载统一图片 `MediaLightbox`（Esc 最优先退出，支持 `←`/`→`/`H`/`L`/`Home`/`End` 翻页、`=`/`-`/`0` 缩放、`O` 在浏览器打开）。弹窗与全屏灯箱优先于播放器/列表快捷键。`T` 键在阅读与动态页循环切换双语对照模式。漫步视频进入全屏时保留原视图。提示不加装饰圆点。 直接进入阅读，测试窗口可注入海报渲染器。挂载词卡、工具设置、译文、分组管理与统一重命名移组弹窗（`SubscriptionActionDialog`）以及按需触发的全局 `SocialLoginDialog`。弹窗关闭后漫步页响应 `←`/`→`、`J`/`K` 与空格双向切换，阅读器可返回。提示避开翻阅按钮。Borderless desktop workspace shell.
 
 WatchFolders.tsx: 浏览并选择多个目录（支持递归扫描子文件夹）。SipShell 启动定时检查，手动扫描共用去重逻辑。
-WebDavSettings.tsx: 一键开启三端自动同步，按需展开分项。 云盘分项授权与单独口令备份模型密钥。快捷提示词需单独开启。独立授权三端阅读位置。显示听读授权、更新数和最近回执。全站多端云同步配置卡片与后台静默同步钩子（useWebDavSync），在设置与书架弹窗复用，支持「云盘文件夹（iCloud / OneDrive / 坚果云本地盘，免密码一键开启）」与「WebDAV（坚果云安全页直达 + 剪贴板填密）」，提供 7 项同步内容范围开关（电子书/订阅分组/播客视频节目/已读收藏/跨模态金句/生词本/AI 阅读记忆）、子文件夹扫描开关与浏览目录入口，已配置时默认收起表单只呈摘要。
+WebDavSettings.tsx: 默认显示自动同步和立即同步。展开后可验证设备互通。 云盘分项授权与单独口令备份模型密钥。快捷提示词需单独开启。独立授权三端阅读位置。显示听读授权、更新数和最近回执。全站多端云同步配置卡片与后台静默同步钩子（useWebDavSync），在设置与书架弹窗复用，支持「云盘文件夹（iCloud / OneDrive / 坚果云本地盘，免密码一键开启）」与「WebDAV（坚果云安全页直达 + 剪贴板填密）」，提供 7 项同步内容范围开关（电子书/订阅分组/播客视频节目/已读收藏/跨模态金句/生词本/AI 阅读记忆）、子文件夹扫描开关与浏览目录入口，已配置时默认收起表单只呈摘要。
 WebDavBrowserModal.tsx: 全局云端目录挑书弹窗，支持多级子文件夹钻取、本页筛选、单本「加入并阅读」与多选批量加入书架，兼容 WebDAV 与本机云盘文件夹。
 ArtControls.tsx: 卡片与海报共用字体、比例等控件。设置复用 ArtToggle 整行开关。SipSwitch 显示状态。
 
@@ -223,7 +225,7 @@ PlaybackControls.tsx: 主窗口和桌面字幕共用静音与速率。SeekBar �
 
 DeepReader.tsx: 当前句按偏好高亮。接入共享 `sipTts` 与 `TtsTransportBar`，支持按句拖动跳句、暂停态安全跳转、可搜索音色弹窗、最近 8 组历史、指纹持久化续播与自动跟随开关。
 TtsTransportBar.tsx: 倍速旁按需显示朗读语言菜单。窄栏折叠音色名与原句预览。播放和暂停时标出原句。零抖动统一朗读控制条，提供可搜索音色触发器、按句 `PanResponder` 进度滑块（拖动预览、松手跳转且保持暂停态）、常驻跟随/定位回读按钮与实时倍速切换，供电子书、文章与精读面板共用。
-TtsVoicePopover.tsx: 同一就绪状态下优先 DeepSeek 和豆包。macOS 支持打开朗读设置并刷新音色。与设置共用系统音色和加载状态。一站式可搜索朗读语音选择器弹窗（显式滚动高度防塌陷、左对齐锚点），按就绪态优先排列引擎芯片、标记当前朗读引擎、弹窗内直接切换模型与音色、一键直切引擎、未配 Key 引导、最近 8 组「引擎+模型+音色」历史（不含密钥、可清空）、macOS 本机音色加载、无损试听（试听中选音色自动恢复并续播）及全局持久化保存。
+TtsVoicePopover.tsx: 按已安装模型过滤本机音色和历史。支持安装 NeuTTS，展示已就绪的本机音色。 同一就绪状态下优先 DeepSeek 和豆包。macOS 支持打开朗读设置并刷新音色。与设置共用系统音色和加载状态。一站式可搜索朗读语音选择器弹窗（显式滚动高度防塌陷、左对齐锚点），按就绪态优先排列引擎芯片、标记当前朗读引擎、弹窗内直接切换模型与音色、一键直切引擎、未配 Key 引导、最近 8 组「引擎+模型+音色」历史（不含密钥、可清空）、macOS 本机音色加载、无损试听（试听中选音色自动恢复并续播）及全局持久化保存。
 
 StudyDialog.tsx: 字幕导出沿用字幕字体和英文偏好。按实际译文启用导出选项。标明缺译句。字幕 PDF 导出可在后台任务中定位。字幕修改交给 applyEpisodeStudyDetail 保留当前收藏。章节、字幕轨、补译、校准、校订、导出、下载和队列共用一个弹窗。修改带上字幕版本。
 SocialStreamView.tsx: 640 pt 居中纸感动态卡片速览视图。仅在聚合「全部动态」保留轻量「找博主」按钮，自动隐藏 `uid:...`/UUID 内部 ID 并修复时间戳隔点；支持按已订阅平台筛选、`SocialAvatar` 头像角标、长文 5 行收起、长引用 2 行收起、微博截断正文与引用按需点击拉取完整长文（`/social/weibo-hydrate`）、顶栏 `双语 | 中文 | 原文` 模式切换与 4 套排印样式、内嵌 `SocialVideoPlayer`、多外链展示、`MediaLightbox` 全屏多图灯箱、收金句、做海报、自定义 `SipTooltip` 与一键切回三栏精读。

@@ -74,10 +74,11 @@
     "addedBatch": "Import batch"
   },
   "syncV2": {
-    "enableAll": "Turn on automatic sync across devices",
-    "allOn": "Automatic sync across devices is on",
-    "allHint": "Choose the same private folder on iPhone and iPad. Sync books, subscriptions, notes, vocabulary, bookmarks, full clips, reading positions and excerpts, podcast progress, transcripts and study notes. Files are stored in plain text. Keys, chats and quick prompts require separate consent.",
-    "customize": "Customize what syncs",
+    "customOnly": "Enable selected content only",
+    "enableAll": "Enable and sync now",
+    "allOn": "Reading and listening sync is on",
+    "allHint": "Merge books, feeds, positions, excerpts, saved items, notes, vocabulary, clips, podcast progress, captions and studies in this private folder. Files are stored in plain text. Keys, conversations and prompts require separate permission.",
+    "customize": "Sync content and advanced settings",
     "transcripts": "Transcripts and translations",
     "clips": "Clipped articles",
     "ai": "AI models and prompts",
@@ -94,7 +95,24 @@
     "shared": "Cross-device backup",
     "restore": "Decrypt and restore",
     "restoring": "Restoring…",
-    "restored": "Added %{added} keys and skipped %{skipped} existing keys"
+    "restored": "Added %{added} keys and skipped %{skipped} existing keys",
+    "onceHint": "Merge selected data including books, feeds, progress and notes. Files are stored in plain text. Use a private folder.",
+    "running": "Syncing. The first sync can take a few minutes.",
+    "ready": "Connected. First sync has not finished.",
+    "resume": "Resume sync",
+    "verify": "Check device connection",
+    "result": "View result",
+    "abort": "End check",
+    "wait": "Sent 25% test progress. Run the same check in advanced settings on your phone within 15 minutes, then view the result here.",
+    "verified": "Received 75% from your phone. Two-way check passed and test files were removed.",
+    "cancelled": "Check ended and test files were removed.",
+    "checkFailed": "Check the connection, folder and write permissions, then try again.",
+    "choose": "Choose the same private folder as your phone",
+    "found": "Sip data found",
+    "create": "Create /Sip",
+    "target": "Selected",
+    "discover": "Find sync folders",
+    "connect": "Connect to folder"
   },
   "customApi": {
     "protocol": "API protocol",
@@ -146,6 +164,13 @@
     "auto": "Download updates in the background and install on exit",
     "detail": "Checks at startup and every 6 hours. Downloads a patch when available, or the full app if needed. Keep personal files outside the app folder.",
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
+  },
+  "release0510": {
+    "folder": "Find existing Sip folders on Nutstore and choose the one your other devices use.",
+    "controls": "Automatic sync and Sync now are together. Review what will be uploaded before the first sync.",
+    "receipt": "Reading positions sync first. See when another device receives them or test the connection with a sample position.",
+    "voice": "Download NeuTTS Mini 1 in one click on compatible devices. Wei is the default offline voice. Pause and resume downloads. Paired browser extensions share the desktop model. Mixed Chinese and English passages switch pronunciation by language, including abbreviations, numbers and percentages.",
+    "pokka": "Download Pokka Mini on desktop (about 143 MB). Switch automatically between Chinese and English or choose a Mandarin, US or UK voice. Other installed models stay visible."
   },
   "release059": {
     "assistant": "Ask for books, revisit related highlights, resume reading or download public-domain editions. Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
@@ -372,6 +397,28 @@
     "story_porcelain": "Five colors, one little cat fresh from the kiln.",
     "story_straw": "Three flavors, one perfect blend. Take a sip?",
     "story_blocks": "Seven pieces light up the S at night."
+  },
+  "offlineVoice": {
+    "hint": "Offline reading · Choose one model",
+    "more": "More",
+    "less": "Show less",
+    "download": "Download",
+    "cancel": "Cancel",
+    "auto": "Auto · Chinese and English",
+    "mandarin": "Mandarin · Female",
+    "usF": "US · Female",
+    "usM": "US · Male",
+    "ukF": "UK · Female"
+  },
+  "neu": {
+    "label": "NeuTTS Mini 1 · Recommended offline",
+    "import": "Import a .sipvoice file",
+    "failed": "Check the .sipvoice file",
+    "download": "Download and enable NeuTTS Mini 1 · 95 MB",
+    "pause": "Pause download",
+    "resume": "Resume and enable",
+    "verify": "Verifying and installing…",
+    "error": "Installation failed. Check your connection and free space, then retry."
   },
   "m5": {
     "label": "M5 offline",

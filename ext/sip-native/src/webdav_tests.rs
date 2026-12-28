@@ -1,6 +1,6 @@
 /**
  * [INPUT]: test_state 提供隔离数据库。同步测试共用 TEST_SYNC_LOCK，避免争用进程内同步标记。
- * [OUTPUT]: 接收移动书单和想读，排除微信关联。验证移动设备分组、原件下载、字幕和独立密钥备份。验证换目录时撤销书页和快捷提示词授权。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
+ * [OUTPUT]: 测试已接收回执和隔离检查清理。接收移动书单和想读，排除微信关联。验证移动设备分组、原件下载、字幕和独立密钥备份。验证换目录时撤销书页和快捷提示词授权。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
  * [POS]: Test module included under #[cfg(test)] in book_webdav.rs
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1663,6 +1663,11 @@ fn reader_point_webdav_pair() -> anyhow::Result<()> {
         state.rt.block_on(webdav_sync_now(state,false))?;
     }
     assert_eq!(crate::page_points::rpc(other.book_db.lock().conn(),&json!({"url":link}))?["point"]["quote"],"桥上有风。");
+    let acknowledged=mac.rt.block_on(webdav_sync_now(&mac,true))?;
+    assert!(acknowledged["report"]["summary"].as_str().unwrap().contains("另一台设备已接收本机阅读位置"));
+    crate::page_points::rpc(mac.book_db.lock().conn(),&json!({"url":link,"save":{"quote":"新的位置","before":"","after":"","stamp":123457,"fraction":0.72,"page":0}}))?;
+    let pending=mac.rt.block_on(webdav_sync_now(&mac,true))?;
+    assert!(pending["report"]["summary"].as_str().unwrap().contains("等待其他设备确认"));
     let mut scopes = load_config(&other.book_db.lock()).scopes;
     assert!(!scopes.transcripts && !scopes.clips && !scopes.ai_config);
     scopes.transcripts = true;
@@ -1959,4 +1964,34 @@ fn sync_v2_desktop_mobile_roundtrip_books_folders_transcripts_and_keys() {
     let restored = state.rt.block_on(crate::sync_v2::webdav_keys_restore(&state, &bundle_id, "my-strong-pass-123", false)).unwrap();
     assert_eq!(restored["added"], 1);
     assert_eq!(state.local_keys.lock().get("openai").map(String::as_str), Some("sk-desktop-test-999"));
+}
+
+
+#[test]
+fn webdav_check_isolated_reading_return_and_cleanup() -> anyhow::Result<()> {
+    let _serial=TEST_SYNC_LOCK.lock();
+    let dir=tempfile::tempdir()?;
+    let state=make_test_state(dir.path());
+    let (url,store)=state.rt.block_on(spawn_mock_webdav("alice","fixture"));
+    let config=json!({"mode":"webdav","url":url,"remoteDir":"/SipBooks","username":"alice","password":"fixture","verifyWrite":true});
+    state.rt.block_on(webdav_test_connection(&state,&config))?;
+    webdav_save_config(&state,&config)?;
+    assert!(state.rt.block_on(webdav_test_connection(&state,&json!({"url":"https://other.invalid/"}))).is_err());
+    assert!(webdav_save_config(&state,&json!({"username":"bob"})).is_err());
+    assert!(store.lock().files.is_empty());
+    let mut data=state.rt.block_on(check::run(&state,&json!({"action":"start"})))?;
+    data["action"]=json!("finish");
+    assert_eq!(state.rt.block_on(check::run(&state,&data))?["pending"],true);
+    let id=data["id"].as_str().unwrap();
+    let mut cloud=store.lock();
+    let (name,(bytes,_))=cloud.files.iter().next().unwrap();
+    let answer=sip_sync_core::roundtrip::advance(id,bytes,data["time"].as_u64().unwrap()).unwrap();
+    let reply=name.replace("sip-check-","sip-reply-");
+    cloud.files.insert(reply,(answer,"r1".into()));
+    drop(cloud);
+    let checked=state.rt.block_on(check::run(&state,&data))?;
+    assert_eq!(checked["received"],75);
+    assert_eq!(checked["cleaned"],true);
+    assert!(store.lock().files.is_empty());
+    Ok(())
 }
