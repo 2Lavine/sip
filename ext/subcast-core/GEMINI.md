@@ -1,6 +1,9 @@
 # ext/subcast-core/
 > L2 | Parent: ../../AGENTS.md
 
+src/local_tts.rs: 下载并核验模型。只有 MeloTTS 和 Kokoro 需要外部运行程序。
+src/pokka_mini.json: 固定官方精简包版本、文件长度与 SHA-256。
+src/pokka.rs: 合并同语种短句并截去重复尾音。复用 CPU 引擎并在空闲时释放。
 src/neutts_download.rs: 固定官网版本，分段续传。交给 neutts.rs 校验后原子安装。
 src/neutts.rs: 核验离线包，按语种与专名分段，串行生成 24 kHz WAV。
 Member list
@@ -9,7 +12,7 @@ src/timed_pages.rs: 订阅无字幕附件时查音频时间稿，再直读公开
 src/qiaomu.rs: 时间稿接口独立限时，出错时允许官网回退。
 examples/: 离线复用精读页解析规则，按音频摘要输出静态 JSON。
 src/m5.rs: Mac 专用子进程串行生成 WAV。空闲两分钟后回收。
-Cargo.toml: 通过 libloading 绑定 NeuTTS，reqwest 支持后台阻塞下载。 Independent core crate (`subcast-core` 0.3.3) vendored from SubCast commit `0622138` so Sip compiles standalone without external sibling repositories. 本机助手依赖内嵌 OAR 的 `local` 与 `text`。
+Cargo.toml: Pokka CPU 引擎固定到 1.0.8 的完整提交。通过 libloading 绑定 NeuTTS，reqwest 支持后台阻塞下载。 Independent core crate (`subcast-core` 0.3.3) vendored from SubCast commit `0622138` so Sip compiles standalone without external sibling repositories. 本机助手依赖内嵌 OAR 的 `local` 与 `text`。
 vendor/oar/: 向 Codex、Claude 与声明支持图片的 ACP 发送附件。内嵌本机客户端。Windows 把隐藏窗口与作业挂起标志一起传给 process-wrap。
 assets/logo.png: Bundled PNG watermark used by `src/render.rs` when rendering media cards.
 src/feeds.rs: 解析公开频道和节目。仅在解析失败后移除完整订阅尾部的网页。为文章源提供同一规则。

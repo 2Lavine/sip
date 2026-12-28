@@ -1,5 +1,5 @@
 //! [INPUT]: 已授权的插件传入媒体链接、单声道采样或短句。
-//! [OUTPUT]: 首推 NeuTTS。配对扩展共用固定下载源和安装进度。 返回本机模型、任务回执、时间轴或 WAV。听写不入库。
+//! [OUTPUT]: 把可用的 NeuTTS 列在首位。首推 NeuTTS。配对扩展共用固定下载源和安装进度。 返回本机模型、任务回执、时间轴或 WAV。听写不入库。
 //! [POS]: 网页转写复用媒体任务。短录音与朗读直连本机引擎。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Reply, SipState, StatusCode, json_reply};
@@ -75,7 +75,7 @@ fn install(state: &Arc<SipState>, id: &str) -> Result<Value> {
         subcast_core::neutts_download::start(&state.subcast.data)?;
         return Ok(json!({"ok":true}));
     }
-    let tts = matches!(id, "melo" | "kokoro");
+    let tts = local_tts::supported_model(id);
     ensure!(tts || asr::spec(id).is_some(), "请从模型列表选择");
     let list = catalog(state);
     let models = if tts {
@@ -100,51 +100,7 @@ fn install(state: &Arc<SipState>, id: &str) -> Result<Value> {
     if !tts {
         media::start_model_download(state.clone(), id.to_owned())?;
     } else {
-        let key = format!("local-tts:{id}");
-        let model = id.to_owned();
-        let bg = state.clone();
-        bg.update_task(
-            &key,
-            "model",
-            "downloading",
-            0.,
-            "正在下载朗读模型",
-            false,
-            None,
-        );
-        state.rt.spawn(async move {
-            let result = local_tts::install(
-                &bg.subcast.data,
-                &model,
-                Arc::new(AtomicBool::new(false)),
-                true,
-                |got, total| {
-                    let p = got as f64 / total.unwrap_or(1).max(1) as f64;
-                    bg.update_task(
-                        &key,
-                        "model",
-                        "downloading",
-                        p,
-                        "正在下载朗读模型",
-                        false,
-                        None,
-                    );
-                },
-            )
-            .await;
-            match result {
-                Ok(()) => bg.update_task(&key, "model", "done", 1., "朗读模型已安装", true, None),
-                Err(e) => bg.update_task(
-                    &key,
-                    "model",
-                    "error",
-                    0.,
-                    "朗读模型安装失败",
-                    true,
-                    Some(e.to_string()),
-                ),
-            }
-        });
+        media::start_tts_download(state, id)?;
     }
     Ok(json!({"ok":true}))
 }
@@ -223,7 +179,7 @@ async fn request(state: &Arc<SipState>, action: &str, v: &Value) -> Result<Value
             let _slot = AUDIO.try_acquire().context("语音引擎正忙，请稍后重试")?;
             let text = field("text");
             ensure!(
-                matches!(model, "neutts" | "melo" | "kokoro") && (1..=240).contains(&text.chars().count()),
+                (model == "neutts" || local_tts::supported_model(model)) && (1..=240).contains(&text.chars().count()),
                 "请检查朗读模型或短句长度"
             );
             let rate = v["rate"].as_f64().unwrap_or(1.).clamp(0.5, 2.);

@@ -1,9 +1,10 @@
 /**
  * [INPUT]: providerKeys 选择服务的密钥入口。desktopFiles 提供本机路径或文件操作文案。recognition 读取本机默认模型。SIP_ACCENT 提供品牌橙。SettingsSegmentedTabs 与 SettingsSecretField 提供子标签切换与已保存密钥安全态。depends on nsh primitives (AudioPlayer, cleanup, computed, effect, signal, Text, View), Input from "nsh/base", sipApi, appStore, ttsCatalog (TTS_VOICE_CATALOG, persistTtsProfile, ttsPreviewTextForVoice), Icons, SipArt (SipSpinner), SipButton, SipTooltip
  * [OUTPUT]: 下载或导入 NeuTTS 后启用。倍速交给播放器。 所有引擎共用朗读高亮偏好。 DeepSeek 和 M5 试听只在播放器应用倍速。exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
- * [POS]: Mounted as Settings › 语音与朗读 inside SettingsView
+ * [POS]: 本机模型选择与下载交给 LocalVoiceModels。Mounted as Settings › 语音与朗读 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { LocalVoiceModels } from "./LocalVoiceModels";
 import { NeuDownload } from "./NeuDownload";
 import { toFileUrl } from "../utils/desktopFiles";
 import { AudioPlayer, cleanup, computed, effect, openUrl, signal, Text, View } from "nsh";
@@ -21,7 +22,7 @@ import { SIP_ACCENT } from "../utils/tokens";
 import { t } from "../utils/i18n";
 import {
   speechHighlight, saveSpeechOption, loadSystemVoices, systemVoices, resolveActiveTtsProfile,
-  persistTtsProfile,
+  persistTtsProfile, localModels, localVoices, localVoiceFor,
   TTS_VOICE_CATALOG,
   ttsPreviewTextForVoice, ttsRecommendation, ttsVoiceId,
   type TtsVoiceOption,
@@ -493,7 +494,7 @@ export function SettingsAsrSection() {
 }
 
 export function SettingsTtsSection() {
-  const neuLabel = () => t("neu.label");
+  const localModel = signal("");
   const m5Label = () => t("m5.label");
   const sub = computed(() => (unifiedSettings()?.subcast ?? {}) as Record<string, unknown>);
   const selectedEngine = signal<string>("edge");
@@ -519,6 +520,7 @@ export function SettingsTtsSection() {
     const engine = profile.engine === "macos" ? "system" : profile.engine;
     selectedEngine.set(engine);
     selectedVoice.set(profile.voice);
+    if (engine === "local") localModel.set(profile.model ?? "");
     if (engine === "system") loadSystemVoices();
     if (typeof s.ttsRate === "number" && s.ttsRate > 0) {
       ttsRate.set(s.ttsRate);
@@ -555,7 +557,8 @@ export function SettingsTtsSection() {
     unifiedSettings()?.ttsPresets?.find((t) => t.id === selectedEngine())
   );
 
-  const rankedPresets = computed(() => [...(unifiedSettings()?.ttsPresets ?? [])]
+  const rankedPresets = computed(() => (unifiedSettings()?.ttsPresets ?? [])
+    .filter(p => p.id !== "local" && p.id !== "neutts")
     .sort((a, b) => ttsRecommendation(a.id) - ttsRecommendation(b.id)));
   const keyHint = () => {
     const source = activePreset()?.keySource;
@@ -578,6 +581,7 @@ export function SettingsTtsSection() {
       if (selected && !top.includes(selected)) top.unshift(selected);
       return top.map((voice) => ({ id: voice.id, label: `${voice.name} · ${voice.lang}` }));
     }
+    if (selectedEngine() === "local") return localVoices(localModel());
     const cat = activeCatalog();
     if (cat && cat.voices.length > 0) return cat.voices;
     const def = activePreset()?.voice;
@@ -591,6 +595,19 @@ export function SettingsTtsSection() {
       unifiedSettings.set(result);
       pickEngine("neutts");
     } catch { notify(t("neu.failed"), "error"); }
+  }
+
+  function selectLocal(id: string) {
+    if (id === "neutts") { pickEngine(id); return; }
+    stopPreview();
+    const saved = (sub().ttsServices as Record<string, { voice?: string }> | undefined)?.local;
+    const voice = localVoiceFor(id, saved?.voice);
+    localModel.set(id);
+    selectedEngine.set("local");
+    selectedVoice.set(voice);
+    ttsKeyInput.set("");
+    editingTtsKey.set(false);
+    void autoSaveTts("local", voice, ttsRate());
   }
 
   function pickEngine(id: string) {
@@ -620,7 +637,7 @@ export function SettingsTtsSection() {
           engine,
           voice: voice.trim() || p.voice,
           protocol: p.protocol,
-          model: p.model,
+          model: engine === "local" ? localModel() : p.model,
           baseUrl: p.baseUrl,
           resource: p.resource ?? undefined,
         },
@@ -655,6 +672,7 @@ export function SettingsTtsSection() {
           ...prevServices,
           [id]: {
             ...(prevServices[id] ?? {}),
+            ...(id === "local" ? { model: localModel() } : {}),
             voice: selectedVoice().trim(),
             ...(id === "deepseek" && (useSharedKey !== undefined || ttsKeyInput().trim())
               ? { useSharedKey: useSharedKey ?? false } : {}),
@@ -685,7 +703,7 @@ export function SettingsTtsSection() {
     const p = activePreset();
     const targetVoice = voiceId.trim() || p?.voice || "";
     const rate = rateOverride ?? ttsRate();
-    const localRate = engine === "neutts" || engine === "m5" || engine === "deepseek";
+    const localRate = (engine === "local" && localModel() === "pokka") || engine === "neutts" || engine === "m5" || engine === "deepseek";
     previewTargetVoice.set(targetVoice);
     previewBusy.set(true);
     try {
@@ -693,7 +711,7 @@ export function SettingsTtsSection() {
         engine,
         protocol: p?.protocol,
         voice: targetVoice,
-        model: p?.model,
+        model: engine === "local" ? localModel() : p?.model,
         baseUrl: p?.baseUrl,
         resource: p?.resource ?? undefined,
         rate: localRate ? 1 : rate,
@@ -798,6 +816,10 @@ export function SettingsTtsSection() {
           ttsKeyInput.set("");
           editingTtsKey.set(false);
         }} />
+        <If when={!!unifiedSettings()?.localTts?.supported || !!unifiedSettings()?.ttsPresets.some(p => p.id === "neutts")}>
+          <LocalVoiceModels current={() => selectedEngine() === "local" ? localModel() : selectedEngine()}
+            select={selectLocal} />
+        </If>
         {/* Engine Chips */}
         <View class="flex-row flex-wrap gap-1.5">
           <Each of={rankedPresets()}>
@@ -822,7 +844,7 @@ export function SettingsTtsSection() {
                         : "text-[12px] text-muted-foreground"
                     }
                   >
-                    {t().id === "neutts" ? neuLabel() : t().id === "m5" ? m5Label() : t().name}
+                    {t().id === "m5" ? m5Label() : t().name}
                   </Text>
                   <If when={t().id !== "m5" && (!t().needsKey || t().hasKey)}>
                     <Ico
@@ -842,7 +864,7 @@ export function SettingsTtsSection() {
           <View class="flex-row items-center justify-between gap-2">
             <View class="flex-row items-center gap-1.5 flex-1">
               <Text class="text-[12px] font-semibold text-muted-foreground">
-                音色与语速（{activePreset()?.name ?? selectedEngine()}）
+                音色与语速（{selectedEngine() === "local" ? localModels().find(m => m.id === localModel())?.label : activePreset()?.name ?? selectedEngine()}）
               </Text>
               <Text class="text-[11px] text-muted-foreground/80">
                 {engineReady() ? "· 点击音色即可试听" : "· 配置密钥后点击音色可试听"}
@@ -933,7 +955,7 @@ export function SettingsTtsSection() {
           </If>
 
           <View class="flex-row items-center gap-3">
-            <If when={selectedEngine() !== "neutts" && selectedEngine() !== "m5" && selectedEngine() !== "deepseek"}>
+            <If when={selectedEngine() !== "local" && selectedEngine() !== "neutts" && selectedEngine() !== "m5" && selectedEngine() !== "deepseek"}>
               <View class="flex-1 gap-1">
                 <Text class="text-[11px] text-muted-foreground">自定义音色 ID</Text>
                 <View class="rounded-lg border border-border bg-card px-3 py-1.5">

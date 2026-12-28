@@ -169,8 +169,8 @@
     "folder": "Find existing Sip folders on Nutstore and choose the one your other devices use.",
     "controls": "Automatic sync and Sync now are together. Review what will be uploaded before the first sync.",
     "receipt": "Reading positions sync first. See when another device receives them or test the connection with a sample position.",
-    "voice": "Download NeuTTS Mini 1 in one click on compatible devices. Wei is the default offline voice. Pause and resume downloads. Paired browser extensions share the desktop model.",
-    "mixed": "Mixed Chinese and English passages switch pronunciation by language, including abbreviations, numbers and percentages."
+    "voice": "Download NeuTTS Mini 1 in one click on compatible devices. Wei is the default offline voice. Pause and resume downloads. Paired browser extensions share the desktop model. Mixed Chinese and English passages switch pronunciation by language, including abbreviations, numbers and percentages.",
+    "pokka": "Download Pokka Mini on desktop (about 143 MB). Switch automatically between Chinese and English or choose a Mandarin, US or UK voice. Other installed models stay visible."
   },
   "release059": {
     "assistant": "Ask for books, revisit related highlights, resume reading or download public-domain editions. Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
@@ -397,6 +397,18 @@
     "story_porcelain": "Five colors, one little cat fresh from the kiln.",
     "story_straw": "Three flavors, one perfect blend. Take a sip?",
     "story_blocks": "Seven pieces light up the S at night."
+  },
+  "offlineVoice": {
+    "hint": "Offline reading · Choose one model",
+    "more": "More",
+    "less": "Show less",
+    "download": "Download",
+    "cancel": "Cancel",
+    "auto": "Auto · Chinese and English",
+    "mandarin": "Mandarin · Female",
+    "usF": "US · Female",
+    "usM": "US · Male",
+    "ukF": "UK · Female"
   },
   "neu": {
     "label": "NeuTTS Mini 1 · Recommended offline",

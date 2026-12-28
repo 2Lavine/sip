@@ -1,5 +1,5 @@
 # [INPUT]: Rust 2024 与本机语音运行库。
-# [OUTPUT]: 通过 libloading 绑定 NeuTTS，后台线程使用 reqwest 下载。
+# [OUTPUT]: 固定 Pokka CPU 推理依赖。通过 libloading 绑定 NeuTTS，后台线程使用 reqwest 下载。
 # [POS]: 仅加载应用运行库。模型数据独立校验。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 [package]
@@ -11,6 +11,7 @@ authors = ["Qiaomu"]
 edition = "2024"
 
 [dependencies]
+pokka-core = { git = "https://github.com/bgub/pokka.git", rev = "8d1840109ff64c155fb13db591c2fbba710257be" }
 libloading = "0.8.9"
 oar = { path = "vendor/oar", default-features = false, features = ["local"] }
 parking_lot = "0.12"
