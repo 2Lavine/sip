@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ttsCatalog 提供本机音色、模型选项和共享加载状态。sipTts 立即试听并应用选择。
- * [OUTPUT]: 已安装 M5 时将其置顶。macOS 支持打开朗读设置并刷新音色。TtsVoicePopover 只列出本机可用的系统音色。云端引擎沿用各自的模型与音色。
+ * [OUTPUT]: 同等就绪状态下优先列出 DeepSeek、豆包。macOS 支持打开朗读设置并刷新音色。TtsVoicePopover 只列出本机可用的系统音色。云端引擎沿用各自的模型与音色。
  * [POS]: Reusable voice & model picker popup anchored to TtsTransportBar across BookReaderWorkspace, ArticleReader, and DeepReader
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,7 +16,7 @@ import {
   formatTtsVoiceLabel,
   getRecentTtsChoices,
   getTtsModelOptions,
-  isTtsEngineReady,
+  isTtsEngineReady, ttsRecommendation, ttsVoiceId,
   persistRecentTtsChoices,
   persistTtsProfile,
   resolveActiveTtsProfile,
@@ -67,7 +67,7 @@ function defaultVoiceForEngine(engine: string): string {
   const services = (sub.ttsServices as Record<string, Record<string, unknown>> | undefined) ?? {};
   const svc = services[engine] ?? (engine === "macos" ? services.system : undefined) ?? {};
   const fromSvc = typeof svc.voice === "string" ? svc.voice.trim() : "";
-  if (fromSvc) return fromSvc;
+  if (fromSvc) return ttsVoiceId(engine, fromSvc);
   const preset = findTtsPreset(engine);
   if (preset?.voice) return preset.voice;
   if (engine === SYSTEM_TTS_ENGINE) return systemVoices()[0]?.id || "";
@@ -146,10 +146,8 @@ export function TtsVoicePopover(props: {
         ready,
       };
     });
-    // Ready engines first so usable options are immediately reachable
-    const readyItems = items.filter((item) => item.ready);
-    const unconfiguredItems = items.filter((item) => !item.ready);
-    return [...readyItems, ...unconfiguredItems];
+    return items.sort((a, b) => Number(b.ready) - Number(a.ready)
+      || ttsRecommendation(a.id) - ttsRecommendation(b.id));
   });
 
   const showMacVoiceGuide = computed(() => {
@@ -201,6 +199,7 @@ export function TtsVoicePopover(props: {
     }
     const cat = TTS_VOICE_CATALOG[eng];
     const base = cat ? [...cat.voices] : [];
+    if (eng === "deepseek") return base;
     const preset = findTtsPreset(eng);
     if (preset?.voice && !base.some((v) => v.id === preset.voice)) {
       base.unshift({ id: preset.voice, label: `默认音色（${preset.voice}）` });

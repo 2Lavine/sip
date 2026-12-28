@@ -97,7 +97,25 @@
     "restoring": "還原中…",
     "restored": "已補入 %{added} 個金鑰，略過 %{skipped} 個已有項"
   },
+  "customApi": {
+    "protocol": "介面協定",
+    "messages": "支援根網址、/v1 或完整的 /v1/messages。金鑰使用 x-api-key。",
+    "chat": "填寫以 /v1 結尾的網址或完整的 /chat/completions 網址。",
+    "invalid": "請填寫有效的介面網址。",
+    "newKey": "請為新服務網址重新填寫金鑰。"
+  },
   "speech": {
+    "recommend": "雲端首選 DeepSeek，其次豆包",
+    "modelKey": "沿用模型金鑰",
+    "asrKey": "沿用轉錄金鑰",
+    "dedicated": "正在使用朗讀專用金鑰",
+    "needKey": "請先設定朗讀金鑰",
+    "getKey": "取得 API Key",
+    "setup": "設定說明",
+    "reuse": "沿用現有金鑰",
+    "useDedicated": "使用專用金鑰",
+    "placeholder": "填寫朗讀專用 API Key",
+    "news": "DeepSeek 朗讀可選 Stella 或 Tide，可沿用模型、轉錄金鑰或單獨設定。自訂模型可選 Anthropic Messages。",
     "highlight": "朗讀時標示目前短句",
     "orig": "讀原文",
     "zh": "讀中文",
@@ -356,7 +374,7 @@
     "story_blocks": "七塊拼齊，夜色裡的 S 亮了。"
   },
   "m5": {
-    "label": "M5 離線朗讀 · 推薦",
+    "label": "M5 離線朗讀",
     "yun": "明川 · 資訊男聲",
     "night": "懷安 · 夜讀男聲",
     "yuan": "知夏 · 故事女聲",

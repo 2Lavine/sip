@@ -1,13 +1,14 @@
 /**
  * [INPUT]: depends on expect, test from "nsh/test", ttsText, and ttsCatalog
- * [OUTPUT]: 验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
+ * [OUTPUT]: 核对 DeepSeek 复用、音色、开通链接和推荐顺序。验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
  * [POS]: Automated regression suite guarding Sip's unified read-aloud TTS architecture
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { asrKeyUrl, modelKeyUrl } from "../src/utils/providerKeys";
 import { speechPlan, speechCut } from "../src/utils/speechPlan"
 import { expect, open, test } from "nsh/test";
 import {
-  cleanTtsChoice,
+  cleanTtsChoice, ttsRecommendation, ttsVoiceId,
   formatTtsVoiceLabel,
   normalizeRecentChoices,
   prependRecentChoice,
@@ -212,4 +213,50 @@ test("双语按段号匹配重复原文，缺译文不向语音服务发送原�
   expect(zh.rows.map(r=>r.text).join("")).toBe("你好。再见。你好。再见。");
   expect(articleSpeechBlocks(blocks,{},false,"m5").rows.map(r=>r.text)).toEqual(blocks.map(b=>b.plainText));
   expect(splitSpeechSentences("价格1,299元，增长12.5%。",chunkingForEngine("m5"))).toEqual(["价格1,299元，","增长12.5%。"]);
+});
+
+test("云端推荐顺序、配置入口和 DeepSeek 音色", async () => {
+  expect(["m5", "doubao", "edge", "deepseek"].sort((a,b) => ttsRecommendation(a) - ttsRecommendation(b)))
+    .toEqual(["deepseek", "doubao", "m5", "edge"]);
+  for (const id of ["deepseek", "doubao", "mimo", "openai", "qwen", "siliconflow", "minimax", "elevenlabs"]) {
+    expect(TTS_VOICE_CATALOG[id].keyUrl?.startsWith("https://")).toBe(true);
+    expect(TTS_VOICE_CATALOG[id].docsUrl?.startsWith("https://")).toBe(true);
+  }
+  const official = "https://api.deepseek.com/v1";
+  expect(modelKeyUrl("deepseek", official, official)).toBe(TTS_VOICE_CATALOG.deepseek.keyUrl);
+  expect(modelKeyUrl("deepseek", "https://relay.example/v1", official)).toBe(undefined);
+  expect(asrKeyUrl("doubao")).toBe(TTS_VOICE_CATALOG.doubao.keyUrl);
+  expect(ttsVoiceId("deepseek", "Tide")).toBe("tide");
+  expect(ttsVoiceId("deepseek", "zh-CN-YunxiNeural")).toBe("stella");
+  expect(TTS_VOICE_CATALOG.deepseek.voices.map(v => v.id)).toEqual(["stella","tide"]);
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.press("id:tts-engine-deepseek");
+  await app.waitFor("text:复用转写密钥");
+  await app.waitFor("id:tts-get-key");
+  await app.waitFor("id:tts-docs");
+  await app.press("id:tts-switch-key");
+  await app.waitFor("text:正在使用朗读专用密钥");
+  await app.press("id:tts-switch-key");
+  await app.waitFor("text:复用转写密钥");
+  expect(app.shows("text:自定义音色 ID")).toBe(false);
+  for (const id of ["tide", "stella"]) {
+    await app.press("id:tts-voice-chip-" + id);
+    await app.waitFor("text:preview:deepseek/" + id);
+    await app.waitFor("text:saved:deepseek/" + id);
+  }
+});
+
+test("自定义协议切换驱动模型目录、连接测试与保存回读", async () => {
+  using app = await open("./CustomProvider.tsx", { locale: "zh-CN", height: 2900 });
+  await app.press("id:ai-provider-custom");
+  await app.press("id:settings-tab-anthropic");
+  await app.press("text:拉取模型列表");
+  await app.waitFor("text:catalog:anthropic");
+  await app.press("id:ai-test-provider");
+  await app.waitFor("text:test:anthropic");
+  await app.waitFor("text:saved:anthropic");
+  await app.press("id:settings-tab-openai");
+  await app.press("id:ai-test-provider");
+  await app.waitFor("text:test:openai");
+  await app.waitFor("text:saved:openai");
 });

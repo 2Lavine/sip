@@ -97,7 +97,25 @@
     "restoring": "Restoring…",
     "restored": "Added %{added} keys and skipped %{skipped} existing keys"
   },
+  "customApi": {
+    "protocol": "API protocol",
+    "messages": "Enter the root URL, /v1 or the full /v1/messages endpoint. Authentication uses x-api-key.",
+    "chat": "Enter a URL ending in /v1 or the full /chat/completions endpoint.",
+    "invalid": "Enter a valid endpoint URL.",
+    "newKey": "Enter a key for the new service URL."
+  },
   "speech": {
+    "recommend": "Cloud picks · DeepSeek, then Doubao",
+    "modelKey": "Using model key",
+    "asrKey": "Using transcription key",
+    "dedicated": "Using a dedicated speech key",
+    "needKey": "Set up a speech key",
+    "getKey": "Get API key",
+    "setup": "Setup guide",
+    "reuse": "Reuse existing key",
+    "useDedicated": "Use dedicated key",
+    "placeholder": "Dedicated speech API key",
+    "news": "DeepSeek reads with Stella or Tide using a model, transcription or dedicated key. Custom models now offer Anthropic Messages.",
     "highlight": "Highlight sentences while reading aloud",
     "orig": "Read original",
     "zh": "Read Chinese",
@@ -356,7 +374,7 @@
     "story_blocks": "Seven pieces light up the S at night."
   },
   "m5": {
-    "label": "M5 offline · Recommended",
+    "label": "M5 offline",
     "yun": "明川 · News, male",
     "night": "怀安 · Night reading, male",
     "yuan": "知夏 · Stories, female",

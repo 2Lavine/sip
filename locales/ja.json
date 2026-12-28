@@ -97,7 +97,25 @@
     "restoring": "復元中…",
     "restored": "%{added} 件を追加し、既存の %{skipped} 件をスキップしました"
   },
+  "customApi": {
+    "protocol": "API プロトコル",
+    "messages": "ルート URL、/v1、または /v1/messages の完全な URL を入力します。認証には x-api-key を使います。",
+    "chat": "/v1 で終わる URL または /chat/completions の完全な URL を入力します。",
+    "invalid": "有効な URL を入力してください。",
+    "newKey": "新しいサービスのキーを入力してください。"
+  },
   "speech": {
+    "recommend": "クラウドは DeepSeek、次に豆包がおすすめ",
+    "modelKey": "モデルのキーを使用中",
+    "asrKey": "文字起こしのキーを使用中",
+    "dedicated": "読み上げ専用キーを使用中",
+    "needKey": "読み上げのキーを設定してください",
+    "getKey": "API キーを取得",
+    "setup": "設定ガイド",
+    "reuse": "既存のキーを使用",
+    "useDedicated": "専用キーを使用",
+    "placeholder": "読み上げ専用 API キー",
+    "news": "DeepSeek は Stella と Tide に対応。モデルや文字起こしのキーを共用でき、専用キーも設定できます。カスタムモデルで Anthropic Messages を選べます。",
     "highlight": "読み上げ中の短文を強調",
     "orig": "原文を読む",
     "zh": "中国語で読む",
@@ -356,7 +374,7 @@
     "story_blocks": "7 ピースが揃い、夜の S が光りました。"
   },
   "m5": {
-    "label": "M5 オフライン · おすすめ",
+    "label": "M5 オフライン",
     "yun": "明川 · ニュース（男性）",
     "night": "怀安 · 夜の読書（男性）",
     "yuan": "知夏 · 物語（女性）",

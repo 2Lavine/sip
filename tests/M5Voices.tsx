@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 合成的 Mac 设置数据和五音色测试包目录。
+ * [INPUT]: 以 DeepSeek 转写密钥模拟云端就绪。合成的 Mac 设置数据和五音色测试包目录。
  * [OUTPUT]: 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
  * [POS]: TtsUnified 直接挂载真实设置面板。不读用户偏好，不产生声音。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -23,9 +23,20 @@ const data: UnifiedSettings = {
     group: id === "m5" ? "local" : "cloud", baseUrl: "", model: "", needsKey: false, hasKey: false,
   })),
 };
+data.ttsPresets.push({
+  id: "deepseek", name: "DeepSeek", protocol: "deepseek", group: "cloud",
+  baseUrl: "https://api.deepseek.com", model: "", voice: "stella",
+  needsKey: true, hasKey: true, keySource: "asr", hasSharedKey: true, hasDedicatedKey: true,
+});
 unifiedSettings.set(data);
 const preview = signal("");
-sipApi.saveSettings = async patch => ({ ...data, ...patch });
+sipApi.saveSettings = async patch => {
+  const services = patch.subcast?.ttsServices as { deepseek?: { useSharedKey?: boolean } } | undefined;
+  const shared = services?.deepseek?.useSharedKey;
+  const ttsPresets = data.ttsPresets.map(item => item.id !== "deepseek" || shared === undefined
+    ? item : { ...item, keySource: shared ? "asr" as const : "tts" as const });
+  return { ...data, ...patch, ttsPresets };
+};
 sipApi.ttsPreview = async req => {
   preview.set(req.engine + "/" + req.voice);
   return new Promise<never>(() => {});

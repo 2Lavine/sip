@@ -1,9 +1,10 @@
 /**
- * [INPUT]: SIP_ACCENT 提供品牌橙。SettingsAiAgents 管理本机 CLI Agent 并发与模型档位。SettingsAiScenarios 提供多场景模型分配。normalizeModelId 归一化模型 ID。depends on nsh primitives, Input from "nsh/base", sipApi, appStore, Icons, SipButton, ProviderModelCatalog
- * [OUTPUT]: exports SettingsAiPanel full SubCast-grade AI Models, Cloud/Local Providers, Scenario Routing & Automation preferences panel
+ * [INPUT]: providerKeys 选择服务的密钥入口。SIP_ACCENT 提供品牌橙。SettingsAiAgents 管理本机 CLI Agent 并发与模型档位。SettingsAiScenarios 提供多场景模型分配。normalizeModelId 归一化模型 ID。depends on nsh primitives, Input from "nsh/base", sipApi, appStore, Icons, SipButton, ProviderModelCatalog
+ * [OUTPUT]: 自定义模型按所选协议拉取、保存和测试。exports SettingsAiPanel full SubCast-grade AI Models, Cloud/Local Providers, Scenario Routing & Automation preferences panel
  * [POS]: AI section inside the standalone SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { modelKeyUrl } from "../utils/providerKeys";
 import { SIP_ACCENT } from "../utils/tokens";
 import { t } from "../utils/i18n";
 import { computed, effect, signal, Text, View, type ViewRef } from "nsh";
@@ -49,6 +50,7 @@ export function SettingsAiPanel() {
   const apiKeyInput = signal("");
   const editingApiKey = signal(false);
   const customBaseUrl = signal("");
+  const customProtocol = signal("openai");
   const customModel = signal("");
   const customEffort = signal("");
   const savingMode = signal<"none" | "save" | "default" | "deepseek">("none");
@@ -242,6 +244,7 @@ export function SettingsAiPanel() {
     const p = unifiedSettings()?.providers?.find((x) => x.id === id);
     const savedProvs = (sub().providers as Record<string, Record<string, unknown>> | undefined) ?? {};
     const saved = savedProvs[id] ?? {};
+    customProtocol.set((saved.protocol || p?.protocol) === "anthropic" ? "anthropic" : "openai");
     customBaseUrl.set(
       (typeof saved.baseUrl === "string" && saved.baseUrl) || p?.baseUrl || ""
     );
@@ -259,6 +262,13 @@ export function SettingsAiPanel() {
       const prevProvs =
         ((u.subcast.providers as Record<string, Record<string, unknown>>) ?? {});
       const prevOne = prevProvs[pid] ?? {};
+      if (pid === "custom") {
+        const base = new URL(customBaseUrl().trim());
+        if (base.username || base.password || base.search || base.hash || !["https:", "http:"].includes(base.protocol))
+          throw new Error(t("customApi.invalid"));
+        if (activeProv()?.hasKey && !apiKeyInput().trim() && base.origin !== new URL(activeProv()!.baseUrl).origin)
+          throw new Error(t("customApi.newKey"));
+      }
       const chosenModel = normalizeModelId(pid, customModel().trim() || activeProv()?.model || "");
       const prevModelsRaw = Array.isArray(prevOne.models)
         ? (prevOne.models as unknown[]).filter((x): x is string => typeof x === "string" && x.trim().length > 0)
@@ -275,6 +285,7 @@ export function SettingsAiPanel() {
           [pid]: {
             ...prevOne,
             id: pid,
+            ...(pid === "custom" ? { protocol: customProtocol() } : {}),
             baseUrl: customBaseUrl().trim() || activeProv()?.baseUrl || "",
             model: chosenModel,
             effort: activeModelEfforts().includes(customEffort()) ? customEffort() : "",
@@ -304,6 +315,7 @@ export function SettingsAiPanel() {
           ? `已保存并设为默认（${activeProv()?.name ?? pid}）`
           : `已保存 ${activeProv()?.name ?? pid} 配置`
       );
+      return true;
     } catch (e) {
       notify(`保存失败：${String(e)}`, "error");
     } finally {
@@ -327,7 +339,7 @@ export function SettingsAiPanel() {
         [pid]: {
           ...prevOne,
           id: pid,
-          baseUrl: customBaseUrl().trim() || activeProv()?.baseUrl || "",
+          ...(pid === "custom" ? {} : { baseUrl: customBaseUrl().trim() || activeProv()?.baseUrl || "" }),
           model: nextModelVal,
           models: deduped,
         },
@@ -397,9 +409,9 @@ export function SettingsAiPanel() {
     testingId.set(providerId);
     cloudTestResult.set(null);
     try {
-      // Save pending key before testing if user typed one
-      if (providerId === selectedProvider() && apiKeyInput().trim()) {
-        await saveProvider(false);
+      // 连接测试读取原生已存配置。切换协议时也要先保存。
+      if (providerId === selectedProvider() && (providerId === "custom" || apiKeyInput().trim())) {
+        if (!await saveProvider(false) || providerId !== selectedProvider()) return;
       }
       const res = await sipApi.testLlm(providerId, model);
       const outcome = {
@@ -507,6 +519,7 @@ export function SettingsAiPanel() {
                   const active = () => selectedProvider() === p().id;
                   return (
                     <View
+                      testID={`ai-provider-${p().id}`}
                       onPress={() => selectProv(p().id)}
                       role="button"
                       style={{ cursor: "pointer" }}
@@ -657,9 +670,18 @@ export function SettingsAiPanel() {
 
               <If when={selectedProvider() !== "chatgpt" || Boolean(activeProv()?.hasKey)}>
                 <View class="gap-3">
+                  <If when={selectedProvider() === "custom"}>
+                    <View class="gap-1.5">
+                      <Text class="text-[12px] text-foreground">{t("customApi.protocol")}</Text>
+                      <SettingsSegmentedTabs tabs={[{ id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }]}
+                        value={customProtocol} onChange={id => { customProtocol.set(id); cloudTestResult.set(null); }} />
+                      <Text class="text-[11px] text-muted-foreground">{customProtocol() === "anthropic" ? t("customApi.messages") : t("customApi.chat")}</Text>
+                    </View>
+                  </If>
                   <If when={activeProv()?.needsKey !== false && selectedProvider() !== "chatgpt"}>
                     <SettingsSecretField
                       testID="ai-provider-api-key"
+                      keyUrl={() => modelKeyUrl(selectedProvider(), customBaseUrl(), activeProv()?.officialBaseUrl)}
                       label="API Key"
                       hasSavedKey={() => Boolean(activeProv()?.hasKey)}
                       editing={() => editingApiKey()}
@@ -678,6 +700,7 @@ export function SettingsAiPanel() {
                         </Text>
                         <View class="rounded-lg border border-border bg-card px-3 py-1.5">
                           <Input
+                            testID="ai-provider-url"
                             value={customBaseUrl()}
                             placeholder={activeProv()?.baseUrl || "https://.../v1"}
                             onChange={(e) => customBaseUrl.set(e.value)}
@@ -692,6 +715,7 @@ export function SettingsAiPanel() {
                       </Text>
                       <View class="rounded-lg border border-border bg-card px-3 py-1.5">
                         <Input
+                          testID="ai-provider-model"
                           value={customModel()}
                           placeholder={activeProv()?.model || "如 deepseek-chat"}
                           onChange={(e) => customModel.set(e.value)}
@@ -706,6 +730,7 @@ export function SettingsAiPanel() {
                     providerId={() => selectedProvider()}
                     providerName={() => activeProv()?.name ?? selectedProvider()}
                     baseUrl={() => customBaseUrl()}
+                    protocol={() => selectedProvider() === "custom" ? customProtocol() : undefined}
                     apiKeyDraft={() => apiKeyInput()}
                     selectedModel={() => customModel()}
                     savedModels={() => activeProv()?.models ?? []}
@@ -755,6 +780,7 @@ export function SettingsAiPanel() {
 
                   <View class="flex-row items-center justify-between pt-1">
                     <SipButton
+                      testID="ai-test-provider"
                       label="测试连接"
                       loadingLabel="测试连接中…"
                       size="sm"

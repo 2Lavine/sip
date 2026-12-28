@@ -1,5 +1,5 @@
 //! [INPUT]: Mac M5 专用子进程、系统音色、本机语音模型和远程语音引擎。
-//! [OUTPUT]: list_system_voices 返回系统音色。synthesize 返回音频路径和时长。
+//! [OUTPUT]: key_source 只返回朗读密钥用途。list_system_voices 返回系统音色。synthesize 返回音频路径和时长。
 //! [POS]: 朗读、试听和旁白共用缓存。Windows 通过 SAPI 按文本语言选音色。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Multi-engine text-to-speech synthesis with on-disk caching (`<data>/tts-cache/`).
@@ -40,6 +40,8 @@ pub struct TtsRequest {
     pub rate: Option<f64>,
     #[serde(default)]
     pub needs_key: Option<bool>,
+    #[serde(skip)]
+    pub deepseek_key_source: Option<&'static str>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -174,11 +176,13 @@ fn detect_ext(bytes: &[u8], fallback: &'static str) -> &'static str {
     if bytes.starts_with(b"RIFF") { "wav" } else { fallback }
 }
 
-/// Resolves an API key for a TTS service, falling back to the matching AI/ASR keychain entry.
-fn resolve_key(engine: &str, protocol: &str) -> Option<String> {
+// 设置与合成走同一条查找路径。设置只取用途。
+fn resolve_key_entry(engine: &str, protocol: &str, shared: bool, lookup: impl Fn(&str) -> Option<String>) -> Option<(&'static str, String)> {
     let primary = format!("tts.{engine}");
-    if let Some(k) = llm::get_key(&primary).filter(|k| !k.trim().is_empty()) {
-        return Some(k.trim().to_string());
+    if !shared {
+        if let Some(k) = lookup(&primary).filter(|k| !k.trim().is_empty()) {
+            return Some(("tts", k.trim().to_string()));
+        }
     }
     let fallbacks: &[&str] = match (engine, protocol) {
         ("doubao", _) | (_, "doubao") => &["asr.doubao"],
@@ -191,11 +195,56 @@ fn resolve_key(engine: &str, protocol: &str) -> Option<String> {
         _ => &[],
     };
     for acct in fallbacks {
-        if let Some(k) = llm::get_key(acct).filter(|k| !k.trim().is_empty()) {
-            return Some(k.trim().to_string());
+        if let Some(k) = lookup(acct).filter(|k| !k.trim().is_empty()) {
+            return Some((if acct.starts_with("asr.") { "asr" } else { "model" }, k.trim().to_string()));
         }
     }
     None
+}
+
+// 只向官方朗读服务复用同源凭据。自建朗读端点只取专用密钥。
+fn official_deepseek(base: &str) -> bool {
+    let base = base.trim().trim_end_matches('/');
+    base.is_empty() || base == "https://api.deepseek.com" || base.starts_with("https://api.deepseek.com/")
+}
+
+fn eligible_key(s: &Value, account: &str) -> bool {
+    let section = match account {
+        "deepseek" => "providers",
+        "asr.deepseek" => "cloudAsr",
+        _ => return true,
+    };
+    official_deepseek(s[section]["deepseek"]["baseUrl"].as_str().unwrap_or(""))
+        && official_deepseek(s["ttsServices"]["deepseek"]["baseUrl"].as_str().unwrap_or(""))
+}
+
+pub fn key_source(s: &Value, engine: &str, protocol: &str, shared: bool) -> Option<&'static str> {
+    resolve_key_entry(engine, protocol, shared, |account| {
+        if eligible_key(s, account) { llm::get_key(account) } else { None }
+    }).map(|(source, _)| source)
+}
+
+fn resolve_key(engine: &str, protocol: &str) -> Option<String> {
+    resolve_key_entry(engine, protocol, false, llm::get_key).map(|(_, key)| key)
+}
+
+#[test]
+fn deepseek_key_priority() {
+    let mut config = json!({"providers":{"deepseek":{"baseUrl":"https://api.deepseek.com.example/v1"}}});
+    assert!(!eligible_key(&config, "deepseek"));
+    assert!(eligible_key(&config, "asr.deepseek"));
+    config["ttsServices"]["deepseek"]["baseUrl"] = json!("https://relay.example");
+    assert!(!eligible_key(&config, "asr.deepseek"));
+    assert!(eligible_key(&config, "tts.deepseek"));
+    let pick = |available: &[&str]| {
+        resolve_key_entry("deepseek", "deepseek", false, |id| available.contains(&id).then(|| id.to_owned()))
+    };
+    assert_eq!(pick(&[]), None);
+    assert_eq!(resolve_key_entry("deepseek", "deepseek", true, |id| Some(id.into())),
+        Some(("model", "deepseek".into())));
+    assert_eq!(pick(&["asr.deepseek"]), Some(("asr", "asr.deepseek".into())));
+    assert_eq!(pick(&["asr.deepseek", "deepseek"]), Some(("model", "deepseek".into())));
+    assert_eq!(pick(&["asr.deepseek", "deepseek", "tts.deepseek"]), Some(("tts", "tts.deepseek".into())));
 }
 
 fn require_key(req: &TtsRequest) -> Result<String> {
@@ -570,17 +619,25 @@ async fn elevenlabs_tts(req: &TtsRequest, text: &str, rate: f64) -> Result<Vec<u
 /// DeepSeek text to speech (https://api-docs.deepseek.com/guides/tts): WAV streamed in the body. It has no speed
 /// setting, so the app asks for 1× and speeds playback up instead.
 async fn deepseek_tts(req: &TtsRequest, text: &str) -> Result<Vec<u8>> {
-    let key = require_key(req)?;
     let base = req.base_url.as_deref().map(str::trim).filter(|s| !s.is_empty())
         .unwrap_or("https://api.deepseek.com").trim_end_matches('/');
-    let url = if base.ends_with("/tools/tts") { base.to_string() } else { format!("{base}/v1/tools/tts") };
+    let account = match req.deepseek_key_source {
+        Some("tts") => "tts.deepseek",
+        Some("model") if official_deepseek(base) => "deepseek",
+        Some("asr") if official_deepseek(base) => "asr.deepseek",
+        _ => return Err(anyhow!("请在朗读设置中配置 DeepSeek 密钥")),
+    };
+    let key = llm::get_key(account).ok_or_else(|| anyhow!("DeepSeek 朗读密钥不可用"))?;
+    let url = if base.ends_with("/tools/tts") { base.to_string() }
+        else if base.ends_with("/v1") { format!("{base}/tools/tts") }
+        else { format!("{base}/v1/tools/tts") };
     let raw_voice = req.voice.trim();
     let voice = match raw_voice.to_ascii_lowercase().as_str() {
         "stella" => "stella",
         "tide" => "tide",
         _ => "stella",
     };
-    let resp = net::client().post(&url)
+    let resp = net::client().post(url)
         .bearer_auth(&key)
         .json(&json!({ "text": text, "voice_id": voice, "format": "wav", "filter_markdown": true }))
         .timeout(Duration::from_secs(120))
@@ -824,6 +881,7 @@ mod tests {
             text: "你好".into(),
             rate: Some(1.0),
             needs_key: Some(false),
+            deepseek_key_source: None,
         };
         let k1 = cache_key(&base, "你好", 1.0);
         let k2 = cache_key(&base, "你好", 1.25);
