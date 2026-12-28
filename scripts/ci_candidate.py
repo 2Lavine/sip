@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
 """
-[INPUT]: sip_work.py 与本机开发共用构建锁。check-build-cache.py 统一 NSH 和图标依赖。ci_runner.py 核验的主干回执、四语词典、两份相同提交的干净副本。
+[INPUT]: 通过本机套接字接收 release.sh 的等待与恢复信号。sip_work.py 提供构建锁。check-build-cache.py 统一 NSH 和图标依赖。ci_runner.py 核验的主干回执、四语词典、两份相同提交的干净副本。
 [OUTPUT]: 验证离线引擎的跨章朗读。回归主干检查和排队规则。并行进行三端备包与本机回归。限制 NSH 并发。测试仅发现隔离目录的工具。只在全部通过后记录可复验的清单。
-[POS]: 预备和发布均调用 release.sh。verify 只读复核，不能自行写入版本或公开。
+[POS]: worker.lock 保护候选目录。等待远端与上传草稿不占构建锁。verify 只读复核，不能自行写入版本或公开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 
 import ci_dispatch
 import ci_draft
-from ci_runner import update, write
+from ci_runner import main_sha, update, write
+from sip_work import reserve
 import desktop_release as desktop
 from release_api import ROOT, REPO, github, require, verify_live
 from ci_verify import inspect_files, verify_inputs, verify_deltas
@@ -144,11 +147,49 @@ def package(data, notes, env):
         else:
             args.append("候选备包，等待四语更新说明。禁止公开。")
         log("开始备包", candidate, "主干", sha)
-        subprocess.run([*args, "--prepare"], env=current, cwd=ROOT, check=True)
+        fd = int(current["SIP_CI_PHASE_FD"])
+        subprocess.run([*args, "--prepare"], env=current, cwd=ROOT, check=True, pass_fds=(fd,))
     clean(ROOT, sha)
     result = inspect_files(data, notes)
     verify_deltas(version)
     return result
+
+
+def local_work(data, notes, env):
+    # 两项本机任务全部结束才让出资源。保留外层 worker.lock 保护候选目录。
+    sha = data["source"]
+    with ExitStack() as gate:
+        gate.enter_context(reserve())
+        control, child = socket.socketpair()
+
+        def run_package():
+            with child:
+                return package(data, notes, dict(env, SIP_CI_PHASE_FD=str(child.fileno())))
+
+        with ThreadPoolExecutor(max_workers=2) as pool, control:
+            tests = pool.submit(check, sha, env)
+            packages = pool.submit(run_package)
+            # 即使回归失败，也先等 Mac 任务结束。关闭通道会阻止签名。
+            tests.exception()
+            def expect(signal, message):
+                if control.recv(1) != signal:
+                    # 遇到无效信号先关闭通道，避免 Bash 阻塞在 read。
+                    control.close()
+                    tests.result()
+                    packages.result()
+                    raise ValueError(message)
+
+            expect(b"W", "缺少 Mac 备包完成信号")
+            gate.close()
+            log("本机回归和 Mac 备包已结束，等待云端时释放构建锁")
+            result = tests.result()
+            expect(b"R", "云端验收缺少恢复信号")
+            gate.enter_context(reserve())
+            require(main_sha() == sha, "等待期间主干已更新，停止签名")
+            clean(ROOT, sha)
+            clean(TEST, sha)
+            control.sendall(b"ok\n")
+            return result, packages.result()
 
 
 def prepare(data, env):
@@ -157,11 +198,7 @@ def prepare(data, env):
     validate_dispatch(data, sha)
     subprocess.run([sys.executable, "-B", "scripts/assets-manifest.py", "--verify"], cwd=ROOT, check=True)
     notes = release_notes(ROOT, data["candidate"].split("+")[0])
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        tests = pool.submit(check, sha, env)
-        packages = pool.submit(package, data, notes, env)
-        result = tests.result()
-        proof = packages.result()
+    result, proof = local_work(data, notes, env)
     desktop.preflight(sha, data["candidate"], preparing=True)
     clean(TEST, sha)
     summary = dict(dispatch=data, notes_ready=bool(notes), tests=result, proof=proof)
@@ -216,9 +253,7 @@ def main(action, sha, target=None):
             == data["candidate"], "提交或版本与派发记录不符")
     env = environment()
     if action == "prepare":
-        from sip_work import reserve
-        with reserve():
-            prepare(data, env)
+        prepare(data, env)
     elif action == "verify":
         verify(data)
     elif action == "stage":
