@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on crate::http_client, crate::wk_cookies, crate::state::SipState, subcast_core::{db, model, transcript}, and serde_json
- * [OUTPUT]: resolve_download_stream 按下载上限请求画质。exports Bilibili native engine (WBI signing, auth/nav status, followings import, uploader/video search, uploader show & single video fetch, proxied MP4 video stream, audio download for ASR, and official/AI subtitle fetch)
+ * [INPUT]: playback 保存续签参数。depends on crate::http_client, crate::wk_cookies, crate::state::SipState, subcast_core::{db, model, transcript}, and serde_json
+ * [OUTPUT]: 登记可续签的渐进式 MP4 播放地址。 resolve_download_stream 按下载上限请求画质。exports Bilibili native engine (WBI signing, auth/nav status, followings import, uploader/video search, uploader show & single video fetch, proxied MP4 video stream, audio download for ASR, and official/AI subtitle fetch)
  * [POS]: Native Bilibili media & discovery backend in ext/sip-native, bridging Bilibili into Sip's MediaWorkspace (SubCast DB) with zero RSSHub dependency
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -17,6 +17,8 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use subcast_core::db;
 use subcast_core::model::{Episode, Segment, Show, Transcript};
+
+pub(crate) mod playback;
 
 pub const BILI_VIDEO_PREFIX: &str = "bili:";
 const BILI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -1278,8 +1280,8 @@ async fn resolve_stream(state: &SipState, video_id: &str, limit: Option<u32>) ->
 
     // Try progressive HTML5 MP4 (720p/1080p) first, then standard PC durl (which also returns backup_url UPOS mirrors).
     // Probe candidates in UPOS-first order so dead provincial edge/PCDN nodes never get handed to the player.
-    let mut raw_url: Option<String> = None;
-    let mut first_fallback: Option<String> = None;
+    let mut raw_url = None;
+    let mut first_fallback = None;
     for params in [
         vec![
             ("bvid", bvid.to_string()),
@@ -1296,30 +1298,33 @@ async fn resolve_stream(state: &SipState, video_id: &str, limit: Option<u32>) ->
             ("fnval", "1".into()),
         ],
     ] {
-        if let Ok(resp) = bili_wbi_get("https://api.bilibili.com/x/player/wbi/playurl", &params).await {
-            if resp["code"].as_i64() == Some(0) {
-                if limit.is_some() && resp["data"]["quality"].as_i64().is_some_and(|qn| qn > quality) {
-                    continue;
-                }
-                let raw_candidates = collect_durl_urls(&resp["data"]["durl"][0]);
-                let ordered = build_ordered_cdn_candidates(&raw_candidates);
-                if first_fallback.is_none() {
-                    first_fallback = ordered.first().cloned();
-                }
-                for cand in ordered.iter().take(5) {
-                    if probe_bili_media_url(cand).await {
-                        raw_url = Some(cand.clone());
-                        break;
-                    }
-                }
-                if raw_url.is_some() {
-                    break;
-                }
+        let Ok(resp) = bili_wbi_get(playback::PLAY_URL, &params).await else {
+            continue;
+        };
+        let data = &resp["data"];
+        if resp["code"].as_i64() != Some(0)
+            || (limit.is_some() && data["quality"].as_i64().is_some_and(|qn| qn > quality))
+        {
+            continue;
+        }
+        let ordered = build_ordered_cdn_candidates(&collect_durl_urls(&data["durl"][0]));
+        if first_fallback.is_none() {
+            first_fallback = ordered.first().map(|url| {
+                (url.clone(), playback::Track::new(params.clone(), data))
+            });
+        }
+        for cand in ordered.into_iter().take(5) {
+            if probe_bili_media_url(&cand).await {
+                raw_url = Some((cand, playback::Track::new(params, data)));
+                break;
             }
+        }
+        if raw_url.is_some() {
+            break;
         }
     }
 
-    let raw = raw_url.or(first_fallback).ok_or_else(|| {
+    let (raw, track) = raw_url.or(first_fallback).ok_or_else(|| {
         anyhow!(
             "未能解析该 B 站视频播放流{}",
             if !wk_cookies::bilibili_signed_in() {
@@ -1329,6 +1334,9 @@ async fn resolve_stream(state: &SipState, video_id: &str, limit: Option<u32>) ->
             }
         )
     })?;
+    if limit.is_none() {
+        playback::register(&raw, track);
+    }
     let proxied = state
         .book_server
         .proxy_media_url(&raw, &format!("{bvid}.mp4"));

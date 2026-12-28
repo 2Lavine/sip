@@ -1,6 +1,6 @@
 /**
- * [INPUT]: book_source 读取在线书。transport 限制自定义书源的网络请求。book_fonts 核实受管路径。font_catalog 提供已校验的预览字节。depends on tokio::net::TcpListener, tokio::io, book_db::BookDb, system_fonts::resolve_system_font_path, hackerbooks::cover, assets/book-engine/, assets/fonts/ 和 Joka 离线脚本
- * [OUTPUT]: 按令牌返回在线书清单和章节。自定义代理仅访问启用书源的原站。小红书两类图床共用来源标头。/fonts/catalog/ 只读本次预览，校验会话令牌。提供 /fonts/system/ 本机白名单字体直出、/vault-asset（含视频 MIME、HEAD 与 HTTP Range 206）、/img-proxy 防盗链图片代理（微博/X/公众号）与 /yt-embed（双栈 127.0.0.1+[::1] 绑定、strict-origin-when-cross-origin Referrer-Policy、无边框 yt-shield 交互层与 YT.Player 双向控制桥）。exports BookAssetServer serving embedded offline book engine, fonts, covers, and HTTP Range-streamed book files on localhost/127.0.0.1
+ * [INPUT]: bilibili::playback 续签已登记的播放流。book_source 读取在线书。transport 限制自定义书源的网络请求。book_fonts 核实受管路径。font_catalog 提供已校验的预览字节。depends on tokio::net::TcpListener, tokio::io, book_db::BookDb, system_fonts::resolve_system_font_path, hackerbooks::cover, assets/book-engine/, assets/fonts/ 和 Joka 离线脚本
+ * [OUTPUT]: B 站播放流拒绝访问时用原请求头重试一次。 按令牌返回在线书清单和章节。自定义代理仅访问启用书源的原站。小红书两类图床共用来源标头。/fonts/catalog/ 只读本次预览，校验会话令牌。提供 /fonts/system/ 本机白名单字体直出、/vault-asset（含视频 MIME、HEAD 与 HTTP Range 206）、/img-proxy 防盗链图片代理（微博/X/公众号）与 /yt-embed（双栈 127.0.0.1+[::1] 绑定、strict-origin-when-cross-origin Referrer-Policy、无边框 yt-shield 交互层与 YT.Player 双向控制桥）。exports BookAssetServer serving embedded offline book engine, fonts, covers, and HTTP Range-streamed book files on localhost/127.0.0.1
  * [POS]: Zero-CORS local loopback HTTP server powering WKWebView book canvas and native Bookshelf cover images
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1360,20 +1360,24 @@ async fn handle_conn(
         let referer = dyn_referer.as_str();
         let is_head = method.eq_ignore_ascii_case("HEAD");
         let origin = referer.trim_end_matches('/');
-        let mut req = if is_head {
-            http.head(&target_url)
+        let request = |url: &str| {
+            let mut req = if is_head { http.head(url) } else { http.get(url) }
+                .header("User-Agent", MAC_SAFARI_UA)
+                .header("Referer", referer)
+                .header("Origin", origin)
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                .header("Accept", "*/*");
+            if let Some(ref r) = range_hdr {
+                req = req.header("Range", r.as_str());
+            }
+            req
+        };
+        let response = if let Some(entry) = crate::bilibili::playback::lookup(&target_url) {
+            entry.send(request).await
         } else {
-            http.get(&target_url)
-        }
-        .header("User-Agent", MAC_SAFARI_UA)
-        .header("Referer", referer)
-        .header("Origin", origin)
-        .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-        .header("Accept", "*/*");
-        if let Some(ref r) = range_hdr {
-            req = req.header("Range", r.as_str());
-        }
-        match req.send().await {
+            request(&target_url).send().await
+        };
+        match response {
             Ok(mut resp) if resp.status().is_success() || resp.status().as_u16() == 206 => {
                 let code = resp.status().as_u16();
                 let status_line = if code == 206 { "206 Partial Content" } else { "200 OK" };

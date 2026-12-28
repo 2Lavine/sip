@@ -150,6 +150,7 @@
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
   "release059": {
+    "bilibili": "Long Bilibili videos can now keep playing when the playback link expires. Sip requests a fresh link and resumes from the same position.",
     "assistant": "Ask for books, revisit related highlights, resume reading or download public-domain editions. Open Xiaowai from the sidebar without losing your chat or draft. Analyze a recommended article in full by default, or choose the excerpt. Both assistants’ replies and Xiaowai’s summary now support Markdown.",
     "books": "Browse illustrated lists first and check the language counts before opening a list. Explore 500 Gutenberg picks with Chinese introductions and 10 reading lists. Search Gutenberg and Fireside Folio together and choose an edition. Use Chinese variants, author pinyin, aliases or optional AI help with original titles. Download the Gutenberg catalog for offline search.",
     "podcast": "Podcasts can load timed transcripts directly from episode and reading pages. Read along as captions become available. Podcast answers use the transcript, show description and episode notes. Timestamps appear when useful for replay. Turn on Quick prompts in Books & Sync to sync additions, edits and deletions with phones and tablets. YouTube can use a recent local yt-dlp on first play and prefers original audio. Linux diagnostics flag missing codecs.",
