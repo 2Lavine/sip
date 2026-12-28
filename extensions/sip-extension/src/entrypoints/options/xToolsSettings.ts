@@ -6,7 +6,9 @@
  */
 import { sendBgMessage } from "../../lib/storage.ts";
 import type { ExtSettings } from "../../lib/types.ts";
-import { avatarURL, interactionLabel, matchesQuery, type XContact, type XContactOp } from "../../lib/xTools/contacts.ts";
+import { avatarURL, interactionLabel, matchesQuery, sortContacts, type XContact, type XContactOp } from "../../lib/xTools/contacts.ts";
+
+const PAGE_SIZE = 20;
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -40,7 +42,7 @@ const state: ManagerState = {
   owner: "",
   contacts: [],
   query: "",
-  limit: 40,
+  limit: PAGE_SIZE,
   adding: false,
   addResult: null,
   armed: "",
@@ -163,7 +165,7 @@ function draw(): void {
     <div class="xc">
       <div class="xc-bar">
         ${owners}
-        <a class="btn btn-sm" href="https://x.com/${esc(state.owner)}/following" target="_blank" rel="noopener">去 X 关注页同步</a>
+        <a class="btn btn-sm xc-sync" href="https://x.com/${esc(state.owner)}/following" target="_blank" rel="noopener">去 X 关注页同步</a>
         <input class="input xc-search" id="xcSearch" value="${esc(state.query)}" placeholder="搜索昵称、拼音、账号或备注" aria-label="搜索联系人" />
       </div>
       <form class="xc-add" id="xcAdd">
@@ -172,11 +174,22 @@ function draw(): void {
         <button type="submit" class="btn btn-pri" ${state.adding ? "disabled" : ""}>${state.adding ? '<span class="xc-spin" aria-hidden="true"></span>添加中…' : "添加"}</button>
         <span class="xc-status ${state.addResult ? (state.addResult.ok ? "ok" : "err") : ""}" role="status">${state.addResult ? esc(state.addResult.text) : ""}</span>
       </form>
-      <div class="xc-count">${state.query ? `找到 ${filtered.length} 位` : `共 ${state.contacts.length} 位${followingCount ? ` · 已关注 ${followingCount} 位` : ""}`}</div>
+      <div class="xc-count">${
+        state.query
+          ? `在全部 ${state.contacts.length} 位中找到 ${filtered.length} 位`
+          : `共 ${state.contacts.length} 位${followingCount ? ` · 已关注 ${followingCount} 位` : ""}${filtered.length > shown.length ? ` · 当前显示前 ${shown.length} 位（按置顶与互动排序，可直接搜索全部）` : ""}`
+      }</div>
       <div class="xc-list">
         ${shown.length ? shown.map(row).join("") : `<div class="xc-empty">${state.query ? "没有找到，换个关键词试试。" : "还没有联系人。去 X 关注页滑一下，或回复、点赞、转帖后会自动出现。"}</div>`}
       </div>
-      ${filtered.length > shown.length ? `<button type="button" class="btn btn-sm xc-more" data-xc-more>再显示 ${Math.min(40, filtered.length - shown.length)} 位</button>` : ""}
+      ${
+        filtered.length > shown.length || state.limit > PAGE_SIZE
+          ? `<div class="xc-pager">
+              ${filtered.length > shown.length ? `<button type="button" class="btn btn-sm" data-xc-more>再显示 ${Math.min(PAGE_SIZE, filtered.length - shown.length)} 位（还有 ${filtered.length - shown.length} 位）</button>` : ""}
+              ${state.limit > PAGE_SIZE ? `<button type="button" class="btn btn-sm" data-xc-collapse>收起到前 ${PAGE_SIZE} 位</button>` : ""}
+            </div>`
+          : ""
+      }
     </div>`;
   bind();
   if (searchFocused) {
@@ -204,11 +217,7 @@ function replace(contact: XContact): void {
   const i = state.contacts.findIndex((c) => c.handle === contact.handle);
   if (i >= 0) state.contacts[i] = contact;
   else state.contacts.unshift(contact);
-  state.contacts.sort((a, b) =>
-    Number(b.pinned) - Number(a.pinned) ||
-    b.activity - a.activity ||
-    Number(Boolean(b.following)) - Number(Boolean(a.following)) ||
-    a.handle.localeCompare(b.handle));
+  state.contacts = sortContacts(state.contacts);
 }
 
 function bind(): void {
@@ -217,16 +226,20 @@ function bind(): void {
     b.addEventListener("click", () => {
       if (b.dataset.xcOwner === state.owner) return;
       state.query = "";
-      state.limit = 40;
+      state.limit = PAGE_SIZE;
       void load(b.dataset.xcOwner);
     }));
   root.querySelector<HTMLInputElement>("#xcSearch")?.addEventListener("input", (e) => {
     state.query = (e.target as HTMLInputElement).value;
-    state.limit = 40;
+    state.limit = PAGE_SIZE;
     draw();
   });
   root.querySelector("[data-xc-more]")?.addEventListener("click", () => {
-    state.limit += 40;
+    state.limit += PAGE_SIZE;
+    draw();
+  });
+  root.querySelector("[data-xc-collapse]")?.addEventListener("click", () => {
+    state.limit = PAGE_SIZE;
     draw();
   });
   root.querySelector<HTMLFormElement>("#xcAdd")?.addEventListener("submit", (e) => {

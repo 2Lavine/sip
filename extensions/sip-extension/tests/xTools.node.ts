@@ -127,6 +127,12 @@ test("通讯录：收录已关注的人、支持拼音检索、置顶与互动�
   const after = applyContactOp(store, { op: "list", owner: "me" }).result as XContact[];
   assert.deepEqual(after.map((c) => c.handle), ["vista8"]);
   assert.equal(after[0]!.following, false);
+
+  // 互动更多的排在前面，同互动次数里已关注优先
+  applyContactOp(store, { op: "interact", owner: "me", kind: "reply", postId: "60", contact: { handle: "heavy" } }, { toPinyin, now: 10_001 });
+  applyContactOp(store, { op: "follow", owner: "me", items: [{ handle: "heavy", following: true }] }, { toPinyin, now: 10_002 });
+  const ranked = applyContactOp(store, { op: "list", owner: "me" }).result as XContact[];
+  assert.deepEqual(ranked.map((c) => c.handle), ["heavy", "vista8"]);
 });
 
 test("计数解析与格式化", () => {

@@ -140,11 +140,17 @@ export function matchesQuery(c: Pick<XContact, "handle" | "displayName" | "note"
   return compact !== q && haystack.replace(/\s+/g, "").includes(compact);
 }
 
+export function interactionScore(c: Pick<XContact, "replyCount" | "likeCount" | "repostCount">): number {
+  return c.replyCount * 3 + c.repostCount * 2 + c.likeCount;
+}
+
 export function sortContacts(list: XContact[]): XContact[] {
   return list.slice().sort((a, b) =>
     Number(b.pinned) - Number(a.pinned) ||
-    b.activity - a.activity ||
+    interactionScore(b) - interactionScore(a) ||
+    Number(b.activity > 0) - Number(a.activity > 0) ||
     Number(Boolean(b.following)) - Number(Boolean(a.following)) ||
+    b.activity - a.activity ||
     a.handle.localeCompare(b.handle));
 }
 

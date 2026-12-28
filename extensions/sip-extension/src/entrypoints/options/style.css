@@ -1365,6 +1365,7 @@ dialog.tts-dialog { padding: 0; margin: auto; color: var(--ink); }
 /* X 常用联系人 */
 .xc { display: flex; flex-direction: column; gap: 10px; }
 .xc-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.xc-sync { text-decoration: none; }
 .xc-owner { font-size: 12px; color: var(--muted); }
 .xc-search { flex: 1; min-width: 200px; }
 .xc-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1389,7 +1390,7 @@ dialog.tts-dialog { padding: 0; margin: auto; color: var(--ink); }
 .xc-row .btn-sm { flex: none; min-width: 64px; }
 .xc-empty { padding: 18px 12px; text-align: center; font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px; }
 .xc-empty.err { color: var(--err); }
-.xc-more { align-self: center; }
+.xc-pager { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .xc-spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: xc-spin 0.8s linear infinite; flex: none; }
 @keyframes xc-spin { to { transform: rotate(360deg); } }
 @media (max-width: 720px) {
