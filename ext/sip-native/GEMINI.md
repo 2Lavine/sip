@@ -140,7 +140,7 @@ src/knowledge_search.rs: 借用原始字幕字节筛选原文命中。合并跨�
 src/ambient_brain.rs: 为浏览器按选文匹配本地条目。为简报和检索共用纯文本清理。关联候选先按进度和时间选取，再读取译名与导读。复用全局检索入口和分词。Local privacy-first bilingual CJK/EN cross-modal hybrid search across highlights, full-history articles, books, Obsidian notes, and ALL SubCast media episodes (including `tr_cache`/`title-zh` Chinese translated titles and transcript/guide/deep-read bodies, with exact + multi-token + bigram IDF cosine + RRF fusion) and Ambient Connections recommender while reading.
 assets/assets-manifest.json: 核心打包资产（词典、电子书引擎、离线脚本）的 SHA-256 与字节大小校验清单，构建期校验并内嵌进 `diagnostics.rs`。
 src/capabilities.rs: 声明公共书库和指定来源下载。HTTP 与 stdio 共用工具注册表。按权限提供参数、工具注解与调度。供路由和前端自检读取。
-src/diagnostics.rs: MCP 报告区分鉴权、读取和 JSON 解析失败。结构化错误码枚举（`SipErrorCode`）与零泄露本地健康自检引擎（`/diagnostics/run`，核验数据库、内嵌资产清单、MCP、同步、AI 引擎与动态代理并输出脱敏 Markdown 报告）。
+src/diagnostics.rs: MCP 报告区分鉴权、读取和 JSON 解析失败。Linux 端额外探测 GStreamer H.264/AAC/HLS 插件与 VA-API 硬解可用性并输出发行版安装指引（`MEDIA_CODEC_MISSING`）。结构化错误码枚举（`SipErrorCode`）与零泄露本地健康自检引擎（`/diagnostics/run`，核验数据库、内嵌资产清单、MCP、同步、AI 引擎与动态代理并输出脱敏 Markdown 报告）。
 src/browser_api/: 本机模型清单与语音任务由 voice.rs 提供。[协议 4](src/browser_api/AGENTS.md) 提供网页翻译、生词与书库操作。按编号打开剪藏或原句练习。
 src/mcp_http_tests.rs: 校验 scopedClipV1 握手。隔离验证协议复用和扩展请求。覆盖换译权限、首译、过期回执与重复提交。核对练习能力与无效编号。
 src/mcp_http.rs: 剪藏正文转换交给 web_clipper。本机语音只允许写令牌。解析请求并转发浏览器操作。划线换译只允许写令牌。只汇总外部 POST 次数。计数不写磁盘。自检通过本机端口完成握手和分块工具查询。为 MCP、剪藏和书签解码长连接与分块请求。逐次校验权限。正文上限 8 MiB。按发送与接收顺序关闭套接字。
