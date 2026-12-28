@@ -3,7 +3,8 @@
 
 highlight.deleteWithThoughtShort 提供笔记删除弹窗标题。
 m5 提供本机朗读与音色用途。
-release059 提供小歪、搜书、伴读、接续和配色五项更新说明。
+release059 将菜单分组并入外观说明。保留五项更新。
+moreMenu 提供文章、电子书和单集菜单四语文案。
 promptSync 说明提示词同步及播客上下文。
 readerV2 提供限时阅读、接续原句、回顾与授权说明。
 podcastRelay 说明听读交换与问答确认。

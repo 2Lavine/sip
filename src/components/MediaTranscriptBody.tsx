@@ -1,6 +1,6 @@
 /**
  * [INPUT]: knowledge 按当前来源提供划线。List 回收字幕行。study 共享查找、校准、跟读与循环。restoreTranscript 交换两版字幕。TranscriptionControls 提供换引擎重转和任务操作。recognition 读取模型、语言和可用引擎。SelectionBar 显示整句与选段工具。WordCard 保存字幕原句、译文和起止时间。Popup/SipPopoverCard 提供顶栏「更多」自定义下拉菜单。SIP_ACCENT 提供品牌橙。使用 Overlay、signal、Text、View, appStore, types, utils/format, Icons, SipPixelFriend
- * [OUTPUT]: 字幕工具条去底线轻浮，未翻译提示收进圆角小卡，底部「回到当前句」升级为单层浅色玻璃胶囊（含循环分割线）。区分转写与翻译失败。长节目按小时显示时间。右侧字幕文稿跟随全局正文字号（较长文正文收敛 2px），不随视频画面字幕字号联动。exports MediaTranscriptBody reusable synced bilingual transcript view with compact overflow toolbar, progressive-disclosure transcription & quote actions
+ * [OUTPUT]: 复制和导出与音轨、校准分组显示。字幕工具条去底线轻浮，未翻译提示收进圆角小卡，底部「回到当前句」升级为单层浅色玻璃胶囊（含循环分割线）。区分转写与翻译失败。长节目按小时显示时间。右侧字幕文稿跟随全局正文字号（较长文正文收敛 2px），不随视频画面字幕字号联动。exports MediaTranscriptBody reusable synced bilingual transcript view with compact overflow toolbar, progressive-disclosure transcription & quote actions
  * [POS]: Shared transcript view mounted inside MediaCompanionPanel (side mode) or directly below player (below mode)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -792,6 +792,7 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                       <Ico icon={Download} size={13} class="text-muted-foreground" />
                       <Text class="text-[12px] text-foreground flex-1">导出字幕</Text>
                     </View>
+                    <View class="h-px bg-border/60 my-1" />
                     <View
                       role="button"
                       testID="sub-source"

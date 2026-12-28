@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SettingsRedesign 窄窗搜索和持久化。BookSelection 的真实阅读器与模拟书页画布消息。
- * [OUTPUT]: 验证设置与浮卡的双向记忆。用手动时钟核对翻页提示淡出前后的目录入口。验证搜索切换、跨书重置和跳回命令。验证本地默认、持久化、快捷键、引擎去重、过期结果和保存保护。
+ * [OUTPUT]: 核对四语 PDF 菜单和电子书菜单排版。验证设置与浮卡的双向记忆。用手动时钟核对翻页提示淡出前后的目录入口。验证搜索切换、跨书重置和跳回命令。验证本地默认、持久化、快捷键、引擎去重、过期结果和保存保护。
  * [POS]: 在隔离数据目录验证书内选文。不访问外部服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -177,9 +177,9 @@ test("切书后目录清空，忽略旧回执，窄窗能从 PDF 目录跳页和
 });
 
 test("目录入口和 PDF 自动页码跟随四种语言，原书自带的章节名保持原文", async () => {
-  for (const [locale, label, page] of [
-    ["zh-CN", "目录", "第 2 页"], ["zh-TW", "目錄", "第 2 頁"],
-    ["ja", "目次", "2 ページ"], ["en", "Contents", "Page 2"],
+  for (const [locale, label, page, exportPdf] of [
+    ["zh-CN", "目录", "第 2 页", "导出带批注的 PDF"], ["zh-TW", "目錄", "第 2 頁", "匯出含註記的 PDF"],
+    ["ja", "目次", "2 ページ", "注釈付き PDF を書き出す"], ["en", "Contents", "Page 2", "Export annotated PDF"],
   ] as const) {
     using app = await open("./BookSelection.tsx", { platform: "macos", locale, width: 980, height: 640 });
     await app.press("id:fixture-pdf");
@@ -190,6 +190,13 @@ test("目录入口和 PDF 自动页码跟随四种语言，原书自带的章节
         { label: "第 2 页", href: "pdf-page:2", subitems: [] },
       ],
     });
+    await app.press("id:book-more-options");
+    await app.waitFor("text:" + exportPdf);
+    const pdf = app.layout("text:" + exportPdf)!;
+    const transfer = app.layout("id:book-transfer")!;
+    expect(pdf.clipped || transfer.clipped).toBe(false);
+    expect(transfer.y).toBeGreaterThan(pdf.y);
+    await app.press("id:popup-dismiss");
     expect(app.shows("text:" + label)).toBe(true);
     await app.press("id:book-open-toc");
     expect(app.shows("text:第一章 河流")).toBe(true);
@@ -229,8 +236,14 @@ test("电子书单击已有划线弹原地浮条：5 色改色、无/有想法�
 
   // 1. 开启专注模式并隐藏 HUD，验证 highlightClick 后 120ms 内 tapZone 不切换 HUD，超过 120ms 才切换 HUD
   await app.press("id:book-more-options");
-  await app.waitFor("text:专注阅读模式（点中央唤出 HUD）");
-  await app.press("text:专注阅读模式（点中央唤出 HUD）");
+  await app.waitFor("id:book-toggle-focus");
+  const focus = app.layout("text:专注阅读（点中央显示工具栏）")!;
+  const notes = app.layout("text:复制 Markdown 笔记")!;
+  expect(focus.x).toBe(notes.x);
+  expect(notes.y).toBeGreaterThan(app.layout("id:book-overflow-toggle-timer")!.y);
+  expect(app.layout("text:查找封面和作者…")!.y).toBeGreaterThan(notes.y);
+  expect(app.shows("text:查看高清原页")).toBe(false);
+  await app.press("id:book-toggle-focus");
   expect(app.shows("text:电子书架")).toBe(false);
 
   // 同一点击内先发 highlightClick 再冒泡 tapZone（< 120ms）：HUD 必须保持隐藏

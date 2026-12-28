@@ -1,5 +1,5 @@
 /**
- * [INPUT]: SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopFiles 提供本机路径或文件操作文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
+ * [INPUT]: MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopPlatform 决定本机文件定位文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
  * [OUTPUT]: 换位不改变栏宽。专注时保留同一播放会话。 播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别反馈音频与原生视频播放失败。在暂停、切集与卸载时强制落盘未满 45 秒的收听/观看心跳，杜绝短时段精听漏记。exports MediaWorkspace 视频点按、全屏、节目倍速与逐句跳转 with official YouTube embed-first playback (6s prewarm, 20s start/buffer watchdogs, chrome-free shield), 3-tier native stream failover with mid-play stall watchdog & pre-expiry renewal, in-video bilingual subtitle overlay, zero-reload native fullscreen, draggable split ratio, and collapsible companion panel
  * [POS]: SipShell 音视频工作区。主窗口和桌面字幕共用播放会话、跳转、静音与倍速。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -12,6 +12,7 @@ import { LookupSentence, wordCardsEnabled, wordCardVisible, type WordSource } fr
 import { listeningSession } from "../store/listening";
 import { timedLines,upNext,pane,editLine,playhead,findTick,finding,loopLine } from "../store/study";
 import { sipWorkspaceMotion, sipButtonTransition, sipColorTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
+import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import {
   AudioPlayer,
@@ -127,6 +128,9 @@ import {
   Copy,
   Cpu,
   Ellipsis,
+  Download,
+  LayoutList,
+  ListMusic,
   ExternalLink,
   Feather,
   Headphones,
@@ -2542,10 +2546,10 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                         active={() => det().isFavorite} busy={favSaving}/>
                     </View>
 
-                    <View ref={moreMenuOpenAnchor.ref}
+                    <View ref={moreMenuOpenAnchor.ref} testID="episode-more" accessibilityLabel={t("moreMenu.episode")}
                       onPress={() => moreMenuOpen.update((v) => !v)}
                       role="button"
-                      tooltip={<SipTooltip label="单集更多操作" disabled={moreMenuOpen} />}
+                      tooltip={<SipTooltip label={() => t("moreMenu.episode")} disabled={moreMenuOpen} />}
                       activeStyle={sipIconPressStyle(false)}
                       style={{ cursor: "pointer", ...sipButtonTransition() }}
                       class={
@@ -2611,15 +2615,13 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                     class="p-1.5 gap-0.5"
                     style={{ width: 232 }}
                   >
-                    <Each of={["播放","章节","字幕","导出"] as const}>{name=>
-                      <View role="button" style={{ cursor: "pointer" }} class="rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75" onPress={()=>{
-                        moreMenuOpen.set(false);editLine.set(null);pane.set(name());
-                      }}>
-                        <Text class="text-[12px] text-foreground">{({"播放":"播放队列与定时停止","章节":"节目章节","字幕":"字幕来源与补译","导出":"导出字幕"})[name()]}</Text>
-                      </View>}
-                    </Each>
+                    <MoreMenuItem icon={ListMusic} label={t("moreMenu.queue")}
+                      onPress={() => { moreMenuOpen.set(false); editLine.set(null); pane.set("播放"); }} />
+                    <MoreMenuItem icon={LayoutList} label={t("moreMenu.chapters")}
+                      onPress={() => { moreMenuOpen.set(false); editLine.set(null); pane.set("章节"); }} />
                     <If when={Boolean(det().episode.videoId)}>
-                      <View
+                      <MoreMenuItem icon={Tv}
+                        label={() => t(videoMode() === "native" ? "moreMenu.webPlayer" : "moreMenu.nativePlayer")}
                         onPress={() => {
                           moreMenuOpen.set(false);
                           const vid = det().episode.videoId!;
@@ -2637,83 +2639,58 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                             void loadNativeVideoStream(vid, "native-hls", false);
                           }
                         }}
-                        role="button"
-                        style={{ cursor: "pointer" }}
-                        class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-                      >
-                        <Ico icon={Tv} size={13} class="text-muted-foreground" />
-                        <Text class="text-[12px] text-foreground">
-                          {videoMode() === "native" ? "切换为 YouTube 官方播放器" : "使用内置原生播放器"}
-                        </Text>
-                      </View>
+                      />
                     </If>
-                    <If when={Boolean(det().transcript)}>
-                      <View
-                        onPress={() => {
-                          moreMenuOpen.set(false);
-                          void translateActiveEpisode(det().episode.id, "google", true);
-                        }}
-                        role="button"
-                        style={{ cursor: "pointer" }}
-                        class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-                      >
-                        <Ico icon={Languages} size={13} class="text-muted-foreground" />
-                        <Text class="text-[12px] text-foreground">用免费翻译重译中文</Text>
-                      </View>
-                      <View
-                        onPress={() => {
-                          moreMenuOpen.set(false);
-                          void translateActiveEpisode(det().episode.id, "llm", true);
-                        }}
-                        role="button"
-                        style={{ cursor: "pointer" }}
-                        class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-                      >
-                        <Ico icon={Feather} size={13} class={SIP_ACCENT.icon} />
-                        <Text class="text-[12px] text-foreground">用 AI 模型精翻字幕</Text>
-                      </View>
-                      <View
-                        onPress={() => {
-                          moreMenuOpen.set(false);
-                          copyFullTranscript();
-                        }}
-                        role="button"
-                        style={{ cursor: "pointer" }}
-                        class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-                      >
-                        <Ico icon={Copy} size={13} class="text-muted-foreground" />
-                        <Text class="text-[12px] text-foreground">复制完整字幕文稿</Text>
-                      </View>
-                    </If>
-                    <View
+                    <MoreMenuDivider />
+                    <MoreMenuItem icon={Subtitles} label={t("moreMenu.subtitles")}
+                      onPress={() => { moreMenuOpen.set(false); editLine.set(null); pane.set("字幕"); }} />
+                    <MoreMenuItem icon={Cpu}
+                      label={t("moreMenu.transcribe")}
                       onPress={() => {
                         moreMenuOpen.set(false);
                         panelOpen.set(true);
                         activeTab.set("transcript");
                         enginePickerOpen.set(true);
                       }}
-                      role="button"
-                      style={{ cursor: "pointer" }}
-                      class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-                    >
-                      <Ico icon={Cpu} size={13} class="text-muted-foreground" />
-                      <Text class="text-[12px] text-foreground">重新转写 / 切换引擎</Text>
-                    </View>
+                    />
+                    <If when={Boolean(det().transcript)}>
+                      <MoreMenuItem icon={Languages}
+                        label={t("moreMenu.translate")}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          void translateActiveEpisode(det().episode.id, "google", true);
+                        }}
+                      />
+                      <MoreMenuItem icon={Feather}
+                        label={t("moreMenu.refine")}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          void translateActiveEpisode(det().episode.id, "llm", true);
+                        }}
+                      />
+                    </If>
+                    <MoreMenuDivider />
+                    <If when={Boolean(det().transcript)}>
+                      <MoreMenuItem icon={Copy}
+                        label={t("moreMenu.copySubs")}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          copyFullTranscript();
+                        }}
+                      />
+                    </If>
+                    <MoreMenuItem icon={Download} label={t("moreMenu.exportSubs")}
+                      onPress={() => { moreMenuOpen.set(false); editLine.set(null); pane.set("导出"); }} />
                     <If when={Boolean(det().episode.link || det().episode.videoId)}>
-                      <View class="my-1 border-t border-border" />
-                      <View
+                      <MoreMenuDivider />
+                      <MoreMenuItem icon={ExternalLink}
+                        label={t("moreMenu.website")}
                         onPress={() => {
                           moreMenuOpen.set(false);
                           const ep = det().episode;
                           void openUrl(ep.link || (ep.videoId ? videoWatchUrl(ep.videoId) : ""));
                         }}
-                        role="button"
-                        style={{ cursor: "pointer" }}
-                        class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
-                      >
-                        <Ico icon={ExternalLink} size={13} class="text-muted-foreground" />
-                        <Text class="text-[12px] text-foreground">在浏览器打开原页面</Text>
-                      </View>
+                      />
                     </If>
                   </SipPopoverCard>
                 </Popup>

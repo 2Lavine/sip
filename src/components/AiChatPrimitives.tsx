@@ -1,6 +1,6 @@
 /**
  * [INPUT]: voiceInput 向输入框插入听写草稿。AnswerSpeechButton 朗读回答。NSH 提供布局、滚动和剪贴板。
- * [OUTPUT]: 助理按实际绘图来源显示可取消的提示。问答共用选择（含防失焦误销毁的 `createAiAnswerSelectionState` 延迟收起与交互锁定状态机）、操作栏、消息导航和输入框。听写时回车只结束录音。空框接收 Tab 预测。滚动控制器按正文末端判断未读。回底时跟随流式回答，手动上翻时暂停。
+ * [OUTPUT]: 绘图、单条与批量笔记仅在相邻分组之间显示分隔线。助理按实际绘图来源显示可取消的提示。问答共用选择（含防失焦误销毁的 `createAiAnswerSelectionState` 延迟收起与交互锁定状态机）、操作栏、消息导航和输入框。听写时回车只结束录音。空框接收 Tab 预测。滚动控制器按正文末端判断未读。回底时跟随流式回答，手动上翻时暂停。
  * [POS]: Shared Designme.dev-inspired conversational AI primitives reused across ArticleReader, MediaCompanionPanel, and BookReaderInspector
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -2291,6 +2291,7 @@ export function AiAnswerActionBar(props: {
     }
   });
 
+  const hasSingleNote = () => Boolean(props.onSaveNote || props.onSaveAnswerOnly || props.onAppendDocNote);
   const hasNoteDropdown = computed(() =>
     Boolean(
       props.onSaveAnswerOnly ||
@@ -2505,7 +2506,7 @@ export function AiAnswerActionBar(props: {
                       </If>
                     </View>
                   </If>
-                  <If when={Boolean(props.onCustomizeDiagram) && hasNoteDropdown()}>
+                  <If when={Boolean(props.onCustomizeDiagram) && hasSingleNote()}>
                     <View class="my-1 border-t border-border" />
                   </If>
                   <If when={Boolean(props.onSaveNote)}>
@@ -2550,7 +2551,7 @@ export function AiAnswerActionBar(props: {
                       <Text class="text-[11.5px] text-foreground">追加到本篇笔记</Text>
                     </View>
                   </If>
-                  <If when={Boolean(props.onEnterMultiSelect || props.onSaveAllChat)}>
+                  <If when={Boolean((props.onCustomizeDiagram || hasSingleNote()) && (props.onEnterMultiSelect || props.onSaveAllChat))}>
                     <View class="my-1 border-t border-border" />
                   </If>
                   <If when={Boolean(props.onEnterMultiSelect)}>
