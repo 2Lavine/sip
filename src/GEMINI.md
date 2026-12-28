@@ -5,6 +5,7 @@ Member list
 shelfPlan.ts: 按稳定书号管理书单、想读和撤销。保留多选与原有成员。
 shelfDesk.tsx: 以虚拟列表展示书单和来源。支持跨范围查找和版本确认。
 shelfHost.tsx: 从 bookStore 读取摘要。核对书号和可读性后关联本地版本。
+utils/bookAdvice.ts: 按主题与范围选书。匹配原句编号。追问沿用上轮顺序。
 utils/highlightOverlap.ts: 按选区锚点识别已有划线。区分同文不同位置。
 utils/sipUi.ts: 解析和校验对话中的交互卡片。分离完整数据与流式片段。
 types.ts: 声明字幕、剪藏和模型配置的可选同步范围。外部书目可附本机书号。声明快捷提示词同步范围。声明小歪线索、全文分析范围、协作报告和私密会话编号。声明阅读列表和书页授权范围。声明听读回执、授权与待查看问答。声明记忆回执、检索结果与版本。AssistantSessions 约定当前会话和其他对话标题。约定书库插件、传书、PDF 批注与术语类型。资料卡携带可选原句和起播秒数。学习回顾与主动提醒独立配置。区分普通消息和本轮输入预测。区分本地未读笔记和网页剪藏。导读和对读用各自的文章编号和原句定位。出处保留答题时的前后文。练习按划线或词条关联例句、译文、批注和作答。推荐条目和选读卡共用原因编号和原始主题。定义主动建议和限时选读的原句、学习建议、助理消息、多处例句与剪藏定位。区分音频和视频的字幕开关。PdfFonts 约定本次 A4 导出的字体。简报携带待补译数量。定义 `ClipsMixedItem`、`mode: "clips"` 与 `collection: "imported"` 支持「剪藏与导入」三栏混排。定义下载能力、选项、字幕样本和实测进度。MediaEpisode 携带单集收藏标记。MediaEpisode 将命中译名和频道别名分开。日报新建和重绘分别用 creativeHint 与 reuseAction.creativeHint 传递本次风格。定义 `SidebarSortMode` 与 `sidebarExpandedFolders`、本机字体条目（`SystemFontEntry`）、可扩展社交平台连接器（`SocialPlatformSpec`）、Hacker News 双轨结构（`HnMeta`、`HnDiscussionBundle`、`HnTopicId`、`hnOrigin`/`hnSourceMode`）、视频与外链卡片（`SocialVideoMeta`、`SocialLinkCard`）、双语排印模式/顺序/样式（`BilingualDisplayMode`、`BilingualOrder`、`BilingualStyle`、`autoBilingual`）、跨模态学习统计与开关偏好、`PersonalFeed` 入库时间与内容活跃度字段。EpisodeDetail 引用 study 的章节、校准和离线音频路径。 单集详情携带上一版标识。定义 Sip 独立的转写偏好、节目倍速与朗读语速。 定义阅读、媒体、文件夹、书架、学习和设置的 IPC 数据结构。
@@ -64,7 +65,7 @@ utils/useChatImageGen.ts: 读图方案跳过正文拼接。文章、音视频与
 utils/updater.ts: 按开关、安装权限和跳过记录决定下载。合并分片回调。Windows 手动查询正式版，使用 ZIP 完整包。统一更新决策、Beta 频道解析（`defaultBetaChannel`/`resolveUpdateChannel`）、传输速度/ETA 平滑测速器、版本跳过键、相对检查时间与分类错误诊断工具（原生内核更新优先于 TSX 增量热更、不吞网络/签名异常、实时字节/速率/ETA 进度、AbortError 识别与 GitHub Releases 兜底链接）。
 utils/appMenu.ts: 下载和准备安装各设置一次菜单。macOS 原生顶部菜单栏（`Menu.setApplicationMenu`），响应式联动 `updaterState()` 与界面语言提供「检查更新… / 下载进度 / 立即重启更新」，同时完整保留系统标准编辑与窗口角色快捷键。
 utils/threadLedger.ts: 对话与伴读按发送编号合并历史，保留已删除记录的边界。
-utils/whatsNew.ts: 说明文章空格翻屏。0.5.9 增补想读、书单与版本关联。0.5.9 说明视频首播、原声与 Linux 诊断、朗读高亮、双语选读、小歪的全文与摘录分析、Markdown 回答、插画书单优先与公共书库联搜、伴读、接续、配色与菜单分组。0.5.8 说明 Safari 剪藏 X 的修复。0.5.7 说明内置 Safari、播客桌面字幕、可选来源、对读回跳与体验修复、Mac CLI 与 MCP。0.5.6 说明图标、会话、图解、订阅与剪藏。按运行版本筛选离线说明。0.5.5 的五条说明与三端候选共用词典顺序。
+utils/whatsNew.ts: 同条说明荐书和依据回看。说明文章空格翻屏。0.5.9 增补想读、书单与版本关联。0.5.9 说明视频首播、原声与 Linux 诊断、朗读高亮、双语选读、小歪的全文与摘录分析、Markdown 回答、插画书单优先与公共书库联搜、伴读、接续、配色与菜单分组。0.5.8 说明 Safari 剪藏 X 的修复。0.5.7 说明内置 Safari、播客桌面字幕、可选来源、对读回跳与体验修复、Mac CLI 与 MCP。0.5.6 说明图标、会话、图解、订阅与剪藏。按运行版本筛选离线说明。0.5.5 的五条说明与三端候选共用词典顺序。
 utils/bookFields.ts: 从书架查询编译书名与作者条件。普通关键词沿用原逻辑。
 utils/publicBooks.ts: 提供公共目录地址。按站点选词。区分作品和文件标识。
 utils/bookEditions.ts: 按古腾堡书号取荐语和译名。折叠镜像。按本机、完整本与格式推荐版本。保留全部可选来源。

@@ -1,12 +1,13 @@
 /**
- * [INPUT]: threadLedger 提供发送键。assistantSessionId 隔离交互卡片。assistantMarkdown 提供排版与站内链接。assistantThinking 提供等待文案。aiErrorAction 识别登录与配置问题。AssistantChatRow 为问题带回原句。assistantNextStep 选择原句追问。assistantPickReason 为展示、复制和朗读提供推荐理由。助理聊天记录、流式回复、推荐反馈和会话滚动控制器。
+ * [INPUT]: AssistantBookCard 按本机权限展开依据。threadLedger 提供发送键。assistantSessionId 隔离交互卡片。assistantMarkdown 提供排版与站内链接。assistantThinking 提供等待文案。aiErrorAction 识别登录与配置问题。AssistantChatRow 为问题带回原句。assistantNextStep 选择原句追问。assistantPickReason 为展示、复制和朗读提供推荐理由。助理聊天记录、流式回复、推荐反馈和会话滚动控制器。
  * [OUTPUT]: 按发送键上报消息位置。回答末尾显示可展开的来源。显示工具调用的实际结果摘要。主动短聊从本机资料卡打开出处和字幕起点。练习只插在指定消息之后。推荐反馈使用卡片右上角图标。问题上方保留完整引文。收起引文后回到问题。出处可展开答题时使用的前后文。回到对话时保留各段的展开状态。已完成与流式回复、提问气泡与原句引用统一跟随独立助理排版与主题样式，消除流式结束跳变。转发用户气泡复制/填回/重试与内联图片重画回调。展示回复、选读、观点对照和生成状态。原卡展示续读原句和对读问题。双出处按原段顺序编号。中断时保留可读片段、原文入口和恢复动作。朗读和复制带上出处。
  * [POS]: 学习助理的聊天内容，独立于导航、首访及学习卡。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Clipboard, computed, Image, openUrl, signal, Text, View, type JSX, type ViewRef } from "nsh";
 import type { TextViewSelectionEvent } from "nsh/base";
-import { type AssistantChatRow, assistantSessionId, activeAssistantPersona, assistantBusy, assistantHeartbeatBusy, assistantMessages, assistantNextStep, assistantStatusText, assistantStreamMessageId, assistantStreamText, refreshAssistantNextStep } from "../store/assistant";
+import { AssistantBookCard } from "./AssistantBookCard";
+import { assistantConfig, type AssistantChatRow, assistantSessionId, activeAssistantPersona, assistantBusy, assistantHeartbeatBusy, assistantMessages, assistantNextStep, assistantStatusText, assistantStreamMessageId, assistantStreamText, refreshAssistantNextStep } from "../store/assistant";
 import { companionPrefs, episodes, notify, openAiProviderSettings, sipSettings } from "../store/appStore";
 import { sendKeyOf } from "../utils/threadLedger";
 import { classifyAiError } from "../utils/aiErrorAction";
@@ -180,6 +181,10 @@ export function AssistantConversation(props: {
   }
 
   function renderPickCard(card: AssistantPickCard, question: string, messageId: string, canSuggest: boolean, sourceNumber?: number) {
+    if (card.reasonCode === "book_advice") {
+      return <AssistantBookCard card={card} open={props.onOpenPick} link={props.onLink}
+        personal={() => assistantConfig().learningHistoryEnabled !== false && !assistantConfig().privateSessions?.includes(assistantSessionId())} />;
+    }
     if (card.actionKind === "study_source") {
       return <StudySource card={card} open={() => void props.onOpenPick(card)} number={sourceNumber} />;
     }

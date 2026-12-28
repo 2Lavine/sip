@@ -1,5 +1,5 @@
 /**
- * [INPUT]: i18n 提供四语说明。nsh/updater 提供运行包和外壳版本。updater 提供发布页地址。
+ * [INPUT]: 0.5.9 同条提示荐书与划线回看。i18n 提供四语说明。nsh/updater 提供运行包和外壳版本。updater 提供发布页地址。
  * [OUTPUT]: 播客说明包含实时字幕。说明文章空格翻屏。0.5.9 增补想读、书单与版本关联。0.5.9 说明视频首播、原声与 Linux 诊断、朗读高亮、双语选读、小歪的全文与摘录分析、Markdown 回答、插画书单优先与公共书库联搜、伴读、接续、配色与菜单分组。按版本筛选离线更新记录。
  * [POS]: 设置页与 appStore 共用离线版本记录。热更缓存只覆盖匹配的更新提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md

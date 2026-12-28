@@ -1,5 +1,5 @@
 /**
- * [INPUT]: SipState 提供本地资料、模型和流式取消。feedback_topics 索引反馈原句。passages 从 HTML 或 Markdown 提取原句。links 生成站内入口。
+ * [INPUT]: book_advice 核验书目和会话范围。SipState 提供本地资料、模型和流式取消。feedback_topics 索引反馈原句。passages 从 HTML 或 Markdown 提取原句。links 生成站内入口。
  * [OUTPUT]: 默认主助理小歪的独立会话串联本地记录和协作任务。消息可附记忆来源。跨会话检索独立开关。按会话保存问答。汇合问答、同主题续读、对读、划线练习与主动提醒。出处保留原句和核对后的邻句。角色支持性格、篇幅、表达倾向和称呼。
  * [POS]: 三位默认助理与六套创建模板、自定义助理共用 dialogue 与 continuity。按日期核对问答与学习行为。区分自动和手动心跳。统一会话取消与本地文件写入。对话与主动提醒复用消息协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -29,6 +29,7 @@ pub use watch::xiaowai_watch;
 mod sessions;
 pub use sessions::switch_session;
 pub use recall::search_sessions;
+mod book_advice;
 mod chat;
 mod continuity;
 mod dialogue;

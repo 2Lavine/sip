@@ -1,4 +1,4 @@
-//! [INPUT]: 短聊追问沿用上次保存的资料与字幕位置。调研按能力清单传 topic。refs 记录本轮实际引用的检索条目。prediction 隔离末行预测。dialogue 区分主动索取、多条意图与主题过滤。guided 通过书库核对原句、练习和前后文。普通问答读取已有自述、按需选出的历史问答与学习记录、核对过话题的知识库命中与离线推荐卡。
+//! [INPUT]: book_advice 复核本轮版本并隔离荐书请求。短聊追问沿用上次保存的资料与字幕位置。调研按能力清单传 topic。refs 记录本轮实际引用的检索条目。prediction 隔离末行预测。dialogue 区分主动索取、多条意图与主题过滤。guided 通过书库核对原句、练习和前后文。普通问答读取已有自述、按需选出的历史问答与学习记录、核对过话题的知识库命中与离线推荐卡。
 //! [OUTPUT]: 按实际模型输入保存来源。旧记忆指令不重放。近期问答按字符预算保留首尾。普通对话最多调用五轮工具。同一请求只执行一次。查询没有总结时明确报错。预测只随本次回执返回。普通对话按读者意图和篇幅偏好作答，推荐默认最多 1 条并按引用顺序裁剪。原句和练习走单轮短答，按轮次读取原回执。五分钟选读和观点对照直接从本机选材。与流式问答共用写入和取消。
 //! [POS]: 个人回顾只用选中的材料。需要检索或统计时保留工具。只提交仍然有效的回答。工具执行和模型请求期间不持有会话锁。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -620,11 +620,55 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
-    if payload["quickRead"] == true || payload["compareRead"] == true {
+    let book_plan = payload.get("bookAdvice").filter(|p| p.is_object());
+    if book_plan.is_some() || payload["quickRead"] == true || payload["compareRead"] == true {
         let request = begin_assistant_chat(state, stream_key);
         let messages = load_messages(&state.data_dir);
         let language = payload["language"].as_str().unwrap_or("zh-CN");
-        let (picks, reply) = if payload["compareRead"] == true {
+        let mut model_label = None;
+        let mut explanation = None;
+        let (picks, reply) = if let Some(plan) = book_plan {
+            let mut cards = super::book_advice::resolve(state, plan)?;
+            let persona = resolve_persona(&load_config(&state.data_dir), requested_persona);
+            if (!cards.is_empty() || plan["suggest"] == true)
+                && plan["local"] != true
+                && plan["ready"] != true
+                && let Ok(resolved) = settings::resolve_chat_provider(
+                    &state.subcast,
+                    provider_id.or(persona.provider_id.as_deref()),
+                    model.or(persona.model.as_deref()),
+                )
+                && settings::provider_ready(&resolved)
+            {
+                request.require_active()?;
+                let system = super::book_advice::prompt(&cards, &persona.voice_prompt, language);
+                let input = [llm::Message {
+                    role: "user".into(),
+                    content: question.into(),
+                }];
+                let sink = state.stream_sink(None);
+                let rid = format!("{}:books", stream_key.unwrap_or("assistant"));
+                let result = tokio::select! {
+                    biased;
+                    _ = request.cancelled() => return Err(anyhow!("这次助理请求已取消")),
+                    result = ops::llm_chat(&state.subcast,&rid,&resolved.provider,&system,&input,Some(900),None,Some(true),&sink) => result,
+                };
+                request.require_active()?;
+                explanation = result
+                    .ok()
+                    .and_then(|s| super::book_advice::explanation(&s));
+                if explanation.is_some() {
+                    model_label = Some(display_model_name(&resolved));
+                }
+            }
+            let answer = explanation
+                .as_deref()
+                .unwrap_or_else(|| super::book_advice::fallback(language, cards.is_empty()));
+            if cards.is_empty() {
+                cards = super::book_advice::lookups(plan, explanation.as_deref());
+            }
+            (cards, answer)
+        } else if payload["compareRead"] == true {
             super::perspectives::compare(state, &messages, language)?
         } else {
             let seed = chrono::Utc::now().timestamp() as u64;
@@ -651,7 +695,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                     vec![Source::section("picks")]
                 },
                 persona,
-                model_label: None,
+                model_label,
                 clean_answer: reply.into(),
                 picks,
                 refs: quick_refs,
