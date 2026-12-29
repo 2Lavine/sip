@@ -1,5 +1,5 @@
 /**
- * [INPUT]: mediaReading 按单集选择音频或视频。mediaContextMenu 为播放页和右键菜单生成同一分 P 链接。MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopPlatform 决定本机文件定位文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
+ * [INPUT]: videoPlayback 管理活跃视频停止与内嵌销毁。mediaReading 按单集选择音频或视频。mediaContextMenu 为播放页和右键菜单生成同一分 P 链接。MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopPlatform 决定本机文件定位文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
  * [OUTPUT]: 拖动时预览校准后的字幕。正式稿到达后再自动翻译。换位不改变栏宽。专注时保留同一播放会话。 播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别反馈音频与原生视频播放失败。在暂停、切集与卸载时强制落盘未满 45 秒的收听/观看心跳，杜绝短时段精听漏记。exports MediaWorkspace 视频点按、全屏、节目倍速与逐句跳转 with official YouTube embed-first playback (6s prewarm, 20s start/buffer watchdogs, chrome-free shield), 3-tier native stream failover with mid-play stall watchdog & pre-expiry renewal, in-video bilingual subtitle overlay, zero-reload native fullscreen, draggable split ratio, and collapsible companion panel
  * [POS]: SipShell 音视频工作区。主窗口和桌面字幕共用播放会话、跳转、静音与倍速。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -52,6 +52,13 @@ import {
 } from "../utils/youtubePlayer";
 import { mediaSurface, playerAction, subtitleAt } from "../store/playback";
 import { sipTts } from "../utils/ttsController";
+import {
+  claimActiveVideo,
+  nextVideoSessionId,
+  releaseActiveVideo,
+  teardownWebViewMedia,
+  type VideoStopReason,
+} from "../store/videoPlayback";
 import {
   consumeEpisodeHandoff,
   globalAudioPlaying,
@@ -278,6 +285,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
 
   let videoRef: VideoRef | undefined;
   let embedWebViewRef: WebViewRef | undefined;
+  const mediaVideoSessionId = nextVideoSessionId("media-workspace");
   let nativeStallTimer: ReturnType<typeof setTimeout> | undefined;
   let nativeWatchTimer: ReturnType<typeof setInterval> | undefined;
   let nativeExpiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -449,6 +457,51 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     if(videoMode()!=="embed" || !embedReady() || !embedWebViewRef)return;
     embedWebViewRef.injectJavaScript(buildYoutubeCmdScript(cmd));
   }
+  function teardownEmbedPlayer() {
+    const ref = embedWebViewRef;
+    embedWebViewRef = undefined;
+    if (ref) {
+      teardownWebViewMedia(ref);
+    }
+  }
+
+  function stopVideoPlayback(
+    _reason: VideoStopReason,
+    opts?: { clearStream?: boolean }
+  ) {
+    clearAllMediaTimers();
+    playRequestId++;
+    if (lastLoadedVideoId && untracked(() => resolvingStream())) {
+      void sipApi.cancelAiJob({ requestId: `yt-stream:${lastLoadedVideoId}` }).catch(() => {});
+    }
+    untracked(() => {
+      flushMediaHeartbeat(false);
+      persistPosition(true);
+    });
+    teardownEmbedPlayer();
+    paused.set(true);
+    videoBuffering.set(false);
+    resolvingStream.set(false);
+    embedReady.set(false);
+    videoMode.set("native");
+    if (opts?.clearStream) {
+      videoStreamUrl.set(null);
+      nativeStreamMode.set(null);
+    }
+    releaseActiveVideo(mediaVideoSessionId);
+  }
+
+  function registerActiveMediaVideo() {
+    claimActiveVideo({
+      id: mediaVideoSessionId,
+      leavePolicy: () => "stop",
+      stop: (reason) =>
+        stopVideoPlayback(reason, {
+          clearStream: reason === "episode-change" || reason === "unmount",
+        }),
+    });
+  }
+
   function switchToEmbedMode(message?:string){
     clearAllMediaTimers();
     playRequestId++;
@@ -464,6 +517,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     videoBuffering.set(true);
     paused.set(false);
     videoMode.set("embed");
+    registerActiveMediaVideo();
     const vid=activeEpisodeDetail()?.episode.videoId;
     if(vid)startEmbedTimers(vid);
     if(message)notify(message);
@@ -667,6 +721,11 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       void sipApi.cancelAiJob({ requestId: `yt-stream:${lastLoadedVideoId}` }).catch(() => {});
     }
     const det = untracked(() => activeEpisodeDetail());
+    const hasVideoState = Boolean(
+      det?.episode.videoId ||
+      embedWebViewRef ||
+      untracked(() => Boolean(videoStreamUrl()))
+    );
     const shouldHandoff = Boolean(
       !untracked(() => paused()) &&
       audioPlayer &&
@@ -677,7 +736,12 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     const handoffSec = shouldHandoff ? untracked(() => currentTime()) : 0;
     const handoffDur = shouldHandoff ? untracked(() => duration()) : 0;
     const handoffRate = shouldHandoff ? untracked(() => rate()) : 1;
-    persistPosition(true);
+    if (hasVideoState) {
+      // Future floating video / PiP handoff plugs in here via videoPlayback.leavePolicy
+      stopVideoPlayback("unmount", { clearStream: true });
+    } else {
+      persistPosition(true);
+    }
     disposeAudio();
     playRequestId++;
     if (shouldHandoff && det) {
@@ -711,6 +775,8 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       });
       playRequestId++;
       clearAllMediaTimers();
+      teardownEmbedPlayer();
+      releaseActiveVideo(mediaVideoSessionId);
       disposeAudio();
       nativeLoadedOnce = false;
       lastNativeRefreshAt = 0;
@@ -729,7 +795,6 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       autoFetchingSub.set(false);
       audioError.set(null);
       nativeVideoError.set(null);
-      embedWebViewRef = undefined;
       let handoffPos: number | null = null;
       let handoffAutoPlay = false;
       if (id) {
@@ -1062,6 +1127,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     paused.set(false);
     resolvingStream.set(true);
     videoBuffering.set(true);
+    registerActiveMediaVideo();
     try{
       const res=await withStreamTimeout(sipApi.resolveVideoStream(videoId,fresh,mode),videoId);
       if(req!==playRequestId)return;
@@ -1179,6 +1245,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
         embedStartSec.set(Math.floor(currentTime()));
         videoBuffering.set(true);
         paused.set(false);
+        registerActiveMediaVideo();
         startEmbedTimers(ep.videoId);
         embedReloadNonce.update((n) => n + 1);
         return;
@@ -1186,6 +1253,8 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       if (!embedReady()) {
         if (!paused()) {
           clearEmbedTimers();
+          teardownEmbedPlayer();
+          releaseActiveVideo(mediaVideoSessionId);
           videoBuffering.set(false);
           paused.set(true);
           videoMode.set("native");
@@ -1197,10 +1266,12 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       if (paused()) {
         videoBuffering.set(true);
         paused.set(false);
+        registerActiveMediaVideo();
         sendEmbedCmd({ type: "play" });
       } else {
         videoBuffering.set(false);
         paused.set(true);
+        releaseActiveVideo(mediaVideoSessionId);
         sendEmbedCmd({ type: "pause" });
       }
       return;
@@ -1222,6 +1293,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       audioBuffering.set(false);
       videoBuffering.set(false);
       paused.set(true);
+      releaseActiveVideo(mediaVideoSessionId);
       audioPlayer?.pause();
       return;
     }
@@ -1231,9 +1303,11 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
         playAnchorSec = currentTime();
         videoBuffering.set(true);
         paused.set(false);
+        registerActiveMediaVideo();
       } else {
         videoBuffering.set(false);
         paused.set(true);
+        releaseActiveVideo(mediaVideoSessionId);
       }
       return;
     }
@@ -1303,6 +1377,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       if (embedReady()) {
         videoBuffering.set(true);
         paused.set(false);
+        registerActiveMediaVideo();
         sendEmbedCmd({ type: "seek", seconds: sec });
         sendEmbedCmd({ type: "play" });
       } else {
@@ -1314,6 +1389,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       videoBuffering.set(true);
       videoRef.seek(sec);
       paused.set(false);
+      registerActiveMediaVideo();
       return;
     }
     if (ep?.videoId) {
@@ -1383,11 +1459,14 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     if(vid && !embedFallbackAttempted){
       embedFallbackAttempted=true;
       sessionPreferNative.add(vid);
+      teardownEmbedPlayer();
       notify(`${message}，正在切换原生直连流…`);
       void loadNativeVideoStream(vid,"native-hls",false);
       return;
     }
+    teardownEmbedPlayer();
     paused.set(true);
+    releaseActiveVideo(mediaVideoSessionId);
     embedError.set(message);
   }
 
@@ -1469,6 +1548,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
         clearEmbedTimers();
         paused.set(true);
         videoBuffering.set(false);
+        releaseActiveVideo(mediaVideoSessionId);
         persistPosition(true);
       } else if (msg.state === 3) {
         embedStarted = true;
@@ -1494,6 +1574,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
         clearEmbedTimers();
         paused.set(true);
         videoBuffering.set(false);
+        releaseActiveVideo(mediaVideoSessionId);
         persistPosition(true, true);
         listening.end();
       }
@@ -2350,6 +2431,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                       clearAllMediaTimers();
                       videoBuffering.set(false);
                       paused.set(true);
+                      releaseActiveVideo(mediaVideoSessionId);
                       persistPosition(true, true);
                       listening.end();
                     }}
@@ -2710,6 +2792,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                             switchToEmbedMode();
                           } else {
                             clearEmbedTimers();
+                            teardownEmbedPlayer();
                             sessionPreferNative.add(vid);
                             embedReady.set(false);
                             embedError.set(null);

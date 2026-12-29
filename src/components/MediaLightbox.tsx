@@ -1,14 +1,15 @@
 /**
  * [INPUT]: globalShortcuts 显示本机组合键。depends on Image/keymap/openUrl/signal/effect/Text/Video/View/WebView from "nsh", Dialog from "nsh/base", Icons (ChevronLeft, ChevronRight, ExternalLink, Globe, Ico, X), SocialVideoMeta from "../types", escapeDismissTick/lightboxNavTick/lightboxActionTick from "../store/appStore", copyImageToClipboard/downloadMediaAsset/showImageContextMenu/showVideoContextMenu from "../utils/mediaContextMenu", and MAC_SAFARI_UA/resolveSocialMediaUrl/unwrapSocialProxyUrl from "../utils/socialMeta"
- * [OUTPUT]: 放大后拖动图片。工具栏复制和下载当前页。多来源图库按当前页打开原帖。Pinterest 大图失败时回退到预览图。exports MediaLightbox component for full-screen image gallery zoom (←/→/H/L/Home/End + =/-/0 zoom + ⌘C copy + ⌘S download + O open external + native right-click copy/download menus + optional captions + click blank to close) and full-screen video playback with Safari WKWebView fallback
+ * [OUTPUT]: 放大后拖动图片。关闭或退出网页回退时主动销毁 WebView 媒体。工具栏复制和下载当前页。多来源图库按当前页打开原帖。Pinterest 大图失败时回退到预览图。exports MediaLightbox component for full-screen image gallery zoom (←/→/H/L/Home/End + =/-/0 zoom + ⌘C copy + ⌘S download + O open external + native right-click copy/download menus + optional captions + click blank to close) and full-screen video playback with Safari WKWebView fallback
  * [POS]: Shared full-screen Dialog lightbox mounted globally in SipShell and for video playback in SocialVideoPlayer
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { t } from "../utils/i18n";
 import { formatGlobalShortcutLabel } from "../utils/globalShortcuts";
-import { effect, Image, keymap, PanResponder, windowSize, openUrl, signal, Text, Video, View, WebView } from "nsh";
+import { cleanup, effect, Image, keymap, PanResponder, windowSize, openUrl, signal, Text, Video, View, WebView, type WebViewRef } from "nsh";
 import { Dialog } from "nsh/base";
 import { escapeDismissTick, lightboxActionTick, lightboxNavTick } from "../store/appStore";
+import { teardownWebViewMedia } from "../store/videoPlayback";
 import type { SocialVideoMeta } from "../types";
 import {
   copyImageToClipboard,
@@ -39,7 +40,14 @@ export function MediaLightbox(props: MediaLightboxProps) {
   const videoFailed = signal(false);
   const webFallback = signal(false);
   const webError = signal(false);
+  let webViewRef: WebViewRef | undefined;
   const zoom = signal(1);
+
+  function teardownLightboxWebView() {
+    const ref = webViewRef;
+    webViewRef = undefined;
+    if (ref) teardownWebViewMedia(ref);
+  }
   const narrow = () => windowSize().width < 580;
   const pan = signal({ x: 0, y: 0 });
   let origin = pan();
@@ -113,8 +121,17 @@ export function MediaLightbox(props: MediaLightboxProps) {
   }
 
   effect(() => {
+    if (!props.open() || !webFallback()) {
+      teardownLightboxWebView();
+    }
+  });
+
+  cleanup(() => teardownLightboxWebView());
+
+  effect(() => {
     const _v = activeVideo()?.url;
     const _o = props.open();
+    teardownLightboxWebView();
     videoFailed.set(false);
     webFallback.set(false);
     webError.set(false);
@@ -459,6 +476,9 @@ export function MediaLightbox(props: MediaLightboxProps) {
                         else={
                           <View class="relative w-full h-full bg-black">
                             <WebView
+                              ref={(r) => {
+                                webViewRef = r;
+                              }}
                               src={externalHref()}
                               userAgent={MAC_SAFARI_UA}
                               class="w-full h-full"

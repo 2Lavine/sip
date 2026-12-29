@@ -592,7 +592,12 @@ fn build_youtube_embed_html(video_id: &str, start_sec: u64, autoplay: bool, rate
   }}
 
   window.__sipYtCmd = function(cmd) {{
-    if (!cmd || !player || !ready || disposed) return;
+    if (!cmd || disposed) return;
+    if (cmd.type === "destroy") {{
+      teardown();
+      return;
+    }}
+    if (!player || !ready) return;
     try {{
       switch (cmd.type) {{
         case "play": player.playVideo(); break;
@@ -630,6 +635,10 @@ fn build_youtube_embed_html(video_id: &str, start_sec: u64, autoplay: bool, rate
     clearTimers();
     try {{ if (player && typeof player.destroy === "function") player.destroy(); }} catch (_) {{}}
     player = null;
+    try {{
+      var root = document.getElementById("yt-root");
+      if (root) root.innerHTML = "";
+    }} catch (_) {{}}
   }}
   window.addEventListener("pagehide", teardown);
   window.addEventListener("beforeunload", teardown);

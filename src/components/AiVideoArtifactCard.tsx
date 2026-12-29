@@ -1,14 +1,19 @@
 /**
  * [INPUT]: desktopFiles 提供本机路径或文件操作文案。videoArtifacts 提供成片记录与编辑动作。VideoChoices 选择风格、画幅与镜头。
- * [OUTPUT]: AiVideoArtifactCard 预览、导出和定位成片。编辑时只回传本次选择和原任务编号。
+ * [OUTPUT]: AiVideoArtifactCard 预览、导出和定位成片。接入 videoPlayback 切篇/卸载即停与互斥。编辑时只回传本次选择和原任务编号。
  * [POS]: 文章、媒体和书籍伴读共享作品卡。换风格保留配音，不改下次创作的偏好。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { desktopFiles, localFilePath } from "../utils/desktopFiles";
-import { Clipboard, Image, signal, Text, Video, View } from "nsh";
+import { cleanup, Clipboard, effect, Image, signal, Text, Video, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { sipApi } from "../api/client";
 import { notify } from "../store/appStore";
+import {
+  claimActiveVideo,
+  nextVideoSessionId,
+  releaseActiveVideo,
+} from "../store/videoPlayback";
 import { SIP_ACCENT } from "../utils/tokens";
 import {
   formatVideoDuration, videoTimingSummary, VIDEO_ASPECT_RATIOS, VIDEO_CREATIVE_STYLES,
@@ -48,6 +53,36 @@ const EDIT_ACTIONS = [
 export function AiVideoArtifactCard(props: AiVideoArtifactCardProps) {
   const inlinePlaying = signal(false);
   const lightboxOpen = signal(false);
+  const sessionId = nextVideoSessionId("ai-video");
+
+  effect(() => {
+    const _id = props.video().id;
+    const _url = props.video().mp4Url;
+    inlinePlaying.set(false);
+    lightboxOpen.set(false);
+    releaseActiveVideo(sessionId);
+  });
+
+  effect(() => {
+    if (!(inlinePlaying() || lightboxOpen())) {
+      releaseActiveVideo(sessionId);
+      return;
+    }
+    claimActiveVideo({
+      id: sessionId,
+      leavePolicy: () => "stop",
+      stop: () => {
+        inlinePlaying.set(false);
+        lightboxOpen.set(false);
+      },
+    });
+  });
+
+  cleanup(() => {
+    inlinePlaying.set(false);
+    lightboxOpen.set(false);
+    releaseActiveVideo(sessionId);
+  });
   const exporting = signal(false);
   const refineOpen = signal(false);
   const refineText = signal("");
@@ -231,6 +266,7 @@ export function AiVideoArtifactCard(props: AiVideoArtifactCardProps) {
         >
           <View class="w-full" style={{ height: isPortrait() ? 340 : 220 }}>
             <Video
+              testID="ai-video-inline-player"
               src={props.video().mp4Url}
               poster={props.video().posterUrl || undefined}
               controls={true}

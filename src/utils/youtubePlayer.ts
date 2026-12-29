@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on no external modules; pure YouTube embed URL/HTML builders, embed preference heuristic, message parser, and native failover helpers
- * [OUTPUT]: exports YoutubeStreamMode, YOUTUBE_EMBED_FALLBACK_ORIGIN, isValidYoutubeId, toLocalhostUrl, shouldPreferEmbed, isYoutubeBotCheckError, nextNativeStreamMode, buildYoutubeEmbedUrl, buildYoutubeEmbedHtml, parseYoutubeEmbedMessage, buildYoutubeCmdScript, youtubeErrorMessage
+ * [OUTPUT]: exports YoutubeStreamMode, YOUTUBE_EMBED_FALLBACK_ORIGIN, isValidYoutubeId, toLocalhostUrl, shouldPreferEmbed, isYoutubeBotCheckError, nextNativeStreamMode, buildYoutubeEmbedUrl, buildYoutubeEmbedHtml, parseYoutubeEmbedMessage, buildYoutubeCmdScript (incl. pre-ready destroy teardown), youtubeErrorMessage
  * [POS]: Shared YouTube playback helper for MediaWorkspace (localhost /yt-embed chrome-free shield + bidirectional YT.Player bridge + native stream cascade)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -282,7 +282,12 @@ export function buildYoutubeEmbedHtml(
   }
 
   window.__sipYtCmd = function(cmd) {
-    if (!cmd || !player || !ready || disposed) return;
+    if (!cmd || disposed) return;
+    if (cmd.type === "destroy") {
+      teardown();
+      return;
+    }
+    if (!player || !ready) return;
     try {
       switch (cmd.type) {
         case "play": player.playVideo(); break;
@@ -320,6 +325,10 @@ export function buildYoutubeEmbedHtml(
     clearTimers();
     try { if (player && typeof player.destroy === "function") player.destroy(); } catch (_) {}
     player = null;
+    try {
+      var root = document.getElementById("yt-root");
+      if (root) root.innerHTML = "";
+    } catch (_) {}
   }
   window.addEventListener("pagehide", teardown);
   window.addEventListener("beforeunload", teardown);
@@ -397,6 +406,7 @@ export function parseYoutubeEmbedMessage(raw: string): YoutubeEmbedEvent | null 
 export type YoutubeEmbedCmd =
   | { type: "play" }
   | { type: "pause" }
+  | { type: "destroy" }
   | { type: "seek"; seconds: number }
   | { type: "setRate"; rate: number }
   | { type: "setVolume"; volume: number; muted: boolean }

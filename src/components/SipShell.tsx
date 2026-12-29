@@ -10,6 +10,7 @@ import { Window } from "nsh/desktop";
 import { activeThemePalette, SIP_LAYOUT } from "../utils/tokens";
 import { fitWorkspace } from "../utils/workspaceLayout";
 import { mediaFocus, mediaFocused, exitMediaFocus } from "../store/mediaReading";
+import { stopActiveVideo } from "../store/videoPlayback";
 import { classifyClipboardUrl, type ClassifiedClipboardUrl } from "../utils/format";
 import { configuringTools } from "../store/selection";
 import { finding,pane } from "../store/study";
@@ -499,17 +500,23 @@ export function SipShell(props: PosterOptions = {}) {
       .catch(() => {});
   });
 
-  let prevChannelMode = activeChannel().mode;
+  let prevChannel = activeChannel();
+  let prevChannelMode = prevChannel.mode;
   let prevArticleId = activeArticle()?.id ?? null;
   void loadAssistantState();
   const stopAssistantHb = startAssistantHeartbeatLoop();
   cleanup(stopAssistantHb);
   effect(() => {
-    const mode = activeChannel().mode;
+    const channel = activeChannel();
+    const mode = channel.mode;
     const artId = activeArticle()?.id ?? null;
+    if (channel !== prevChannel) {
+      stopActiveVideo("navigation", { allowHandoff: true });
+    }
     if ((mode !== prevChannelMode || artId !== prevArticleId) && imageLightbox()) {
       closeImageLightbox();
     }
+    prevChannel = channel;
     prevChannelMode = mode;
     prevArticleId = artId;
   });
