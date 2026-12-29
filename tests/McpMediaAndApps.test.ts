@@ -6,6 +6,7 @@ import { formatFileSize, parseFileArtifactBlock } from "../src/utils/fileArtifac
 import {
   buildMcpAppCsp,
   buildMcpAppHostShellHtml,
+  buildMcpHostContext,
   MCP_APP_PROTOCOL_VERSION,
   parseMcpAppArtifactBlock,
 } from "../src/utils/mcpAppBridge";
@@ -130,5 +131,41 @@ describe("MCP Media & Apps utils", () => {
     expect(splitAiArtifactSegments("请稍等\n```sip-f", true)).toEqual([
       { kind: "text", content: "请稍等" },
     ]);
+  });
+
+  test("buildMcpHostContext only emits SEP-1865 allowed style variable keys", () => {
+    const ctx = buildMcpHostContext({
+      isDark: false,
+      palette: {
+        paper: "#fff",
+        article: "#fff",
+        companion: "#fafafa",
+        list: "#f5f5f7",
+        card: "#ffffff",
+        border: "#eaeef4",
+        ink: "#14161a",
+        muted: "#545b68",
+        accentText: "#b44508",
+        accentDot: "#d96814",
+        btnBg: "#14161a",
+        btnFg: "#ffffff",
+      } as any,
+      displayMode: "inline",
+      locale: "zh-CN",
+      width: 480,
+      height: 360,
+    });
+    const styles = (ctx.styles as { variables: Record<string, string> }).variables;
+    const allowed = new Set([
+      "--color-background-primary",
+      "--color-background-secondary",
+      "--color-text-primary",
+      "--color-text-secondary",
+      "--color-border-primary",
+      "--color-ring-primary",
+    ]);
+    expect(Object.keys(styles).every((k) => allowed.has(k))).toBe(true);
+    expect(styles["--color-accent"]).toBeUndefined();
+    expect(styles["--color-ring-primary"]).toBe("#b44508");
   });
 });

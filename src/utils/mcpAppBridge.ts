@@ -274,7 +274,7 @@ export function buildMcpHostContext(opts: {
         "--color-text-primary": opts.palette.ink,
         "--color-text-secondary": opts.palette.muted,
         "--color-border-primary": opts.palette.border,
-        "--color-accent": opts.palette.accentText,
+        "--color-ring-primary": opts.palette.accentText,
       },
     },
   };

@@ -173,7 +173,9 @@ export function McpAppArtifactCard(props: McpAppArtifactCardProps) {
           hostCapabilities: {
             openLinks: {},
             serverTools: {},
+            serverResources: {},
             downloadFile: {},
+            updateModelContext: { text: {} },
             logging: {},
           },
           hostContext: buildMcpHostContext({
@@ -289,46 +291,71 @@ export function McpAppArtifactCard(props: McpAppArtifactCardProps) {
     }
 
     if (method === "ui/download-file") {
+      const inferKind = (
+        mimeRaw: string,
+        urlOrName: string
+      ): "image" | "video" | "audio" | "file" => {
+        const mime = mimeRaw.toLowerCase();
+        if (mime.startsWith("image/")) return "image";
+        if (mime.startsWith("video/")) return "video";
+        if (mime.startsWith("audio/")) return "audio";
+        const pathPart = urlOrName.split(/[?#]/)[0]?.toLowerCase() ?? "";
+        if (/\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(pathPart)) return "image";
+        if (/\.(mp4|mov|webm|mkv|m4v)$/i.test(pathPart)) return "video";
+        if (/\.(mp3|wav|m4a|ogg|flac|aac|opus)$/i.test(pathPart)) return "audio";
+        return "file";
+      };
+
       const rawUrl =
         typeof params.url === "string"
           ? params.url.trim()
           : typeof params.href === "string"
             ? params.href.trim()
             : "";
-      const title =
+      const defaultTitle =
         typeof params.filename === "string"
           ? params.filename
           : typeof params.title === "string"
             ? params.title
             : app.title;
-      const mime = typeof params.mimeType === "string" ? params.mimeType.toLowerCase() : "";
-      const kind: "image" | "video" | "audio" | "file" = mime.startsWith("image/")
-        ? "image"
-        : mime.startsWith("video/")
-          ? "video"
-          : mime.startsWith("audio/")
-            ? "audio"
-            : "file";
+      const defaultMime = typeof params.mimeType === "string" ? params.mimeType : "";
+
       if (/^https?:\/\//i.test(rawUrl) || /^data:/i.test(rawUrl)) {
-        void downloadMediaAsset({ url: rawUrl, kind, title });
-        sendJsonRpcToApp({ jsonrpc: "2.0", id, result: { ok: true } });
+        void downloadMediaAsset({
+          url: rawUrl,
+          kind: inferKind(defaultMime, `${rawUrl} ${defaultTitle}`),
+          title: defaultTitle,
+        });
+        sendJsonRpcToApp({ jsonrpc: "2.0", id, result: { isError: false } });
       } else if (Array.isArray(params.contents) && params.contents.length > 0) {
         const first = params.contents[0] as Record<string, unknown>;
-        const uri = typeof first.uri === "string" ? first.uri : "";
+        const uri = typeof first.uri === "string" ? first.uri.trim() : "";
+        const name = typeof first.name === "string" && first.name.trim() ? first.name.trim() : defaultTitle;
+        const mime = typeof first.mimeType === "string" ? first.mimeType : defaultMime;
         const text = typeof first.text === "string" ? first.text : "";
-        const dataUrl = text
-          ? `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`
-          : uri;
-        if (dataUrl) {
-          void downloadMediaAsset({ url: dataUrl, kind: "file", title });
+        if (/^https?:\/\//i.test(uri) || /^data:/i.test(uri)) {
+          void downloadMediaAsset({
+            url: uri,
+            kind: inferKind(mime, `${uri} ${name}`),
+            title: name,
+          });
+          sendJsonRpcToApp({ jsonrpc: "2.0", id, result: { isError: false } });
+        } else if (text) {
+          const dataUrl = `data:text/plain;charset=utf-8,${encodeURIComponent(text)}`;
+          void downloadMediaAsset({ url: dataUrl, kind: "file", title: name });
+          sendJsonRpcToApp({ jsonrpc: "2.0", id, result: { isError: false } });
+        } else {
+          sendJsonRpcToApp({ jsonrpc: "2.0", id, result: { isError: true } });
         }
-        sendJsonRpcToApp({ jsonrpc: "2.0", id, result: { ok: Boolean(dataUrl) } });
       } else {
-        sendJsonRpcToApp({
-          jsonrpc: "2.0",
-          id,
-          error: { code: -32602, message: "缺少可下载的地址或内容" },
-        });
+        sendJsonRpcToApp({ jsonrpc: "2.0", id, result: { isError: true } });
+      }
+      return;
+    }
+
+    if (method === "ui/update-model-context" || method === "notifications/message") {
+      if (id !== undefined) {
+        sendJsonRpcToApp({ jsonrpc: "2.0", id, result: {} });
       }
       return;
     }

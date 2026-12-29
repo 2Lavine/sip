@@ -229,7 +229,11 @@ export function AiArtifactModal() {
     <SipDialog
       open={Boolean(artifact())}
       onClose={closeAiArtifactModal}
-      title={`${kindTitle()} · ${artifact()?.title ?? ""}`}
+      title={
+        artifact()?.kind === "mcp-app"
+          ? artifact()?.title ?? "外部 MCP 组件"
+          : `${kindTitle()} · ${artifact()?.title ?? ""}`
+      }
       testID="ai-artifact-modal"
       closeTestID="ai-artifact-modal-close"
       backdropTone="dark"
