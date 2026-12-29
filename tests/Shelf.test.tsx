@@ -293,9 +293,9 @@ test("WebDAV 未配置时不打扰顶栏，配置同步后顶栏仍保持精简�
   await app.press("id:shelf-webdav-menu");
   await app.waitFor("id:webdav-settings");
 
-  // 默认优先展示免密码的本机云盘（如 iCloud 云盘），切到 WebDAV 后坚果云默认隐藏固定地址
-  await app.waitFor("id:webdav-detected-icloud");
+  // 未配置时直接显示两个云盘入口卡片，点击打开连接弹层（零下拉）
   await app.press("id:webdav-mode-webdav");
+  await app.waitFor("id:webdav-connect-dialog");
   await app.press("id:webdav-preset-nutstore");
   await app.waitFor("id:webdav-nutstore-open");
   await app.waitFor("id:webdav-paste-pass");
@@ -304,23 +304,30 @@ test("WebDAV 未配置时不打扰顶栏，配置同步后顶栏仍保持精简�
   await app.type("id:webdav-user-input", "reader@example.com");
   await app.type("id:webdav-pass-input", "app-token-123");
   await app.press("id:webdav-save-btn");
-  // mock discoverWebDav 返回多个候选目录，点击目标目录后自动保存并开启自动同步
+  // mock discoverWebDav 返回多个候选目录，弹层内点选目标目录后自动保存并开启自动同步
   await app.waitFor("id:webdav-room-sip");
   await app.press("id:webdav-room-sip");
   await app.waitFor("id:webdav-sync-now");
+  await app.waitFor("id:webdav-edit-toggle");
   await app.waitFor("id:webdav-auto-sync");
+  await app.waitFor("id:webdav-details-btn");
   await app.waitFor("id:webdav-scope-books");
   await app.waitFor("id:webdav-scope-feeds");
   await app.waitFor("id:webdav-scope-notes");
   await app.waitFor("id:webdav-scope-ai");
   await app.waitFor("id:webdav-on-demand");
-  // 高级操作默认折叠，不露出旧的互通检查与密钥迁移表单
-  expect(app.shows("id:webdav-user-input")).toBe(false);
-  expect(app.shows("id:webdav-check")).toBe(false);
-  expect(app.shows("id:webdav-keys-toggle")).toBe(false);
-  await app.press("id:webdav-more-toggle");
-  await app.waitFor("id:webdav-edit-toggle");
+  await app.waitFor("id:webdav-scan-subfolders");
   await app.waitFor("id:webdav-browse-btn");
+  // 零下拉：详情与切换/断开均走 SipDialog 弹层
+  expect(app.shows("id:webdav-more-toggle")).toBe(false);
+  expect(app.shows("id:webdav-user-input")).toBe(false);
+  await app.press("id:webdav-details-btn");
+  await app.waitFor("id:webdav-details-dialog");
+  await app.press("id:webdav-details-close");
+  await app.press("id:webdav-edit-toggle");
+  await app.waitFor("id:webdav-connect-dialog");
+  await app.waitFor("id:webdav-disconnect-btn");
+  await app.press("id:webdav-connect-cancel");
   await app.press("id:webdav-modal-close");
   expect(app.shows("id:bookshelf-webdav-sync-btn")).toBe(false);
 
