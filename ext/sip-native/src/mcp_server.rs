@@ -553,7 +553,7 @@ fn published_tools_match_available_features() {
     let tools = mcp_tools_schema();
     let names: Vec<_> = tools.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, [
-        // 20 Read
+        // 21 Read
         "sip_search_knowledge",
         "sip_list_highlights",
         "sip_get_document",
@@ -571,6 +571,7 @@ fn published_tools_match_available_features() {
         "sip_list_vocab",
         "sip_lookup_word",
         "sip_get_daily_briefing",
+        "sip_recommend_books",
         "sip_get_recommendations",
         "sip_get_learning_stats",
         "sip_run_diagnostics",
