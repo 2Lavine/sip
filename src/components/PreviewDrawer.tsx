@@ -1,9 +1,10 @@
 /**
- * [INPUT]: SIP_ACCENT 提供品牌橙。SocialAvatar 提供无头像时的平台首字头像占位。depends on nsh primitives, sipApi, appStore, Icons, format utilities, and DiscoverPreviewTarget
+ * [INPUT]: mediaReading 按播放来源显示单集类型。SIP_ACCENT 提供品牌橙。SocialAvatar 提供无头像时的平台首字头像占位。depends on nsh primitives, sipApi, appStore, Icons, format utilities, and DiscoverPreviewTarget
  * [OUTPUT]: 支持乔木精选、RSS、公众号与动态源在线预览（含一键订阅/退订、进入阅读、嵌入式 Cmd+K 浮层回调与单篇直读）以及小宇宙单集完整列表预览。exports PreviewDrawer inline full-height preview view for SubCast Media shows (with playable episodes before subscribing), Social feeds, Qiaomu curated columns, and RSS/Blog/WeChat feeds
  * [POS]: Detail preview view rendered inside DiscoverView when inspecting a show, podcast, YouTube channel, or RSS feed
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { playbackVideoId } from "../store/mediaReading";
 import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import { stripWechatOpenTail } from "../utils/wechatLinks";
 import { effect, Image, openUrl, Scroll, signal, Text, View } from "nsh";
@@ -718,7 +719,7 @@ export function PreviewDrawer(props: {
                 t.kind === "media" &&
                 !isBiliMedia &&
                 !isTedMedia &&
-                (t.isVideo || /youtube\.com|youtu\.be/i.test(t.input));
+                ((t.isVideo && !t.hasDeep) || /youtube\.com|youtu\.be/i.test(t.input));
               const needsBiliLogin =
                 isBiliMedia &&
                 (cleanErr.includes("412") || cleanErr.includes("风控") || cleanErr.includes("登录"));
@@ -809,7 +810,7 @@ export function PreviewDrawer(props: {
                       <Ico icon={RefreshCw} size={12} class="text-rose-700 dark:text-rose-300" />
                       <Text class="text-[12px] font-medium text-rose-700 dark:text-rose-300">重试</Text>
                     </View>
-                    <If when={canOpenWeb}>
+                    <If when={canOpenWeb && (t.kind !== "media" || isYtMedia || isBiliMedia || isTedMedia)}>
                       <View
                         onPress={() => void openUrl(targetUrl)}
                         role="button"
@@ -937,7 +938,7 @@ export function PreviewDrawer(props: {
                       <Text class="text-[11.5px] font-medium text-foreground">
                         {openingEpId() === ep().id
                           ? "打开中…"
-                          : ep().videoId
+                          : playbackVideoId(ep())
                             ? "观看"
                             : "试听"}
                       </Text>
@@ -1080,7 +1081,7 @@ export function PreviewDrawer(props: {
                         </Text>
                       </View>
                     </View>
-                    <If when={art().link}>
+                    <If when={art().link && !art().audioUrl}>
                       <View
                         onPress={() => void openUrl(art().link)}
                         role="button"

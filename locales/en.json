@@ -165,6 +165,11 @@
     "detail": "Checks at startup and every 6 hours. Downloads a patch when available, or the full app if needed. Keep personal files outside the app folder.",
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
+  "release0511": {
+    "audio": "Sip plays audio first when podcasts such as Lex Fridman and All-In offer both audio and video.",
+    "preview": "Episode previews and subscriptions now show the listening action and headphone icon for audio playback.",
+    "retry": "If a podcast preview fails to load, retry it in Sip."
+  },
   "release0510": {
     "folder": "Find existing Sip folders on Nutstore and choose the one your other devices use.",
     "controls": "Automatic sync and Sync now are together. Review what will be uploaded before the first sync.",

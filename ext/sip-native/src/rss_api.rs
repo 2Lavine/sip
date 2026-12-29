@@ -1,6 +1,6 @@
 /**
- * [INPUT]: html_escape 解码去标签后的文本。article_media 解析附件、视频与响应式图片。wechat_mp 统一公众号链接。rss_xml 仅在标准解析失败时修复常见排版实体与未转义的 &。预览、订阅、刷新和简报共用 FeedBuffer，上限与入库一致。depends on reqwest::Client, roxmltree, sha2, regex, rss_db::{PersonalFeed, QiaomuSource, RssArticle}
- * [OUTPUT]: RSS、Atom 和 JSON Feed 1.0/1.1 保留独立条目编号、音频和首个可用视频。精选目录同步仅写源信息，未读数由路由在文章入库后查询。全文提取保留视频和封面。已读写入由 router 决定。exports Qiaomu RSS public API fetchers, RSS/Atom/JSON Feed parser, OpmlImportReport, bounded batch refresh, and OPML 2.0/URL-list importer/exporter
+ * [INPUT]: article_media::web_url 校验精选单集的音频地址。html_escape 解码去标签后的文本。article_media 解析附件、视频与响应式图片。wechat_mp 统一公众号链接。rss_xml 仅在标准解析失败时修复常见排版实体与未转义的 &。预览、订阅、刷新和简报共用 FeedBuffer，上限与入库一致。depends on reqwest::Client, roxmltree, sha2, regex, rss_db::{PersonalFeed, QiaomuSource, RssArticle}
+ * [OUTPUT]: 精选列表和单篇详情兼容音频对象与旧版直链。RSS、Atom 和 JSON Feed 1.0/1.1 保留独立条目编号、音频和首个可用视频。精选目录同步仅写源信息，未读数由路由在文章入库后查询。全文提取保留视频和封面。已读写入由 router 决定。exports Qiaomu RSS public API fetchers, RSS/Atom/JSON Feed parser, OpmlImportReport, bounded batch refresh, and OPML 2.0/URL-list importer/exporter
  * [POS]: 订阅和预览共用解析边界。仅对已知 XML 杂质做一次容错。RSS 预览只回填本机有效收藏，写入交给 rss_bookmarks。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -176,6 +176,14 @@ fn merge_feed_content_and_description(
     }
 }
 
+fn qiaomu_audio_url(entry: &Value) -> Option<String> {
+    [entry.pointer("/audio/url"), entry.get("audio"), entry.get("audioUrl")]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find_map(|url| crate::article_media::web_url(None, url))
+}
+
 fn parse_qiaomu_entry(v: &Value, source_names: &std::collections::HashMap<String, String>) -> Option<RssArticle> {
     let id = v.get("id")?.as_str()?.to_string();
     let source_id = v
@@ -224,12 +232,7 @@ fn parse_qiaomu_entry(v: &Value, source_names: &std::collections::HashMap<String
         .and_then(Value::as_str)
         .filter(|s| s.starts_with("http"))
         .map(String::from);
-    let audio_url = v
-        .get("audio")
-        .and_then(Value::as_str)
-        .or_else(|| v.get("audioUrl").and_then(Value::as_str))
-        .filter(|s| s.starts_with("http"))
-        .map(String::from);
+    let audio_url = qiaomu_audio_url(v);
     let video_url = v
         .get("videoUrl")
         .and_then(Value::as_str)
@@ -550,11 +553,15 @@ pub async fn fetch_qiaomu_article_detail(state: &SipState, article_id: &str) -> 
                             .filter(|s| !s.is_empty())
                             .map(String::from);
                     }
-                    // Ensure entry exists in DB if opened directly
-                    if state.rss_db.lock().get_article(article_id)?.is_none() {
-                        let map = std::collections::HashMap::new();
-                        if let Some(parsed) = parse_qiaomu_entry(entry, &map) {
-                            state.rss_db.lock().upsert_articles(&[parsed])?;
+                    // 直接打开时补建条目。旧缓存只补同一单集缺失的音频。
+                    let mut db = state.rss_db.lock();
+                    if db.get_article(article_id)?.is_none() {
+                        if let Some(parsed) = parse_qiaomu_entry(entry, &Default::default()) {
+                            db.upsert_articles(&[parsed])?;
+                        }
+                    } else if entry.get("id").and_then(Value::as_str) == Some(article_id) {
+                        if let Some(url) = qiaomu_audio_url(entry) {
+                            db.backfill_qiaomu_audio(article_id, &url)?;
                         }
                     }
                 }
@@ -1647,6 +1654,37 @@ pub fn export_opml_from_db(state: &SipState) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn qiaomu_podcast_audio_accepts_object_and_legacy_links() {
+        let url = "https://example.org/lex-507.mp3";
+        for entry in [
+            serde_json::json!({"id":"lex", "audio":{"url":url, "type":"audio/mpeg"}}),
+            serde_json::json!({"id":"lex", "audio":url}),
+            serde_json::json!({"id":"lex", "audio":{"url":"file:///bad"}, "audioUrl":url}),
+        ] {
+            let article = parse_qiaomu_entry(&entry, &Default::default()).unwrap();
+            assert_eq!(article.audio_url.as_deref(), Some(url));
+        }
+        assert!(qiaomu_audio_url(&serde_json::json!({"audio":{"url":"javascript:void(0)"}})).is_none());
+    }
+
+    #[test]
+    fn qiaomu_podcast_detail_only_repairs_missing_audio() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut db = crate::rss_db::RssDb::open(&dir.path().join("rss.sqlite"))?;
+        let article = parse_qiaomu_entry(
+            &serde_json::json!({"id":"lex-507","sourceId":"lex-zh","title":"Lex","link":"https://example.org/507"}),
+            &Default::default(),
+        ).unwrap();
+        db.upsert_articles(&[article])?;
+        db.backfill_qiaomu_audio("lex-507", "https://example.org/507.mp3")?;
+        db.backfill_qiaomu_audio("lex-507", "https://example.org/other.mp3")?;
+        let repaired = db.get_article("lex-507")?.unwrap();
+        assert_eq!(repaired.audio_url.as_deref(), Some("https://example.org/507.mp3"));
+        assert_eq!(repaired.title, "Lex");
+        Ok(())
+    }
 
     #[test]
     fn substack_entities_decode_before_summary_limit_and_media_fallback() -> Result<()> {

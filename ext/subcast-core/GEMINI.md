@@ -17,7 +17,7 @@ vendor/oar/: 向 Codex、Claude 与声明支持图片的 ACP 发送附件。内�
 assets/logo.png: Bundled PNG watermark used by `src/render.rs` when rendering media cards.
 src/feeds.rs: 解析公开频道和节目。仅在解析失败后移除完整订阅尾部的网页。为文章源提供同一规则。
 src/picks.rs: 为探索发现、推荐与命令行提供内置音视频目录。按主题或标题定位订阅。
-src/picks.json: 保存节目的固定编号、来源、封面、语种和专题标签。中文节目使用中文播客标签。BestBlogs 补录项使用经预览的订阅地址。
+src/picks.json: Lex 与 All-In 的精读源归入播客。保存节目的固定编号、来源、封面、语种和专题标签。中文节目使用中文播客标签。BestBlogs 补录项使用经预览的订阅地址。
 src/speech.rs: NeuTTS 使用独立缓存版本，在阻塞线程生成 WAV。 按密钥用途与官方地址选择 DeepSeek 凭据。系统朗读取本机音色。Windows 只显示启用的 SAPI 音色。旧音色缺失时按文本语言选择。
 src/lib.rs: 向桌面宿主公开 NeuTTS 下载和合成。 向宿主暴露录音、模型和转写能力。
 src/microphone.rs: CPAL 独占默认输入设备。跟读保留最近 30 秒。语音输入保留前 120 秒，失焦或心跳停顿后关麦。
