@@ -51,6 +51,7 @@ import { sipTts, type TtsSessionActions } from "../utils/ttsController";
 import {
   extractArticleSpeechSentences,
   articleSpeechBlocks, getSavedTtsIndex,
+  matchSpeechRanges,
   speechFingerprint,
   splitSpeechSentences,
   chunkingForEngine,
@@ -1161,10 +1162,10 @@ export function ArticleReader(props: {
         select: (side) => swapReadSide(side === "zh"),
       },
       onLocate: () => {
-        const at = readingOffsets()[sipTts.index()];
-        if (typeof at === "number" && at >= 0) {
+        const range = readingRanges()[sipTts.index()];
+        if (range) {
           const target = dual() ? dualRef : passageRef;
-          target?.revealRange({ start: at, end: at + 1 });
+          target?.revealRange(range);
         }
       },
       onRestart: () => startArticleReadAloud({ fromStart: true }),
@@ -1757,30 +1758,29 @@ export function ArticleReader(props: {
   const dualDoc = signal<ReturnType<typeof TextView.parse> | undefined>(undefined);
   const dual = () => isForeignBody() && bilingualMode() !== "orig";
   let dualRef: TextViewRef | null = null;
-  const readingOffsets = computed(() => {
+  const readingRanges = computed(() => {
     if (!articleTtsMatchesView() || !speechHighlight()) return [];
     const doc = dual() ? dualDoc() : highlightedDoc();
     if (!doc) return [];
-    const plain = TextView.plainText(doc);
-    let from = 0;
-    return sipTts.items().map(item => {
-      const at = plain.indexOf(item.text,from);
-      if (at >= 0) from = at+item.text.length;
-      return at;
-    });
+    return matchSpeechRanges(
+      TextView.plainText(doc),
+      sipTts.items().map((item) => item.text)
+    );
   });
   const playingMatches = computed(() => {
-    const at = readingOffsets()[sipTts.index()];
-    const text = sipTts.items()[sipTts.index()]?.text;
-    return at >= 0 && text && (sipTts.state()==="playing" || sipTts.state()==="paused")
-      ? [{ start:at, end:at+text.length }] : [];
+    const st = sipTts.state();
+    if (st !== "playing" && st !== "paused" && st !== "loading") return [];
+    const range = readingRanges()[sipTts.index()];
+    return range ? [range] : [];
   });
-  const playingSentence = computed(() => sipTts.state() === "playing" ? readingOffsets()[sipTts.index()] : -1);
+  const playingSentence = computed(() =>
+    sipTts.state() === "playing" ? readingRanges()[sipTts.index()]?.start ?? -1 : -1
+  );
   effect(() => {
-    const at = playingSentence();
-    if (!(at >= 0) || !sipTts.follow()) return;
+    const range = readingRanges()[sipTts.index()];
+    if (playingSentence() < 0 || !range || !sipTts.follow()) return;
     const target = dual() ? dualRef : passageRef;
-    const timer = setTimeout(() => target?.revealRange({start:at,end:at+1}),30);
+    const timer = setTimeout(() => target?.revealRange(range), 30);
     cleanup(() => clearTimeout(timer));
   });
   const passageMatch = signal<{ articleId: string; start: number; end: number } | null>(null);
@@ -2883,6 +2883,14 @@ export function ArticleReader(props: {
         backgroundColor: colorScheme() === "dark" ? "#4A3B12" : "#FEF08A",
         color: activeThemePalette(colorScheme()).ink,
         borderRadius: 3,
+      },
+      searchMatch: {
+        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.24)" : "rgba(251, 191, 36, 0.28)",
+        borderRadius: 4,
+      },
+      currentSearchMatch: {
+        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.32)" : "rgba(251, 191, 36, 0.36)",
+        borderRadius: 4,
       },
       code: {
         backgroundColor: activeThemePalette(colorScheme()).card,

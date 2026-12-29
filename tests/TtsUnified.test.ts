@@ -26,6 +26,7 @@ import {
   extractArticleSpeechSentences,
   getSavedTtsIndex,
   markIndexAtTime,
+  matchSpeechRanges,
   rememberTtsProgress,
   speechFingerprint,
   splitSpeechSentences,
@@ -74,6 +75,24 @@ test("cleanHtmlForSpeech strips scripts/styles/pre/URLs and preserves block brea
   expect(cleaned).not.toContain("https://");
   expect(cleaned).toContain("第一段话 & 测试。");
   expect(cleaned).toContain("第二段话");
+});
+
+test("cleanHtmlForSpeech keeps inline tags tightly joined and decodes common entities", () => {
+  const html = `<section><p>AI 的<span><strong>两条技术线</strong></span>正在<em>交汇</em>&ldquo;一起&rdquo;&mdash;这就是趋势。</p></section>`;
+  const cleaned = cleanHtmlForSpeech(html);
+  expect(cleaned).toBe("AI 的两条技术线正在交汇\u201C一起\u201D\u2014这就是趋势。");
+});
+
+test("matchSpeechRanges handles title prefix, whitespace variance, and avoids short-line cursor jumps", () => {
+  const plain = "第一段介绍。AI 的两条技术线正在交汇。\n" + "垫场文字。".repeat(200) + "是的。";
+  const sentences = ["不存在的文章标题", "AI的两条技术线正在交汇。", "是的。", "第一段介绍。"];
+  const ranges = matchSpeechRanges(plain, sentences);
+  expect(ranges[0]).toBe(null);
+  expect(plain.slice(ranges[1]!.start, ranges[1]!.end)).toBe("AI 的两条技术线正在交汇。");
+  // Short line far past the cursor must not jump the cursor to the end
+  expect(ranges[2]).toBe(null);
+  // Lookback recovers the earlier sentence cleanly
+  expect(plain.slice(ranges[3]!.start, ranges[3]!.end)).toBe("第一段介绍。");
 });
 
 test("adaptive chunking splits local model into shorter clauses and cloud into full sentences", () => {

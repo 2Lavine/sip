@@ -1,6 +1,6 @@
 /**
  * [INPUT]: speechPlan 提供原文断点。sipApi 和 unifiedSettings 保存进度。
- * [OUTPUT]: NeuTTS 和 M5 按短句分段。 清理文稿，按引擎分短句。保留原段编号、指纹和续读位置。
+ * [OUTPUT]: NeuTTS 和 M5 按短句分段。 清理文稿（行内标签不插入空格、补全常用 HTML 实体），按引擎分短句；matchSpeechRanges 提供去空白容错定位并防止短句跑飞游标。保留原段编号、指纹和续读位置。
  * [POS]: 供文章和精读构建朗读列表。短句高亮只使用播放位置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -224,14 +224,34 @@ export function cleanMarkdownForSpeech(source: string): string {
   return out;
 }
 
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
+  nbsp: " ",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  ldquo: "\u201C",
+  rdquo: "\u201D",
+  lsquo: "\u2018",
+  rsquo: "\u2019",
+  mdash: "\u2014",
+  ndash: "\u2013",
+  hellip: "\u2026",
+  middot: "\u00B7",
+  bull: "\u2022",
+  copy: "\u00A9",
+  reg: "\u00AE",
+  trade: "\u2122",
+  times: "\u00D7",
+  divide: "\u00F7",
+  laquo: "\u00AB",
+  raquo: "\u00BB",
+};
+
 function decodeHtmlEntities(s: string): string {
   return s
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&([a-zA-Z]+);/g, (full, name: string) => NAMED_HTML_ENTITIES[name.toLowerCase()] ?? full)
     .replace(/&#(\d+);/g, (_, n) => {
       const code = Number(n);
       return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : "";
@@ -248,14 +268,90 @@ export function cleanHtmlForSpeech(html: string): string {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(script|style|svg|math|nav|noscript|pre|figcaption|rt|rp)\b[^>]*>[\s\S]*?<\/\1>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|h[1-6]|li|blockquote|tr|section|article|header|footer|dd|dt)>/gi, "\n")
+    .replace(/<\/?(p|div|h[1-6]|li|blockquote|tr|section|article|header|footer|dd|dt|figure|ul|ol|table|thead|tbody|hr)\b[^>]*>/gi, "\n")
     .replace(/<\/(td|th)>/gi, "，")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<[^>]+>/g, "")
     .replace(/https?:\/\/[^\s<>()]+/g, "");
   return decodeHtmlEntities(stripped)
     .replace(/[ \t\f\v]+/g, " ")
     .replace(/\n\s*\n+/g, "\n")
     .trim();
+}
+
+const SPEECH_IGNORE_RE = /[\s\u200B-\u200D\uFEFF]/;
+
+function compactWithMap(text: string): { compact: string; origIndex: number[] } {
+  let compact = "";
+  const origIndex: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (SPEECH_IGNORE_RE.test(ch)) continue;
+    compact += ch;
+    origIndex.push(i);
+  }
+  return { compact, origIndex };
+}
+
+function compactText(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!SPEECH_IGNORE_RE.test(ch)) out += ch;
+  }
+  return out;
+}
+
+/**
+ * Maps TTS sentences back onto `plain` (TextView.plainText) ranges while
+ * ignoring whitespace / zero-width differences and preventing short lines
+ * from jumping the search cursor far ahead into later duplicate phrases.
+ */
+export function matchSpeechRanges(
+  plain: string,
+  sentences: readonly string[]
+): ReadonlyArray<{ start: number; end: number } | null> {
+  if (!plain || !sentences.length) return sentences.map(() => null);
+  const { compact, origIndex } = compactWithMap(plain);
+  if (!compact) return sentences.map(() => null);
+
+  let cursor = 0;
+  return sentences.map((sentence) => {
+    const needle = compactText(sentence);
+    if (!needle) return null;
+
+    let cStart = compact.indexOf(needle, cursor);
+    let cEnd = cStart >= 0 ? cStart + needle.length : -1;
+
+    if (cStart >= 0 && needle.length < 6 && cStart - cursor > 600) {
+      cStart = -1;
+      cEnd = -1;
+    }
+
+    if (cStart < 0 && needle.length >= 4) {
+      const lookback = Math.max(0, cursor - 200);
+      const backHit = compact.indexOf(needle, lookback);
+      if (backHit >= 0 && backHit < cursor + 600) {
+        cStart = backHit;
+        cEnd = backHit + needle.length;
+      }
+    }
+
+    if (cStart < 0 && needle.length >= 12) {
+      const windowEnd = Math.min(compact.length, cursor + 800);
+      const localIdx = compact.slice(cursor, windowEnd).indexOf(needle.slice(0, 12));
+      if (localIdx >= 0) {
+        cStart = cursor + localIdx;
+        cEnd = Math.min(compact.length, cStart + needle.length);
+      }
+    }
+
+    if (cStart < 0 || cEnd <= cStart) return null;
+    if (cEnd > cursor) cursor = cEnd;
+    return {
+      start: origIndex[cStart],
+      end: origIndex[cEnd - 1] + 1,
+    };
+  });
 }
 
 export function chunkingForEngine(engine: string): { maxLength: number; clauses: boolean } {
