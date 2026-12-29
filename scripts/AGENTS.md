@@ -5,8 +5,8 @@ test-neutts.py - 用合成归档核验运行库位置和离线包边界。
 neutts.py: 固定官方版本和摘要，生成授权包并为桌面提取原生库。
 sync-sip-sync-core.sh: 按显式路径复制协议源码。核对两仓清单与 Rust 文件。
 
-sip_work.py - 以进程锁限制两仓并发，按本机核数动态分配 Cargo/测试并发度（支持 SIP_BUILD_JOBS / SIP_CARGO_JOBS / SIP_TEST_JOBS 覆盖）。隔离测试目录。打包与安装前检查 Git 主干。
-test-sip-work.py - 临时 Git 仓库和命令替身核对排队、默认与覆盖并发度、选测和过期构建拦截。
+sip_work.py - 以进程锁限制两仓并发，提供 fast 日常集成门禁（check + 全量 .test.ts + 精准变更 .test.tsx + 变更 Rust crate，规避 Rust/配置变更时 --changed 全量回退）与 full 全量回归，按本机核数动态分配并发度（支持 SIP_BUILD_JOBS / SIP_CARGO_JOBS / SIP_TEST_JOBS 覆盖）。隔离测试目录。打包与安装前检查 Git 主干。
+test-sip-work.py - 临时 Git 仓库和命令替身核对排队、fast 门禁、默认与覆盖并发度、选测和过期构建拦截。
 new-worktree.sh - 从最新 origin/main 创建独立 worktree，并用 APFS cp -cR 写时复制克隆 .nsh、target 与 hackerbooks.bin 避免冷编译。
 verify-gutenberg.py: 用官方 RDF 归档检查五百个书号、标题、语种、许可标记和 EPUB 元数据。
 pack-book-search.py: 校验 Unicode 17.0 Unihan.zip 并重建简繁拼音表。
@@ -21,7 +21,7 @@ sip_m5.mm: 模型内部按发音文本切段。独立进程核对权重，从标
 M5Install.inc: 固定 0718f4d8 文件清单。安装时断点续传、自动换源并逐文件核对。
 M5Model.inc: 按语种选择标记。截断后只重试一次。与移动版共用分词、音色提示和三张推理图。
 M5-NOTICE.txt: ONNX Runtime 与 M5 模型许可，随本机五音色安装包放入 Resources。
-install-local.sh: 编译与安装独占队列。退出前复验主干。原生代码指纹未变且无 `--force-native` / `--verify-symbol` 时复用已有 runner。SIP_M5_KIT 指向 assets/m5 时编入五音色。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
+install-local.sh: 编译与安装独占队列。退出前复验主干。默认关闭 Fat LTO（CARGO_PROFILE_RUNNER_LTO=off, CODEGEN_UNITS=16）并开启 SIP_SAFARI_CACHE=1 复用未签名 Safari 扩展缓存；--release-lto 恢复完整 LTO，--force-native 强制重编 runner 与 Safari 扩展。原生代码指纹未变且无 `--force-native` / `--verify-symbol` 时复用已有 runner。SIP_M5_KIT 指向 assets/m5 时编入五音色。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
 agent-startup-probe.rs: Windows CI 使用隔离程序记录助手是否被启动。只记动作类别和控制台状态。
 check-mcp.py: 从应用清单核对 MCP 初始化返回的版本。用隔离资料目录验证 480 次本机 MCP POST。覆盖长短连接、分段、分块、读写令牌和未鉴权请求。
 prepare-linux-appimage.sh: AppImage 封装前补入 NeuTTS 库与许可。 核对固定打包工具与运行时的公开摘要。为 NSH 提供工具包装器。
@@ -40,7 +40,7 @@ test-ci-runner.py: 验证旧服务卸载与新服务注册。模拟网络失败�
 test-ci-candidate.py: 双架构差分验收不能代替三端验收。限定缺位码时的重试范围。验证云端等待让锁、恢复排队和过期阻断。验证 Windows 基准、更新条目、公钥和还原文件。验证测试工具目录隔离、全量回归并发数、测试与打包并行、失败隔离、四语文案与候选一致。
 test-ci-draft.py: 拒绝接手有附件的候选。验证修改目标提交时保留版本标签。模拟预传、同版刷新、拒绝手工改动和最终清单上传顺序。全程离线。
 macos_cli.py: 核验签名后的宿主和启动器架构。通过软链接测试版本、错误码、独立书库、MCP 工具去重、连续请求与解码。
-macos_safari.py: 隔离构建 Safari 扩展。校验双架构、宿主、版本与网页清单。
+macos_safari.py: 隔离构建 Safari 扩展。校验双架构、宿主、版本与网页清单。开启 SIP_SAFARI_CACHE=1 时按源码/图标/Xcode 版本指纹缓存未签名 .appex（正式发布不启用）。
 macos_sign.py: Apple Silicon 随包签入 NeuTTS 运行库。 新构建签名后运行原生 CLI 验收。缓存只验签。为 Sip 助理语音输入和跟读写入四语用途说明。先签 Safari 扩展和 CLI，再签主程序。复验音频输入权限仅归主程序。
 release-macos.sh: 核对 NSH CLI 与原生库的精确版本。为本机安装和发布选用同版 Cargo 与 LLVM。用 rustc 独立编译 CLI 启动器。release.sh 在签名后按架构并行公证与制镜。任一步失败即停止该架构并清理失败镜像。等待全部架构通过后移交文件。
 release_api.py: 统一包名和只读查询。核对 AppImage 线上大小与校验原文。并发核对线上文件大小及清单、签名原文。

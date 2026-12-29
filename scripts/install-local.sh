@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# [INPUT]: sip_work.py 独占主干构建。SIP_M5_KIT 可指向 assets/m5 以启用五音色。release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码、可选的 --verify-symbol 与 --force-native 参数。用 macos_sign.py 签名。
-# [OUTPUT]: --check-only 在签名验证后退出。原生指纹未变且无 --force-native / --verify-symbol 时复用已有 runner 仅重打 JS 包；否则全量清理重编。核对两个目录中最新 runner，编译 CLI 启动器后签名，复验摘要与麦克风权限并启动 Sip。
+# [INPUT]: sip_work.py 独占主干构建。SIP_M5_KIT 可指向 assets/m5 以启用五音色。release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码、可选的 --verify-symbol、--force-native 与 --release-lto 参数。用 macos_sign.py 签名。
+# [OUTPUT]: --check-only 在签名验证后退出。默认关闭 Fat LTO（CARGO_PROFILE_RUNNER_LTO=off, CODEGEN_UNITS=16）并启用 Safari 扩展缓存；--release-lto 恢复完整 LTO，--force-native 强制重编 runner 与 Safari 扩展。原生指纹未变且无 --force-native / --verify-symbol 时复用已有 runner 仅重打 JS 包。核对两个目录中最新 runner，编译 CLI 启动器后签名，复验摘要与麦克风权限并启动 Sip。
 # [POS]: 默认临时签名。SIP_LOCAL_SIGN_IDENTITY 可沿用已装应用的签名身份。公证与发布由 release.sh 负责。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -euo pipefail
@@ -17,6 +17,7 @@ if [[ "${1:-}" != -h && "${1:-}" != --help ]]; then
 fi
 CHECK_ONLY=0
 FORCE_NATIVE=0
+RELEASE_LTO=0
 VERIFY_SYMBOLS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -28,6 +29,10 @@ while [[ $# -gt 0 ]]; do
       FORCE_NATIVE=1
       shift
       ;;
+    --release-lto)
+      RELEASE_LTO=1
+      shift
+      ;;
     --verify-symbol)
       if [[ $# -lt 2 || -z "${2:-}" ]]; then
         echo "❌ --verify-symbol 缺少符号名参数" >&2
@@ -37,7 +42,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      echo "用法: ./scripts/install-local.sh [--check-only] [--force-native] [--verify-symbol <symbol>]..."
+      echo "用法: ./scripts/install-local.sh [--check-only] [--force-native] [--release-lto] [--verify-symbol <symbol>]..."
       exit 0
       ;;
     *)
@@ -47,12 +52,20 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "$RELEASE_LTO" == 0 ]]; then
+  export CARGO_PROFILE_RUNNER_LTO="off"
+  export CARGO_PROFILE_RUNNER_CODEGEN_UNITS="16"
+fi
+if [[ "$FORCE_NATIVE" == 0 ]]; then
+  export SIP_SAFARI_CACHE="1"
+fi
+
 source "$ROOT_DIR/scripts/release-macos.sh"
 sip_use_macos_rust
 sip_check_nsh_version
 python3 -B scripts/check-build-cache.py seed
 NATIVE_FP="$(python3 -B - <<'PY'
-import hashlib, json, subprocess
+import hashlib, json, os, subprocess
 from pathlib import Path
 
 config = json.loads(Path("nsh.json").read_text(encoding="utf-8"))
@@ -65,6 +78,9 @@ tree = subprocess.check_output([
 ])
 digest = hashlib.sha256(tree)
 digest.update(json.dumps(config, sort_keys=True).encode())
+digest.update(os.environ.get("CARGO_PROFILE_RUNNER_LTO", "fat").encode())
+digest.update(b":")
+digest.update(os.environ.get("CARGO_PROFILE_RUNNER_CODEGEN_UNITS", "1").encode())
 digest.update(subprocess.check_output(["rustc", "-vV"]))
 digest.update(subprocess.check_output(["nsh", "--version"]))
 hb = Path("ext/sip-native/assets/hackerbooks.bin")

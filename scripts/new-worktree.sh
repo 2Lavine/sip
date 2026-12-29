@@ -93,8 +93,8 @@ if [[ -f "$TARGET_ABS/scripts/check-build-cache.py" ]]; then
   (cd "$TARGET_ABS" && python3 -B scripts/check-build-cache.py seed)
 fi
 
-echo "✓ 已创建 worktree：$TARGET_ABS（分支：$BRANCH）"
+echo "✓ 已创建 worktree：${TARGET_ABS}（分支：${BRANCH}）"
 if [[ ${#CLONED[@]} -gt 0 ]]; then
-  echo "✓ 缓存种子：$SEED_ABS"
+  echo "✓ 缓存种子：${SEED_ABS}"
   echo "✓ 已 APFS 写时复制：${CLONED[*]}"
 fi

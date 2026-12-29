@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """[INPUT]: Git 工作树、origin/main、NSH、Cargo 和本机用户目录。可选环境变量 SIP_BUILD_JOBS / SIP_CARGO_JOBS / SIP_TEST_JOBS 覆盖默认并发度。
-[OUTPUT]: 隔离增量测试和回归，按本机核数动态分配并发度。只从已核对的主干启动打包。
+[OUTPUT]: 隔离增量测试、日常 fast 集成门禁与 full 全量回归，按本机核数动态分配并发度。只从已核对的主干启动打包。
 [POS]: Sip 两仓共享同一组文件锁。脚本保留在各仓，支持独立检出。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -115,9 +115,92 @@ def build():
             raise SystemExit("构建期间工作树已切换，丢弃本次产物。")
 
 
+def pure_ts_tests():
+    found = []
+    skip_dirs = {".nsh", "target", "node_modules", "extensions", ".git"}
+    for sub in (ROOT, ROOT / "tests", ROOT / "src"):
+        if not sub.is_dir():
+            continue
+        if sub == ROOT:
+            for item in sub.iterdir():
+                if item.is_file() and item.name.endswith(".test.ts"):
+                    found.append(item.relative_to(ROOT).as_posix())
+        else:
+            for dirpath, dirnames, filenames in os.walk(sub):
+                dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+                for name in filenames:
+                    if name.endswith(".test.ts"):
+                        found.append((Path(dirpath) / name).relative_to(ROOT).as_posix())
+    return sorted(set(found))
+
+
+def fast_base(explicit=None):
+    if explicit:
+        return explicit
+    head = git("rev-parse", "HEAD")
+    base = git("merge-base", "HEAD", "origin/main")
+    if base == head:
+        try:
+            return git("rev-parse", "HEAD~1")
+        except sp.CalledProcessError:
+            return base
+    return base
+
+
+def changed_details(base):
+    paths = set()
+    deleted_non_test = False
+
+    def is_test_file(path):
+        return path.endswith(".test.ts") or path.endswith(".test.tsx")
+
+    try:
+        out = git("diff", "--name-status", base, "HEAD")
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            status = parts[0]
+            if status.startswith("D"):
+                if not is_test_file(parts[1]):
+                    deleted_non_test = True
+            elif status.startswith(("R", "C")) and len(parts) >= 3:
+                if status.startswith("R") and not is_test_file(parts[1]):
+                    deleted_non_test = True
+                paths.add(parts[2].strip())
+            else:
+                paths.add(parts[1].strip())
+    except sp.CalledProcessError:
+        pass
+    dirty = sp.check_output(
+        ["git", "status", "--porcelain", "--untracked-files=all"],
+        cwd=ROOT, text=True, timeout=45,
+        env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+    )
+    for line in dirty.splitlines():
+        if len(line) < 4:
+            continue
+        code = line[:2]
+        raw = line[3:].strip()
+        if " -> " in raw:
+            old, new = (part.strip() for part in raw.split(" -> ", 1))
+            if not is_test_file(old):
+                deleted_non_test = True
+            if new:
+                paths.add(new)
+        elif raw:
+            if "D" in code and not is_test_file(raw):
+                deleted_non_test = True
+            elif "D" not in code:
+                paths.add(raw)
+    return paths, deleted_non_test
+
+
 def verify(mode, args):
     if mode == "quick" and any(arg.startswith("-") or not (ROOT / arg).is_file() for arg in args):
         raise SystemExit("quick 只接收测试文件路径。")
+    if mode == "fast" and len(args) > 1:
+        raise SystemExit("fast 最多接收一个基准提交或分支参数。")
     if mode == "cargo" and (not args or args[0] not in ("check", "test", "clippy")):
         raise SystemExit("cargo 只支持 check、test 和 clippy。")
     full = mode == "full"
@@ -125,7 +208,8 @@ def verify(mode, args):
         agents = Path(tmp) / "agents"
         agents.mkdir()
         env = dict(os.environ, SIP_DATA_DIR=tmp+"/sip", SUBCAST_DATA_DIR=tmp+"/subcast",
-                   SUBCAST_TEST_AGENT_DIR=str(agents), CARGO_BUILD_JOBS=verify_cargo_jobs(full),
+                   SUBCAST_TEST_AGENT_DIR=str(agents),
+                   CARGO_BUILD_JOBS=verify_cargo_jobs(full or mode == "fast"),
                    RUST_TEST_THREADS="1", PYTHONDONTWRITEBYTECODE="1")
 
         def run(*command):
@@ -138,6 +222,56 @@ def verify(mode, args):
             run("nsh", "check")
         if mode == "check":
             return
+        if mode == "fast":
+            base = fast_base(args[0] if args else None)
+            jobs = os.environ.get("SIP_TEST_JOBS") or "6"
+            changed, has_deleted_non_test = changed_details(base)
+            root_cargo_changed = any(p in ("Cargo.toml", "Cargo.lock") for p in changed)
+            for crate, lib_only in (
+                ("ext/sip-sync-core", False),
+                ("ext/sip-native", True),
+                ("ext/sip-pocket", True),
+            ):
+                manifest = ROOT / crate / "Cargo.toml"
+                if manifest.is_file() and (root_cargo_changed or any(p.startswith(crate + "/") for p in changed)):
+                    cmd = ["cargo", "test", "--manifest-path", f"{crate}/Cargo.toml"]
+                    if lib_only:
+                        cmd.append("--lib")
+                    run(*cmd)
+            ts_files = pure_ts_tests()
+            triggers_full_fallback = has_deleted_non_test or any(
+                p.startswith("ext/") or p in ("nsh.json", "nsh.lock", "tsconfig.json", "Cargo.toml", "Cargo.lock")
+                for p in changed
+            )
+            if triggers_full_fallback:
+                selected = set(ts_files)
+                for p in changed:
+                    if p.endswith(".test.tsx") and (ROOT / p).is_file():
+                        selected.add(p)
+                needs_smoke = any(
+                    p.startswith(("ext/", "src/", "locales/"))
+                    or p in ("nsh.json", "App.tsx")
+                    for p in changed
+                )
+                if needs_smoke and (ROOT / "App.test.tsx").is_file():
+                    selected.add("App.test.tsx")
+                if selected:
+                    run("nsh", "test", "--jobs", jobs, *sorted(selected))
+            else:
+                has_non_ts_app_change = any(
+                    not p.endswith(".test.ts")
+                    and (
+                        p.startswith(("src/", "tests/", "locales/"))
+                        or p == "App.tsx"
+                        or (p.startswith("App") and p.endswith(".test.tsx"))
+                    )
+                    for p in changed
+                )
+                if ts_files:
+                    run("nsh", "test", "--jobs", jobs, *ts_files)
+                if has_non_ts_app_change:
+                    run("nsh", "test", "--jobs", jobs, "--changed=" + base)
+            return
         if mode == "retry":
             args = ["--only-failed"]
         elif mode == "quick" and not args:
@@ -147,7 +281,7 @@ def verify(mode, args):
 
 def main():
     parser = argparse.ArgumentParser(description="Sip 本机验证和主干构建")
-    parser.add_argument("mode", choices=("quick", "retry", "full", "check", "cargo",
+    parser.add_argument("mode", choices=("quick", "fast", "retry", "full", "check", "cargo",
                                          "shell", "held", "confirm", "main"))
     parser.add_argument("args", nargs=argparse.REMAINDER)
     parsed = parser.parse_args()
@@ -168,7 +302,7 @@ def main():
     elif mode == "main":
         print(check_main())
     else:
-        if args and mode not in ("quick", "cargo"):
+        if args and mode not in ("quick", "fast", "cargo"):
             parser.error("此模式不接收其他参数")
         verify(mode, args)
 

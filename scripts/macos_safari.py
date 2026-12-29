@@ -5,6 +5,7 @@
 [POS]: macos_sign.py 在签名前调用 embed。验签与公证缓存复用 inspect。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -48,7 +49,52 @@ def inspect(app):
     return plugin
 
 
+def _cache_key():
+    digest = hashlib.sha256()
+    ignore = {".DS_Store", "__pycache__", "xcuserdata"}
+    files = []
+    for name in ("package.json", "package-lock.json", "tsconfig.json", "wxt.config.ts"):
+        path = SOURCE / name
+        if path.is_file():
+            files.append((name, path))
+    for name in ("src", "public", "scripts", "tests", "safari-app/Sip Extension"):
+        base = SOURCE / name
+        if not base.exists():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = sorted(d for d in dirnames if d not in ignore)
+            for filename in sorted(filenames):
+                if filename in ignore:
+                    continue
+                path = Path(dirpath) / filename
+                if path.is_file():
+                    files.append((path.relative_to(SOURCE).as_posix(), path))
+    for rel, path in sorted(files, key=lambda item: item[0]):
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    icon = ROOT / "assets/app-icon.icns"
+    if icon.is_file():
+        digest.update(b"assets/app-icon.icns\0")
+        digest.update(icon.read_bytes())
+        digest.update(b"\0")
+    digest.update(subprocess.check_output(["xcodebuild", "-version"]))
+    return digest.hexdigest()
+
+
 def embed(app):
+    dest = app / PLUGIN
+    use_cache = os.environ.get("SIP_SAFARI_CACHE") == "1"
+    cache_root = ROOT / ".nsh/safari-cache"
+    cache_key = _cache_key() if use_cache else ""
+    cached_plugin = cache_root / cache_key / PLUGIN.name if use_cache else None
+    if cached_plugin and cached_plugin.is_dir():
+        require(not dest.exists(), f"待签名应用已有 Safari 扩展，请重新打包：{dest}")
+        print(f"▶ Safari 扩展源码未变，复用未签名构建缓存（{cache_key[:12]}）...")
+        shutil.copytree(cached_plugin, dest)
+        return inspect(app)
+
     # 只复制构建所需输入。保留开发目录的依赖、Chrome 产物及独立版宿主。
     with tempfile.TemporaryDirectory(prefix="sip-safari-") as temp:
         folder = Path(temp) / "extensions/sip-extension"
@@ -68,7 +114,20 @@ def embed(app):
         subprocess.run(["npm", "run", "package:safari", "--", "--build-only"],
                        cwd=folder, env=env, check=True)
         product = folder / "safari-app/build/Build/Products/Release/Sip Extension.app"
-        dest = app / PLUGIN
         require(not dest.exists(), f"待签名应用已有 Safari 扩展，请重新打包：{dest}")
         shutil.copytree(product / PLUGIN, dest)
-    return inspect(app)
+        result = inspect(app)
+        if use_cache:
+            entry_dir = cache_root / cache_key
+            cache_root.mkdir(parents=True, exist_ok=True)
+            stage_dir = cache_root / f".tmp-{cache_key}-{os.getpid()}"
+            if stage_dir.exists():
+                shutil.rmtree(stage_dir)
+            shutil.copytree(product / PLUGIN, stage_dir / PLUGIN.name)
+            if entry_dir.exists():
+                shutil.rmtree(entry_dir)
+            stage_dir.rename(entry_dir)
+            for sibling in cache_root.iterdir():
+                if sibling != entry_dir and sibling.is_dir() and not sibling.name.startswith(".tmp-"):
+                    shutil.rmtree(sibling)
+        return result

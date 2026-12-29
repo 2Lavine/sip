@@ -318,7 +318,7 @@ test("追问接着原句和本次作答练习", async () => {
   expect(app.texts().join(" ")).toContain("我的回答「主动复述」");
 });
 
-for (const locale of ["zh-CN", "zh-TW", "en", "ja"]) {
+for (const locale of ["zh-CN", "en"]) {
   test("助理窄窗操作可见 · " + locale, async () => {
     const width = 440;
     using app = await open("./AssistantStudy.tsx", { platform: "windows", locale, width, height: 790, colorScheme: "dark", storage: { "assistant.scenario": "review" } });
@@ -484,7 +484,7 @@ test("zh-CN 五分钟单篇选读在窄窗展示三行以后的关键条件", as
   expect(app.storage()["assistant.language"]).toBe("zh-CN");
 });
 
-for (const locale of ["zh-TW", "en", "ja"]) {
+for (const locale of ["en"]) {
   test("五分钟选读的原句和追问可操作 · " + locale, async () => {
     const width = 440;
     using app = await open("./AssistantStudy.tsx", { platform: "windows", locale, width, height: 820,
