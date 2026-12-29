@@ -222,6 +222,7 @@ pub(super) async fn sync_v2_books(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    on_demand_download: bool,
     ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -410,8 +411,22 @@ pub(super) async fn sync_v2_books(
                 };
                 state.book_db.lock().upsert_book(&new_book)?;
                 report.cloud_added += 1;
+                if !on_demand_download && !new_book.remote_path.is_empty() {
+                    if download_book_streaming_nfc(state, client, &new_book).await.is_ok() {
+                        report.updated_book_states += 1;
+                    }
+                }
             }
             Some(mut local_book) => {
+                if !on_demand_download
+                    && local_book.sync_status == "cloud_only"
+                    && !local_book.remote_path.is_empty()
+                {
+                    if let Ok(dl) = download_book_streaming_nfc(state, client, &local_book).await {
+                        local_book = dl;
+                        report.updated_book_states += 1;
+                    }
+                }
                 if !remote_seen.contains(hash) {
                     continue;
                 }

@@ -24,10 +24,16 @@ pub fn is_syncable_key_account(account: &str) -> bool {
     if a.starts_with("sync.")
         || a.starts_with("cloud.")
         || a.starts_with("oauth.")
+        || a.starts_with("webdav")
+        || a.starts_with("chatgpt")
+        || a.starts_with("social_")
+        || a.starts_with("lab_")
+        || a.starts_with("weread")
         || a == "opencode-session"
         || a == "webdav_password"
         || a.ends_with(".oauth")
         || a.ends_with("_cookie")
+        || a.contains("cookie")
     {
         return false;
     }

@@ -598,7 +598,17 @@ fn webdav_end_to_end_two_devices_merge_on_demand_and_discovery() {
         assert!(hl.source_url.starts_with("sip://book/"), "{id}");
     }
 
-    // Idle fast-path test: only 1 HEAD request when clean & ETag matches
+    // Idle fast-path test: only 1 HEAD request when v1-only scopes are clean & ETag matches
+    let mut v1_only = load_config(&state_a.book_db.lock()).scopes;
+    v1_only.transcripts = false;
+    v1_only.clips = false;
+    v1_only.ai_config = false;
+    v1_only.api_keys = false;
+    v1_only.quick_prompts = false;
+    v1_only.page_points = false;
+    v1_only.podcast_continuity = false;
+    webdav_save_config(&state_a, &json!({ "scopes": v1_only })).unwrap();
+    state_a.rt.block_on(webdav_sync_now(&state_a, false)).unwrap();
     let before_reqs = store.lock().request_count;
     let fast_rep = state_a
         .rt
@@ -1628,7 +1638,8 @@ fn podcast_handoff_webdav_scope_and_replay() {
             "enabled":true, "mode":"webdav", "url":url,"remoteDir":"/SipBooks",
             "username":"alice","password":"fixture","autoSync":true,
             "scopes":{"books":false,"subscriptions":false,"mediaShows":false,
-                "readingState":false,"highlights":false,"vocab":false,"memory":false,"settings":false}
+                "readingState":false,"highlights":false,"vocab":false,"memory":false,"settings":false,
+                "podcastContinuity":false}
         })).unwrap();
         let c=state.subcast.db.lock();
         c.execute("INSERT INTO episodes(id,show_id,guid,title,duration,audio_url) VALUES('sample','show','g','sample',3600,'https://example.org/test.mp3')",[]).unwrap();
@@ -1648,7 +1659,7 @@ fn podcast_handoff_webdav_scope_and_replay() {
     let result=other.rt.block_on(webdav_sync_now(&other,false)).unwrap();
     assert_eq!(result["report"]["app"]["podcastChangedLocal"],false);
     let changed=webdav_save_config(&other,&json!({"remoteDir":"/Private2"})).unwrap();
-    assert_eq!(changed["config"]["scopes"]["podcastContinuity"],false);
+    assert_eq!(changed["config"]["scopes"]["podcastContinuity"],true);
 }
 
 #[test]
@@ -1664,7 +1675,8 @@ fn reader_point_webdav_pair() -> anyhow::Result<()> {
             "enabled":true,"mode":"webdav","url":url,"remoteDir":"/SipBooks",
             "username":"alice","password":"fixture","autoSync":true,
             "scopes":{"books":false,"subscriptions":false,"mediaShows":false,
-              "readingState":false,"highlights":false,"vocab":false,"memory":false,"settings":false}
+              "readingState":false,"highlights":false,"vocab":false,"memory":false,"settings":false,
+              "pagePoints":false}
         }))?;
     }
     let link="https://example.org/article";
@@ -1684,18 +1696,17 @@ fn reader_point_webdav_pair() -> anyhow::Result<()> {
     let pending=mac.rt.block_on(webdav_sync_now(&mac,true))?;
     assert!(pending["report"]["summary"].as_str().unwrap().contains("等待其他设备确认"));
     let mut scopes = load_config(&other.book_db.lock()).scopes;
-    assert!(!scopes.transcripts && !scopes.clips && !scopes.ai_config);
-    scopes.transcripts = true;
-    scopes.clips = true;
-    scopes.ai_config = true;
-    scopes.quick_prompts = true;
+    assert!(scopes.transcripts && scopes.clips && scopes.ai_config && scopes.api_keys && scopes.quick_prompts && scopes.page_points);
+    scopes.transcripts = false;
     let saved = webdav_save_config(&other, &json!({"scopes": scopes}))?;
     assert_eq!(saved["config"]["scopes"]["quickPrompts"], true);
+    assert_eq!(saved["config"]["scopes"]["transcripts"], false);
     let changed=webdav_save_config(&other,&json!({"remoteDir":"/Private2"}))?;
-    for name in ["transcripts", "clips", "aiConfig", "quickPrompts"] {
-        assert_eq!(changed["config"]["scopes"][name], false);
-    }
-    assert_eq!(changed["config"]["scopes"]["pagePoints"],false);
+    assert_eq!(changed["config"]["scopes"]["aiConfig"], true);
+    assert_eq!(changed["config"]["scopes"]["apiKeys"], true);
+    assert_eq!(changed["config"]["scopes"]["quickPrompts"], true);
+    assert_eq!(changed["config"]["scopes"]["pagePoints"], true);
+    assert_eq!(changed["config"]["scopes"]["transcripts"], false);
     Ok(())
 }
 
@@ -2086,4 +2097,74 @@ fn webdav_check_isolated_reading_return_and_cleanup() -> anyhow::Result<()> {
     assert_eq!(checked["cleaned"],true);
     assert!(store.lock().files.is_empty());
     Ok(())
+}
+
+#[test]
+fn sync_v2_api_keys_and_mode_switch_roundtrip() {
+    let _guard = TEST_SYNC_LOCK.lock();
+    let dir_a = tempfile::tempdir().unwrap();
+    let dir_b = tempfile::tempdir().unwrap();
+    let cloud = tempfile::tempdir().unwrap();
+    let a = make_test_state(dir_a.path());
+    let b = make_test_state(dir_b.path());
+    let folder = cloud.path().to_string_lossy().to_string();
+
+    webdav_save_config(&a, &json!({
+        "enabled": true,
+        "mode": "folder",
+        "localFolder": folder,
+        "autoSync": true,
+    }))
+    .unwrap();
+    a.set_local_api_keys(&[
+        ("openai", "sk-shared-openai-1"),
+        ("deepseek", "sk-shared-ds-1"),
+        ("social_x_cookie", "private-cookie"),
+        ("opencode-session", "local-only-session"),
+        ("weread_upload_session", "local-weread"),
+    ])
+    .unwrap();
+    a.set_local_api_key("webdav_password", "my-dav-secret").unwrap();
+
+    webdav_save_config(&b, &json!({
+        "enabled": true,
+        "mode": "folder",
+        "localFolder": folder,
+        "autoSync": true,
+    }))
+    .unwrap();
+    a.rt.block_on(webdav_sync_now(&a, true)).unwrap();
+    b.rt.block_on(webdav_sync_now(&b, true)).unwrap();
+
+    {
+        let keys = b.local_keys.lock();
+        assert_eq!(keys.get("openai").map(String::as_str), Some("sk-shared-openai-1"));
+        assert_eq!(keys.get("deepseek").map(String::as_str), Some("sk-shared-ds-1"));
+        assert!(keys.get("social_x_cookie").is_none());
+        assert!(keys.get("opencode-session").is_none());
+        assert!(keys.get("weread_upload_session").is_none());
+        assert!(keys.get("webdav_password").is_none());
+    }
+    let kv_state = a.rss_db.lock().get_kv("sync_v2_api_key_state").unwrap_or_default();
+    assert!(!kv_state.contains("sk-shared-openai-1"));
+
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    b.set_local_api_keys(&[("openai", "sk-updated-2"), ("deepseek", "")]).unwrap();
+    b.rt.block_on(webdav_sync_now(&b, true)).unwrap();
+    a.rt.block_on(webdav_sync_now(&a, true)).unwrap();
+    {
+        let keys = a.local_keys.lock();
+        assert_eq!(keys.get("openai").map(String::as_str), Some("sk-updated-2"));
+        assert!(keys.get("deepseek").map(|s| s.is_empty()).unwrap_or(true));
+    }
+
+    let cloud2 = tempfile::tempdir().unwrap();
+    let saved = webdav_save_config(&a, &json!({
+        "mode": "folder",
+        "localFolder": cloud2.path().to_string_lossy().to_string(),
+    }))
+    .unwrap();
+    assert_eq!(saved["config"]["scopes"]["apiKeys"], true);
+    assert_eq!(saved["config"]["scopes"]["aiConfig"], true);
+    assert_eq!(saved["config"]["lastSyncAt"], 0);
 }

@@ -556,12 +556,15 @@ pub fn normalize_base_url(raw: &str) -> Result<String> {
 }
 
 pub fn normalize_remote_dir(raw: &str) -> String {
-    let segs: Vec<&str> = raw
+    let mut segs: Vec<&str> = raw
         .trim()
         .split('/')
         .map(str::trim)
         .filter(|s| !s.is_empty() && *s != "." && *s != "..")
         .collect();
+    while segs.last().is_some_and(|s| s.eq_ignore_ascii_case("_sip")) {
+        segs.pop();
+    }
     if segs.is_empty() {
         "/".to_string()
     } else {

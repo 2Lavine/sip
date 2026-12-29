@@ -46,9 +46,9 @@ pub struct AppSyncScopes {
     pub media_shows: bool,
     #[serde(default = "default_true")]
     pub reading_state: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub page_points: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub podcast_continuity: bool,
     #[serde(default)]
     pub podcast_lessons: bool,
@@ -60,14 +60,16 @@ pub struct AppSyncScopes {
     pub memory: bool,
     #[serde(default = "default_true")]
     pub settings: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub quick_prompts: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub transcripts: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub clips: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
     pub ai_config: bool,
+    #[serde(default = "default_true")]
+    pub api_keys: bool,
 }
 
 impl Default for AppSyncScopes {
@@ -77,17 +79,18 @@ impl Default for AppSyncScopes {
             subscriptions: true,
             media_shows: true,
             reading_state: true,
-            page_points: false,
-            podcast_continuity: false,
+            page_points: true,
+            podcast_continuity: true,
             podcast_lessons: false,
             highlights: true,
             vocab: true,
             memory: true,
             settings: true,
-            quick_prompts: false,
-            transcripts: false,
-            clips: false,
-            ai_config: false,
+            quick_prompts: true,
+            transcripts: true,
+            clips: true,
+            ai_config: true,
+            api_keys: true,
         }
     }
 }

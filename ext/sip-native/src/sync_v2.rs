@@ -27,12 +27,13 @@ const KV_PEER_MARKS: &str = "sync_v2_peer_marks";
 const KV_OWN_HASHES: &str = "sync_v2_own_hashes";
 const KV_HAS_MOBILE_PEERS: &str = "sync_v2_has_mobile_peers";
 const KV_REMOTE_TRANSCRIPTS: &str = "sync_v2_remote_transcripts";
+const KV_API_KEY_STATE: &str = "sync_v2_api_key_state";
 const LEGACY_KEYS_DIR: &str = "_sip/mobile-v1/keys";
 
 // 切换目录或范围后，不能用旧端的摘要跳过首次拉取或发布。
 pub fn reset_marks(state: &SipState) -> Result<()> {
     let db = state.rss_db.lock();
-    for key in [KV_PEER_MARKS, KV_OWN_HASHES, KV_REMOTE_TRANSCRIPTS] {
+    for key in [KV_PEER_MARKS, KV_OWN_HASHES, KV_REMOTE_TRANSCRIPTS, KV_API_KEY_STATE] {
         db.set_kv(key, "{}")?;
     }
     db.set_kv(KV_HAS_MOBILE_PEERS, "0")?;
@@ -64,6 +65,7 @@ pub struct SyncV2Report {
     pub memory_synced: bool,
     pub settings_synced: bool,
     pub ai_config_synced: bool,
+    pub keys_synced: usize,
     pub pushed: bool,
 }
 
@@ -79,6 +81,9 @@ impl SyncV2Report {
         app.memory_synced |= self.memory_synced;
         app.settings_synced |= self.settings_synced;
         app.ai_config_synced |= self.ai_config_synced;
+        if self.keys_synced > 0 {
+            app.ai_config_synced = true;
+        }
         // Note: Do NOT bump v1 `_sip/index.json` `app_revision` when writing v2 per-device manifests,
         // otherwise peer desktop devices lose their 1-HEAD fast-path cache.
     }
@@ -304,7 +309,7 @@ pub async fn run_sync_v2(
     let scopes = &cfg.scopes;
     if ![scopes.books, scopes.subscriptions, scopes.media_shows, scopes.reading_state,
         scopes.highlights, scopes.vocab, scopes.transcripts, scopes.clips,
-        scopes.memory, scopes.settings, scopes.ai_config].contains(&true) {
+        scopes.memory, scopes.settings, scopes.ai_config, scopes.api_keys].contains(&true) {
         return Ok(SyncV2Report::default());
     }
     let ts = now_ms();
@@ -380,6 +385,7 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            cfg.on_demand_download,
             ts,
             force_scan,
             &mut report,
@@ -545,8 +551,8 @@ pub async fn run_sync_v2(
         any_pushed |= pushed;
     }
 
-    // 9. Settings & Non-Local AI Config
-    if scopes.settings || scopes.ai_config {
+    // 9. Settings, Non-Local AI Config & API Keys
+    if scopes.settings || scopes.ai_config || scopes.api_keys {
         let pushed = sync_v2_settings(
             state,
             client,
@@ -558,6 +564,7 @@ pub async fn run_sync_v2(
             &mut own_manifest,
             scopes.settings,
             scopes.ai_config,
+            scopes.api_keys,
             ts,
             force_scan,
             &mut report,

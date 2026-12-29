@@ -293,41 +293,34 @@ test("WebDAV 未配置时不打扰顶栏，配置同步后顶栏仍保持精简�
   await app.press("id:shelf-webdav-menu");
   await app.waitFor("id:webdav-settings");
 
-  // 默认优先展示免密码的本机云盘（如 iCloud 云盘），一键开启同步
+  // 默认优先展示免密码的本机云盘（如 iCloud 云盘），切到 WebDAV 后坚果云默认隐藏固定地址
   await app.waitFor("id:webdav-detected-icloud");
   await app.press("id:webdav-mode-webdav");
   await app.press("id:webdav-preset-nutstore");
-  // 坚果云默认隐藏固定网盘地址，并提供一键直达安全页与剪贴板填密按钮
   await app.waitFor("id:webdav-nutstore-open");
   await app.waitFor("id:webdav-paste-pass");
   expect(app.shows("id:webdav-url-input")).toBe(false);
 
   await app.type("id:webdav-user-input", "reader@example.com");
   await app.type("id:webdav-pass-input", "app-token-123");
-  await app.press("id:webdav-test-btn");
-  await app.waitFor("id:webdav-room-sip");
-  expect(app.shows("id:webdav-save-btn")).toBe(false);
-  await app.press("id:webdav-room-sip");
-
   await app.press("id:webdav-save-btn");
-  await app.waitFor("text:✓ 已保存云同步配置");
-  // 保存后自动收起表单，仅保留简洁状态卡片与「修改配置」
-  await app.waitFor("id:webdav-edit-toggle");
-  expect(app.shows("id:webdav-scope-clips")).toBe(false);
-  await app.press("id:webdav-auto-sync");
-  await app.waitFor("id:webdav-approve");
-  expect(app.shows("id:webdav-unified-on")).toBe(false);
-  await app.press("id:webdav-approve");
-  await app.waitFor("id:webdav-unified-on");
-  await app.press("id:webdav-customize");
-  await app.waitFor("id:webdav-scope-transcripts");
-  await app.press("id:webdav-check");
-  await app.waitFor("text:查看结果");
-  await app.press("id:webdav-check");
-  await app.waitFor("text:已收到手机回传的 75%，双向检查通过。测试文件已清理。");
-  await app.press("id:webdav-scope-clips");
-  await app.waitFor("id:webdav-unified");
+  // mock discoverWebDav 返回多个候选目录，点击目标目录后自动保存并开启自动同步
+  await app.waitFor("id:webdav-room-sip");
+  await app.press("id:webdav-room-sip");
+  await app.waitFor("id:webdav-sync-now");
+  await app.waitFor("id:webdav-auto-sync");
+  await app.waitFor("id:webdav-scope-books");
+  await app.waitFor("id:webdav-scope-feeds");
+  await app.waitFor("id:webdav-scope-notes");
+  await app.waitFor("id:webdav-scope-ai");
+  await app.waitFor("id:webdav-on-demand");
+  // 高级操作默认折叠，不露出旧的互通检查与密钥迁移表单
   expect(app.shows("id:webdav-user-input")).toBe(false);
+  expect(app.shows("id:webdav-check")).toBe(false);
+  expect(app.shows("id:webdav-keys-toggle")).toBe(false);
+  await app.press("id:webdav-more-toggle");
+  await app.waitFor("id:webdav-edit-toggle");
+  await app.waitFor("id:webdav-browse-btn");
   await app.press("id:webdav-modal-close");
   expect(app.shows("id:bookshelf-webdav-sync-btn")).toBe(false);
 

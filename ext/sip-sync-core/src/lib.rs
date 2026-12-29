@@ -275,4 +275,48 @@ mod tests {
             Some(&json!({"baseUrl": "https://api.openai.com/v1"}))
         ));
     }
+
+    #[test]
+    fn settings_merge_syncs_api_keys_and_filters_secrets() {
+        assert!(!is_syncable_key_account("webdav_password"));
+        assert!(!is_syncable_key_account("webdav.pass"));
+        assert!(!is_syncable_key_account("chatgpt.session"));
+        assert!(!is_syncable_key_account("x_cookie"));
+        assert!(!is_syncable_key_account("social_x_cookie"));
+        assert!(!is_syncable_key_account("social_wechat_mp_token"));
+        assert!(!is_syncable_key_account("social_everyinfra_key"));
+        assert!(!is_syncable_key_account("lab_bluesky_bypass_filter"));
+        assert!(!is_syncable_key_account("weread_upload_session"));
+        assert!(!is_syncable_key_account("sync.webdav"));
+        assert!(!is_syncable_key_account("opencode-session"));
+        assert!(is_syncable_key_account("openai"));
+        assert!(is_syncable_key_account("mimo-token-plan"));
+        assert!(is_syncable_key_account("asr.mimo-token-plan"));
+        assert!(is_syncable_key_account("tokendance"));
+
+        let mut a = SettingsDomain::default();
+        a.api_keys
+            .insert("openai".into(), Lww::new("sk-old".into(), Hlc::new(100, 0, "mac")));
+        a.api_keys
+            .insert("deepseek".into(), Lww::new("sk-ds".into(), Hlc::new(200, 0, "mac")));
+        a.api_keys
+            .insert("webdav_password".into(), Lww::new("secret".into(), Hlc::new(999, 0, "mac")));
+
+        let mut b = SettingsDomain::default();
+        b.api_keys
+            .insert("openai".into(), Lww::new("sk-new".into(), Hlc::new(300, 0, "ios")));
+        b.api_keys
+            .insert("deepseek".into(), Lww::new("".into(), Hlc::new(400, 0, "ios"))); // tombstone
+        b.api_keys
+            .insert("anthropic".into(), Lww::new("sk-ant".into(), Hlc::new(250, 0, "ios")));
+        b.api_keys
+            .insert("sync.webdav".into(), Lww::new("bad".into(), Hlc::new(999, 0, "ios")));
+
+        let merged = merge_settings(&a, &b);
+        assert_eq!(merged.api_keys["openai"].value, "sk-new");
+        assert_eq!(merged.api_keys["deepseek"].value, ""); // tombstone beats older live key
+        assert_eq!(merged.api_keys["anthropic"].value, "sk-ant");
+        assert!(!merged.api_keys.contains_key("webdav_password"));
+        assert!(!merged.api_keys.contains_key("sync.webdav"));
+    }
 }

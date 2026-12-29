@@ -123,6 +123,7 @@ fn prompt_sync_in_private_folder() -> Result<()> {
         transcripts: false,
         clips: false,
         ai_config: false,
+        api_keys: false,
     };
     let prompt = json!({"id":"test","title":"主题","body":"举例","scope":"media"});
     let prefs = json!({"apiKey":"private","quickPrompts":[prompt]});

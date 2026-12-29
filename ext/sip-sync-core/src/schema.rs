@@ -750,6 +750,10 @@ pub struct SettingsDomain {
     /// Per-key LWW non-local AI provider / task model slot / prompt config (no API keys!).
     #[serde(default)]
     pub ai_config: BTreeMap<String, Lww<Value>>,
+    /// Per-account LWW API key values (empty string = deleted tombstone) stored in the private sync folder.
+    /// Never includes sync credentials, cookies, or OAuth sessions.
+    #[serde(default)]
+    pub api_keys: BTreeMap<String, Lww<String>>,
 }
 
 // ── 10. Encrypted API Key Bundle ─────────────────────────────────────────────

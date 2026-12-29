@@ -420,15 +420,7 @@ pub fn webdav_save_config(state: &SipState, payload: &Value) -> Result<Value> {
         || cfg.remote_dir != prev_dir
         || cfg.local_folder != prev_local
     {
-        if previous_target {
-            cfg.scopes.transcripts = false;
-            cfg.scopes.clips = false;
-            cfg.scopes.ai_config = false;
-            cfg.scopes.quick_prompts = false;
-            cfg.scopes.page_points=false;
-            cfg.scopes.podcast_continuity=false;
-            cfg.scopes.podcast_lessons=false;
-        }
+        let _ = previous_target;
         cfg.last_sync_summary.clear();
         cfg.last_sync_at=0;
         cfg.last_index_etag.clear();

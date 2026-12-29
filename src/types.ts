@@ -1644,6 +1644,7 @@ export interface AppSyncScopes {
   transcripts?: boolean;
   clips?: boolean;
   aiConfig?: boolean;
+  apiKeys?: boolean;
 }
 
 export interface AppSyncReport {

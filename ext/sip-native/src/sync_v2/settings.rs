@@ -63,7 +63,39 @@ pub(super) async fn sync_v2_memory(
     .await
 }
 
-// ── 9. Settings & Non-Local AI Config ────────────────────────────────────────
+// ── 9. Settings, Non-Local AI Config & API Keys ──────────────────────────────
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct ApiKeyStateEntry {
+    #[serde(default)]
+    hash: String,
+    #[serde(default)]
+    updated_ms: i64,
+}
+
+fn load_api_key_state(state: &SipState) -> BTreeMap<String, ApiKeyStateEntry> {
+    state
+        .rss_db
+        .lock()
+        .get_kv(KV_API_KEY_STATE)
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_api_key_state(state: &SipState, map: &BTreeMap<String, ApiKeyStateEntry>) {
+    if let Ok(raw) = serde_json::to_string(map) {
+        let _ = state.rss_db.lock().set_kv(KV_API_KEY_STATE, &raw);
+    }
+}
+
+fn hash_key_value(val: &str) -> String {
+    let trimmed = val.trim();
+    if trimmed.is_empty() {
+        String::new()
+    } else {
+        sha256_bytes(trimmed.as_bytes())
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn sync_v2_settings(
@@ -77,7 +109,8 @@ pub(super) async fn sync_v2_settings(
     own_manifest: &mut DeviceManifest,
     sync_app_settings: bool,
     sync_ai_cfg: bool,
-    _ts: u64,
+    sync_api_keys: bool,
+    ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
 ) -> Result<bool> {
@@ -86,6 +119,7 @@ pub(super) async fn sync_v2_settings(
         updated_hlc: clock.last(),
         app_settings: BTreeMap::new(),
         ai_config: BTreeMap::new(),
+        api_keys: BTreeMap::new(),
     };
     if sync_app_settings {
         let db = state.rss_db.lock();
@@ -133,6 +167,51 @@ pub(super) async fn sync_v2_settings(
         }
     }
 
+    let mut key_state = load_api_key_state(state);
+    if sync_api_keys {
+        let now_i64 = ts as i64;
+        let current_keys: BTreeMap<String, String> = {
+            let guard = state.local_keys.lock();
+            guard
+                .iter()
+                .filter(|(k, _)| is_syncable_key_account(k))
+                .map(|(k, v)| (k.clone(), v.trim().to_string()))
+                .collect()
+        };
+        let all_accounts: HashSet<String> = current_keys
+            .keys()
+            .chain(key_state.keys())
+            .cloned()
+            .collect();
+        for acc in all_accounts {
+            if !is_syncable_key_account(&acc) {
+                continue;
+            }
+            let val = current_keys.get(&acc).map(String::as_str).unwrap_or("");
+            let cur_hash = hash_key_value(val);
+            let prev = key_state.get(&acc);
+            let updated_ms = match prev {
+                Some(entry) if entry.hash == cur_hash => entry.updated_ms,
+                _ => {
+                    if cur_hash.is_empty() && prev.is_none() {
+                        continue;
+                    }
+                    now_i64
+                }
+            };
+            key_state.insert(
+                acc.clone(),
+                ApiKeyStateEntry {
+                    hash: cur_hash,
+                    updated_ms,
+                },
+            );
+            local
+                .api_keys
+                .insert(acc, Lww::new(val.to_string(), Hlc::from_legacy_ms(updated_ms)));
+        }
+    }
+
     let mut merged = local.clone();
     let mut got_remote = false;
     for (pid, manifest, _) in peer_manifests {
@@ -148,6 +227,7 @@ pub(super) async fn sync_v2_settings(
     merged.app_settings.retain(|k, _| sync_app_settings && SYNCED_SETTINGS_ALLOWLIST.contains(&k.as_str()));
     merged.ai_config.retain(|k, _| sync_ai_cfg && k != "quickPrompts"
         && subcast_core::ai_sync::SHARED_KEYS.contains(&k.as_str()));
+    merged.api_keys.retain(|k, _| sync_api_keys && is_syncable_key_account(k));
     if got_remote {
         if sync_app_settings {
             let db = state.rss_db.lock();
@@ -213,6 +293,46 @@ pub(super) async fn sync_v2_settings(
                 }
             }
         }
+        if sync_api_keys && !merged.api_keys.is_empty() {
+            let mut updates: Vec<(String, String)> = Vec::new();
+            let current_keys: BTreeMap<String, String> = {
+                let guard = state.local_keys.lock();
+                guard
+                    .iter()
+                    .filter(|(k, _)| is_syncable_key_account(k))
+                    .map(|(k, v)| (k.clone(), v.trim().to_string()))
+                    .collect()
+            };
+            for (acc, lww) in &merged.api_keys {
+                if !is_syncable_key_account(acc) {
+                    continue;
+                }
+                let remote_val = lww.value.trim();
+                let local_val = current_keys.get(acc).map(String::as_str).unwrap_or("");
+                if remote_val != local_val {
+                    updates.push((acc.clone(), remote_val.to_string()));
+                }
+                key_state.insert(
+                    acc.clone(),
+                    ApiKeyStateEntry {
+                        hash: hash_key_value(remote_val),
+                        updated_ms: lww.hlc.as_ms(),
+                    },
+                );
+            }
+            if !updates.is_empty() {
+                let refs: Vec<(&str, &str)> = updates
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                state.set_local_api_keys(&refs)?;
+                report.keys_synced += updates.len();
+                report.ai_config_synced = true;
+            }
+        }
+    }
+    if sync_api_keys {
+        save_api_key_state(state, &key_state);
     }
 
     put_gz_if_changed(

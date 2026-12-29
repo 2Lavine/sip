@@ -728,10 +728,27 @@ pub fn merge_settings(a: &SettingsDomain, b: &SettingsDomain) -> SettingsDomain 
             .or_insert_with(|| v.clone());
     }
 
+    let mut api_keys: BTreeMap<String, crate::hlc::Lww<String>> = a
+        .api_keys
+        .iter()
+        .filter(|(k, _)| crate::crypto::is_syncable_key_account(k))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    for (k, v) in &b.api_keys {
+        if !crate::crypto::is_syncable_key_account(k) {
+            continue;
+        }
+        api_keys
+            .entry(k.clone())
+            .and_modify(|ex| *ex = merge_lww(ex, v))
+            .or_insert_with(|| v.clone());
+    }
+
     SettingsDomain {
         version: a.version.max(b.version),
         updated_hlc: max_hlc(&a.updated_hlc, &b.updated_hlc),
         app_settings,
         ai_config,
+        api_keys,
     }
 }
