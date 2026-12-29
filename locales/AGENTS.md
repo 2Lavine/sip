@@ -8,7 +8,7 @@ release0511: 说明精选播客的音频、试听和重试。
 release0510: 说明设备互通和离线朗读。
 winUpdate 提供自动更新开关和 Windows 目录提示。
 liveAsr 提供实时转写进度与首段等待提示。
-shelfPlan 提供想读、书单、目录导入和微信关联的四语文案。
+shelfPlan 提供想读、书单、目录导入、批量选中计数、清空和微信关联的四语文案。
 bookAdvice 提供荐书、版本、依据和原文跳转文案。
 highlight.deleteWithThoughtShort 提供笔记删除弹窗标题。
 syncV2 提供设备同步授权和口令备份文案。

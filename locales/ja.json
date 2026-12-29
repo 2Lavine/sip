@@ -71,7 +71,9 @@
     "folders": "直下のフォルダからリストを作成",
     "merge": "同名リストを統合",
     "again": "再試行",
-    "addedBatch": "今回の追加"
+    "addedBatch": "今回の追加",
+    "selected": "選択中",
+    "reset": "クリア"
   },
   "syncV2": {
     "customOnly": "選択した項目のみ有効にする",
