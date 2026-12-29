@@ -838,6 +838,64 @@ export function ArticleReader(props: {
   };
   let pageTarget: number | undefined;
   let selecting = false, companionActive = false;
+  let userScrolling = false;
+  let lastUserScrollAt = 0;
+  let ambientIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingAmbientCommit: {
+    id: string;
+    reqId: number;
+    connections: AmbientConnection[];
+    engine?: "cache" | "ai" | "local";
+    aiReady?: boolean;
+    scheduleDwell?: boolean;
+  } | null = null;
+  const isActivelyScrolling = () => userScrolling || Date.now() - lastUserScrollAt < 450;
+  function clearAmbientIdleTimer() {
+    if (ambientIdleTimer) {
+      clearTimeout(ambientIdleTimer);
+      ambientIdleTimer = null;
+    }
+  }
+  function applyAmbientResult(data: NonNullable<typeof pendingAmbientCommit>) {
+    if (data.reqId !== ambientReqId || activeArticle()?.id !== data.id) return;
+    ambientConnections.set(data.connections);
+    if (data.engine) ambientEngine.set(data.engine);
+    if (data.aiReady !== undefined) ambientAiReady.set(data.aiReady);
+    if (data.scheduleDwell) {
+      clearAmbientDwellTimer();
+      ambientDwellTimer = setTimeout(() => {
+        ambientDwellTimer = null;
+        if (data.reqId === ambientReqId && activeArticle()?.id === data.id) {
+          runAmbientRefine(data.id, data.reqId, false);
+        }
+      }, 1500);
+    }
+  }
+  function flushPendingAmbient() {
+    clearAmbientIdleTimer();
+    const pending = pendingAmbientCommit;
+    if (!pending) return;
+    if (isActivelyScrolling()) {
+      ambientIdleTimer = setTimeout(flushPendingAmbient, 260);
+      return;
+    }
+    pendingAmbientCommit = null;
+    applyAmbientResult(pending);
+  }
+  function commitAmbientOrDefer(
+    data: NonNullable<typeof pendingAmbientCommit>,
+    immediate = false,
+  ) {
+    if (!immediate && isActivelyScrolling()) {
+      pendingAmbientCommit = data;
+      clearAmbientIdleTimer();
+      ambientIdleTimer = setTimeout(flushPendingAmbient, 320);
+      return;
+    }
+    pendingAmbientCommit = null;
+    clearAmbientIdleTimer();
+    applyAmbientResult(data);
+  }
   function manualScroll() {
     pageTarget = undefined;
     clearScrollRestoreTimer();
@@ -872,10 +930,15 @@ export function ArticleReader(props: {
     const contentHeight = laidOutHeight(next);
     setProgressHeight(contentHeight);
     if (viewportHeight > 0) progress.record(currentArticleScrollY, contentHeight - viewportHeight, false);
-    const changed=lastWidth!==next.size.width || (!!prev&&Math.abs(prev.size.height-next.size.height)>1);
-    lastWidth=next.size.width;
+    const widthChanged = lastWidth !== next.size.width;
+    const heightChanged = !!prev && Math.abs(prev.size.height - next.size.height) > 1;
+    const changed = widthChanged || heightChanged;
+    lastWidth = next.size.width;
     if (!prev || !changed || !articleScrollRef || !viewportHeight ||
         currentArticleScrollY <= 0 || articleLoading() || pendingArticleScrollRestore()?.articleId === id) return;
+    // 仅在栏宽变化（窗口缩放/开关侧栏）或滚动空闲时按比例回锚。
+    // 触控板滑动中禁止因下方图片或卡片增高而抢占 scrollTo()。
+    if (!widthChanged && isActivelyScrolling()) return;
     // 以视口上方的正文为参照。同宽换字号和图片加载也要保持相对位置。
     const anchor = Math.min(100, viewportHeight / 4);
     const ratio = (currentArticleScrollY - prev.origin.y + anchor) / prev.size.height;
@@ -988,6 +1051,10 @@ export function ArticleReader(props: {
     lastResetArticleId = nextId;
     pageTarget = undefined;
     selecting = companionActive = false;
+    userScrolling = false;
+    lastUserScrollAt = 0;
+    clearAmbientIdleTimer();
+    pendingAmbientCommit = null;
     articleBox = null;
     measuredProgressHeight = 0;
     progress.reset();
@@ -1082,6 +1149,8 @@ export function ArticleReader(props: {
   }
   cleanup(() => {
     clearAmbientDwellTimer();
+    clearAmbientIdleTimer();
+    pendingAmbientCommit = null;
   });
 
   function runAmbientRefine(id: string, reqId: number, force: boolean) {
@@ -1091,8 +1160,15 @@ export function ArticleReader(props: {
       .refineAmbientConnections({ articleId: id, limit: 4, force })
       .then((res) => {
         if (reqId === ambientReqId && activeArticle()?.id === id) {
-          ambientConnections.set(res.connections ?? []);
-          if (res.engine) ambientEngine.set(res.engine);
+          commitAmbientOrDefer(
+            {
+              id,
+              reqId,
+              connections: res.connections ?? [],
+              engine: res.engine,
+            },
+            force,
+          );
         }
       })
       .catch(() => {})
@@ -1126,6 +1202,8 @@ export function ArticleReader(props: {
       lastAmbientKey = "";
       ambientReqId++;
       clearAmbientDwellTimer();
+      clearAmbientIdleTimer();
+      pendingAmbientCommit = null;
       ambientConnections.set([]);
       ambientRefining.set(false);
       ambientEngine.set("local");
@@ -1140,24 +1218,23 @@ export function ArticleReader(props: {
     if (key === lastAmbientKey) return;
     lastAmbientKey = key;
     clearAmbientDwellTimer();
+    clearAmbientIdleTimer();
+    pendingAmbientCommit = null;
     ambientRefining.set(false);
     const reqId = ++ambientReqId;
     void sipApi
       .getAmbientConnections({ articleId: id, limit: 4 })
       .then((res) => {
         if (reqId !== ambientReqId || activeArticle()?.id !== id) return;
-        ambientConnections.set(res.connections ?? []);
-        ambientEngine.set(res.engine ?? "local");
         const aiReady = Boolean(res.aiReady);
-        ambientAiReady.set(aiReady);
-        if (!res.cached && aiReady) {
-          ambientDwellTimer = setTimeout(() => {
-            ambientDwellTimer = null;
-            if (reqId === ambientReqId && activeArticle()?.id === id) {
-              runAmbientRefine(id, reqId, false);
-            }
-          }, 1500);
-        }
+        commitAmbientOrDefer({
+          id,
+          reqId,
+          connections: res.connections ?? [],
+          engine: res.engine ?? "local",
+          aiReady,
+          scheduleDwell: !res.cached && aiReady,
+        });
       })
       .catch(() => {});
   });
@@ -3774,7 +3851,7 @@ export function ArticleReader(props: {
       <View class="flex-1 relative overflow-hidden" onLayout={e => progress.height.set(e.bounds.size.height)}>
       <Scroll
         testID="article-scroll"
-        onTouchStartCapture={() => { companionActive = false; pageTarget = undefined; programmaticScrollUntil = 0; }}
+        onTouchStartCapture={() => { companionActive = false; pageTarget = undefined; programmaticScrollUntil = 0; lastUserScrollAt = Date.now(); }}
         onLayout={e => {
           if (viewportHeight !== e.bounds.size.height) pageTarget = undefined;
           viewportHeight = e.bounds.size.height;
@@ -3787,20 +3864,21 @@ export function ArticleReader(props: {
         ref={(r) => { articleScrollRef = r; }}
         smoothWheel={articleWheel().smoothWheel}
         wheelLineHeight={articleWheel().wheelLineHeight}
-        scrollEventThrottle={96}
+        scrollEventThrottle={120}
         class={"flex-1 " + surface()}
         contentClass={
           narrow() ? (readingProgressMode() === "scroll" ? "pl-3 pr-11 py-7 items-center" : "px-6 py-7 items-center")
             : readerWidth() < 640 ? (readingProgressMode() === "scroll" ? "pl-4 pr-12 py-8 items-center" : "px-8 py-8 items-center")
             : "px-12 py-10 items-center"
         }
-        onScrollDragStart={() => { companionActive = false; programmaticScrollUntil = 0; manualScroll(); }}
+        onScrollDragStart={() => { companionActive = false; programmaticScrollUntil = 0; userScrolling = true; lastUserScrollAt = Date.now(); manualScroll(); }}
         onScroll={e => {
           // 节流的滚动回调可能晚于新布局。避免用旧尺寸覆盖重排结果。
           const content = articleBox ? laidOutHeight(articleBox) : e.contentSize.height;
           setProgressHeight(content);
           if (Date.now() >= programmaticScrollUntil && Math.abs(e.offset.y - currentArticleScrollY) > 0.5) {
             companionActive = false;
+            lastUserScrollAt = Date.now();
             manualScroll();
           }
           recordScroll(e.offset.y, content - (viewportHeight || e.size.height));
@@ -3814,10 +3892,13 @@ export function ArticleReader(props: {
         }}
         onScrollEnd={e => {
           programmaticScrollUntil = 0;
+          userScrolling = false;
+          lastUserScrollAt = 0;
           if (pageTarget !== undefined && Math.abs(pageTarget - e.offset.y) < 2) pageTarget = undefined;
           recordScroll(e.offset.y, lastArticleScrollMaxY);
           clearDelayedSave();
           savePosition();
+          flushPendingAmbient();
         }}
       >
           <If

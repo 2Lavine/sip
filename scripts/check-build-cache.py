@@ -44,7 +44,7 @@ def native_key():
     if candidate := os.environ.get("SIP_CANDIDATE"):
         config["version"] = candidate.split("+", 1)[0]
     source = subprocess.check_output([
-        "git", "ls-tree", "-r", "HEAD", "--", "ext/sip-native", "ext/subcast-core", "nsh.lock",
+        "git", "ls-tree", "-r", "HEAD", "--", "ext/sip-native", "ext/subcast-core", "ext/nsh-platform-macos", "nsh.lock",
         "rust-toolchain.toml", ".cargo", "scripts/pack-hackerbooks.py", "scripts/sample-books.json",
     ])
     digest = hashlib.sha256(source)

@@ -1310,7 +1310,7 @@ export function AiScrollToBottomPill(props: {
           onPress={props.onPress}
           activeStyle={sipPressStyle(false, 0.96)}
           style={{ cursor: "pointer", pointerEvents: "auto", ...sipButtonTransition() }}
-          class="flex-row items-center gap-1.5 rounded-full border border-border bg-popover/95 hover:bg-accent px-3 py-1.5 shadow-sm"
+          class="flex-row items-center gap-1.5 rounded-full border border-border bg-popover hover:bg-accent px-3 py-1.5 shadow-sm"
         >
           <If when={props.streaming()}>
             <SipWorkingDot size={7} />
@@ -1371,7 +1371,7 @@ export function AiPrevQuestionChip(props: {
             onPress={() => props.onJump(tgt().turnIndex)}
             activeStyle={sipPressStyle(false, 0.96)}
             style={{ cursor: "pointer", pointerEvents: "auto", maxWidth: 280, ...sipButtonTransition() }}
-            class="flex-row items-center gap-1.5 rounded-full border border-border bg-popover/95 hover:bg-accent px-2.5 py-1 shadow-sm"
+            class="flex-row items-center gap-1.5 rounded-full border border-border bg-popover hover:bg-accent px-2.5 py-1 shadow-sm"
           >
             <Ico icon={ChevronUp} size={11} class={`${SIP_ACCENT.icon} shrink-0`} />
             <Text class="text-[11px] font-medium text-foreground line-clamp-1">
@@ -1982,7 +1982,7 @@ export function AiChatFindBar(props: {
           left: 10,
           right: 10,
         }}
-        class="flex-row items-center gap-1.5 rounded-xl border border-border bg-popover/95 px-2.5 py-1.5 shadow-md"
+        class="flex-row items-center gap-1.5 rounded-xl border border-border bg-popover px-2.5 py-1.5 shadow-md"
       >
         <Ico icon={Search} size={12.5} class="text-muted-foreground shrink-0" />
         <Input

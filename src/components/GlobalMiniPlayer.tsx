@@ -772,8 +772,8 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
         })()}
         class={
           draggingPos()
-            ? "absolute z-40 border-sip-dot/28 bg-popover/95 shadow-2xl justify-center"
-            : "absolute z-40 border-border/80 bg-popover/95 shadow-2xl justify-center"
+            ? "absolute z-40 border-sip-dot/28 bg-popover shadow-2xl justify-center"
+            : "absolute z-40 border-border/80 bg-popover shadow-2xl justify-center"
         }
       >
         <If

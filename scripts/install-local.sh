@@ -72,7 +72,7 @@ config = json.loads(Path("nsh.json").read_text(encoding="utf-8"))
 config.pop("build", None)
 tree = subprocess.check_output([
     "git", "ls-tree", "-r", "HEAD", "--",
-    "ext/sip-native", "ext/subcast-core", "ext/sip-sync-core", "ext/sip-cli",
+    "ext/sip-native", "ext/subcast-core", "ext/sip-sync-core", "ext/sip-cli", "ext/nsh-platform-macos",
     "nsh.lock", "rust-toolchain.toml", ".cargo",
     "scripts/pack-hackerbooks.py", "scripts/sample-books.json",
 ])

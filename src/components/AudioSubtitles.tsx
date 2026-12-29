@@ -976,7 +976,7 @@ export function AudioSubtitles(props: AudioTimeline & {
       <View class="w-full items-center justify-center" style={{ height: toolbarSlotH(), flexShrink: 0, marginBottom: toolbarGap() }}>
         <If when={toolbarHovered()}>
           <View testID="audio-subtitle-toolbar"
-            class="flex-row items-center gap-1.5 rounded-xl border border-border bg-card/95 px-2 py-1 shadow-sm">
+            class="flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-2 py-1 shadow-sm">
             <FontStepButton testID="audio-sub-font-dec" label="A-"
               accessibilityLabel={t("media.smallerSubFont")}
               disabled={() => baseFont() <= SUB_FONT_MIN}

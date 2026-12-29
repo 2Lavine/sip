@@ -1174,7 +1174,7 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
             >
               <View
                 macos={SIP_BACKDROP.popover}
-                class="flex-row items-center rounded-full border border-border bg-card/95 shadow-md overflow-hidden"
+                class="flex-row items-center rounded-full border border-border bg-card shadow-md overflow-hidden"
               >
                 <If when={!follow()&&!finding()}>
                   <View
