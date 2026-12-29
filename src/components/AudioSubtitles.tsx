@@ -1,29 +1,40 @@
 /**
- * [INPUT]: MediaWorkspace 提供校准段落、试听时间和跳转。audioCues 配对双语句子。
- * [OUTPUT]: 未识别的音频区间显示转写状态。AudioSubtitles 与 DesktopSubtitles 按行共用字幕字体和英文字体设置。桌面字幕默认使用自适应深色半透明胶囊底板（支持切换透明无底），悬停带 350ms 移出宽限期并提供播放、倍速、字号 A-/A+、底板切换与调色控件。主窗口随听字幕悬停微岛提供就地字号、语言轮切与弹出入口，弹出后互斥显示收回提示条。导出 desktopBackdropMode / toggleDesktopBackdrop / desktopAutoFloat / setDesktopAutoFloat。
+ * [INPUT]: MediaWorkspace 提供校准段落、试听时间和跳转。audioCues 配对双语句子。WordCard 提供 LookupSentence、openWordCard 与 PronounceButton。
+ * [OUTPUT]: 未识别的音频区间显示转写状态。AudioSubtitles 与 DesktopSubtitles 按行共用字幕字体和英文字体设置。桌面字幕默认使用自适应深色半透明胶囊底板（支持切换透明无底），句间静音不关窗并显式持久化拖动位置（仅完全离屏时拉回），悬停带 350ms 移出宽限期并提供播放、倍速、字号 A-/A+、底板切换与调色控件。双端英文行均支持点词查词、发音与收藏（桌面端原地弹出迷你词卡并导出 desktopWordCardVisible）。主窗口随听字幕悬停微岛使用 Monitor 图标弹出，去除卡片顶部干扰 Tooltip，弹出后互斥显示收回提示条。
  * [POS]: 音频双栏视图优先显示完整当前句。共用字幕偏好与译文，不请求转写，也不启动第二个播放器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { cleanup, computed, signal, Storage, Text, View } from "nsh";
+import { cleanup, colorScheme, computed, signal, Storage, Text, View } from "nsh";
 import { ColorArea, ColorPicker, ColorSlider, ColorSwatch } from "nsh/base";
-import { currentWindow, displays, Window, type WindowState } from "nsh/desktop";
+import { currentWindow, displays, Window, type Display, type WindowState } from "nsh/desktop";
 import type { JSX } from "nsh/jsx-runtime";
-import type { EpisodeDetail, TranscriptSegment } from "../types";
-import { companionPrefs, notify, sipSettings, updateSipTypography } from "../store/appStore";
+import { sipApi } from "../api/client";
+import type { EpisodeDetail, TranscriptSegment, VocabLookupResult } from "../types";
+import { companionPrefs, notify, sipSettings, updateSipTypography, vocabBook } from "../store/appStore";
 import { audioCues, captionLines, type AudioCue } from "../utils/audioCues";
 import { isNonChineseText } from "../utils/bilingual";
+import { bumpKnownWordsTick } from "../utils/difficultWords";
 import { resolveEnglishFontFamily, resolveEnglishFontSize, resolveFontFamily } from "../utils/fonts";
 import { formatClock } from "../utils/format";
 import { hudDisplay } from "../utils/hudPlacement";
 import { t } from "../utils/i18n";
 import { isDarkHex, normalizeSubColor, SUB_COLOR_SWATCHES } from "../utils/subtitleColors";
-import { isCjk } from "../utils/subtitleText";
-import { ArrowUpRight, Check, ChevronLeft, Ico, Layers, Palette, RotateCcw, X } from "./Icons";
-import { MEDIA_RATES } from "./PlaybackControls";
-import { SipIconButton } from "./SipChrome";
 import { isLiveGap } from "../utils/subtitlePieces";
+import { isCjk } from "../utils/subtitleText";
+import { activeThemePalette } from "../utils/tokens";
+import { Bookmark, Check, ChevronLeft, Ico, Layers, Monitor, Palette, RotateCcw, X } from "./Icons";
+import { MEDIA_RATES } from "./PlaybackControls";
 import { SipSpinner } from "./SipArt";
+import { SipIconButton } from "./SipChrome";
 import { SipTooltip } from "./SipTooltip";
+import {
+  englishTerm,
+  LookupSentence,
+  openWordCard,
+  PronounceButton,
+  wordCardsEnabled,
+  type WordSource,
+} from "./WordCard";
 
 interface AudioTimeline {
   detail: () => EpisodeDetail;
@@ -66,6 +77,7 @@ function audioTrack(props: AudioTimeline, compact: () => boolean) {
     return i;
   });
   const now = computed(() => current()[piece()]);
+  const seg = computed(() => props.lines()[row()]);
   const waiting = computed(() => props.index() < 0 && props.time() > 0);
   const inLiveGap = computed(() => {
     if (props.index() >= 0 || !props.isTranscribing?.()) return false;
@@ -74,7 +86,21 @@ function audioTrack(props: AudioTimeline, compact: () => boolean) {
     return isLiveGap(lines, heard, props.time());
   });
   const next = computed(() => current()[piece() + 1] ?? following()[0]);
-  return { now, waiting, next, inLiveGap };
+  const nextSeg = computed(() => (current()[piece() + 1] ? props.lines()[row()] : props.lines()[row() + 1]));
+  return { now, seg, waiting, next, nextSeg, inLiveGap };
+}
+
+function cueWordSource(detail: EpisodeDetail, cue: AudioCue, seg?: TranscriptSegment): WordSource {
+  const ep = detail.episode;
+  return {
+    sentence: cue.orig,
+    sentenceZh: cue.zh,
+    episodeId: ep.id,
+    episodeTitle: ep.title,
+    showTitle: detail.show?.title || ep.showTitle || "",
+    start: cue.start,
+    end: Math.max(cue.start, seg?.end ?? cue.start),
+  };
 }
 
 function subtitleLines(cue: AudioCue) {
@@ -83,6 +109,10 @@ function subtitleLines(cue: AudioCue) {
 
 function usesEnglishFont(text: string) {
   return (!isCjk(text) && /[a-z]/i.test(text)) || isNonChineseText(text);
+}
+
+function canLookupLine(text: string) {
+  return wordCardsEnabled() && /[A-Za-z]/.test(text);
 }
 
 function subtitleFontFamily(foreign: boolean) {
@@ -116,13 +146,37 @@ function stepSubFont(delta: number) {
 const colorKey = "sip.desktopSubtitles.color.v1";
 const backdropKey = "sip.desktopSubtitles.backdrop.v1";
 const autoFloatKey = "sip.desktopSubtitles.autoFloat.v1";
+const posKey = "sip.desktopSubtitles.pos.v1";
 
 export type DesktopBackdropMode = "pill" | "transparent";
+export interface DesktopSubtitlePos {
+  x: number;
+  y: number;
+  displayId?: string;
+}
 
 const savedColor = signal<string | undefined>(undefined);
 const backdropMode = signal<DesktopBackdropMode>("pill");
 const autoFloatEnabled = signal(true);
+const savedPos = signal<DesktopSubtitlePos | null>(null);
 let prefsLoaded = false;
+
+function parseSavedPos(raw: string | null | undefined): DesktopSubtitlePos | null {
+  if (!raw) return null;
+  try {
+    const obj = JSON.parse(raw) as Partial<DesktopSubtitlePos>;
+    if (typeof obj.x === "number" && Number.isFinite(obj.x) && typeof obj.y === "number" && Number.isFinite(obj.y)) {
+      return {
+        x: Math.round(obj.x),
+        y: Math.round(obj.y),
+        displayId: typeof obj.displayId === "string" ? obj.displayId : undefined,
+      };
+    }
+  } catch {
+    // ignore invalid stored position
+  }
+  return null;
+}
 
 function loadDesktopPrefs() {
   if (prefsLoaded) return;
@@ -135,6 +189,10 @@ function loadDesktopPrefs() {
   }).catch(() => { prefsLoaded = false; });
   void Storage.getItem(autoFloatKey).then(value => {
     if (value === "0" || value === "1") autoFloatEnabled.set(value === "1");
+  }).catch(() => { prefsLoaded = false; });
+  void Storage.getItem(posKey).then(value => {
+    const parsed = parseSavedPos(value);
+    if (parsed && !savedPos()) savedPos.set(parsed);
   }).catch(() => { prefsLoaded = false; });
 }
 
@@ -159,6 +217,122 @@ export function setDesktopAutoFloat(enabled: boolean) {
   loadDesktopPrefs();
   autoFloatEnabled.set(enabled);
   void Storage.setItem(autoFloatKey, enabled ? "1" : "0").catch(() => {});
+}
+
+// -------- 桌面悬浮字幕原地迷你词卡状态 --------
+interface DesktopWordState {
+  term: string;
+  source: WordSource;
+  loading: boolean;
+  result: VocabLookupResult | null;
+  failed: boolean;
+  saving: boolean;
+  saved: boolean;
+}
+
+const desktopWord = signal<DesktopWordState | null>(null);
+let desktopLookupVer = 0;
+
+export function desktopWordCardVisible(): boolean {
+  return desktopWord() !== null;
+}
+
+function closeDesktopWordCard() {
+  desktopLookupVer++;
+  desktopWord.set(null);
+}
+
+function isWordAlreadySaved(term: string): boolean {
+  const key = term.trim().toLowerCase();
+  if (!key) return false;
+  return (vocabBook()?.words ?? []).some(
+    w => w.word.trim().toLowerCase() === key || (w.forms ?? []).some(f => f.trim().toLowerCase() === key),
+  );
+}
+
+function openDesktopWordCard(src: WordSource, selected: string) {
+  if (!wordCardsEnabled()) return;
+  const term = englishTerm(selected);
+  if (!term) return;
+  const ticket = ++desktopLookupVer;
+  desktopWord.set({
+    term,
+    source: src,
+    loading: true,
+    result: null,
+    failed: false,
+    saving: false,
+    saved: isWordAlreadySaved(term),
+  });
+  void sipApi.lookupVocab(term, src.sentence.slice(0, 420)).then(entry => {
+    if (ticket !== desktopLookupVer) return;
+    const resolved = entry.word || term;
+    desktopWord.set({
+      term: resolved,
+      source: src,
+      loading: false,
+      result: entry.source !== "manual" ? entry : null,
+      failed: entry.source === "manual",
+      saving: false,
+      saved: isWordAlreadySaved(resolved) || isWordAlreadySaved(term),
+    });
+  }).catch(() => {
+    if (ticket !== desktopLookupVer) return;
+    const cur = desktopWord();
+    if (cur) desktopWord.set({ ...cur, loading: false, failed: true });
+  });
+}
+
+async function saveDesktopWord() {
+  const cur = desktopWord();
+  if (!cur || cur.loading || cur.saving || cur.saved) return;
+  const ticket = desktopLookupVer;
+  desktopWord.set({ ...cur, saving: true });
+  try {
+    const entry = cur.result;
+    const book = await sipApi.addVocabWord({
+      sentence: cur.source.sentence,
+      episodeId: cur.source.episodeId,
+      episodeTitle: cur.source.episodeTitle,
+      showTitle: cur.source.showTitle,
+      start: cur.source.start,
+      end: cur.source.end,
+      word: entry?.word || cur.term,
+      surface: cur.term,
+      ipa: entry?.ipa,
+      tag: entry?.tag,
+      meaning: entry?.meaning?.trim() || "待补充释义",
+    });
+    vocabBook.set(book);
+    bumpKnownWordsTick();
+    if (ticket === desktopLookupVer) {
+      desktopWord.set({ ...cur, saving: false, saved: true });
+    }
+    notify(t("media.savedToVocab"));
+  } catch {
+    if (ticket === desktopLookupVer) {
+      desktopWord.set({ ...cur, saving: false });
+    }
+    notify("收藏失败，请重试", "error");
+  }
+}
+
+function openFullWordCardFromDesktop() {
+  const cur = desktopWord();
+  if (!cur) return;
+  const { source, term } = cur;
+  closeDesktopWordCard();
+  openWordCard(source, term);
+  Window.get("main")?.focus();
+}
+
+function rectVisibleOnAny(x: number, y: number, w: number, h: number, allScreens: readonly Display[]) {
+  return allScreens.some(d => {
+    const a = d.visibleBounds ?? d.bounds;
+    const overlapW = Math.min(x + w, a.origin.x + a.size.width) - Math.max(x, a.origin.x);
+    const overlapH = Math.min(y + h, a.origin.y + a.size.height) - Math.max(y, a.origin.y);
+    return overlapW >= 40 && overlapH >= 24;
+  });
 }
 
 function createLingerHover(onLeave: () => void) {
@@ -236,6 +410,71 @@ function FontStepButton(props: {
   </View>;
 }
 
+function DesktopMiniWordCard(props: { compact: () => boolean }) {
+  const state = desktopWord;
+  return <If when={state()}>{w =>
+    <View testID="desktop-word-card" desktop={{ windowDrag: false }}
+      class="rounded-2xl border border-border bg-card px-3.5 py-2.5 shadow-lg gap-1.5"
+      style={{ maxWidth: props.compact() ? 304 : 420, minWidth: props.compact() ? 248 : 300 }}>
+      <View class="flex-row items-center justify-between gap-2">
+        <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+          <Text testID="desktop-word-term" class="text-[14px] font-semibold text-foreground" style={{ numberOfLines: 1 }}>
+            {w().result?.word || w().term}
+          </Text>
+          <If when={Boolean(w().result?.ipa)}>
+            <Text class="text-[11.5px] font-mono text-muted-foreground" style={{ numberOfLines: 1 }}>
+              {w().result?.ipa}
+            </Text>
+          </If>
+          <PronounceButton word={w().result?.word || w().term} testID="desktop-word-pronounce" />
+        </View>
+        <SipIconButton testID="desktop-word-close" icon={X} iconSize={14}
+          accessibilityLabel="关闭词卡" onPress={closeDesktopWordCard} />
+      </View>
+      <If when={w().loading} else={
+        <Text testID="desktop-word-meaning" class="text-[12.5px] leading-snug text-foreground" style={{ numberOfLines: 3 }}>
+          {w().result?.meaning?.trim() || (w().failed ? "暂无释义，可打开完整词卡补充" : "暂无释义")}
+        </Text>
+      }>
+        <View class="flex-row items-center gap-2 py-0.5">
+          <SipSpinner size={12} color="rgba(233,111,26,0.9)" trackColor="rgba(233,111,26,0.2)" />
+          <Text class="text-[12px] text-muted-foreground">{t("media.lookingUpWord")}</Text>
+        </View>
+      </If>
+      <View class="flex-row items-center justify-end gap-2 pt-0.5">
+        <View testID="desktop-word-full" role="button"
+          accessibilityLabel={t("media.fullWordCard")}
+          onPress={openFullWordCardFromDesktop}
+          style={{ cursor: "pointer" }}
+          class="h-[26px] px-2.5 items-center justify-center rounded-lg border border-border bg-muted/60 hover:bg-accent active:opacity-75">
+          <Text class="text-[11.5px] font-medium text-foreground">{t("media.fullWordCard")}</Text>
+        </View>
+        <View testID="desktop-word-save" role="button"
+          accessibilityLabel={t(w().saved ? "media.savedToVocab" : "media.saveToVocab")}
+          accessibilityState={{ disabled: w().loading || w().saving || w().saved, selected: w().saved }}
+          onPress={() => void saveDesktopWord()}
+          style={{
+            cursor: w().loading || w().saving || w().saved ? "default" : "pointer",
+            opacity: w().loading ? 0.5 : 1,
+          }}
+          class={w().saved
+            ? "h-[26px] flex-row items-center gap-1 px-2.5 rounded-lg bg-sip-dot/15"
+            : "h-[26px] flex-row items-center gap-1 px-2.5 rounded-lg bg-foreground hover:opacity-90 active:opacity-75"}>
+          <If when={w().saving} else={
+            <Ico icon={w().saved ? Check : Bookmark} size={12}
+              class={w().saved ? "text-sip-accent" : "text-background"} />
+          }>
+            <SipSpinner size={11} color="#ffffff" trackColor="rgba(255,255,255,0.25)" />
+          </If>
+          <Text class={w().saved ? "text-[11.5px] font-medium text-sip-accent" : "text-[11.5px] font-medium text-background"}>
+            {t(w().saved ? "media.savedToVocab" : "media.saveToVocab")}
+          </Text>
+        </View>
+      </View>
+    </View>
+  }</If>;
+}
+
 export function DesktopSubtitles(props: AudioTimeline & {
   playbackControls: () => JSX.Element;
   paused: () => boolean;
@@ -243,36 +482,80 @@ export function DesktopSubtitles(props: AudioTimeline & {
   changeRate: (rate: number) => void;
   close: () => void;
 }) {
-  const screen = hudDisplay(displays(), currentWindow().state()?.display?.id);
+  const allScreens = displays();
+  const screen = hudDisplay(allScreens, currentWindow().state()?.display?.id);
   if (!screen) return null;
   loadDesktopPrefs();
+  cleanup(closeDesktopWordCard);
   const { origin, size } = screen.visibleBounds ?? screen.bounds;
   const width = Math.min(820, Math.floor(size.width * 0.9));
   // 恢复的浮窗宽度与当前显示器宽度可以不同。工具栏以实测值分行。
   const panelWidth = signal(width);
   const compact = computed(() => panelWidth() < 580);
   const rates = computed(() => compact() ? [MEDIA_RATES.slice(0, 4), MEDIA_RATES.slice(4)] : [MEDIA_RATES]);
-  const position = {
+  const fallbackPosition = {
     x: Math.round(origin.x + (size.width - width) / 2),
     y: Math.round(origin.y + Math.max(0, size.height - (width < 580 ? 280 : 224))),
   };
+  const persisted = savedPos();
+  const initialPosition = persisted && rectVisibleOnAny(persisted.x, persisted.y, width, 90, allScreens)
+    ? { x: persisted.x, y: persisted.y }
+    : fallbackPosition;
+
+  let posTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastSavedX = persisted?.x ?? initialPosition.x;
+  let lastSavedY = persisted?.y ?? initialPosition.y;
+  cleanup(() => {
+    if (posTimer !== null) {
+      clearTimeout(posTimer);
+      posTimer = null;
+    }
+  });
+
+  function persistPos(x: number, y: number, displayId?: string) {
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    if (Math.abs(rx - lastSavedX) < 2 && Math.abs(ry - lastSavedY) < 2) return;
+    lastSavedX = rx;
+    lastSavedY = ry;
+    const next: DesktopSubtitlePos = { x: rx, y: ry, displayId };
+    savedPos.set(next);
+    if (posTimer !== null) clearTimeout(posTimer);
+    posTimer = setTimeout(() => {
+      posTimer = null;
+      void Storage.setItem(posKey, JSON.stringify(next)).catch(() => {});
+    }, 250);
+  }
+
   function fitPanel({ bounds }: Pick<WindowState, "bounds">) {
     const panel = Window.get("desktop-subtitles");
+    const screens = displays();
     const display = panel?.state()?.display ?? screen;
     if (!panel || !display) return;
     const area = display.visibleBounds ?? display.bounds;
     const { x, y } = bounds.origin;
-    const w = Math.min(bounds.size.width, Math.floor(area.size.width * 0.9));
-    const left = Math.max(area.origin.x, Math.min(x, area.origin.x + area.size.width - w));
-    const top = Math.max(area.origin.y, Math.min(y, area.origin.y + area.size.height - bounds.size.height));
-    if (Math.abs(left - x) > 0.5 || Math.abs(top - y) > 0.5 || w < bounds.size.width) {
+    const maxW = Math.floor(area.size.width * 0.9);
+    const needsResize = bounds.size.width > maxW;
+    const visible = rectVisibleOnAny(x, y, bounds.size.width, bounds.size.height, screens);
+    if (!visible || needsResize) {
+      const w = Math.min(bounds.size.width, maxW);
+      const left = Math.max(area.origin.x, Math.min(x, area.origin.x + area.size.width - w));
+      const top = Math.max(area.origin.y, Math.min(y, area.origin.y + area.size.height - bounds.size.height));
       panel.setBounds({ origin: { x: left, y: top }, size: { width: w } });
+      persistPos(left, top, display.id);
+      return;
     }
+    persistPos(x, y, display.id);
   }
-  const { now } = audioTrack(props, () => true);
+
+  const { now, seg } = audioTrack(props, () => true);
   const lines = computed(() => {
     const cue = props.index() >= 0 ? now() : undefined;
     return cue ? subtitleLines(cue) : [];
+  });
+  const wordSrc = computed(() => {
+    const cue = props.index() >= 0 ? now() : undefined;
+    return cue ? cueWordSource(props.detail(), cue, seg()) : null;
   });
   const baseFont = () => sipSettings().subtitleFontSize || 15;
   const fontSize = () => Math.min(26, baseFont() + 6);
@@ -285,7 +568,10 @@ export function DesktopSubtitles(props: AudioTimeline & {
     return Math.min(requested, Math.max(13, Math.min(21, fit)));
   }
   const menu = signal<"playback" | "rate" | "color" | null>(null);
-  const toolbar = computed(() => menu() ?? (props.paused() && !lines().length ? "playback" : null));
+  const toolbar = computed(() => {
+    if (desktopWord()) return null;
+    return menu() ?? (props.paused() && !lines().length ? "playback" : null);
+  });
   const preview = signal<string | undefined>(undefined);
   const ink = () => preview() ?? savedColor() ?? "#ffffff";
   const pillOn = () => backdropMode() === "pill";
@@ -310,6 +596,7 @@ export function DesktopSubtitles(props: AudioTimeline & {
     t(pillOn() ? "media.desktopBackdropTransparent" : "media.desktopBackdropPill");
 
   const hover = createLingerHover(() => {
+    if (desktopWord()) return;
     menu.set(null);
     preview.set(undefined);
   });
@@ -318,6 +605,11 @@ export function DesktopSubtitles(props: AudioTimeline & {
     hover.cancel();
     preview.set(undefined);
     menu.set("playback");
+  }
+
+  function handleClose() {
+    closeDesktopWordCard();
+    props.close();
   }
 
   function controlExtras() {
@@ -349,81 +641,85 @@ export function DesktopSubtitles(props: AudioTimeline & {
   }
 
   return <Window id="desktop-subtitles" kind="panel" title={t("media.desktopSubtitles")}
-    open={lines().length > 0 || toolbar() !== null} onOpenChange={props.close}
-    display={screen.id} defaultPosition={position} defaultSize={{ width, height: 90 }}
-    restoreBounds sizeToContent="height" onBoundsChange={fitPanel} frame="none" transparent shadow={false}
+    open={true} onOpenChange={handleClose}
+    display={screen.id} defaultPosition={initialPosition} defaultSize={{ width, height: 128 }}
+    sizeToContent="height" onBoundsChange={fitPanel} frame="none" transparent shadow={false}
     level="floating" workspaces="all" focusable={false} activate={false} resizable={false} taskbar={false}>
     <View testID="desktop-panel"
-      onMouseEnter={() => { hover.cancel(); if (!menu()) showPlayback(); }}
+      onMouseEnter={() => { hover.cancel(); if (!menu() && !desktopWord()) showPlayback(); }}
       onLayout={event => panelWidth.set(event.bounds.size.width)}
       onMouseLeave={hover.schedule}>
-      <View class={(compact() ? "h-[88px]" : "h-[54px]") + " items-center justify-center"}>
-        <If when={toolbar()}>
-          <View testID="desktop-controls" desktop={{ windowDrag: false }}
-            class={(compact() ? "gap-1 px-1.5" : "gap-1.5 px-2") +
-              " py-1.5 items-center rounded-2xl border border-border bg-sidebar shadow-sm " +
-              (compact() ? "flex-col" : "flex-row")}>
-            <If when={toolbar() === "playback"} else={
-              <View class="flex-row items-center gap-1.5">
-                <SipIconButton testID="desktop-return" icon={ChevronLeft}
-                  accessibilityLabel={t("media.playbackControls")} onPress={showPlayback} />
-                <If when={toolbar() === "rate"}>
-                  <View class="items-center gap-1">
-                    <Each of={rates()}>{row =>
-                      <View class="flex-row items-center">
-                        <Each of={row()}>{rate =>
-                          <View testID={"desktop-rate-" + rate()} role="button" accessibilityLabel={rate() + "×"}
-                            accessibilityState={{ selected: rate() === props.rate() }} style={{ cursor: "pointer" }}
-                            onPress={() => { props.changeRate(rate()); showPlayback(); }}
-                            class={rate() === props.rate()
-                              ? "h-7 px-2 rounded-lg justify-center bg-sip-dot/15 active:opacity-75"
-                              : "h-7 px-2 rounded-lg justify-center hover:bg-accent active:opacity-75"}>
-                            <Text class={rate() === props.rate() ? "text-xs text-sip-accent font-semibold" : "text-xs text-foreground"}>
-                              {rate()}×
-                            </Text>
-                          </View>
-                        }</Each>
-                      </View>
-                    }</Each>
+      <View class={(desktopWord() ? "pb-1.5" : compact() ? "h-[88px]" : "h-[54px]") + " items-center justify-center"}>
+        <If when={desktopWord()} else={
+          <If when={toolbar()}>
+            <View testID="desktop-controls" desktop={{ windowDrag: false }}
+              class={(compact() ? "gap-1 px-1.5" : "gap-1.5 px-2") +
+                " py-1.5 items-center rounded-2xl border border-border bg-sidebar shadow-sm " +
+                (compact() ? "flex-col" : "flex-row")}>
+              <If when={toolbar() === "playback"} else={
+                <View class="flex-row items-center gap-1.5">
+                  <SipIconButton testID="desktop-return" icon={ChevronLeft}
+                    accessibilityLabel={t("media.playbackControls")} onPress={showPlayback} />
+                  <If when={toolbar() === "rate"}>
+                    <View class="items-center gap-1">
+                      <Each of={rates()}>{row =>
+                        <View class="flex-row items-center">
+                          <Each of={row()}>{rate =>
+                            <View testID={"desktop-rate-" + rate()} role="button" accessibilityLabel={rate() + "×"}
+                              accessibilityState={{ selected: rate() === props.rate() }} style={{ cursor: "pointer" }}
+                              onPress={() => { props.changeRate(rate()); showPlayback(); }}
+                              class={rate() === props.rate()
+                                ? "h-7 px-2 rounded-lg justify-center bg-sip-dot/15 active:opacity-75"
+                                : "h-7 px-2 rounded-lg justify-center hover:bg-accent active:opacity-75"}>
+                              <Text class={rate() === props.rate() ? "text-xs text-sip-accent font-semibold" : "text-xs text-foreground"}>
+                                {rate()}×
+                              </Text>
+                            </View>
+                          }</Each>
+                        </View>
+                      }</Each>
+                    </View>
+                  </If>
+                  <If when={toolbar() === "color"}>
+                    <DesktopColorPicker compact={compact} color={ink} preview={color => preview.set(color)} />
+                  </If>
+                  <View class="h-4 w-px bg-border" />
+                  <SipIconButton testID="desktop-subtitle-close" icon={X} iconSize={15}
+                    tooltipPlacement="top" tooltip={t("media.hideDesktopSubs")}
+                    accessibilityLabel={t("media.hideDesktopSubs")} onPress={handleClose} />
+                </View>
+              }>
+                <If when={compact()} else={
+                  <>
+                    {props.playbackControls()}
+                    {controlExtras()}
+                    <View class="h-4 w-px bg-border" />
+                    <SipIconButton testID="desktop-subtitle-close" icon={X} iconSize={15}
+                      tooltipPlacement="top" tooltip={t("media.hideDesktopSubs")}
+                      accessibilityLabel={t("media.hideDesktopSubs")} onPress={handleClose} />
+                  </>
+                }>
+                  <View class="flex-row items-center gap-1">
+                    {props.playbackControls()}
+                    <View class="h-4 w-px bg-border" />
+                    <SipIconButton testID="desktop-subtitle-close" icon={X} iconSize={15}
+                      tooltipPlacement="top" tooltip={t("media.hideDesktopSubs")}
+                      accessibilityLabel={t("media.hideDesktopSubs")} onPress={handleClose} />
+                  </View>
+                  <View class="flex-row items-center gap-1">
+                    {controlExtras()}
                   </View>
                 </If>
-                <If when={toolbar() === "color"}>
-                  <DesktopColorPicker compact={compact} color={ink} preview={color => preview.set(color)} />
-                </If>
-                <View class="h-4 w-px bg-border" />
-                <SipIconButton testID="desktop-subtitle-close" icon={X} iconSize={15}
-                  tooltipPlacement="top" tooltip={t("media.hideDesktopSubs")}
-                  accessibilityLabel={t("media.hideDesktopSubs")} onPress={props.close} />
-              </View>
-            }>
-              <If when={compact()} else={
-                <>
-                  {props.playbackControls()}
-                  {controlExtras()}
-                  <View class="h-4 w-px bg-border" />
-                  <SipIconButton testID="desktop-subtitle-close" icon={X} iconSize={15}
-                    tooltipPlacement="top" tooltip={t("media.hideDesktopSubs")}
-                    accessibilityLabel={t("media.hideDesktopSubs")} onPress={props.close} />
-                </>
-              }>
-                <View class="flex-row items-center gap-1">
-                  {props.playbackControls()}
-                  <View class="h-4 w-px bg-border" />
-                  <SipIconButton testID="desktop-subtitle-close" icon={X} iconSize={15}
-                    tooltipPlacement="top" tooltip={t("media.hideDesktopSubs")}
-                    accessibilityLabel={t("media.hideDesktopSubs")} onPress={props.close} />
-                </View>
-                <View class="flex-row items-center gap-1">
-                  {controlExtras()}
-                </View>
               </If>
-            </If>
-          </View>
+            </View>
+          </If>
+        }>
+          <DesktopMiniWordCard compact={compact} />
         </If>
       </View>
       <View testID="desktop-current" accessibilityLabel={lines().join(" ")}
-        desktop={{ windowDrag: true }} style={{ cursor: "grab" }}
-        class={compact() ? "items-center px-2 pb-2" : "items-center px-6 pb-2"}>
+        desktop={{ windowDrag: true }} style={{ cursor: "grab", minHeight: compact() ? 66 : 74 }}
+        class={compact() ? "items-center justify-center px-2 pb-2" : "items-center justify-center px-6 pb-2"}>
         <If when={lines().length > 0}>
           <View testID="desktop-pill"
             class={pillOn()
@@ -434,13 +730,34 @@ export function DesktopSubtitles(props: AudioTimeline & {
               : undefined}>
             <Each of={lines()}>{(line, index) => {
               const foreign = computed(() => usesEnglishFont(line()));
-              return <Text class={index() === 0 ? "text-center font-medium" : "text-center"}
-                adjustsFontSizeToFit minimumFontScale={0.7}
-                style={{
-                  fontFamily: subtitleFontFamily(foreign()),
-                  fontSize: desktopSize(line(), index(), foreign()),
-                  color: lineColor(index()), textShadow: outline(), numberOfLines: compact() ? 3 : 2,
-                }}>{line()}</Text>;
+              const size = () => desktopSize(line(), index(), foreign());
+              const lookup = () => canLookupLine(line()) && Boolean(wordSrc());
+              return <If when={lookup()} else={
+                <Text class={index() === 0 ? "text-center font-medium" : "text-center"}
+                  adjustsFontSizeToFit minimumFontScale={0.7}
+                  style={{
+                    fontFamily: subtitleFontFamily(foreign()),
+                    fontSize: size(),
+                    color: lineColor(index()), textShadow: outline(), numberOfLines: compact() ? 3 : 2,
+                  }}>{line()}</Text>
+              }>
+                <View desktop={{ windowDrag: false }} style={{ cursor: "pointer" }}>
+                  <LookupSentence
+                    testID={"desktop-words-" + index()}
+                    text={line()}
+                    source={wordSrc()!}
+                    selectable={false}
+                    textAlign="center"
+                    family={subtitleFontFamily(foreign())}
+                    fontSize={size()}
+                    lineHeight={Math.round(size() * 1.38)}
+                    fontWeight={index() === 0 ? "500" : "400"}
+                    color={lineColor(index())}
+                    textShadow={outline()}
+                    onWordPress={(term, src) => openDesktopWordCard(src, term)}
+                  />
+                </View>
+              </If>;
             }}</Each>
           </View>
         </If>
@@ -461,11 +778,12 @@ export function AudioSubtitles(props: AudioTimeline & {
   const toolbarHovered = signal(false);
   const hover = createLingerHover(() => toolbarHovered.set(false));
   const compact = computed(() => width() < 510 || height() < 255);
-  const { now, waiting, next, inLiveGap } = audioTrack(props, compact);
+  const { now, seg, waiting, next, nextSeg, inLiveGap } = audioTrack(props, compact);
   const currentHeight = signal(140);
   const baseFont = () => sipSettings().subtitleFontSize || 15;
   const toolbarSlotH = computed(() => (compact() ? 26 : 30));
   const toolbarGap = computed(() => (compact() ? 2 : 4));
+  let lastWordPressAt = 0;
   // 以排版后的实际高度为准。先尊重用户开关，再在空间足够时展示下一句预读。
   const showNext = computed(
     () =>
@@ -473,25 +791,26 @@ export function AudioSubtitles(props: AudioTimeline & {
       height() - toolbarSlotH() - currentHeight() >= (width() < 460 ? 208 : 178)
   );
 
-  function Caption(p: { cue: () => AudioCue; preview?: boolean }) {
+  function Caption(p: { cue: () => AudioCue; segment: () => TranscriptSegment | undefined; preview?: boolean }) {
     const pair = computed(() => subtitleLines(p.cue()));
     const upcoming = () => Boolean(p.preview) || waiting();
     const action = () => t(upcoming() ? "media.nextSentence" : "media.replaySentence");
     const stamp = () => formatClock(p.cue().start);
+    const wordSrc = computed(() => cueWordSource(props.detail(), p.cue(), p.segment()));
 
     const sizeLimit = computed(() => {
       if (p.preview) return 18;
-      const bodyH = Math.max(40, height() - toolbarSlotH() - toolbarGap() - 18);
+      const bodyH = Math.max(40, height() - toolbarSlotH() - toolbarGap() - 30);
       const maxSize = compact() ? 22 : 31;
       if (bodyH >= 8 * maxSize * 1.5 + 46) return maxSize;
       // 预留微岛、时间戳和间距。按中英文字宽估算行数，大字号优先在窄屏换行。
-      const available = Math.max(1, Math.min(700, width()) - 24);
-      const widths = pair().map(s => s.length * (usesEnglishFont(s) ? 0.55 : 1));
-      for (let size = maxSize; size > 13; --size) {
+      const available = Math.max(1, (Math.min(700, width()) - 24) * 0.85);
+      const widths = pair().map(s => s.length * (usesEnglishFont(s) ? 0.58 : 1));
+      for (let size = maxSize; size > 12; --size) {
         const rows = widths.reduce((n, em) => n + Math.min(4, Math.ceil(em * size / available)), 0);
         if (rows * Math.round(size * 1.5) + 46 <= bodyH) return size;
       }
-      return 13;
+      return 12;
     });
 
     function Line(l: { second?: boolean }) {
@@ -503,22 +822,46 @@ export function AudioSubtitles(props: AudioTimeline & {
         const nominal = l.second ? base + (p.preview ? -1 : 1) : base + emphasis;
         return Math.min(subtitleFontSize(nominal, foreign()), sizeLimit());
       });
-      return <Text
-        testID={"audio-" + (p.preview ? "next" : "current") + (l.second ? "-secondary" : "-primary")}
-        class={l.second || upcoming() ? "text-muted-foreground text-center" : "text-foreground text-center"}
-        adjustsFontSizeToFit minimumFontScale={0.72}
-        style={{
-          fontFamily: subtitleFontFamily(foreign()),
-          fontSize: size(), lineHeight: Math.round(size() * 1.5),
-          fontWeight: l.second || upcoming() ? "400" : "500",
-          numberOfLines: p.preview ? 3 : 4,
-        }}>{text()}</Text>;
+      const testID = "audio-" + (p.preview ? "next" : "current") + (l.second ? "-secondary" : "-primary");
+      const lineWeight = l.second || upcoming() ? "400" : "500";
+      const lookup = () => canLookupLine(text());
+      return <If when={lookup()} else={
+        <Text
+          testID={testID}
+          class={l.second || upcoming() ? "text-muted-foreground text-center" : "text-foreground text-center"}
+          adjustsFontSizeToFit minimumFontScale={0.72}
+          style={{
+            fontFamily: subtitleFontFamily(foreign()),
+            fontSize: size(), lineHeight: Math.round(size() * 1.5),
+            fontWeight: lineWeight,
+            numberOfLines: p.preview ? 3 : 4,
+          }}>{text()}</Text>
+      }>
+        <LookupSentence
+          testID={testID}
+          text={text()}
+          source={wordSrc()}
+          selectable={false}
+          textAlign="center"
+          family={subtitleFontFamily(foreign())}
+          fontSize={size()}
+          lineHeight={Math.round(size() * 1.5)}
+          fontWeight={lineWeight}
+          color={l.second || upcoming() ? activeThemePalette(colorScheme()).muted : undefined}
+          onWordPress={(term, src) => {
+            lastWordPressAt = Date.now();
+            openWordCard(src, term);
+          }}
+        />
+      </If>;
     }
 
     return <View testID={p.preview ? "audio-next" : "audio-current"} role="button"
       accessibilityLabel={action() + " " + stamp() + " " + pair().join(" ")}
-      tooltip={<SipTooltip label={action} placement="top" />}
-      onPress={() => props.seek(p.cue().start)}
+      onPress={() => {
+        if (Date.now() - lastWordPressAt < 250) return;
+        props.seek(p.cue().start);
+      }}
       onLayout={e => { if (!p.preview) currentHeight.set(Math.ceil(e.bounds.size.height)); }}
       style={{ cursor: "pointer", flexShrink: 0, maxWidth: p.preview ? 620 : 700 }}
       class="w-full items-center rounded-xl py-2 px-3 gap-1.5 hover:bg-accent active:opacity-75">
@@ -583,7 +926,7 @@ export function AudioSubtitles(props: AudioTimeline & {
             </View>
             <If when={props.canPopOut?.()}>
               <View class="h-3.5 w-px bg-border mx-0.5" />
-              <SipIconButton testID="desktop-subtitle-toggle" icon={ArrowUpRight} iconSize={15}
+              <SipIconButton testID="desktop-subtitle-toggle" icon={Monitor} iconSize={15}
                 tooltipPlacement="top" tooltip={t("media.popOutSubs")}
                 accessibilityLabel={t("media.popOutSubs")}
                 iconClass="text-muted-foreground"
@@ -604,10 +947,10 @@ export function AudioSubtitles(props: AudioTimeline & {
           </View>
         }
       >
-        <If when={now()}>{cue => <Caption cue={cue} />}</If>
+        <If when={now()}>{cue => <Caption cue={cue} segment={seg} />}</If>
         <If when={showNext() && !waiting() && now() ? next() : null}>{cue =>
           <View class="w-full items-center" style={{ marginTop: Math.min(22, Math.max(10, Math.round(height() * 0.04))) }}>
-            <Caption cue={cue} preview />
+            <Caption cue={cue} segment={nextSeg} preview />
           </View>
         }</If>
       </If>

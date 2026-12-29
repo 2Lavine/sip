@@ -25,6 +25,36 @@ sipApi.exportPdf = async (title, html, fonts) => {
   return { path:"/tmp/in-memory.pdf" };
 };
 sipApi.listHighlights = async () => ({ highlights: [] });
+sipApi.lookupVocab = async (word) => ({
+  word: word.toLowerCase(),
+  ipa: "/pɔːz/",
+  meaning: "n. 停顿；v. 暂停",
+  tag: "",
+  source: "dict",
+});
+sipApi.addVocabWord = async (input) => {
+  const item = {
+    id: "vocab-1",
+    word: input.word,
+    ipa: input.ipa ?? "",
+    meaning: input.meaning,
+    tag: input.tag ?? "",
+    sentence: input.sentence ?? "",
+    sentenceZh: input.sentenceZh ?? null,
+    episodeId: input.episodeId ?? "",
+    episodeTitle: input.episodeTitle ?? "",
+    showTitle: input.showTitle ?? null,
+    start: input.start ?? 0,
+    end: input.end ?? 0,
+    added: Date.now(),
+    card: { reps: 0, interval: 0, ease: 2.5, due: Date.now(), lapses: 0, stability: 0, difficulty: 0, state: 0 },
+  };
+  return {
+    words: [item],
+    due: [item],
+    stats: { total: 1, dueCount: 1, masteredCount: 0, todayReviewed: 0 },
+  };
+};
 const orig = [
   "Wait.",
   "What do we notice when we put our phones away and really listen to the person across from us?",
@@ -106,6 +136,10 @@ mount(() => <Window id="main" title="Sip" defaultSize={{width:1420,height:790}} 
   <View testID="narrow-desktop" role="button"
     onPress={() => Window.get("desktop-subtitles")?.setBounds({ size: { width: 320 } })}>
     <Text>窄屏字幕</Text>
+  </View>
+  <View testID="move-desktop" role="button"
+    onPress={() => Window.get("desktop-subtitles")?.setBounds({ origin: { x: 180, y: 220 } })}>
+    <Text>移动字幕</Text>
   </View>
   <MediaWorkspace />
 </Window>);

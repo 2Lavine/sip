@@ -142,7 +142,7 @@ import {
 import { MediaCompanionPanel } from "./MediaCompanionPanel";
 import { MediaFocusBar } from "./MediaFocusBar";
 import { playbackVideoId, type CompanionTab, visibleMediaTab, mediaFocus, mediaFocused } from "../store/mediaReading";
-import { AudioSubtitles, desktopAutoFloat, DesktopSubtitles } from "./AudioSubtitles";
+import { AudioSubtitles, desktopAutoFloat, DesktopSubtitles, desktopWordCardVisible } from "./AudioSubtitles";
 import { SipIconButton } from "./SipChrome";
 import { MediaTranscriptBody } from "./MediaTranscriptBody";
 import { SipEmptyState } from "./SipEmptyState";
@@ -311,7 +311,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     if (!src) return [];
     return timedLines({ transcript: src.transcript, study: src.study } as Parameters<typeof timedLines>[0]);
   });
-  const listening=listeningSession({lines:timed,paused,toggle:togglePlay,seek:seekTo,card:wordCardVisible,native:()=>videoMode()!=="embed" || embedReady(),stopReading:()=>readingStop.update(n=>n+1)});
+  const listening=listeningSession({lines:timed,paused,toggle:togglePlay,seek:seekTo,card:()=>wordCardVisible()||desktopWordCardVisible(),native:()=>videoMode()!=="embed" || embedReady(),stopReading:()=>readingStop.update(n=>n+1)});
   const surface=mediaSurface(action=>{
     if(action==="find"){
       if(!activeEpisodeDetail()?.transcript)return;
@@ -895,7 +895,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
   let heldSubtitle: ReturnType<typeof liveSubtitle> = null;
   const displaySubtitle = computed(() => {
     const live = liveSubtitle();
-    if (!wordCardVisible()) {
+    if (!wordCardVisible() && !desktopWordCardVisible()) {
       heldSubtitle = live;
       return live;
     }

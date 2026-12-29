@@ -145,6 +145,7 @@ export function LookupSentence(p:{
   testID?:string;
   onSelecting?:()=>void;
   onSelected?:(t:string,bounds?:Bounds|null)=>void;
+  onWordPress?:(term:string,source:Source)=>void;
 }) {
   const rich=computed(()=>{
   const parts:TextViewInline[]=[];
@@ -185,7 +186,10 @@ export function LookupSentence(p:{
     onSelectionChange={e=>{if(e.dragging)p.onSelecting?.();else if(e.text.trim())p.onSelected?.(e.text.trim(),e.pageBounds);}}
     onLinkPress={event=>{
       const term=rich().words.get(event.url);
-      if(term)openWordCard(p.source,term);
+      if(term){
+        if(p.onWordPress)p.onWordPress(term,p.source);
+        else openWordCard(p.source,term);
+      }
     }}/>
 }
 

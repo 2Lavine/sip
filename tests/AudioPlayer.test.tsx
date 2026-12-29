@@ -133,10 +133,11 @@ test("播客 · 桌面字幕独立弹出，切换应用、变速和跳句时沿�
   expect(caption()).toContain("我们开始听见那些细节。");
   expect(app.audio().some(call => call.command === "set" && call.rate === 1.5)).toBe(true);
   await app.press("label:后退 15 秒");
-  expect(app.shows("id:desktop-current")).toBe(false);
+  expect(app.shows("id:desktop-pill")).toBe(false);
   await app.press("label:后退 15 秒");
   await app.press("label:后退 15 秒");
-  expect(panel.state()).toBe(null);
+  expect(panel.state()?.visible).toBe(true);
+  expect(app.shows("id:desktop-pill")).toBe(false);
   await app.press("id:subtitle-line-1");
   expect(caption()).toBe(zh + " " + en);
   expect(app.audio().filter(call => call.command === "open").length).toBe(1);
@@ -505,4 +506,44 @@ test("播客 · 播放中最小化主窗口自动悬浮桌面字幕，关闭后�
   await panel.pressClose();
   await app.waitUntil(() => panel.state() === null);
   expect(app.window("main").state()?.minimized).toBe(true);
+});
+
+test("播客 · 桌面字幕静音不关窗并持久化拖动位置，重开后恢复", async () => {
+  const posKey = "sip.desktopSubtitles.pos.v1";
+  using app = await launch("play");
+  await popOutDesktop(app);
+  const panel = app.window("desktop-subtitles");
+  await app.waitFor("id:desktop-pill");
+  await app.press("id:move-desktop");
+  await app.waitUntil(() => Boolean(app.storage()[posKey]));
+  const saved = JSON.parse(app.storage()[posKey]!) as { x: number; y: number };
+  expect(saved.x).toBe(180);
+  expect(saved.y).toBe(220);
+  await app.press("label:后退 15 秒");
+  await app.press("label:后退 15 秒");
+  expect(app.shows("id:desktop-pill")).toBe(false);
+  expect(panel.state()?.visible).toBe(true);
+  expect(panel.state()?.bounds.origin.x).toBe(180);
+  expect(panel.state()?.bounds.origin.y).toBe(220);
+  using reopened = await open("./AudioPlayer.tsx", {
+    platform: "macos", locale: "zh-CN", storage: { "audio.case": "play", [posKey]: app.storage()[posKey]! },
+  });
+  await popOutDesktop(reopened);
+  await reopened.waitFor("id:desktop-pill");
+  expect(reopened.window("desktop-subtitles").state()?.bounds.origin.x).toBe(180);
+  expect(reopened.window("desktop-subtitles").state()?.bounds.origin.y).toBe(220);
+});
+
+test("播客 · 桌面字幕英文点词原地弹出迷你词卡并可收藏生词", async () => {
+  using app = await launch("play");
+  await app.press("id:subtitle-line-3");
+  await popOutDesktop(app);
+  await app.waitFor("id:desktop-words-1");
+  await app.press("id:desktop-words-1 >> text:pause");
+  await app.waitFor("id:desktop-word-card");
+  await app.waitFor("text:n. 停顿；v. 暂停");
+  await app.press("id:desktop-word-save");
+  await app.waitFor("text:已收藏");
+  await app.press("id:desktop-word-close");
+  await app.waitUntil(() => !app.shows("id:desktop-word-card"));
 });
