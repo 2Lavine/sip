@@ -6,6 +6,7 @@
  */
 import { computed, effect, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
+import { isAvailable as hasDesktopWindows } from "nsh/desktop";
 import { sipApi } from "../api/client";
 import {
   notify,
@@ -55,6 +56,7 @@ import { settingAnchor } from "./SettingsJump";
 import { SettingsSegmentedTabs, SettingsSwitchRow } from "./SettingsPrimitives";
 import { SipButton } from "./SipButton";
 import { SipSegmentedControl } from "./SipChrome";
+import { desktopAutoFloat, setDesktopAutoFloat } from "./AudioSubtitles";
 import { SubtitleStyleEditor } from "./SubtitleStyleEditor";
 
 type ReadingTabId = "typography" | "bilingual" | "subtitles" | "export";
@@ -642,6 +644,16 @@ export function SettingsReadingSection() {
                   })
                 }
               />
+              <If when={hasDesktopWindows}>
+                <SettingsSwitchRow
+                  testID="settings-desktop-subtitles-auto-float"
+                  borderedTop
+                  title={t("media.autoFloatSubs")}
+                  desc={t("media.autoFloatSubsDesc")}
+                  checked={desktopAutoFloat}
+                  onToggle={() => setDesktopAutoFloat(!desktopAutoFloat())}
+                />
+              </If>
               <View class="flex-row flex-wrap items-center justify-between gap-4 border-t border-border px-3.5 py-2.5">
                 <View class="flex-1 min-w-0 gap-0.5">
                   <Text class="text-[13px] font-medium text-foreground">视频与字幕布局</Text>

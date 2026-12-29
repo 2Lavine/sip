@@ -17,6 +17,12 @@ const toggle = "id:audio-subtitle-toggle";
 const desktopToggle = "id:desktop-subtitle-toggle";
 const zh = "放下手机，认真听对面的人说话，我们会注意到什么？";
 const en = "What do we notice when we put our phones away and really listen to the person across from us?";
+async function popOutDesktop(app: Awaited<ReturnType<typeof launch>>) {
+  await app.waitFor("id:audio-subtitles");
+  await app.hover("id:audio-subtitles");
+  await app.waitFor(desktopToggle);
+  await app.press(desktopToggle);
+}
 
 test("音频 · 左栏显示当前句和下一句，收起右栏仍可重听并可单独关闭字幕",async()=>{
   using app = await launch();
@@ -40,9 +46,10 @@ test("音频 · 左栏显示当前句和下一句，收起右栏仍可重听并�
 
 test("播客 · 桌面字幕切到无时间轴的节目后隐藏，切回原集仍可关闭", async () => {
   using app = await launch();
-  await app.waitFor(desktopToggle);
-  await app.press(desktopToggle);
+  await popOutDesktop(app);
   await app.waitFor("id:desktop-current");
+  await app.waitFor("id:desktop-subtitle-dock");
+  expect(app.shows(now)).toBe(false);
   await app.press("id:untimed-episode");
   await app.waitUntil(() => app.window("desktop-subtitles").state() === null);
   expect(app.shows(desktopToggle)).toBe(false);
@@ -52,13 +59,13 @@ test("播客 · 桌面字幕切到无时间轴的节目后隐藏，切回原集�
   await app.hover("id:desktop-current");
   await app.press("id:desktop-subtitle-close");
   await app.waitUntil(() => !app.shows("id:desktop-current"));
-  expect(app.accessibility(desktopToggle)?.selected).toBe(false);
+  await app.waitFor(now);
+  expect(app.shows("id:desktop-subtitle-dock")).toBe(false);
 });
 
-test("播客 · 桌面字幕窄屏调色与倍速不遮挡关闭按钮", async () => {
+test("播客 · 桌面字幕窄屏调色、字号与倍速不遮挡关闭按钮", async () => {
   using app = await launch("large");
-  await app.waitFor(desktopToggle);
-  await app.press(desktopToggle);
+  await popOutDesktop(app);
   await app.waitFor("id:desktop-panel");
   const panel = app.window("desktop-subtitles");
   const inside = (id: string) => {
@@ -80,8 +87,10 @@ test("播客 · 桌面字幕窄屏调色与倍速不遮挡关闭按钮", async (
   await app.hover("id:desktop-current");
   await app.waitFor("id:desktop-color");
   const y = app.layout("id:desktop-current")!.y;
-  inside("play-toggle");
-  inside("subtitle-close");
+  for (const id of ["play-toggle", "rate", "font-dec", "font-inc", "backdrop-toggle", "color", "subtitle-close"]) inside(id);
+  await app.press("id:desktop-font-inc");
+  await app.press("id:desktop-font-dec");
+  expect(app.layout("id:desktop-current")!.y).toBe(y);
   await app.press("id:desktop-color");
   await app.waitFor("id:desktop-color-hue");
   await app.wait(220);
@@ -98,19 +107,22 @@ test("播客 · 桌面字幕窄屏调色与倍速不遮挡关闭按钮", async (
   expect(app.layout("id:desktop-current")!.y).toBe(y);
   await app.press("id:desktop-subtitle-close");
   await app.waitUntil(() => panel.state() === null);
-  expect(app.accessibility(desktopToggle)?.selected).toBe(false);
+  await app.waitFor(now);
 });
 
-test("播客 · 桌面字幕独立开关，切换应用、变速和跳句时沿用播放器时间", async () => {
+test("播客 · 桌面字幕独立弹出，切换应用、变速和跳句时沿用播放器时间", async () => {
   using app = await launch("play");
-  await app.waitFor(desktopToggle);
+  await app.waitFor(toggle);
   expect(app.windowIds()).toEqual(["main"]);
   await app.press(toggle);
-  await app.press(desktopToggle);
+  expect(app.shows("id:audio-subtitles")).toBe(false);
+  await app.press(toggle);
+  await popOutDesktop(app);
   const panel = app.window("desktop-subtitles");
   const caption = () => app.accessibility("id:desktop-current")?.label;
   expect(caption()).toBe(zh + " " + en);
-  expect(app.accessibility(desktopToggle)?.selected).toBe(true);
+  expect(app.shows("id:desktop-subtitle-dock")).toBe(true);
+  expect(app.shows(now)).toBe(false);
   await app.setLifecycle("inactive");
   expect(panel.state()?.visible).toBe(true);
   expect(panel.state()?.focused).toBe(false);
@@ -131,17 +143,15 @@ test("播客 · 桌面字幕独立开关，切换应用、变速和跳句时沿�
   await app.hover("id:desktop-current");
   await app.press("id:desktop-subtitle-close");
   expect(app.windowIds()).toEqual(["main"]);
-  expect(app.accessibility(desktopToggle)?.selected).toBe(false);
-  await app.press(desktopToggle);
-  await app.press(desktopToggle);
+  await app.waitFor(now);
+  await app.press(toggle);
   expect(app.windowIds()).toEqual(["main"]);
   expect(app.shows(now)).toBe(false);
 });
 
 test("播客 · 桌面字幕悬停操作同一个播放器，跳到字幕空档仍可继续操作", async () => {
   using app = await launch("play");
-  await app.waitFor(desktopToggle);
-  await app.press(desktopToggle);
+  await popOutDesktop(app);
   expect(app.shows("id:desktop-controls")).toBe(false);
   expect(app.shows("id:desktop-subtitle-close")).toBe(false);
   const captionY = app.layout("id:desktop-current")!.y;
@@ -177,12 +187,16 @@ test("播客 · 桌面字幕悬停操作同一个播放器，跳到字幕空档�
   expect(app.window("desktop-subtitles").state()?.focused).toBe(false);
 });
 
-test("播客 · 透明桌面字幕实时应用选色，重新打开后保留双语字色", async () => {
+test("播客 · 桌面字幕默认深色胶囊底板，可切换透明无底并保留字色与底板偏好", async () => {
   using app = await launch();
-  await app.waitFor(desktopToggle);
-  await app.press(desktopToggle);
+  await popOutDesktop(app);
   expect(Boolean(app.viewStyle("id:desktop-panel")?.backgroundColor)).toBe(false);
+  expect(Boolean(app.viewStyle("id:desktop-pill")?.backgroundColor)).toBe(true);
   await app.hover("id:desktop-current");
+  await app.press("id:desktop-backdrop-toggle");
+  const backdropKey = "sip.desktopSubtitles.backdrop.v1";
+  await app.waitUntil(() => app.storage()[backdropKey] === "transparent");
+  expect(Boolean(app.viewStyle("id:desktop-pill")?.backgroundColor)).toBe(false);
   await app.press("id:desktop-color");
   await app.press("id:desktop-color-yellow");
   const key = "sip.desktopSubtitles.color.v1";
@@ -191,12 +205,13 @@ test("播客 · 透明桌面字幕实时应用选色，重新打开后保留双�
   expect(ink(zh)).toBe("#ffd54fff");
   expect(ink(en)).toBe("#ffd54fff");
   await app.hover("id:media-play-toggle");
-  expect(app.shows("id:desktop-controls")).toBe(false);
+  await app.waitUntil(() => !app.shows("id:desktop-controls"));
   using reopened = await open("./AudioPlayer.tsx", {
-    platform: "macos", locale: "zh-CN", storage: { [key]: app.storage()[key]! },
+    platform: "macos", locale: "zh-CN",
+    storage: { [key]: app.storage()[key]!, [backdropKey]: app.storage()[backdropKey]! },
   });
-  await reopened.waitFor(desktopToggle);
-  await reopened.press(desktopToggle);
+  await popOutDesktop(reopened);
+  expect(Boolean(reopened.viewStyle("id:desktop-pill")?.backgroundColor)).toBe(false);
   expect(reopened.spanStyle("id:desktop-current >> text:" + zh).color).toBe("#ffd54fff");
   await reopened.hover("id:desktop-current");
   await reopened.press("id:desktop-color");
@@ -212,7 +227,7 @@ test("播客 · 透明桌面字幕实时应用选色，重新打开后保留双�
 test("播客 · 桌面字幕实时跟随字幕字体，原文优先时保留独立英文字体", async () => {
   using app = await launch("first");
   await app.waitFor(now);
-  await app.press(desktopToggle);
+  await popOutDesktop(app);
   const family = (line: string) => app.spanStyle("id:desktop-current >> text:" + line).fontFamily;
   expect(family(zh)).toBe("PingFang SC");
   expect(family(en)).toBe("Georgia");
@@ -220,7 +235,7 @@ test("播客 · 桌面字幕实时跟随字幕字体，原文优先时保留独�
   expect(app.spanStyle("id:desktop-current >> text:" + zh).fontSize).toBe(18);
   await app.press("id:media-typography");
   await app.press("id:font-chip-LXGW WenKai");
-  const selected = app.spanStyle(now + " >> text:" + zh).fontFamily;
+  const selected = app.spanStyle("id:desktop-current >> text:" + zh).fontFamily;
   expect(selected).toContain("WenKai");
   expect(family(zh)).toBe(selected);
   expect(family(en)).toBe("Georgia");
@@ -229,14 +244,15 @@ test("播客 · 桌面字幕实时跟随字幕字体，原文优先时保留独�
 test("播客 · 随听字幕和桌面字幕为英文短句应用英文字体和字号偏移", async () => {
   using app = await launch("first");
   await app.waitFor(now);
-  await app.press(desktopToggle);
   await app.press("id:subtitle-line-0");
-  for (const [caption, size] of [[now, 24], ["id:desktop-current", 23]] as const) {
-    const english = app.spanStyle(caption + " >> text:Wait.");
-    expect(english.fontFamily).toBe("Georgia");
-    expect(english.fontSize).toBe(size);
-    expect(app.spanStyle(caption + " >> text:等等。").fontFamily).toBe("PingFang SC");
-  }
+  expect(app.spanStyle(now + " >> text:Wait.").fontFamily).toBe("Georgia");
+  expect(app.spanStyle(now + " >> text:Wait.").fontSize).toBe(24);
+  expect(app.spanStyle(now + " >> text:等等。").fontFamily).toBe("PingFang SC");
+  await popOutDesktop(app);
+  const english = app.spanStyle("id:desktop-current >> text:Wait.");
+  expect(english.fontFamily).toBe("Georgia");
+  expect(english.fontSize).toBe(23);
+  expect(app.spanStyle("id:desktop-current >> text:等等。").fontFamily).toBe("PingFang SC");
 });
 
 test("播客 · 从设置返回播放器后恢复本次会话的桌面字幕开关", async () => {
@@ -246,21 +262,21 @@ test("播客 · 从设置返回播放器后恢复本次会话的桌面字幕开�
   await app.press("id:sidebar-all-subs");
   await app.waitFor("id:stream-modality-media");
   await app.press("id:stream-modality-media");
+  await app.waitFor("id:audio-subtitles");
+  await app.hover("id:audio-subtitles");
   await app.waitFor(desktopToggle);
   await app.press(desktopToggle);
   await app.waitFor("id:desktop-current");
   await app.keyboard.press("mod+,");
   await app.waitFor("id:settings-back-btn");
   await app.press("id:settings-back-btn");
-  await app.waitFor(desktopToggle);
-  expect(app.accessibility(desktopToggle)?.selected).toBe(true);
+  await app.waitFor("id:desktop-subtitle-dock");
   expect(app.accessibility("id:desktop-current")?.label).toBe("天亮了。");
 });
 
 test("播客 · 主窗口最小化后桌面字幕仍可见，播完收起最后一句", async () => {
   using app = await launch("play");
-  await app.waitFor(desktopToggle);
-  await app.press(desktopToggle);
+  await popOutDesktop(app);
   await app.press("id:subtitle-line-3");
   expect(app.accessibility("id:desktop-current")?.label).toContain("一个停顿");
   await app.press("id:minimize-main");
@@ -314,11 +330,12 @@ test("音频 · 伴读换位和专注往返保留双语当前句，同一播放�
 test("音频 · 译文到达前读原文，中文模式原位替换且不重复",async()=>{
   using app=await launch("stream");
   await app.waitFor(now);
-  await app.press(desktopToggle);
+  await popOutDesktop(app);
   expect(app.accessibility("id:desktop-current")?.label).toBe(en);
-  expect(app.accessibility(now)?.label).toContain(en);
   await app.wait(1000);
   expect(app.accessibility("id:desktop-current")?.label).toBe(zh);
+  await app.press("id:desktop-subtitle-dock");
+  await app.waitFor(now);
   expect(app.accessibility(now)?.label).toContain(zh);
   expect(app.shows("id:audio-current-secondary")).toBe(false);
 });
@@ -328,7 +345,7 @@ test("音频 · 窄窗和大字号可读，展开简介不挡控件，开关与�
   await app.waitFor(now);
   await app.wait(60);
   expect(app.accessibility(now)?.label).toContain(zh+" "+en);
-  for (const id of [now,toggle,desktopToggle,"id:media-rate","id:media-play-toggle","id:media-episode-notes"]) {
+  for (const id of [now,toggle,"id:media-rate","id:media-play-toggle","id:media-episode-notes"]) {
     expect(app.layout(id)?.clipped).toBe(false);
   }
   await app.press("id:media-episode-notes");
@@ -366,7 +383,7 @@ test("音频 · 原文优先、上播下字幕和无转写节目互不重复",as
   using a=await launch("first");
   await a.waitFor(now);
   expect(a.accessibility(now)?.label).toContain(en+" "+zh);
-  await a.press(desktopToggle);
+  await popOutDesktop(a);
   expect(a.accessibility("id:desktop-current")?.label).toBe(en+" "+zh);
   using b=await launch("below");
   await b.waitFor("id:subtitle-line-1");
@@ -445,4 +462,47 @@ test("音频 · 实时转写等待期不显示抓词，首段到达后实时出�
   await app.waitFor("text:正在实时转写当前片段…");
   await app.waitFor("text:正在实时转写后续片段，播放将自动跟随…");
   await app.waitFor("id:subtitle-line-0");
+});
+
+test("音频 · 悬停随听字幕微岛就地调字号与语言，零抖动并可弹出与收回", async () => {
+  using app = await launch();
+  await app.waitFor(now);
+  const yBefore = app.layout(now)!.y;
+  const sizeBefore = app.spanStyle(now + " >> text:" + zh).fontSize;
+  await app.hover("id:audio-subtitles");
+  await app.waitFor("id:audio-subtitle-toolbar");
+  expect(app.layout(now)!.y).toBe(yBefore);
+  await app.press("id:audio-sub-font-inc");
+  await app.waitUntil(() => app.spanStyle(now + " >> text:" + zh).fontSize === sizeBefore + 1);
+  await app.press("id:audio-sub-font-dec");
+  await app.waitUntil(() => app.spanStyle(now + " >> text:" + zh).fontSize === sizeBefore);
+  await app.press("id:audio-sub-mode-cycle");
+  await app.waitUntil(() => !app.shows("id:audio-current-secondary"));
+  await app.press("id:audio-sub-mode-cycle");
+  await app.waitUntil(() => !(app.accessibility(now)?.label ?? "").includes(zh));
+  await app.press("id:audio-sub-mode-cycle");
+  await app.waitFor("id:audio-current-secondary");
+  await app.press(desktopToggle);
+  await app.waitFor("id:desktop-subtitle-dock");
+  expect(app.shows(now)).toBe(false);
+  expect(app.shows("id:desktop-current")).toBe(true);
+  await app.press("id:desktop-subtitle-dock");
+  await app.waitFor(now);
+  expect(app.window("desktop-subtitles").state()).toBe(null);
+});
+
+test("播客 · 播放中最小化主窗口自动悬浮桌面字幕，关闭后本轮静默", async () => {
+  using app = await launch("play");
+  await app.waitFor(now);
+  await app.press("id:media-play-toggle");
+  await app.waitUntil(() => app.audio().some(call => call.command === "resume"));
+  expect(app.window("desktop-subtitles").state()).toBe(null);
+  await app.press("id:minimize-main");
+  const panel = app.window("desktop-subtitles");
+  await app.waitUntil(() => panel.state()?.visible === true);
+  expect(panel.state()?.focused).toBe(false);
+  expect((panel.state()?.bounds.size.height ?? 0) > 100).toBe(true);
+  await panel.pressClose();
+  await app.waitUntil(() => panel.state() === null);
+  expect(app.window("main").state()?.minimized).toBe(true);
 });

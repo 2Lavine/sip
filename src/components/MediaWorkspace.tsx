@@ -33,7 +33,7 @@ import {
   WebView,
   type WebViewRef,
 } from "nsh";
-import { isAvailable as hasDesktopWindows } from "nsh/desktop";
+import { currentWindow, isAvailable as hasDesktopWindows } from "nsh/desktop";
 import { activeThemePalette, SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import { bookServer } from "../store/bookStore";
 import {
@@ -142,7 +142,7 @@ import {
 import { MediaCompanionPanel } from "./MediaCompanionPanel";
 import { MediaFocusBar } from "./MediaFocusBar";
 import { playbackVideoId, type CompanionTab, visibleMediaTab, mediaFocus, mediaFocused } from "../store/mediaReading";
-import { AudioSubtitles, DesktopSubtitles } from "./AudioSubtitles";
+import { AudioSubtitles, desktopAutoFloat, DesktopSubtitles } from "./AudioSubtitles";
 import { SipIconButton } from "./SipChrome";
 import { MediaTranscriptBody } from "./MediaTranscriptBody";
 import { SipEmptyState } from "./SipEmptyState";
@@ -601,6 +601,45 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
   const audioCaptionsOn = computed(() => sipSettings().audioSubtitles !== false);
   const audioCaptionAction = () => t(audioCaptionsOn() ? "media.hideAudioSubs" : "media.showAudioSubs");
   const videoOverlayOn = computed(() => sipSettings().videoSubtitleOverlay !== false);
+
+  const hostWindow = hasDesktopWindows ? currentWindow() : null;
+  const mainWindowFocused = signal(hostWindow?.state()?.focused ?? true);
+  const mainWindowMinimized = signal(Boolean(hostWindow?.state()?.minimized));
+  const autoFloatDismissedEp = signal<string | null>(null);
+  const mainWindowAway = computed(() => !mainWindowFocused() || mainWindowMinimized());
+  const autoFloatDismissed = computed(() => {
+    const epId = activeEpisodeDetail()?.episode.id ?? null;
+    return epId !== null && autoFloatDismissedEp() === epId;
+  });
+  const setAutoFloatDismissed = (dismissed: boolean) => {
+    autoFloatDismissedEp.set(dismissed ? (activeEpisodeDetail()?.episode.id ?? null) : null);
+  };
+  const autoFloating = computed(() =>
+    desktopAutoFloat() &&
+    !autoFloatDismissed() &&
+    mainWindowAway() &&
+    !paused() &&
+    audioCaptionsOn() &&
+    canShowDesktopCaptions() &&
+    !atEnd()
+  );
+  const showDesktopCaptions = computed(
+    () => (desktopCaptionsOn() || autoFloating()) && canShowDesktopCaptions() && !atEnd()
+  );
+  const offHostFocus = hostWindow?.on("focusChange", (e) => {
+    const focusedNow = Boolean(e.focused);
+    mainWindowFocused.set(focusedNow);
+    if (focusedNow && !mainWindowMinimized()) autoFloatDismissedEp.set(null);
+  });
+  const offHostMode = hostWindow?.on("modeChange", (e) => {
+    const minimizedNow = Boolean(e.minimized);
+    mainWindowMinimized.set(minimizedNow);
+    if (!minimizedNow && mainWindowFocused()) autoFloatDismissedEp.set(null);
+  });
+  cleanup(() => {
+    offHostFocus?.();
+    offHostMode?.();
+  });
 
   function disposeAudio() {
     if (audioPlayer) {
@@ -1750,16 +1789,28 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                 class={audioCaptionsOn()
                   ? "rounded-md items-center justify-center bg-sip-dot/12 active:opacity-75"
                   : "rounded-md items-center justify-center hover:bg-accent active:opacity-75"}
-                onPress={() => void updateSipTypography({ audioSubtitles: !audioCaptionsOn() })}>
+                onPress={() => {
+                  const next = !audioCaptionsOn();
+                  if (!next) desktopCaptionsOn.set(false);
+                  void updateSipTypography({ audioSubtitles: next });
+                }}>
                 <Ico icon={Subtitles} size={16} class={audioCaptionsOn() ? "text-sip-accent" : "text-muted-foreground"} />
               </View>
             </If>
-            <If when={canShowDesktopCaptions()}>
+            <If when={canShowDesktopCaptions() && !hasAudioCaptions()}>
               <SipIconButton testID="desktop-subtitle-toggle" icon={Monitor} iconSize={16}
-                active={desktopCaptionsOn} tooltipPlacement="top"
-                tooltip={() => t(desktopCaptionsOn() ? "media.hideDesktopSubs" : "media.showDesktopSubs")}
-                iconClass={() => desktopCaptionsOn() ? "text-sip-accent" : "text-muted-foreground"}
-                onPress={() => desktopCaptionsOn.update(on => !on)} />
+                active={showDesktopCaptions} tooltipPlacement="top"
+                tooltip={() => t(showDesktopCaptions() ? "media.hideDesktopSubs" : "media.showDesktopSubs")}
+                iconClass={() => showDesktopCaptions() ? "text-sip-accent" : "text-muted-foreground"}
+                onPress={() => {
+                  if (showDesktopCaptions()) {
+                    desktopCaptionsOn.set(false);
+                    if (mainWindowAway()) setAutoFloatDismissed(true);
+                  } else {
+                    setAutoFloatDismissed(false);
+                    desktopCaptionsOn.set(true);
+                  }
+                }} />
             </If>
             <If when={isVideo()}>
               <View
@@ -2453,7 +2504,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       >
         {(det) => (
           <>
-            <If when={desktopCaptionsOn() && canShowDesktopCaptions() && !atEnd()}>
+            <If when={showDesktopCaptions()}>
               <DesktopSubtitles detail={det} lines={timed} index={activeSegmentIndex}
                 time={currentTime} paused={paused} rate={rate} changeRate={changeSpeed}
                 playbackControls={() => <>
@@ -2461,7 +2512,10 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                   <View class="h-4 w-px bg-border mx-1" />
                   <VolumeMenu desktop level={level} toggle={toggleMute} />
                 </>}
-                close={() => desktopCaptionsOn.set(false)} />
+                close={() => {
+                  desktopCaptionsOn.set(false);
+                  if (mainWindowAway()) setAutoFloatDismissed(true);
+                }} />
             </If>
             {/* 播放器始终挂载。专注时画面只占用正文右侧的留白。 */}
             <View
@@ -2736,11 +2790,21 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                 </If>
                 <View class="flex-1 px-5 py-2 gap-2 overflow-hidden"
                   onLayout={e => notesArea.set(Math.round(e.bounds.size.height))}>
-                  <If when={hasAudioCaptions() && audioCaptionsOn()}>
+                  <If when={hasAudioCaptions() && (audioCaptionsOn() || showDesktopCaptions())}>
                     <AudioSubtitles detail={det} lines={timed}
                       index={() => dragTime() === null ? activeSegmentIndex() : locateSubtitle()(dragTime()!)}
                       time={() => dragTime() ?? currentTime()}
                       isTranscribing={() => Boolean(activeTasks().some((t) => t.id === `transcribe:${det().episode.id}` && !t.done))}
+                      floating={showDesktopCaptions}
+                      canPopOut={canShowDesktopCaptions}
+                      onPopOut={() => {
+                        setAutoFloatDismissed(false);
+                        desktopCaptionsOn.set(true);
+                      }}
+                      onDock={() => {
+                        desktopCaptionsOn.set(false);
+                        setAutoFloatDismissed(true);
+                      }}
                       seek={listening.jump} />
                   </If>
                   {/* SubCast "below" mode: full synced transcript renders directly beneath the player */}
