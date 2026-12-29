@@ -414,6 +414,19 @@ pub fn is_desktop_only_feed(id: &str, kind: &str, platform: &str, url: &str) -> 
     !trimmed.is_empty() && !trimmed.starts_with("http://") && !trimmed.starts_with("https://")
 }
 
+pub fn feed_requires_desktop(
+    fetch_mode: &str,
+    id: &str,
+    kind: &str,
+    platform: &str,
+    url: &str,
+) -> bool {
+    if fetch_mode.trim().eq_ignore_ascii_case("desktop_only") {
+        return true;
+    }
+    is_desktop_only_feed(id, kind, platform, url)
+}
+
 pub fn is_polluted_media_feed(
     id: &str,
     kind: &str,
@@ -592,6 +605,28 @@ pub fn merge_subscriptions(a: &SubscriptionsDomain, b: &SubscriptionsDomain) -> 
                 {
                     merged.kind = "rss".to_string();
                 }
+                if feed_requires_desktop(
+                    &ex.fetch_mode,
+                    &ex.id,
+                    &ex.kind,
+                    &ex.platform,
+                    &ex.url,
+                ) || feed_requires_desktop(
+                    &incoming.fetch_mode,
+                    &incoming.id,
+                    &incoming.kind,
+                    &incoming.platform,
+                    &incoming.url,
+                ) {
+                    merged.fetch_mode = "desktop_only".to_string();
+                } else {
+                    merged.fetch_mode = pick_non_empty_lww(
+                        &ex.fetch_mode,
+                        &ex.updated_hlc,
+                        &incoming.fetch_mode,
+                        &incoming.updated_hlc,
+                    );
+                }
                 merged.created_at = match (ex.created_at, incoming.created_at) {
                     (0, v) | (v, 0) => v,
                     (x, y) => x.min(y),
@@ -638,6 +673,9 @@ pub fn merge_subscriptions(a: &SubscriptionsDomain, b: &SubscriptionsDomain) -> 
             }
         } else if f.kind.eq_ignore_ascii_case("article") {
             f.kind = "rss".to_string();
+        }
+        if feed_requires_desktop(&f.fetch_mode, &f.id, &f.kind, &f.platform, &f.url) {
+            f.fetch_mode = "desktop_only".to_string();
         }
     }
     let alive_media_keys: BTreeSet<String> = media_shows
@@ -1126,6 +1164,117 @@ pub fn merge_feed_items(a: &FeedItemsDomain, b: &FeedItemsDomain) -> FeedItemsDo
                 }
                 if merged.media_url.is_empty() {
                     merged.media_url = other.media_url.clone();
+                }
+                if merged.platform.is_empty() {
+                    merged.platform = other.platform.clone();
+                }
+                if merged.author.is_empty() {
+                    merged.author = other.author.clone();
+                }
+                if merged.handle.is_empty() {
+                    merged.handle = other.handle.clone();
+                }
+                if merged.repost_by.is_empty() {
+                    merged.repost_by = other.repost_by.clone();
+                }
+                if merged.updated_hlc == other.updated_hlc {
+                    if other.images.len() > merged.images.len()
+                        || (other.images.len() == merged.images.len()
+                            && other.images < merged.images)
+                    {
+                        merged.images = other.images.clone();
+                    }
+                } else if merged.images.is_empty() {
+                    merged.images = other.images.clone();
+                }
+                merged.embedded_video = match (&merged.embedded_video, &other.embedded_video) {
+                    (Some(m), Some(o)) => Some(SyncedEmbeddedVideo {
+                        url: if !m.url.is_empty() { m.url.clone() } else { o.url.clone() },
+                        poster_url: if !m.poster_url.is_empty() {
+                            m.poster_url.clone()
+                        } else {
+                            o.poster_url.clone()
+                        },
+                        poster_blob: if !m.poster_blob.is_empty() {
+                            m.poster_blob.clone()
+                        } else if !o.poster_blob.is_empty() {
+                            o.poster_blob.clone()
+                        } else {
+                            String::new()
+                        },
+                        duration_sec: m.duration_sec.max(o.duration_sec),
+                        is_gif: m.is_gif || o.is_gif,
+                    }),
+                    (Some(m), None) => Some(m.clone()),
+                    (None, Some(o)) => Some(o.clone()),
+                    (None, None) => None,
+                };
+                merged.quoted = match (&merged.quoted, &other.quoted) {
+                    (Some(m), Some(o)) => Some(SyncedQuotedPost {
+                        author: if !m.author.is_empty() { m.author.clone() } else { o.author.clone() },
+                        handle: if !m.handle.is_empty() { m.handle.clone() } else { o.handle.clone() },
+                        text: if merged.updated_hlc == other.updated_hlc {
+                            pick_longer(&m.text, &o.text)
+                        } else if !m.text.is_empty() {
+                            m.text.clone()
+                        } else {
+                            o.text.clone()
+                        },
+                        url: if !m.url.is_empty() { m.url.clone() } else { o.url.clone() },
+                        images: if merged.updated_hlc == other.updated_hlc {
+                            if o.images.len() > m.images.len()
+                                || (o.images.len() == m.images.len() && o.images < m.images)
+                            {
+                                o.images.clone()
+                            } else {
+                                m.images.clone()
+                            }
+                        } else if !m.images.is_empty() {
+                            m.images.clone()
+                        } else {
+                            o.images.clone()
+                        },
+                    }),
+                    (Some(m), None) => Some(m.clone()),
+                    (None, Some(o)) => Some(o.clone()),
+                    (None, None) => None,
+                };
+                merged.link_card = match (&merged.link_card, &other.link_card) {
+                    (Some(m), Some(o)) => Some(SyncedLinkCard {
+                        url: if !m.url.is_empty() { m.url.clone() } else { o.url.clone() },
+                        title: if !m.title.is_empty() { m.title.clone() } else { o.title.clone() },
+                        description: if !m.description.is_empty() {
+                            m.description.clone()
+                        } else {
+                            o.description.clone()
+                        },
+                        image_url: if !m.image_url.is_empty() {
+                            m.image_url.clone()
+                        } else {
+                            o.image_url.clone()
+                        },
+                        domain: if !m.domain.is_empty() { m.domain.clone() } else { o.domain.clone() },
+                    }),
+                    (Some(m), None) => Some(m.clone()),
+                    (None, Some(o)) => Some(o.clone()),
+                    (None, None) => None,
+                };
+                for (url, sha) in &other.media_blobs {
+                    if sha.trim().is_empty() {
+                        continue;
+                    }
+                    merged
+                        .media_blobs
+                        .entry(url.clone())
+                        .and_modify(|cur| {
+                            if cur.trim().is_empty() || sha < cur {
+                                *cur = sha.clone();
+                            }
+                        })
+                        .or_insert_with(|| sha.clone());
+                }
+                if merged.extra_json.is_none() {
+                    merged.extra_json = other.extra_json.clone();
                 }
                 merged.updated_hlc = max_hlc(&ex.updated_hlc, &incoming.updated_hlc);
                 *ex = merged;

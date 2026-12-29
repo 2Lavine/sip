@@ -187,6 +187,7 @@ async fn ensure_v2_dirs(client: &SyncTransport, device_id: &str) -> Result<()> {
     client.ensure_dir(V2_COVERS_DIR).await?;
     client.ensure_dir(V2_TRANSCRIPTS_DIR).await?;
     client.ensure_dir(V2_CLIPS_DIR).await?;
+    client.ensure_dir(V2_MEDIA_DIR).await?;
     Ok(())
 }
 

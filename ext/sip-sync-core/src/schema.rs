@@ -796,6 +796,51 @@ pub struct FeedItemsDomain {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SyncedEmbeddedVideo {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub poster_url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub poster_blob: String,
+    #[serde(default)]
+    pub duration_sec: f64,
+    #[serde(default)]
+    pub is_gif: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedQuotedPost {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub handle: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedLinkCard {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image_url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub domain: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SyncedFeedItem {
     #[serde(default)]
     pub id: String,
@@ -808,6 +853,14 @@ pub struct SyncedFeedItem {
     /// "article" | "podcast" | "video"
     #[serde(default)]
     pub kind: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub platform: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub handle: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub repost_by: String,
     #[serde(default)]
     pub title: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -830,6 +883,19 @@ pub struct SyncedFeedItem {
     pub rewrite_md: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub translation_md: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedded_video: Option<SyncedEmbeddedVideo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quoted: Option<SyncedQuotedPost>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_card: Option<SyncedLinkCard>,
+    /// Original remote image URL -> 64-hex lowercase SHA-256 of `_sip/v2/blobs/media/<sha256>.jpg`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub media_blobs: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_json: Option<Value>,
     #[serde(default)]
     pub updated_hlc: Hlc,
 }

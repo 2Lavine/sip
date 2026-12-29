@@ -86,6 +86,11 @@ fn collect_local_subscriptions_domain(
         } else {
             String::new()
         };
+        let fetch_mode = if is_desktop_only_feed(&f.id, kind, &platform, &f.url) {
+            "desktop_only".to_string()
+        } else {
+            "direct".to_string()
+        };
         feeds.insert(
             key.clone(),
             SyncedFeed {
@@ -99,7 +104,7 @@ fn collect_local_subscriptions_domain(
                 platform,
                 handle: f.handle,
                 folder: f.group_name,
-                fetch_mode: String::new(),
+                fetch_mode,
                 auto_translate: false,
                 created_at: f.created_at,
                 updated_hlc: f_hlc.clone(),

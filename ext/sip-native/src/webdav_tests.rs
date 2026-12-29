@@ -2374,3 +2374,217 @@ fn sync_v2_and_v1_reject_polluted_mobile_subscriptions_and_export_feed_items() {
     let desk_items: FeedItemsDomain = decode_json_gz(&items_gz, MAX_DECOMPRESSED_BYTES).unwrap();
     assert!(desk_items.items.contains_key("social:jike:post1"));
 }
+
+#[test]
+fn rich_social_post_exports_article_with_media_blobs_and_reading_fallback() {
+    let _serial = TEST_SYNC_LOCK.lock();
+    let cloud = tempfile::tempdir().unwrap();
+    let local = tempfile::tempdir().unwrap();
+    let state = make_test_state(local.path());
+    webdav_save_config(
+        &state,
+        &json!({
+            "enabled": true,
+            "mode": "folder",
+            "localFolder": cloud.path().to_string_lossy(),
+            "autoSync": true,
+        }),
+    )
+    .unwrap();
+
+    // Generate a 128x128 PNG image and serve it over loopback HTTP
+    let mut png_bytes = Vec::new();
+    {
+        let img = image::RgbaImage::from_fn(128, 128, |x, y| {
+            image::Rgba([(x * 2) as u8, (y * 2) as u8, 180, 255])
+        });
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .unwrap();
+    }
+    let img_url = state.rt.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body = png_bytes.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let data = body.clone();
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut buf = [0u8; 1024];
+                    let _ = sock.read(&mut buf).await;
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        data.len()
+                    );
+                    let _ = sock.write_all(hdr.as_bytes()).await;
+                    let _ = sock.write_all(&data).await;
+                });
+            }
+        });
+        format!("http://{addr}/photo.png")
+    });
+
+    let x_url = "https://x.com/vista8";
+    let post_url = "https://x.com/vista8/status/1234567890";
+    let poster_url = img_url.replace("/photo.png", "/poster.png");
+    let card_img_url = img_url.replace("/photo.png", "/card.png");
+    let social_meta = json!({
+        "platform": "x",
+        "author": "向阳乔木",
+        "handle": "@vista8",
+        "images": [img_url],
+        "video": {
+            "url": "https://video.twimg.com/ext_tw_video/1/pu/vid/demo.mp4",
+            "poster": poster_url,
+            "durationMs": 42000,
+            "isGif": false
+        },
+        "quoted": {
+            "author": "Alice",
+            "handle": "@alice",
+            "text": "这是一段被引用推文正文",
+            "url": "https://x.com/alice/status/999",
+            "images": []
+        },
+        "linkCard": {
+            "url": "https://blog.qiaomu.ai/demo",
+            "title": "深度评测",
+            "description": "卡片摘要",
+            "thumb": card_img_url,
+            "domain": "blog.qiaomu.ai"
+        },
+        "repostBy": "Joe"
+    });
+    {
+        use crate::rss_db::{PersonalFeed, RssArticle};
+        let mut db = state.rss_db.lock();
+        db.upsert_personal_feed(&PersonalFeed {
+            id: "social:x-vista8".into(),
+            title: "向阳乔木".into(),
+            url: x_url.into(),
+            feed_kind: "social".into(),
+            platform: "x".into(),
+            handle: "@vista8".into(),
+            updated_at: 1000,
+            created_at: 1000,
+            ..Default::default()
+        })
+        .unwrap();
+        db.upsert_articles(&[RssArticle {
+            id: "social:x:1234567890".into(),
+            source_id: "social:x-vista8".into(),
+            source_name: "向阳乔木".into(),
+            origin: "social".into(),
+            title: "权力的游戏穿帮场景".into(),
+            summary: "一段带视频和图片的 X 帖子".into(),
+            link: post_url.into(),
+            image: Some(img_url.clone()),
+            video_url: Some("https://video.twimg.com/ext_tw_video/1/pu/vid/demo.mp4".into()),
+            published_ts: 1_700_000_200_000,
+            content_html: Some("<p>看这个穿帮镜头。</p>".into()),
+            social_meta_json: Some(social_meta.to_string()),
+            ..Default::default()
+        }])
+        .unwrap();
+    }
+
+    state.rt.block_on(webdav_sync_now(&state, true)).unwrap();
+
+    use sip_sync_core::*;
+    let dev_id = state.rss_db.lock().get_kv("sync_v2_device_id").unwrap();
+    let subs_gz = std::fs::read(cloud.path().join(device_domain_path(&dev_id, DOMAIN_SUBSCRIPTIONS))).unwrap();
+    let subs: SubscriptionsDomain = decode_json_gz(&subs_gz, MAX_DECOMPRESSED_BYTES).unwrap();
+    assert_eq!(subs.feeds[&canonical_feed_key(x_url)].fetch_mode, "desktop_only");
+
+    let items_gz = std::fs::read(cloud.path().join(device_domain_path(&dev_id, DOMAIN_FEED_ITEMS))).unwrap();
+    let items: FeedItemsDomain = decode_json_gz(&items_gz, MAX_DECOMPRESSED_BYTES).unwrap();
+    let item = &items.items["social:x:1234567890"];
+    assert_eq!(item.kind, "article");
+    assert!(item.media_url.is_empty());
+    assert_eq!(item.platform, "x");
+    assert_eq!(item.author, "向阳乔木");
+    assert_eq!(item.handle, "@vista8");
+    assert_eq!(item.repost_by, "Joe");
+    assert_eq!(item.images, vec![img_url.clone()]);
+    assert_eq!(item.quoted.as_ref().unwrap().text, "这是一段被引用推文正文");
+    assert_eq!(item.link_card.as_ref().unwrap().title, "深度评测");
+    let vid = item.embedded_video.as_ref().unwrap();
+    assert!((vid.duration_sec - 42.0).abs() < 0.01);
+    assert!(is_valid_sha256(&vid.poster_blob));
+    let blob_sha = item.media_blobs.get(&img_url).expect("image blob uploaded");
+    assert!(is_valid_sha256(blob_sha));
+    let blob_file = cloud.path().join(media_blob_path(blob_sha));
+    assert!(blob_file.is_file());
+    let jpeg = std::fs::read(&blob_file).unwrap();
+    assert_eq!(&jpeg[..2], &[0xFF, 0xD8]); // JPEG magic
+
+    // Verify reading_state URL fallback maps a mobile desk:* key back to Desktop article ID
+    let mobile_id = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let cfg = load_config(&state.book_db.lock());
+    let client = build_transport(&cfg, "").unwrap();
+    let mut mob_rs = ReadingStateDomain {
+        version: PROTOCOL_VERSION,
+        updated_hlc: Hlc::new(9000, 0, mobile_id),
+        ..Default::default()
+    };
+    mob_rs.articles.insert(
+        "desk:mobile-hash".into(),
+        SyncedArticleState {
+            key: "desk:mobile-hash".into(),
+            url: format!("{post_url}/"), // trailing slash to prove canonical matching
+            is_read: true,
+            read_hlc: Hlc::new(9000, 0, mobile_id),
+            is_saved: true,
+            saved_hlc: Hlc::new(9000, 0, mobile_id),
+            ..Default::default()
+        },
+    );
+    state.rt.block_on(async {
+        client.ensure_dir(&device_dir(mobile_id)).await.unwrap();
+        let gz = encode_json_gz(&mob_rs).unwrap();
+        let mut hashes = BTreeMap::new();
+        hashes.insert(DOMAIN_READING_STATE.into(), sha256_hex(&gz));
+        client
+            .put_bytes(
+                &device_domain_path(mobile_id, DOMAIN_READING_STATE),
+                gz,
+                "application/gzip",
+            )
+            .await
+            .unwrap();
+        let manifest = DeviceManifest {
+            protocol_version: PROTOCOL_VERSION,
+            device_id: mobile_id.into(),
+            device_name: "iPhone".into(),
+            platform: "ios".into(),
+            updated_hlc: Hlc::new(9000, 0, mobile_id),
+            domain_hashes: hashes,
+            ..Default::default()
+        };
+        client
+            .put_bytes(
+                &device_manifest_path(mobile_id),
+                serde_json::to_vec(&manifest).unwrap(),
+                "application/json",
+            )
+            .await
+            .unwrap();
+    });
+
+    state.rt.block_on(webdav_sync_now(&state, true)).unwrap();
+    let db = state.rss_db.lock();
+    assert!(db
+        .list_all_read_state_recent(0, 100)
+        .unwrap()
+        .iter()
+        .any(|(id, _)| id == "social:x:1234567890"));
+    assert!(db
+        .list_all_bookmarks_raw()
+        .unwrap()
+        .iter()
+        .any(|(id, _, _)| id == "social:x:1234567890"));
+}

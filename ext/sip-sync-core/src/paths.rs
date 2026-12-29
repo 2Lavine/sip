@@ -17,6 +17,7 @@ pub const V2_COVERS_DIR: &str = "_sip/v2/blobs/covers";
 pub const V2_TRANSCRIPTS_DIR: &str = "_sip/v2/blobs/transcripts";
 pub const V2_TRANSCRIPT_EDITS_DIR: &str = "_sip/v2/blobs/transcript_edits";
 pub const V2_CLIPS_DIR: &str = "_sip/v2/blobs/clips";
+pub const V2_MEDIA_DIR: &str = "_sip/v2/blobs/media";
 pub const V2_KEYS_DIR: &str = "_sip/v2/keys";
 
 pub const DOMAIN_BOOKS: &str = "books";
@@ -76,6 +77,11 @@ pub fn transcript_edit_blob_path(ep_key: &str, track_id: &str) -> String {
 
 pub fn clip_blob_path(content_hash: &str) -> String {
     format!("{V2_CLIPS_DIR}/{}.json.gz", sanitize_key_segment(content_hash))
+}
+
+pub fn media_blob_path(sha256: &str) -> String {
+    let clean = sha256.trim().to_ascii_lowercase();
+    format!("{V2_MEDIA_DIR}/{}.jpg", sanitize_key_segment(&clean))
 }
 
 pub fn key_bundle_path(bundle_id: &str) -> String {
@@ -384,6 +390,7 @@ pub fn is_v2_blob_path(rel_path: &str) -> bool {
         || rel_path.starts_with(&format!("{V2_TRANSCRIPTS_DIR}/"))
         || rel_path.starts_with(&format!("{V2_TRANSCRIPT_EDITS_DIR}/"))
         || rel_path.starts_with(&format!("{V2_CLIPS_DIR}/"))
+        || rel_path.starts_with(&format!("{V2_MEDIA_DIR}/"))
 }
 
 pub fn is_v2_key_bundle_path(rel_path: &str) -> bool {
