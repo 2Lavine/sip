@@ -29,6 +29,10 @@ Copyright © 2026 向阳乔木。Sip 自有代码按 [AGPL-3.0-only](LICENSE) �
 
 [Pokka 1.0.8](https://github.com/bgub/pokka/tree/8d1840109ff64c155fb13db591c2fbba710257be) 的 Rust 推理引擎和按需下载的 [Mini 精简权重](https://huggingface.co/bgub/pokka/tree/b446ce463298e0b45565b8885c6ab5d74b5e141e/pokka-mini-web) 采用 Apache-2.0。见[许可与读音数据声明](licenses/pokka.txt)。上游使用 [Kyutai Mimi](https://huggingface.co/kyutai/mimi)（CC BY 4.0）。数据包保留 assets/LICENSES.md 与 voices/ATTRIBUTION.md。普通话来自 AISHELL-3 SSB0288，美式女声来自 Kyutai 3973，美式男声来自 LibriSpeech 5105，英式女声来自 VCTK p229。
 
+## MiliTTS
+
+本机离线中文朗读引擎 MiliTTS（`zh_frontend` 及按需下载的 `mili-yomi-zh`、`mili-tts-zh` 权重）来自 [kevinzhow/mili-tts](https://github.com/kevinzhow/mili-tts)，推理核心 `chibi-core` / `chibi-tts` 来自 [chibi_tts_flutter](https://github.com/kevinzhow/chibi_tts_flutter)（基于 [chibi-runtime](https://github.com/simulacra-inc/chibi-runtime)），均采用 Apache License 2.0 许可。
+
 ## NeuTTS Mini 1
 
 [NeuTTS 2.0.1](https://github.com/neuphonic/neutts/tree/508ae30ef672c0c523365d1671fbbd29851ada4d) 与 [Mini 1 权重](https://huggingface.co/neuphonic/neutts-mini-1) 由 Neuphonic 提供，适用 [NeuTTS Open License v1.1](https://github.com/neuphonic/neutts/blob/508ae30ef672c0c523365d1671fbbd29851ada4d/LICENSE)。运行库和离线包各自保留许可证及第三方声明。重新分发前请核对第 4、5 节，确认使用主体的商业授权。应用仅使用内置音色，关闭模型用量上报。

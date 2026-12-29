@@ -2262,6 +2262,19 @@ pub(crate) fn sanitize_tts_voice(protocol: &str, raw: &str, fallback: &str) -> S
                 trimmed.to_string()
             }
         }
+        "local" => {
+            if matches!(low.as_str(), "suqing" | "linxi" | "luchuan" | "zh_en" | "auto" | "zh")
+                || low.starts_with("en-")
+                || low.starts_with("zf_")
+                || low.starts_with("zm_")
+            {
+                trimmed.to_string()
+            } else if trimmed.contains("Neural") || low.contains("_bigtts") {
+                fallback.to_string()
+            } else {
+                trimmed.to_string()
+            }
+        }
         _ => trimmed.to_string(),
     }
 }

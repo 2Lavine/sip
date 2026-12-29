@@ -325,10 +325,19 @@ async fn edge_with_silent_fallback(
     match edge_tts::synthesize(voice, text, rate).await {
         Ok(bytes) if bytes.len() >= 64 => Ok((bytes, "mp3", false)),
         Err(edge_err) => {
-            // Silent fallback 1: already-installed local sherpa-onnx model (never triggers a download)
+            // Silent fallback 1: already-installed local TTS model (never triggers a download)
             let local_status = local_tts::status(data);
             if let Some(model) = local_status.models.iter().find(|m| m.installed) {
-                let fallback_voice = if voice.to_ascii_lowercase().contains("yun") { "zm_001" } else { "zf_001" };
+                let is_male = voice.to_ascii_lowercase().contains("yun");
+                let fallback_voice = if model.id == "mili" {
+                    if is_male { "luchuan" } else { "suqing" }
+                } else if model.id == "pokka" {
+                    "auto"
+                } else if is_male {
+                    "zm_009"
+                } else {
+                    "zf_001"
+                };
                 if let Ok(bytes) = local_tts::synthesize(data, &model.id, fallback_voice, text, rate).await {
                     if bytes.len() >= 64 {
                         return Ok((bytes, "wav", true));

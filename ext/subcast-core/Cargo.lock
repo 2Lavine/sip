@@ -232,6 +232,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
+name = "bytecount"
+version = "0.6.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "175812e0be2bccb6abe50bb8d566126198344f707e304f45c648fd8f2cc0365e"
+
+[[package]]
 name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -326,6 +332,20 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.2",
  "rand_core",
+]
+
+[[package]]
+name = "chibi-core"
+version = "0.1.0"
+source = "git+https://github.com/kevinzhow/chibi_tts_flutter.git?rev=114bf3142e45d5c21ad97385ec8c7d8a7a0c151d#114bf3142e45d5c21ad97385ec8c7d8a7a0c151d"
+
+[[package]]
+name = "chibi-tts"
+version = "0.1.0"
+source = "git+https://github.com/kevinzhow/chibi_tts_flutter.git?rev=114bf3142e45d5c21ad97385ec8c7d8a7a0c151d#114bf3142e45d5c21ad97385ec8c7d8a7a0c151d"
+dependencies = [
+ "chibi-core",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1255,6 +1275,25 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jieba-macros"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bddd3557ecce91058ebbdd3d2716afe2da4cc80f33d75a79feff3457d249136"
+
+[[package]]
+name = "jieba-rs"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "394a3e4929d9c07990905ade58faab01b3cb33b0bbbdf0f809aca8a8d81ee22b"
+dependencies = [
+ "bytecount",
+ "jieba-macros",
+ "rustc-hash 2.1.4",
+ "serde",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "jni"
@@ -2576,6 +2615,8 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "bzip2",
+ "chibi-core",
+ "chibi-tts",
  "chrono",
  "cosmic-text",
  "cpal",
@@ -2616,6 +2657,7 @@ dependencies = [
  "webpki-roots",
  "whisper-rs",
  "windows-registry 0.6.1",
+ "zh_frontend",
  "zip",
 ]
 
@@ -4153,6 +4195,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "zh_frontend"
+version = "0.1.0"
+source = "git+https://github.com/kevinzhow/mili-tts.git?rev=a99a6c7405bf063d47b5ae8d4765e6f239dc392d#a99a6c7405bf063d47b5ae8d4765e6f239dc392d"
+dependencies = [
+ "chibi-core",
+ "jieba-rs",
+ "miniz_oxide 0.9.1",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]

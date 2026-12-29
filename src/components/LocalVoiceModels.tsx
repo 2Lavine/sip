@@ -19,9 +19,9 @@ export function LocalVoiceModels(props: {
   const neu = computed(() => !!unifiedSettings()?.ttsPresets?.some(p => p.id === "neutts"));
   const task = computed(() => activeTasks().find(task => task.id.startsWith("local-tts:") && !task.done));
   const visible = computed(() => models().filter(m =>
-    expanded() || m.id === "pokka" || m.installed || props.current() === m.id || task()?.id === "local-tts:" + m.id
+    expanded() || m.id === "pokka" || m.id === "mili" || m.installed || props.current() === m.id || task()?.id === "local-tts:" + m.id
   ));
-  const canExpand = computed(() => models().some(m => !m.installed && m.id !== "pokka" && props.current() !== m.id));
+  const canExpand = computed(() => models().some(m => !m.installed && m.id !== "pokka" && m.id !== "mili" && props.current() !== m.id));
   async function download(id: string, cancel: boolean) {
     if (starting()) return;
     starting.set(true);

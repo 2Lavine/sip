@@ -1836,7 +1836,7 @@ function renderMedia(): string {
       const curSpeaker = curTts === "pokka" ? settings.voicePokkaSpeaker || "auto" : curTts === "neutts" ? settings.voiceNeuSpeaker || "wei" : settings.voiceSpeaker || "zf_001";
       const curRate = String(settings.voiceRate ?? 1);
       const anyDl = localVoiceCatalog?.downloads.some((d) => !d.done) ?? false;
-      const ttsLabel = (id: string) => (id === "pokka" ? "Pokka Mini" : id === "neutts" ? "NeuTTS Mini 1 · 离线首选" : id === "melo" ? "MeloTTS" : "Kokoro");
+      const ttsLabel = (id: string) => (id === "pokka" ? "Pokka Mini" : id === "mili" ? "MiliTTS" : id === "neutts" ? "NeuTTS Mini 1 · 离线首选" : id === "melo" ? "MeloTTS" : "Kokoro");
       const ttsSizeMb = (bytes: number) => Math.max(1, Math.ceil((bytes || 0) / 1e6));
       return `
     <div class="group">

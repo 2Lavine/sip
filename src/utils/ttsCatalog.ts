@@ -238,6 +238,7 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
   local: {
     models: [
       { id: "pokka", label: "Pokka Mini" },
+      { id: "mili", label: "MiliTTS" },
       { id: "melo", label: "MeloTTS" },
       { id: "kokoro", label: "Kokoro" },
     ],
@@ -276,6 +277,11 @@ export function localVoices(model: string): TtsVoiceOption[] {
     { id: "en-us-f", label: t("offlineVoice.usF") },
     { id: "en-us-m", label: t("offlineVoice.usM") },
     { id: "en-gb-f", label: t("offlineVoice.ukF") },
+  ];
+  if (model === "mili") return [
+    { id: "suqing", label: "苏晴（温润女声）" },
+    { id: "linxi", label: "林溪（清亮女声）" },
+    { id: "luchuan", label: "陆川（沉稳男声）" },
   ];
   if (model === "melo") return [{ id: "zh_en", label: "MeloTTS" }];
   if (model !== "kokoro") return [];

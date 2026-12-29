@@ -5,6 +5,9 @@
 #[path = "pokka.rs"]
 mod pokka;
 const POKKA: &str = "pokka";
+const MILI: &str = "mili";
+
+fn is_in_process(id: &str) -> bool { id == POKKA || id == MILI }
 use crate::{asr, net};
 use anyhow::{anyhow, Result};
 use futures_util::StreamExt;
@@ -60,7 +63,7 @@ pub fn supported() -> bool { cfg!(any(target_arch = "aarch64", target_arch = "x8
 
 pub fn supported_model(id: &str) -> bool {
     match id {
-        POKKA => supported(),
+        POKKA | MILI => supported(),
         "melo" | "kokoro" => sherpa_asset().is_some(),
         _ => false,
     }
@@ -75,7 +78,7 @@ fn done_marker(data: &Path, id: &str) -> PathBuf { model_dir(data, id).join(".co
 fn runtime_ready(data: &Path) -> bool { runtime_bin(data).is_file() }
 fn model_ready(data: &Path, id: &str) -> bool {
     if !supported_model(id) { return false; }
-    if id != POKKA { return runtime_ready(data) && done_marker(data, id).is_file(); }
+    if !is_in_process(id) { return runtime_ready(data) && done_marker(data, id).is_file(); }
     let Ok(revision) = std::fs::read_to_string(done_marker(data, id)) else { return false };
     manifest(id).is_ok_and(|m| m.revision == revision &&
         m.files.iter().all(|f| file_ok_by_size(&model_dir(data, id).join(&f.path), f.size)))
@@ -99,7 +102,7 @@ pub struct Status {
 }
 
 pub fn status(data: &Path) -> Status {
-    let models = [POKKA, "melo", "kokoro"].iter().filter(|id| supported_model(id)).map(|id| ModelState {
+    let models = [POKKA, MILI, "melo", "kokoro"].iter().filter(|id| supported_model(id)).map(|id| ModelState {
         id: id.to_string(),
         installed: model_ready(data, id),
         bytes: manifest(id).map(|m| m.files.iter().map(|f| f.size).sum()).unwrap_or(0),
@@ -111,6 +114,7 @@ pub fn delete(data: &Path, id: &str) -> Result<()> {
     manifest(id)?;
     let dir = model_dir(data, id);
     if id == POKKA { pokka::unload(&dir); }
+    if id == MILI { crate::mili_tts::clear_cache(); }
     if dir.exists() { std::fs::remove_dir_all(dir)?; }
     Ok(())
 }
@@ -126,7 +130,7 @@ pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_firs
         anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
         let path = dir.join(&f.path);
         let mut ready = file_ok_by_size(&path, f.size);
-        if ready && id == POKKA {
+        if ready && is_in_process(id) {
             let expected = f.sha256.clone();
             ready = tokio::task::spawn_blocking(move || {
                 let mut hash = Sha256::new();
@@ -137,13 +141,14 @@ pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_firs
         }
         if !ready { missing.push(f.clone()); }
     }
-    if !missing.is_empty() && id == POKKA {
-        pokka::unload(&dir);
+    if !missing.is_empty() && is_in_process(id) {
+        if id == POKKA { pokka::unload(&dir); }
+        if id == MILI { crate::mili_tts::clear_cache(); }
         let marker = done_marker(data, id);
         if marker.exists() { std::fs::remove_file(marker)?; }
     }
     let model_total: u64 = missing.iter().map(|f| f.size).sum();
-    let need_runtime = id != POKKA && !runtime_ready(data);
+    let need_runtime = !is_in_process(id) && !runtime_ready(data);
     let runtime_guess: u64 = if need_runtime { 22 * 1024 * 1024 } else { 0 };
     let total = model_total + runtime_guess;
     let mut base = 0u64;
@@ -177,7 +182,7 @@ pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_firs
         }
     }
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
-    let version = if id == POKKA { m.revision.as_str() } else { SHERPA_VERSION };
+    let version = if is_in_process(id) { m.revision.as_str() } else { SHERPA_VERSION };
     std::fs::write(done_marker(data, id), version)?;
     progress(total, Some(total));
     Ok(())
@@ -299,6 +304,14 @@ pub async fn synthesize(data: &Path, model: &str, voice: &str, text: &str, rate:
     if model == POKKA {
         return pokka::synthesize(model_dir(data, model), voice, text).await;
     }
+    if model == MILI {
+        let dir = model_dir(data, model);
+        let voice = voice.to_string();
+        let text = text.to_string();
+        return tokio::task::spawn_blocking(move || crate::mili_tts::synthesize_wav(&dir, &voice, &text, rate))
+            .await
+            .map_err(|e| anyhow!("本地语音合成任务异常：{e}"))?;
+    }
     let dir = model_dir(data, model);
     let p = |f: &str| dir.join(f).to_string_lossy().into_owned();
     let threads = std::thread::available_parallelism().map(|n| n.get().clamp(1, 4)).unwrap_or(2);
@@ -398,6 +411,23 @@ mod tests {
         assert!(!model_ready(data, POKKA));
         delete(data, POKKA).unwrap();
         assert!(!model_dir(data, POKKA).exists());
+    }
+
+    #[tokio::test]
+    async fn mili_manifest_and_status_do_not_need_sherpa() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path();
+        let m = manifest(MILI).unwrap();
+        assert_eq!(m.files.len(), 4);
+        assert!(m.files.iter().all(|f| f.path.ends_with(".gguf") && f.sha256.as_ref().is_some_and(|h| h.len() == 64)));
+        assert!(supported_model(MILI));
+        assert!(status(data).models.iter().any(|item| item.id == MILI && !item.installed));
+        assert!(synthesize(data, MILI, "suqing", "测试", 1.).await.is_err());
+        std::fs::create_dir_all(model_dir(data, MILI)).unwrap();
+        std::fs::write(done_marker(data, MILI), m.revision).unwrap();
+        assert!(!model_ready(data, MILI));
+        delete(data, MILI).unwrap();
+        assert!(!model_dir(data, MILI).exists());
     }
 
     #[tokio::test]

@@ -25,6 +25,7 @@ pub mod import;
 pub mod llm;
 pub mod mcp_targets;
 pub mod local_tts;
+pub mod mili_tts;
 pub mod neutts;
 pub mod neutts_download;
 #[cfg(target_os = "macos")]
