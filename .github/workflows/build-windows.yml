@@ -199,15 +199,17 @@ jobs:
           # NSH 默认优化全部开发依赖。仅给独立的测试主机降编译成本。
           # 此任务不写入打包工作区及其缓存。保留实际原生扩展和窗口输入。
           New-Item -ItemType Directory -Force .cargo | Out-Null
-          if (Test-Path .cargo/config.toml) { throw 'Unexpected Cargo overrides in a clean checkout' }
+          $existing = if (Test-Path .cargo/config.toml) { Get-Content -Raw .cargo/config.toml } else { '' }
+          if ($existing -match '\[profile\.dev\.') { throw 'Unexpected Cargo dev profile overrides in a clean checkout' }
           @'
+
           [profile.dev.package."*"]
           opt-level = 0
           debug = 0
 
           [profile.dev.package.sip-native]
           debug = 0
-          '@ | Set-Content -Encoding utf8NoBOM .cargo/config.toml
+          '@ | Add-Content -Encoding utf8NoBOM .cargo/config.toml
           nsh test --target windows -v tests/ClipsNarrow.test.tsx
           if ($LASTEXITCODE -ne 0 -or !(Test-Path .nsh/clips-narrow.png)) {
             throw 'Native Windows import layout or screenshot failed'
