@@ -190,7 +190,7 @@ export function AiArtifactModal() {
     try {
       const html = canvasHtml();
       const res = await sipApi.saveArtifactHtml({
-        title: art.title,
+        title: art.title || kindTitle(),
         html,
         toOpenArtifacts,
       });
@@ -211,7 +211,7 @@ export function AiArtifactModal() {
   const kindTitle = () => {
     const k = artifact()?.kind;
     if (k === "mindmap") return "思维导图";
-    if (k === "mermaid") return "Mermaid 图表";
+    if (k === "mermaid") return "图解";
     if (k === "infographic") return "矢量信息图";
     if (k === "svg") return "矢量图解";
     if (k === "mcp-app") return artifact()?.mcpApp?.serverName || "外部 MCP 组件";
@@ -232,7 +232,9 @@ export function AiArtifactModal() {
       title={
         artifact()?.kind === "mcp-app"
           ? artifact()?.title ?? "外部 MCP 组件"
-          : `${kindTitle()} · ${artifact()?.title ?? ""}`
+          : artifact()?.title?.trim()
+            ? `${kindTitle()} · ${artifact()!.title}`
+            : kindTitle()
       }
       testID="ai-artifact-modal"
       closeTestID="ai-artifact-modal-close"

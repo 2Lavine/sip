@@ -571,6 +571,12 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("请输入问题"))?;
+    let display_question = payload
+        .get("displayQuestion")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(question);
     let provider_id = payload
         .get("providerId")
         .and_then(Value::as_str)
@@ -665,7 +671,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         let message = save_turn(
             state,
             &mut messages,
-            question,
+            display_question,
             CompletedTurn {
                 memory_sources: if picks.is_empty() {
                     vec![]
@@ -1420,7 +1426,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
     let assistant_msg = save_turn(
         state,
         &mut messages,
-        question,
+        display_question,
         CompletedTurn {
             memory_sources,
             persona,

@@ -261,6 +261,7 @@ ReadingReview.tsx - 回看上文、划线、问题与关联文章。从原句朗
 ReadingShelf.tsx - 返回目录时使用会话快照。按可用时间筛选短文。从本机断点打开文章与书。
 ReadingHistoryPane.tsx - 三栏「最近浏览」视图（`mode === "history"`，侧栏 `Mod+Y` 进入）：按今天/昨天/近 7 天/更早分组，支持搜索、全部/文章/播客/视频/书筛选、未读完开关、进度条、单条移出与清空确认；保持列表顺序稳定在右侧打开原文或音视频。
 AssistantToolCallsBar.tsx: 学习助理工具调用记录的统一渐进式披露组件（默认折叠为单行轻量入口，去 JSON 化与人话动作映射，点击展开查看每步结果，失败项醒目标记）。
+AssistantQuickActionsBar.tsx: 输入框上方的可扩展探索行动条（默认展开 6 颗轻按钮：带我学透、每日新知、脑洞连线、唱个反调、随堂抽考、思想切片；隐藏提示词经 `displayQuestion` 不暴露给气泡，支持持久化收起为「探索 · N」芯片）。
 AiAudioArtifactCard.tsx: 对话内嵌音频/音乐播放与下载卡（支持多版本切换标签、原生 AudioPlayer、进度拖拽、倍速、可折叠歌词、与全局播客/TTS 双向互斥、五态下载与访达定位）。
 AiFileArtifactCard.tsx: 对话内嵌通用文件附件卡（扩展名徽章、体积展示、五态下载与访达定位）。
 McpAppArtifactCard.tsx: 遵循 SEP-1865 (`io.modelcontextprotocol/ui`) 与内联 MCP-UI HTML 标准的沙箱交互宿主卡（双层 iframe sandbox + CSP 编译器、JSON-RPC 2.0 `postMessage` 桥接、`tools/call`/`resources/read` 代理、`ui/open-link`/`ui/download-file`/`ui/message`、实时主题同步与全屏展开）。

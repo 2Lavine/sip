@@ -674,15 +674,26 @@ export async function recommendFromHighlight(highlightId: string) {
   await sendAssistantTurn(t("bookAdvice.prompt"), undefined, undefined, highlightId);
 }
 
-export async function askLearningAssistant(question: string, intent?: AssistantIntent): Promise<void> {
+export async function askLearningAssistant(
+  question: string,
+  intent?: AssistantIntent,
+  options?: { displayQuestion?: string }
+): Promise<void> {
   const q = question.trim();
   if (!q || activeTurn || switchingSession()) return;
+  const displayLabel = options?.displayQuestion?.trim() || undefined;
   const last = assistantMessages().at(-1);
-  const sameChat = !intent && !last?.interruption?.intent && last?.interruption?.question === q;
-  await sendAssistantTurn(q, intent, sameChat ? last : undefined);
+  const sameChat = !intent && !displayLabel && !last?.interruption?.intent && last?.interruption?.question === q;
+  await sendAssistantTurn(q, intent, sameChat ? last : undefined, undefined, displayLabel);
 }
 
-async function sendAssistantTurn(q: string, intent?: AssistantIntent, previous?: AssistantChatRow, highlightId?: string) {
+async function sendAssistantTurn(
+  q: string,
+  intent?: AssistantIntent,
+  previous?: AssistantChatRow,
+  highlightId?: string,
+  displayQuestion?: string
+) {
   dismissAssistantHandover();
   cancelHeartbeatReceipt();
   const now = Date.now();
@@ -692,6 +703,7 @@ async function sendAssistantTurn(q: string, intent?: AssistantIntent, previous?:
     : undefined;
   prediction.set(null);
   const assistantMessageId = `a-${id}`;
+  const visibleContent = displayQuestion || q;
   const turn: AssistantTurn = {
     predict: intent !== "five" && intent !== "compare" && !(typeof intent === "object" && intent.kind === "practice"),
     intent, language: previous?.interruption?.language ?? resolvedUiLocale(),
@@ -699,7 +711,7 @@ async function sendAssistantTurn(q: string, intent?: AssistantIntent, previous?:
     key: `assistant:${id}`,
     assistantMessageId,
     user: {
-      id: `u-tmp-${id}`, sendKey: `u-tmp-${id}`, role: "user", content: q, createdAt: now, kind: "chat",
+      id: `u-tmp-${id}`, sendKey: `u-tmp-${id}`, role: "user", content: visibleContent, createdAt: now, kind: "chat",
       studyTurnId,
       studyQuote: studyQuote(studySources(intent).map(source => source.quote)),
     },
@@ -723,7 +735,7 @@ async function sendAssistantTurn(q: string, intent?: AssistantIntent, previous?:
     const locked = () => assistantConfig().learningHistoryEnabled === false ||
       !!assistantConfig().privateSessions?.includes(assistantSessionId());
     const hasChatModel = Boolean(resolvedAssistantModel().providerId.trim());
-    const plan = intent || (hasChatModel && !highlightId)
+    const plan = intent || displayQuestion || (hasChatModel && !highlightId)
       ? undefined
       : advicePlan(q, rows, assistantSessionId(), locked(), highlightId);
     const bookAdvice = plan ? await plan : undefined;
@@ -739,7 +751,9 @@ async function sendAssistantTurn(q: string, intent?: AssistantIntent, previous?:
     });
 
     const res = await sipApi.askAssistant({
-      question: q, bookAdvice,
+      question: q,
+      ...(displayQuestion ? { displayQuestion } : {}),
+      bookAdvice,
       language: turn.language,
       clientMessageId: turn.assistantMessageId,
       ...(offline ? (intent === "five" ? { quickRead: true } : { compareRead: true }) : {

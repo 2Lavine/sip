@@ -200,7 +200,7 @@ export function AiArtifactCard(props: AiArtifactCardProps) {
   const kindLabel = () => {
     const k = props.artifact().kind;
     if (k === "mindmap") return "思维导图";
-    if (k === "mermaid") return "Mermaid 图表";
+    if (k === "mermaid") return "图解";
     if (k === "infographic") return "矢量信息图";
     if (k === "svg") return "矢量图解";
     return "交互图解";
@@ -221,11 +221,19 @@ export function AiArtifactCard(props: AiArtifactCardProps) {
       }
       return `思维导图 · ${art.mindmap.branchCount} 分支 · ${art.mindmap.nodeCount} 节点`;
     }
+    if (art.kind === "mermaid") {
+      return art.streaming ? "正在生成图解…" : "";
+    }
     if (art.streaming) {
       return `正在构建${kindLabel()}…`;
     }
     return `${kindLabel()} · 点击放大交互与导出`;
   };
+
+  const showHeaderTitle = () =>
+    props.artifact().kind !== "mermaid" ||
+    Boolean(props.artifact().title.trim()) ||
+    props.artifact().streaming;
 
   const branches = (): MindMapNode[] =>
     props.artifact().mindmap?.root.children ?? [];
@@ -236,23 +244,29 @@ export function AiArtifactCard(props: AiArtifactCardProps) {
       class="rounded-xl border border-border bg-muted/25 overflow-hidden my-1"
     >
       {/* Header bar */}
-      <View class="flex-row items-center justify-between gap-2 px-3 py-2.5 border-b border-border/70 bg-card/70">
-        <View class="flex-row items-center gap-2 min-w-0 flex-1">
-          <View
-            class="w-6 h-6 rounded-lg items-center justify-center shrink-0"
-            style={{ backgroundColor: "rgba(212, 99, 30, 0.12)" }}
-          >
-            <Ico icon={kindIcon()} size={13} class="text-[#D4631E] dark:text-[#F08C4B]" />
+      <View
+        class={`flex-row items-center gap-2 px-3 py-2.5 border-b border-border/70 bg-card/70 ${showHeaderTitle() ? "justify-between" : "justify-end"}`}
+      >
+        <If when={showHeaderTitle()}>
+          <View class="flex-row items-center gap-2 min-w-0 flex-1">
+            <View
+              class="w-6 h-6 rounded-lg items-center justify-center shrink-0"
+              style={{ backgroundColor: "rgba(212, 99, 30, 0.12)" }}
+            >
+              <Ico icon={kindIcon()} size={13} class="text-[#D4631E] dark:text-[#F08C4B]" />
+            </View>
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text class="text-[12.5px] font-semibold text-foreground line-clamp-1">
+                {props.artifact().title || (props.artifact().streaming ? "正在生成图解…" : "")}
+              </Text>
+              <If when={Boolean(metaLine())}>
+                <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                  {metaLine()}
+                </Text>
+              </If>
+            </View>
           </View>
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="text-[12.5px] font-semibold text-foreground line-clamp-1">
-              {props.artifact().title}
-            </Text>
-            <Text class="text-[11px] text-muted-foreground line-clamp-1">
-              {metaLine()}
-            </Text>
-          </View>
-        </View>
+        </If>
 
         <View class="flex-row items-center gap-1 shrink-0">
           <View
@@ -345,7 +359,7 @@ export function AiArtifactCard(props: AiArtifactCardProps) {
                   <View class="px-3.5 py-3 gap-2">
                     <Text class="text-[12px] text-foreground/85 leading-[19px]">
                       {props.artifact().kind === "mermaid"
-                        ? "已生成 Mermaid 图表。为节省内存，较早的图表默认折叠为轻量占位。"
+                        ? "已生成图解。为节省内存，较早的图表默认折叠为轻量占位。"
                         : "已生成矢量信息图。为节省内存，较早的图表默认折叠为轻量占位。"}
                     </Text>
                     <View class="flex-row items-center gap-2">

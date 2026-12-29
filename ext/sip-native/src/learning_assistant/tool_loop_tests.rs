@@ -939,3 +939,27 @@ fn external_mcp_media_and_mcp_app_blocks_are_materialized_into_reply() -> Result
     assert!(content.contains("2 个音频版本"), "expected grouped 2-track audio card in {content}");
     Ok(())
 }
+
+#[test]
+fn display_question_hides_internal_prompt_in_persisted_user_message() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let state = Arc::new(crate::test_state::make_test_state(dir.path()));
+    let hidden_prompt = "根据我划线、收藏、浏览阅读记录和偏好，生成一篇 600字以内的内容，给我意外的惊喜和感动。";
+    let (res, seen) = run_scripted_chat(
+        &state,
+        &json!({
+            "question": hidden_prompt,
+            "displayQuestion": "每日新知",
+            "providerId": "ollama",
+            "streamKey": "hidden-prompt-1"
+        }),
+        vec!["今天的意外新知是……"],
+    );
+    let val = res?;
+    assert!(seen[0].to_string().contains(hidden_prompt));
+    let msgs = val["messages"].as_array().unwrap();
+    let user_msg = msgs.iter().find(|m| m["role"] == "user").unwrap();
+    assert_eq!(user_msg["content"], "每日新知");
+    assert!(!user_msg["content"].as_str().unwrap().contains("600字以内"));
+    Ok(())
+}
