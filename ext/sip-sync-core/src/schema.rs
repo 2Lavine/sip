@@ -277,6 +277,10 @@ pub struct SyncedFeed {
     /// "rss" | "podcast" | "youtube" | "bilibili" | "wechat" | "social" | ...
     #[serde(default)]
     pub kind: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub platform: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub handle: String,
     /// Direct leaf folder name (single-level UIs read/write this without touching folder.parent).
     #[serde(default)]
     pub folder: String,
@@ -775,4 +779,57 @@ pub struct KeyBundlePayload {
     pub created_at: i64,
     #[serde(default)]
     pub entries: Vec<KeyBundleEntry>,
+}
+
+// ── 11. Desktop-Synced Feed Items ────────────────────────────────────────────
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedItemsDomain {
+    #[serde(default = "default_protocol_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub updated_hlc: Hlc,
+    #[serde(default)]
+    pub items: BTreeMap<String, SyncedFeedItem>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedFeedItem {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub source_key: String,
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub source_name: String,
+    /// "article" | "podcast" | "video"
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title_zh: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub link: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cover_url: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub media_url: String,
+    #[serde(default)]
+    pub duration_sec: f64,
+    #[serde(default)]
+    pub published_at: i64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub content_html: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rewrite_md: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub translation_md: String,
+    #[serde(default)]
+    pub updated_hlc: Hlc,
 }

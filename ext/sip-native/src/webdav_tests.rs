@@ -2168,3 +2168,209 @@ fn sync_v2_api_keys_and_mode_switch_roundtrip() {
     assert_eq!(saved["config"]["scopes"]["aiConfig"], true);
     assert_eq!(saved["config"]["lastSyncAt"], 0);
 }
+
+#[test]
+fn sync_v2_and_v1_reject_polluted_mobile_subscriptions_and_export_feed_items() {
+    let _guard = TEST_SYNC_LOCK.lock();
+    let dir = tempfile::tempdir().unwrap();
+    let cloud = tempfile::tempdir().unwrap();
+    let state = make_test_state(dir.path());
+    let folder = cloud.path().to_string_lossy().to_string();
+
+    webdav_save_config(&state, &json!({
+        "enabled": true,
+        "mode": "folder",
+        "localFolder": folder,
+        "autoSync": true,
+    }))
+    .unwrap();
+
+    // Seed Desktop with a social Jike feed, a WeChat-MP feed, and a Bilibili media show
+    let jike_url = "https://web.okjike.com/u/8FB3DB5E-4971-4B31-8FC6-B18B8C847D3F";
+    let wx_url = "wechat-mp://MzkxNjY0MzM1MA==";
+    let bili_url = "https://space.bilibili.com/508452265";
+    {
+        use crate::rss_db::{PersonalFeed, RssArticle};
+        let mut db = state.rss_db.lock();
+        db.upsert_personal_feed(&PersonalFeed {
+            id: "social:jike1".into(),
+            title: "张小珺".into(),
+            url: jike_url.into(),
+            feed_kind: "social".into(),
+            platform: "jike".into(),
+            handle: "jike:8FB3".into(),
+            updated_at: 1000,
+            created_at: 1000,
+            ..Default::default()
+        })
+        .unwrap();
+        db.upsert_personal_feed(&PersonalFeed {
+            id: "feed:wx1".into(),
+            title: "甲木未来派".into(),
+            url: wx_url.into(),
+            feed_kind: "rss".into(),
+            updated_at: 1000,
+            created_at: 1000,
+            ..Default::default()
+        })
+        .unwrap();
+        db.upsert_articles(&[RssArticle {
+            id: "social:jike:post1".into(),
+            source_id: "social:jike1".into(),
+            source_name: "张小珺".into(),
+            origin: "social".into(),
+            title: "访谈笔记".into(),
+            summary: "一段来自桌面端的即刻动态".into(),
+            link: "https://web.okjike.com/originalPost/1".into(),
+            published_ts: 1_700_000_000_000,
+            content_html: Some("<p>完整内容</p>".into()),
+            ..Default::default()
+        }])
+        .unwrap();
+    }
+    {
+        let conn = state.subcast.db.lock();
+        subcast_core::db::upsert_show(
+            &conn,
+            &subcast_core::model::Show {
+                id: "bili-101".into(),
+                kind: "bilibili".into(),
+                title: "硅谷101".into(),
+                author: None,
+                cover: None,
+                feed_url: bili_url.into(),
+                link: None,
+                description: None,
+                updated_at: 1000,
+                unplayed: 0,
+                new_count: 0,
+            },
+        )
+        .unwrap();
+    }
+
+    // Inject polluted v1 `_sip/sync/subscriptions.json` AND polluted v2 old-mobile device snapshot
+    let sync_dir = cloud.path().join("_sip/sync");
+    std::fs::create_dir_all(&sync_dir).unwrap();
+    let polluted_v1 = json!({
+        "version": 1,
+        "updatedAt": 5000,
+        "personalFeeds": {
+            (bili_url.to_ascii_lowercase()): {
+                "id": "rss:polluted-bili",
+                "title": "硅谷101",
+                "url": bili_url,
+                "feedKind": "podcast",
+                "updatedAt": 5000
+            },
+            (jike_url.to_ascii_lowercase()): {
+                "id": "rss:polluted-jike",
+                "title": "张小珺",
+                "url": jike_url,
+                "feedKind": "article",
+                "updatedAt": 5000
+            }
+        }
+    });
+    std::fs::write(
+        sync_dir.join("subscriptions.json"),
+        serde_json::to_vec(&polluted_v1).unwrap(),
+    )
+    .unwrap();
+
+    use sip_sync_core::*;
+    let mobile_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let cfg = load_config(&state.book_db.lock());
+    let client = build_transport(&cfg, "").unwrap();
+    let mut mob_subs = SubscriptionsDomain {
+        version: PROTOCOL_VERSION,
+        updated_hlc: Hlc::new(6000, 0, mobile_id),
+        ..Default::default()
+    };
+    mob_subs.feeds.insert(
+        canonical_feed_key(bili_url),
+        SyncedFeed {
+            key: canonical_feed_key(bili_url),
+            id: "rss:bili".into(),
+            url: bili_url.into(),
+            title: "硅谷101".into(),
+            kind: "podcast".into(),
+            updated_hlc: Hlc::new(6000, 0, mobile_id),
+            ..Default::default()
+        },
+    );
+    mob_subs.feeds.insert(
+        canonical_feed_key(jike_url),
+        SyncedFeed {
+            key: canonical_feed_key(jike_url),
+            id: "rss:jike".into(),
+            url: jike_url.into(),
+            title: "张小珺".into(),
+            kind: "article".into(),
+            updated_hlc: Hlc::new(6000, 0, mobile_id),
+            ..Default::default()
+        },
+    );
+    state.rt.block_on(async {
+        client.ensure_dir(&device_dir(mobile_id)).await.unwrap();
+        let sgz = encode_json_gz(&mob_subs).unwrap();
+        let mut hashes = BTreeMap::new();
+        hashes.insert(DOMAIN_SUBSCRIPTIONS.into(), sha256_hex(&sgz));
+        client
+            .put_bytes(
+                &device_domain_path(mobile_id, DOMAIN_SUBSCRIPTIONS),
+                sgz,
+                "application/gzip",
+            )
+            .await
+            .unwrap();
+        let manifest = DeviceManifest {
+            protocol_version: PROTOCOL_VERSION,
+            device_id: mobile_id.into(),
+            device_name: "Old iPhone".into(),
+            platform: "ios".into(),
+            updated_hlc: Hlc::new(6000, 0, mobile_id),
+            domain_hashes: hashes,
+            ..Default::default()
+        };
+        client
+            .put_bytes(
+                &device_manifest_path(mobile_id),
+                serde_json::to_vec(&manifest).unwrap(),
+                "application/json",
+            )
+            .await
+            .unwrap();
+    });
+
+    state.rt.block_on(webdav_sync_now(&state, true)).unwrap();
+
+    // Local DB must stay completely clean
+    let feeds = state.rss_db.lock().list_personal_feeds().unwrap();
+    assert_eq!(feeds.len(), 2);
+    let jike = feeds.iter().find(|f| f.url == jike_url).unwrap();
+    assert_eq!(jike.feed_kind, "social");
+    assert_eq!(jike.platform, "jike");
+    assert_eq!(jike.id, "social:jike1");
+    let wx = feeds.iter().find(|f| f.url == wx_url).unwrap();
+    assert_eq!(wx.feed_kind, "rss");
+
+    // Overwritten v1 cloud file must have no polluted Bilibili mirror and keep social kind
+    let v1_after: Value =
+        serde_json::from_slice(&std::fs::read(sync_dir.join("subscriptions.json")).unwrap())
+            .unwrap();
+    assert!(v1_after["personalFeeds"].get(bili_url.to_ascii_lowercase()).is_none());
+    assert_eq!(v1_after["personalFeeds"][jike_url.to_ascii_lowercase()]["feedKind"], "social");
+
+    // Desktop v2 manifest must publish clean subscriptions AND feed_items containing the Jike post
+    let dev_id = state.rss_db.lock().get_kv("sync_v2_device_id").unwrap();
+    let subs_gz = std::fs::read(cloud.path().join(device_domain_path(&dev_id, DOMAIN_SUBSCRIPTIONS))).unwrap();
+    let desk_subs: SubscriptionsDomain = decode_json_gz(&subs_gz, MAX_DECOMPRESSED_BYTES).unwrap();
+    assert!(!desk_subs.feeds.contains_key(&canonical_feed_key(bili_url)));
+    assert_eq!(desk_subs.feeds[&canonical_feed_key(jike_url)].kind, "social");
+    assert!(desk_subs.media_shows.contains_key(&canonical_feed_key(bili_url)));
+
+    let items_gz = std::fs::read(cloud.path().join(device_domain_path(&dev_id, DOMAIN_FEED_ITEMS))).unwrap();
+    let desk_items: FeedItemsDomain = decode_json_gz(&items_gz, MAX_DECOMPRESSED_BYTES).unwrap();
+    assert!(desk_items.items.contains_key("social:jike:post1"));
+}

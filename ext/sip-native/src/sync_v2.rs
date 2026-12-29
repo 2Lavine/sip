@@ -434,6 +434,18 @@ pub async fn run_sync_v2(
         )
         .await?;
         any_pushed |= pushed;
+
+        let pushed_items = sync_v2_feed_items(
+            state,
+            scopes,
+            client,
+            &device_id,
+            &mut clock,
+            &mut own_hashes,
+            &mut own_manifest,
+        )
+        .await?;
+        any_pushed |= pushed_items;
     }
 
     // 3. Reading & Playback State
@@ -642,7 +654,7 @@ use subscriptions::sync_v2_subscriptions;
 mod reading;
 use reading::{sync_v2_reading_state, highlight_item_to_synced, save_synced_highlight, sync_v2_highlights, sync_v2_vocab};
 mod content;
-use content::{sync_v2_transcripts, sync_v2_clips};
+use content::{sync_v2_transcripts, sync_v2_clips, sync_v2_feed_items};
 mod settings;
 use settings::{sync_v2_memory, sync_v2_settings};
 mod keys;
