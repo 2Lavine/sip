@@ -118,8 +118,10 @@ import {
 } from "./FontPicker";
 import {
   ArrowLeft,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Copy,
   Ellipsis,
@@ -386,6 +388,11 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   const timerPopoverOpen = signal(false);
   const aaPopoverOpenAnchor = popupAnchor();
   const aaPopoverOpen = signal(false);
+  const aaMoreOpen = signal(false);
+  function closeAaPopover() {
+    aaPopoverOpen.set(false);
+    aaMoreOpen.set(false);
+  }
   const overflowOpenAnchor = popupAnchor();
   const overflowOpen = signal(false);
 
@@ -774,7 +781,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         focusMode.set(false);
         hudVisible.set(true);
       }
-      aaPopoverOpen.set(false);
+      closeAaPopover();
       timerPopoverOpen.set(false);
       overflowOpen.set(false);
       clearActiveHighlight();
@@ -1462,6 +1469,21 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     }
     if (type === "tapZone") {
       if (suppressTapZone) return;
+      const zone = String(msg.zone || "");
+      if (zone === "left" || zone === "right") {
+        if (
+          bookAppearance().readMode === "paginated" &&
+          bookAppearance().clickTurnPage !== false &&
+          !activeHighlight() &&
+          !selection() &&
+          !aaPopoverOpen() &&
+          !overflowOpen() &&
+          !timerPopoverOpen()
+        ) {
+          postToCanvas({ type: "navigate", action: zone });
+        }
+        return;
+      }
       if (focusMode()) hudVisible.update((v) => !v);
       return;
     }
@@ -2453,7 +2475,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
 
           <If when={selection() && selectionBounds() && book()}>
             <Overlay anchor={selectionBounds()} placement="top" align="center" offset={8} margin={12}
-              onPressOutside={clearSelection} onCancel={clearSelection}>
+              onPressOutside={() => { armTapZoneSuppression(); clearSelection(); }} onCancel={clearSelection}>
               <If
                 when={Boolean(inlinePopoverMode())}
                 else={
@@ -2571,7 +2593,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
               align="center"
               offset={8}
               margin={12}
-              onPressOutside={clearActiveHighlight}
+              onPressOutside={() => { armTapZoneSuppression(); clearActiveHighlight(); }}
               onCancel={clearActiveHighlight}
             >
               <BookHighlightPopover
@@ -2588,7 +2610,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
 
           {/* Popover: Aa Appearance & 12 Reading Themes (Native Popover Vibrancy) */}
           <If when={aaPopoverOpen()}>
-            <Popup anchor={aaPopoverOpenAnchor} close={()=>aaPopoverOpen.set(false)}>
+            <Popup anchor={aaPopoverOpenAnchor} close={closeAaPopover}>
             <View
               class="w-[320px] max-h-[82%] rounded-2xl border border-border bg-card shadow-2xl overflow-hidden"
             >
@@ -2597,7 +2619,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                   <Text class="text-[13.5px] font-semibold text-foreground">
                     阅读排版与主题
                   </Text>
-                  <View onPress={() => aaPopoverOpen.set(false)} role="button" style={{ cursor: "pointer" }}>
+                  <View onPress={closeAaPopover} role="button" style={{ cursor: "pointer" }}>
                     <Ico icon={X} size={14} class="text-muted-foreground" />
                   </View>
                 </View>
@@ -2734,22 +2756,113 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                   </View>
                 </View>
 
-                {/* Extra toggles: Calibre blank paragraph compression & E-ink */}
-                <View class="flex-row flex-wrap gap-2 pt-2 border-t border-border">
-                  <SipButton
-                    label={bookAppearance().compactEpubSpacers ? "压缩 Calibre 空行 ✓" : "压缩 Calibre 空行"}
-                    variant="secondary"
-                    onPress={() =>
-                      void updateBookAppearance({
-                        compactEpubSpacers: !bookAppearance().compactEpubSpacers,
-                      })
-                    }
-                  />
-                  <SipButton
-                    label={bookAppearance().eink ? "电子墨水屏 ✓" : "电子墨水屏"}
-                    variant="secondary"
-                    onPress={() => void updateBookAppearance({ eink: !bookAppearance().eink })}
-                  />
+                {/* Progressive disclosure: width, page-turn gestures, Calibre spacers, E-ink */}
+                <View class="gap-2.5 pt-2.5 border-t border-border">
+                  <View
+                    testID="book-aa-more-toggle"
+                    onPress={() => aaMoreOpen.update((v) => !v)}
+                    role="button"
+                    style={{ cursor: "pointer", ...sipColorTransition(120) }}
+                    class="flex-row items-center justify-between rounded-lg px-1 py-1 hover:bg-accent/60 active:opacity-75"
+                  >
+                    <Text class="text-[12px] font-medium text-muted-foreground">更多选项</Text>
+                    <View class="flex-row items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5">
+                      <Text class="text-[11px] text-foreground">
+                        {() =>
+                          bookAppearance().pageWidth === "narrow"
+                            ? "窄"
+                            : bookAppearance().pageWidth === "wide"
+                              ? "宽"
+                              : "标准"
+                        }
+                      </Text>
+                      <Ico
+                        icon={aaMoreOpen() ? ChevronUp : ChevronDown}
+                        size={11}
+                        class="text-muted-foreground"
+                      />
+                    </View>
+                  </View>
+
+                  <If when={aaMoreOpen()}>
+                    <View class="gap-3">
+                      <View class="flex-row items-center justify-between">
+                        <Text class="text-[12px] text-muted-foreground">页面宽度</Text>
+                        <View class="flex-row gap-1.5">
+                          {(
+                            [
+                              { id: "narrow", label: "窄" },
+                              { id: "standard", label: "标准" },
+                              { id: "wide", label: "宽" },
+                            ] as const
+                          ).map((preset) => {
+                            const active = () => (bookAppearance().pageWidth ?? "standard") === preset.id;
+                            return (
+                              <SipButton
+                                testID={`book-width-${preset.id}`}
+                                label={active() ? `${preset.label} ✓` : preset.label}
+                                variant={active() ? "primary" : "secondary"}
+                                onPress={() => void updateBookAppearance({ pageWidth: preset.id })}
+                              />
+                            );
+                          })}
+                        </View>
+                      </View>
+
+                      <If when={bookAppearance().readMode === "paginated"}>
+                        <View class="flex-row items-center justify-between gap-2">
+                          <Text class="text-[12px] text-muted-foreground">翻页方式</Text>
+                          <View class="flex-row flex-wrap justify-end gap-1.5">
+                            <SipButton
+                              testID="book-toggle-click-turn"
+                              label={
+                                bookAppearance().clickTurnPage !== false
+                                  ? "点击左右翻页 ✓"
+                                  : "点击左右翻页"
+                              }
+                              variant={bookAppearance().clickTurnPage !== false ? "primary" : "secondary"}
+                              onPress={() =>
+                                void updateBookAppearance({
+                                  clickTurnPage: bookAppearance().clickTurnPage === false,
+                                })
+                              }
+                            />
+                            <SipButton
+                              testID="book-toggle-wheel-turn"
+                              label={
+                                bookAppearance().wheelTurnPage !== false
+                                  ? "滚轮翻页 ✓"
+                                  : "滚轮翻页"
+                              }
+                              variant={bookAppearance().wheelTurnPage !== false ? "primary" : "secondary"}
+                              onPress={() =>
+                                void updateBookAppearance({
+                                  wheelTurnPage: bookAppearance().wheelTurnPage === false,
+                                })
+                              }
+                            />
+                          </View>
+                        </View>
+                      </If>
+
+                      <View class="flex-row flex-wrap gap-2 pt-2 border-t border-border/60">
+                        <SipButton
+                          label={bookAppearance().compactEpubSpacers ? "压缩 Calibre 空行 ✓" : "压缩 Calibre 空行"}
+                          variant="secondary"
+                          onPress={() =>
+                            void updateBookAppearance({
+                              compactEpubSpacers: !bookAppearance().compactEpubSpacers,
+                            })
+                          }
+                        />
+                        <SipButton
+                          label={bookAppearance().eink ? "电子墨水屏 ✓" : "电子墨水屏"}
+                          variant="secondary"
+                          onPress={() => void updateBookAppearance({ eink: !bookAppearance().eink })}
+                        />
+                      </View>
+                    </View>
+                  </If>
                 </View>
               </Scroll>
             </View>

@@ -208,6 +208,12 @@ pub struct BookAppearance {
     pub watch_auto_scrape: bool,
     #[serde(default)]
     pub show_reading_timer: bool,
+    #[serde(default = "default_true")]
+    pub click_turn_page: bool,
+    #[serde(default = "default_true")]
+    pub wheel_turn_page: bool,
+    #[serde(default = "default_page_width")]
+    pub page_width: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -229,6 +235,7 @@ fn default_true() -> bool { true }
 fn default_translate_to() -> String { "zh-CN".to_string() }
 fn default_translate_engine() -> String { "google".to_string() }
 fn default_import_mode() -> String { "copy".to_string() }
+fn default_page_width() -> String { "standard".to_string() }
 
 impl Default for BookAppearance {
     fn default() -> Self {
@@ -263,6 +270,9 @@ impl Default for BookAppearance {
             watch_folders: Vec::new(),
             watch_auto_scrape: true,
             show_reading_timer: false,
+            click_turn_page: true,
+            wheel_turn_page: true,
+            page_width: default_page_width(),
         }
     }
 }
@@ -1573,5 +1583,26 @@ impl BookDb {
                 Ok(clean)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod appearance_tests {
+    use super::BookAppearance;
+
+    #[test]
+    fn book_appearance_legacy_json_defaults_page_turn_and_width() {
+        let app: BookAppearance = serde_json::from_str("{}").expect("deserialize empty appearance");
+        assert!(app.click_turn_page);
+        assert!(app.wheel_turn_page);
+        assert_eq!(app.page_width, "standard");
+
+        let custom: BookAppearance = serde_json::from_str(
+            r#"{"clickTurnPage":false,"wheelTurnPage":false,"pageWidth":"wide"}"#,
+        )
+        .expect("deserialize custom appearance");
+        assert!(!custom.click_turn_page);
+        assert!(!custom.wheel_turn_page);
+        assert_eq!(custom.page_width, "wide");
     }
 }

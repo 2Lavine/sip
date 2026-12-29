@@ -16,10 +16,57 @@ import { createPdfjsPatchPlugin } from "./pdfjs-patch-plugin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const qiaomuReaderRoot = process.env.SIP_READER_ROOT || path.resolve(repoRoot, "..", "qiaomu-reader");
+
+function resolveMainRepoRoot() {
+  try {
+    const commonDir = execFileSync("git", ["rev-parse", "--git-common-dir"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    }).trim();
+    const absCommon = path.resolve(repoRoot, commonDir);
+    if (path.basename(absCommon) === ".git") {
+      return path.dirname(absCommon);
+    }
+  } catch {}
+  return repoRoot;
+}
+
+const mainRepoRoot = resolveMainRepoRoot();
+const qiaomuCandidates = [
+  process.env.SIP_READER_ROOT,
+  process.env.QIAOMU_READER_ROOT,
+  path.resolve(repoRoot, "..", "qiaomu-reader"),
+  path.resolve(mainRepoRoot, "..", "qiaomu-reader"),
+].filter(Boolean);
+const qiaomuReaderRoot =
+  qiaomuCandidates.find((dir) => fs.existsSync(path.join(dir, "package.json"))) ||
+  path.resolve(repoRoot, "..", "qiaomu-reader");
 const qiaomuNodeModules = path.join(qiaomuReaderRoot, "node_modules");
+const bookEngineNodeModules = [
+  path.join(__dirname, "node_modules"),
+  path.join(mainRepoRoot, "book-engine", "node_modules"),
+].filter((dir, idx, arr) => arr.indexOf(dir) === idx && fs.existsSync(dir));
+const bookEngineRequireBase = fs.existsSync(path.join(__dirname, "node_modules", "binaryen"))
+  ? path.join(__dirname, "package.json")
+  : path.join(mainRepoRoot, "book-engine", "package.json");
 const requireFromQiaomu = createRequire(path.join(qiaomuReaderRoot, "package.json"));
+const requireFromBookEngine = createRequire(bookEngineRequireBase);
 const esbuild = requireFromQiaomu("esbuild");
+
+const qiaomuRelativeResolve = {
+  name: "sip-qiaomu-reader-resolve",
+  setup(build) {
+    build.onResolve({ filter: /qiaomu-reader[\\/]/ }, (args) => {
+      const marker = "qiaomu-reader/";
+      const normalized = args.path.replaceAll("\\", "/");
+      const idx = normalized.indexOf(marker);
+      if (idx === -1) return null;
+      const candidate = path.join(qiaomuReaderRoot, normalized.slice(idx + marker.length));
+      if (fs.existsSync(candidate)) return { path: candidate };
+      return null;
+    });
+  },
+};
 
 const outDir = path.join(repoRoot, "ext", "sip-native", "assets", "book-engine");
 fs.mkdirSync(outDir, { recursive: true });
@@ -50,7 +97,7 @@ const pdfImageArchive = {
       const { EMBEDDED_PDF_WASM_ARCHIVE } = await import(pathToFileURL(source).href);
       const zip = await requireFromQiaomu("jszip").loadAsync(EMBEDDED_PDF_WASM_ARCHIVE, { base64: true });
       const jpeg = zip.file("openjpeg.wasm");
-      const wasmOpt = createRequire(import.meta.url).resolve("binaryen/bin/wasm-opt");
+      const wasmOpt = requireFromBookEngine.resolve("binaryen/bin/wasm-opt");
       const bytes = execFileSync(process.execPath, [
         wasmOpt, "-", "--enable-simd", "--enable-relaxed-simd", "--enable-bulk-memory",
         "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--remove-relaxed-simd", "-o", "-",
@@ -74,8 +121,8 @@ await esbuild.build({
   target: ["safari16", "chrome118"],
   minify: true,
   outfile: path.join(outDir, "book-engine.js"),
-  nodePaths: [path.join(__dirname, "node_modules"), qiaomuNodeModules],
-  plugins: [foliateLayout, pdfImageArchive, createPdfjsPatchPlugin()],
+  nodePaths: [...bookEngineNodeModules, qiaomuNodeModules],
+  plugins: [qiaomuRelativeResolve, foliateLayout, pdfImageArchive, createPdfjsPatchPlugin()],
   define: {
     "process.env.NODE_ENV": '"production"',
   },

@@ -41,6 +41,7 @@ function TestCanvas(props: WebViewProps) {
         const message = JSON.parse(raw);
         if (message.type === "navigate") void Storage.setItem("fixture.jump", raw);
         if (message.type === "setPdfViewMode") void Storage.setItem("fixture.pdfLayout", message.mode);
+        if (message.type === "setAppearance") void Storage.setItem("fixture.appearance", JSON.stringify(message.appearance));
       },
     } as WebViewRef);
   }
@@ -115,6 +116,7 @@ sipApi.deleteHighlight = async id => {
   return { ok: true };
 };
 sipApi.saveBookProgress = async () => ({ ok: true });
+sipApi.saveBookAppearance = async (next) => ({ appearance: next });
 
 function seedBookHighlights(items: HighlightItem[]) {
   highlights.set(items);

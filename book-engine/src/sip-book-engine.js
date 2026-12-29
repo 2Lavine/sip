@@ -20,6 +20,13 @@ import { PdfMarkupController } from "./pdf-markup.js";
 import { extractPdfPageBlocks } from "./pdf-layout.js";
 import { PdfXrefIndex, extractTextCrossRefs } from "./pdf-xrefs.js";
 import {
+  canElementScrollVertically,
+  createWheelPageTurnState,
+  isInteractiveClickTarget,
+  resolvePageWidthLimit,
+  resolveTapZone,
+} from "./page-turn.js";
+import {
   packPdfDocumentContext,
   pdfPageKind,
   pdfPageTextForAi,
@@ -799,6 +806,9 @@ class SipBookController {
       textAlign: "left",
       columns: "1",
       readMode: "paginated",
+      clickTurnPage: true,
+      wheelTurnPage: true,
+      pageWidth: "standard",
       compactEpubSpacers: true,
       eink: false,
       showImages: true,
@@ -807,6 +817,9 @@ class SipBookController {
     this.vocabWords = [];
     this.bilingualEnabled = false;
     this.lastDblClickAt = 0;
+    this.lastAnnotationClickAt = 0;
+    this.wheelState = createWheelPageTurnState();
+    this.hostPointerDown = null;
     this.foliateView = null;
     this.foliateTextBook = null;
     this.foliateResizeObserver = null;
@@ -853,6 +866,7 @@ class SipBookController {
     this.mediaOverlayAvailable = false;
     this.mediaOverlayPlaying = false;
     this.mediaOverlayRate = 1.0;
+    this.bindHostEvents();
   }
 
   destroyCurrent() {
@@ -1104,6 +1118,7 @@ class SipBookController {
       const { value, range } = e.detail || {};
       const hit = this.highlights.find((h) => h.locationCfi === value);
       if (hit) {
+        this.lastAnnotationClickAt = Date.now();
         const rect = this.rangeToHostRect(range);
         postToHost("highlightClick", { id: hit.id, rect });
       }
@@ -1224,7 +1239,13 @@ class SipBookController {
     const width = host.clientWidth || window.innerWidth || 900;
     const cols = this.appearance.columns === "2" && width > 740 ? 2 : 1;
     const flow = this.appearance.readMode === "scroll" ? "scrolled" : "paginated";
-    const maxInline = Math.max(320, Math.min(760, Math.floor((width - 48) / cols)));
+    const maxInline = Math.max(
+      320,
+      Math.min(
+        resolvePageWidthLimit("foliate", this.appearance.pageWidth),
+        Math.floor((width - 48) / cols)
+      )
+    );
     try {
       // 分页器对重复写入同一属性也会重新排版。
       const renderer = view.renderer;
@@ -1319,6 +1340,17 @@ class SipBookController {
       });
     };
 
+    let sectionDown = null;
+    doc.addEventListener("mousedown", (e) => {
+      const sel = doc.getSelection();
+      sectionDown = {
+        x: e.clientX,
+        y: e.clientY,
+        button: e.button,
+        hadSel: Boolean((sel && !sel.isCollapsed && sel.toString().trim()) || this.activeSelection),
+      };
+    });
+
     doc.addEventListener("dblclick", () => {
       this.lastDblClickAt = Date.now();
     });
@@ -1358,6 +1390,8 @@ class SipBookController {
         postToHost("vocabClick", { word, sentence, cfi, page: index + 1, rect });
         return;
       }
+      const down = sectionDown;
+      sectionDown = null;
       const sel = doc.getSelection();
       if (sel && !sel.isCollapsed && sel.toString().trim()) return;
       const imgEl = e.target?.closest?.("img");
@@ -1367,15 +1401,23 @@ class SipBookController {
         openBookLightbox(imgEl.currentSrc || imgEl.src);
         return;
       }
-      if (e.target?.closest?.("a,button,input")) return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.detail > 1 || Date.now() - this.lastDblClickAt < 380) return;
+      if (down && (down.button !== 0 || down.hadSel || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return;
+      if (isInteractiveClickTarget(e.target)) return;
+      if (document.getElementById("sip-lightbox")) return;
       const win = doc.defaultView;
       const frame = win?.frameElement;
       const fRect = frame ? frame.getBoundingClientRect() : { left: 0 };
       const x = fRect.left + e.clientX;
-      const ratio = x / Math.max(1, window.innerWidth);
-      if (ratio > 0.25 && ratio < 0.75) {
-        postToHost("tapZone", { zone: "center" });
-      }
+      const zone = resolveTapZone({ clientX: x, viewportWidth: window.innerWidth });
+      setTimeout(() => {
+        if (Date.now() - this.lastAnnotationClickAt < 120) return;
+        if (document.getElementById("sip-lightbox")) return;
+        const curSel = doc.getSelection();
+        if (curSel && !curSel.isCollapsed && curSel.toString().trim()) return;
+        postToHost("tapZone", { zone });
+      }, 0);
     });
 
     doc.addEventListener("mousemove", (e) => {
@@ -1416,29 +1458,156 @@ class SipBookController {
     });
 
     doc.addEventListener("wheel", (e) => {
-      if (this.appearance.readMode !== "scroll" || Math.abs(e.deltaY) < 18) return;
-      const scroller = doc.scrollingElement || doc.documentElement;
-      if (!scroller) return;
-      const maxY = Math.max(0, scroller.scrollHeight - (doc.defaultView?.innerHeight || window.innerHeight));
-      const atBottom = scroller.scrollTop >= maxY - 6;
-      const atTop = scroller.scrollTop <= 6;
-      if (!((atBottom && e.deltaY > 0) || (atTop && e.deltaY < 0))) return;
-      const dir = e.deltaY > 0 ? 1 : -1;
-      if (this.boundaryArmedDir === dir || Math.abs(e.deltaY) > 120) {
-        this.boundaryArmedDir = 0;
+      if (this.appearance.readMode === "scroll") {
+        if (Math.abs(e.deltaY) < 18) return;
+        const scroller = doc.scrollingElement || doc.documentElement;
+        if (!scroller) return;
+        const maxY = Math.max(0, scroller.scrollHeight - (doc.defaultView?.innerHeight || window.innerHeight));
+        const atBottom = scroller.scrollTop >= maxY - 6;
+        const atTop = scroller.scrollTop <= 6;
+        if (!((atBottom && e.deltaY > 0) || (atTop && e.deltaY < 0))) return;
+        const dir = e.deltaY > 0 ? 1 : -1;
+        if (this.boundaryArmedDir === dir || Math.abs(e.deltaY) > 120) {
+          this.boundaryArmedDir = 0;
+          clearTimeout(this.boundaryArmTimer);
+          void this.navigate({ action: dir > 0 ? "next" : "prev" });
+          return;
+        }
+        this.boundaryArmedDir = dir;
         clearTimeout(this.boundaryArmTimer);
-        void this.navigate({ action: dir > 0 ? "next" : "prev" });
+        this.boundaryArmTimer = setTimeout(() => { this.boundaryArmedDir = 0; }, 2500);
+        showBoundaryHint(dir > 0 ? "已到本章末尾 · 再向下滚动进入下一章" : "已到本章开头 · 再向上滚动返回上一章");
         return;
       }
-      this.boundaryArmedDir = dir;
-      clearTimeout(this.boundaryArmTimer);
-      this.boundaryArmTimer = setTimeout(() => { this.boundaryArmedDir = 0; }, 2500);
-      showBoundaryHint(dir > 0 ? "已到本章末尾 · 再向下滚动进入下一章" : "已到本章开头 · 再向上滚动返回上一章");
-    }, { passive: true });
+      if (this.appearance.wheelTurnPage === false) return;
+      if (e.ctrlKey || e.metaKey || document.getElementById("sip-lightbox")) return;
+      if (canElementScrollVertically(e.target, e.deltaY, doc.body, false)) return;
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
+      const action = this.wheelState.consume({
+        deltaX: e.deltaX,
+        deltaY: e.deltaY,
+        deltaMode: e.deltaMode,
+        now: Date.now(),
+      });
+      if (action) void this.navigate({ action });
+    }, { passive: false });
 
     doc.addEventListener("keydown", (e) => {
       this.handleKeydown(e, doc);
     });
+  }
+
+  bindHostEvents() {
+    const foliateHost = document.getElementById("sip-foliate-host");
+    if (foliateHost && !foliateHost.dataset.sipBound) {
+      foliateHost.dataset.sipBound = "1";
+      foliateHost.addEventListener("mousedown", (e) => {
+        this.hostPointerDown = {
+          host: "foliate",
+          x: e.clientX,
+          y: e.clientY,
+          button: e.button,
+          hadSel: Boolean(this.activeSelection),
+        };
+      });
+      foliateHost.addEventListener("click", (e) => {
+        const down = this.hostPointerDown?.host === "foliate" ? this.hostPointerDown : null;
+        this.hostPointerDown = null;
+        if (this.mode !== "foliate" || document.getElementById("sip-lightbox")) return;
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.detail > 1) return;
+        if (Date.now() - this.lastDblClickAt < 380) return;
+        if (down && (down.button !== 0 || down.hadSel || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return;
+        if (isInteractiveClickTarget(e.target)) return;
+        let contentRect = null;
+        try {
+          const activeDoc = this.foliateView?.renderer?.getContents?.()?.[0]?.doc;
+          const frame = activeDoc?.defaultView?.frameElement;
+          if (frame) contentRect = frame.getBoundingClientRect();
+        } catch {}
+        const zone = resolveTapZone({
+          clientX: e.clientX,
+          viewportWidth: window.innerWidth,
+          contentRect,
+        });
+        setTimeout(() => {
+          if (Date.now() - this.lastAnnotationClickAt < 120) return;
+          if (document.getElementById("sip-lightbox")) return;
+          postToHost("tapZone", { zone });
+        }, 0);
+      });
+      foliateHost.addEventListener("wheel", (e) => {
+        if (this.mode !== "foliate" || this.appearance.readMode === "scroll") return;
+        if (this.appearance.wheelTurnPage === false) return;
+        if (e.ctrlKey || e.metaKey || document.getElementById("sip-lightbox")) return;
+        if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
+        const action = this.wheelState.consume({
+          deltaX: e.deltaX,
+          deltaY: e.deltaY,
+          deltaMode: e.deltaMode,
+          now: Date.now(),
+        });
+        if (action) void this.navigate({ action });
+      }, { passive: false });
+    }
+
+    const pdfHost = document.getElementById("sip-pdf-host");
+    if (pdfHost && !pdfHost.dataset.sipBound) {
+      pdfHost.dataset.sipBound = "1";
+      pdfHost.addEventListener("mousedown", (e) => {
+        const sel = window.getSelection();
+        this.hostPointerDown = {
+          host: "pdf",
+          x: e.clientX,
+          y: e.clientY,
+          button: e.button,
+          hadSel: Boolean((sel && !sel.isCollapsed && sel.toString().trim()) || this.activeSelection),
+        };
+      });
+      pdfHost.addEventListener("click", (e) => {
+        const down = this.hostPointerDown?.host === "pdf" ? this.hostPointerDown : null;
+        this.hostPointerDown = null;
+        if (this.mode !== "pdf") return;
+        if (this.pdfFourView && this.pdfFourView.viewMode !== "original") return;
+        if (this.pdfMarkup && this.pdfMarkup.toolMode !== "select") return;
+        if (document.getElementById("sip-pdf-lightbox")) return;
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.detail > 1) return;
+        if (Date.now() - this.lastDblClickAt < 380) return;
+        if (down && (down.button !== 0 || down.hadSel || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5)) return;
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && sel.toString().trim()) return;
+        if (isInteractiveClickTarget(e.target)) return;
+        const inPage = Boolean(e.target?.closest?.(".sip-pdf-page-shell"));
+        const spread = !inPage ? pdfHost.querySelector(".sip-pdf-spread") : null;
+        const contentRect = spread ? spread.getBoundingClientRect() : null;
+        const zone = resolveTapZone({
+          clientX: e.clientX,
+          viewportWidth: window.innerWidth,
+          contentRect,
+        });
+        setTimeout(() => {
+          if (Date.now() - this.lastAnnotationClickAt < 120) return;
+          if (document.getElementById("sip-pdf-lightbox")) return;
+          const curSel = window.getSelection();
+          if (curSel && !curSel.isCollapsed && curSel.toString().trim()) return;
+          postToHost("tapZone", { zone });
+        }, 0);
+      });
+      pdfHost.addEventListener("wheel", (e) => {
+        if (this.mode !== "pdf" || this.appearance.readMode === "scroll") return;
+        if (this.appearance.wheelTurnPage === false) return;
+        if (this.pdfFourView && this.pdfFourView.viewMode !== "original") return;
+        if (e.ctrlKey || e.metaKey || document.getElementById("sip-pdf-lightbox")) return;
+        if (canElementScrollVertically(pdfHost, e.deltaY, pdfHost, true)) return;
+        if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) e.preventDefault();
+        const action = this.wheelState.consume({
+          deltaX: e.deltaX,
+          deltaY: e.deltaY,
+          deltaMode: e.deltaMode,
+          now: Date.now(),
+        });
+        if (action) void this.navigate({ action });
+      }, { passive: false });
+    }
   }
 
   isRtlBook() {
@@ -1709,7 +1878,7 @@ class SipBookController {
     const host = document.getElementById("sip-pdf-host");
     const availW = Math.max(320, (host?.clientWidth || window.innerWidth || 900) - 48);
     const cols = this.appearance.readMode !== "scroll" && this.appearance.columns === "2" && availW > 860 ? 2 : 1;
-    const slotW = cols === 2 ? Math.floor((availW - 24) / 2) : Math.min(availW, 920);
+    const slotW = cols === 2 ? Math.floor((availW - 24) / 2) : Math.min(availW, resolvePageWidthLimit("pdf", this.appearance.pageWidth));
     return { slotW, cols };
   }
 
@@ -2941,6 +3110,7 @@ class SipBookController {
   async setAppearance(next) {
     const prevMode = this.appearance.readMode;
     const prevCols = this.appearance.columns;
+    const prevPageWidth = this.appearance.pageWidth;
     const prevBg = this.appearance.bg;
     const prevText = this.appearance.text;
     this.appearance = { ...this.appearance, ...next };
@@ -2954,7 +3124,10 @@ class SipBookController {
         if (item.doc) this.injectSectionStyle(item.doc);
       }
     } else if (this.mode === "pdf") {
-      const layoutChanged = prevMode !== this.appearance.readMode || prevCols !== this.appearance.columns;
+      const layoutChanged =
+        prevMode !== this.appearance.readMode ||
+        prevCols !== this.appearance.columns ||
+        prevPageWidth !== this.appearance.pageWidth;
       const colorChanged = prevBg !== this.appearance.bg || prevText !== this.appearance.text;
       if (layoutChanged) {
         await this.renderPdfLayout({ reuseShells: false });

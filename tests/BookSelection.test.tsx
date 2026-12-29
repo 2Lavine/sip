@@ -366,3 +366,71 @@ test("原生空格不打断选文，取消后不补翻，下一次按下才翻�
   await app.waitUntil(() => !!app.storage()["fixture.jump"]);
   expect(JSON.parse(app.storage()["fixture.jump"]).action).toBe("next");
 });
+
+test("电子书左右点击翻页：默认分页生效、弹层或滚动模式屏蔽、Aa 更多选项渐进展示", async () => {
+  using app = await launch();
+  await canvasMessage(app, "ready", {});
+  await canvasMessage(app, "bookLoaded", { bookId: "epub", toc: [] });
+
+  // 默认 paginated 且 clickTurnPage !== false：左右点击直接翻页
+  await canvasMessage(app, "tapZone", { zone: "right" });
+  await app.waitUntil(() => app.storage()["fixture.jump"]?.includes('"action":"right"'));
+  expect(JSON.parse(app.storage()["fixture.jump"])).toEqual({ type: "navigate", action: "right" });
+
+  await canvasMessage(app, "tapZone", { zone: "left" });
+  await app.waitUntil(() => app.storage()["fixture.jump"]?.includes('"action":"left"'));
+  expect(JSON.parse(app.storage()["fixture.jump"])).toEqual({ type: "navigate", action: "left" });
+
+  // 有选文浮条时，左右 tapZone 不翻页
+  await select(app, "river", "drag");
+  await app.waitFor("id:book-color");
+  await canvasMessage(app, "tapZone", { zone: "right" });
+  await app.wait(60);
+  expect(JSON.parse(app.storage()["fixture.jump"])).toEqual({ type: "navigate", action: "left" });
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("id:book-color"));
+
+  // 打开 Aa 排版弹层：宽度与翻页手势默认折叠在「更多选项」中
+  await app.press("text:Aa");
+  await app.waitFor("id:book-aa-more-toggle");
+  expect(app.shows("id:book-width-narrow")).toBe(false);
+  expect(app.shows("id:book-toggle-click-turn")).toBe(false);
+  expect(app.shows("id:book-toggle-wheel-turn")).toBe(false);
+
+  // Aa 打开期间左右点击不翻页
+  await canvasMessage(app, "tapZone", { zone: "right" });
+  await app.wait(60);
+  expect(JSON.parse(app.storage()["fixture.jump"])).toEqual({ type: "navigate", action: "left" });
+
+  // 展开「更多选项」后切换宽度与翻页开关
+  await app.press("id:book-aa-more-toggle");
+  await app.waitFor("id:book-width-wide");
+  await app.waitFor("id:book-toggle-click-turn");
+  await app.waitFor("id:book-toggle-wheel-turn");
+
+  await app.press("id:book-width-wide");
+  await app.waitUntil(() => app.storage()["fixture.appearance"]?.includes('"pageWidth":"wide"'));
+
+  await app.press("id:book-toggle-click-turn");
+  await app.waitUntil(() => app.storage()["fixture.appearance"]?.includes('"clickTurnPage":false'));
+
+  await app.press("id:book-toggle-wheel-turn");
+  await app.waitUntil(() => app.storage()["fixture.appearance"]?.includes('"wheelTurnPage":false'));
+
+  // 关闭 Aa 后，clickTurnPage 为 false 时左右 tapZone 不再发翻页命令
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("id:book-aa-more-toggle"));
+  await canvasMessage(app, "tapZone", { zone: "right" });
+  await app.wait(60);
+  expect(JSON.parse(app.storage()["fixture.jump"])).toEqual({ type: "navigate", action: "left" });
+
+  // 切换到滚动模式：重新打开 Aa → 更多选项，点击/滚轮翻页开关隐藏
+  await app.press("text:Aa");
+  await app.waitFor("id:book-aa-more-toggle");
+  await app.press("text:滚动");
+  await app.waitUntil(() => app.storage()["fixture.appearance"]?.includes('"readMode":"scroll"'));
+  await app.press("id:book-aa-more-toggle");
+  await app.waitFor("id:book-width-wide");
+  expect(app.shows("id:book-toggle-click-turn")).toBe(false);
+  expect(app.shows("id:book-toggle-wheel-turn")).toBe(false);
+});

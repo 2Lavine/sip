@@ -59,6 +59,9 @@ export const DEFAULT_BOOK_APPEARANCE: BookAppearance = {
   watchFolder: "",
   watchAutoScrape: true,
   showReadingTimer: false,
+  clickTurnPage: true,
+  wheelTurnPage: true,
+  pageWidth: "standard",
   ttsSpotlight: false,
   highlightStyle: "marker",
 };

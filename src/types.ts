@@ -1878,6 +1878,9 @@ export interface BookAppearance {
   watchFolders?: string[];
   watchAutoScrape?: boolean;
   showReadingTimer?: boolean;
+  clickTurnPage?: boolean;
+  wheelTurnPage?: boolean;
+  pageWidth?: "narrow" | "standard" | "wide";
   ttsSpotlight?: boolean;
   highlightStyle?: "marker" | "underline" | "wavy";
 }
