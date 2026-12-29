@@ -38,6 +38,8 @@ pub struct VisitHistoryItem {
     pub chapter: String,
     pub completed: bool,
     pub is_bookmarked: bool,
+    #[serde(default)]
+    pub summary: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -95,7 +97,66 @@ pub fn ensure_schema(conn: &Connection) -> Result<()> {
             ON visit_history(kind, visited_at DESC);
         ",
     )?;
+    let _ = conn.execute(
+        "ALTER TABLE visit_history ADD COLUMN summary TEXT NOT NULL DEFAULT ''",
+        [],
+    );
     Ok(())
+}
+
+fn strip_html_plain(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(600));
+    let mut in_tag = false;
+    let mut prev_space = true;
+    for ch in raw.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                if !prev_space {
+                    out.push(' ');
+                    prev_space = true;
+                }
+            }
+            '>' => in_tag = false,
+            _ if in_tag => {}
+            c if c.is_whitespace() => {
+                if !prev_space {
+                    out.push(' ');
+                    prev_space = true;
+                }
+            }
+            c => {
+                out.push(c);
+                prev_space = false;
+                if out.chars().count() >= 320 {
+                    break;
+                }
+            }
+        }
+    }
+    out.replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn excerpt_from_article_fields(summary: &str, content_html: Option<&str>) -> String {
+    let s = strip_html_plain(summary);
+    if s.chars().count() >= 80 {
+        return s.chars().take(260).collect();
+    }
+    if let Some(html) = content_html {
+        let body = strip_html_plain(html);
+        if body.chars().count() > s.chars().count() {
+            return body.chars().take(260).collect();
+        }
+    }
+    s.chars().take(260).collect()
 }
 
 fn classify_episode_kind(video_id: Option<&str>, platform: Option<&str>, link: Option<&str>) -> &'static str {
@@ -530,6 +591,7 @@ pub fn record_article_visit(
         article.source_name.as_str()
     };
     let cover_url = article.image.as_deref().unwrap_or("");
+    let summary = excerpt_from_article_fields(&article.summary, article.content_html.as_deref());
     let visited_at = now_ms();
     let init_progress = progress_opt.unwrap_or(0.0).clamp(0.0, 1.0);
     let init_completed = completed_opt.unwrap_or(false) || init_progress >= 0.95;
@@ -537,8 +599,8 @@ pub fn record_article_visit(
     conn.execute(
         "INSERT INTO visit_history(
             item_key, kind, item_id, title, source_name, source_id, cover_url, link, origin,
-            visited_at, progress, position_sec, duration_sec, page, total_pages, chapter, completed
-         ) VALUES (?1,'article',?2,?3,?4,?5,?6,?7,?8,?9,?10,0.0,0.0,0,0,'',?11)
+            visited_at, progress, position_sec, duration_sec, page, total_pages, chapter, completed, summary
+         ) VALUES (?1,'article',?2,?3,?4,?5,?6,?7,?8,?9,?10,0.0,0.0,0,0,'',?11,?14)
          ON CONFLICT(item_key) DO UPDATE SET
             title = CASE WHEN excluded.title != '' THEN excluded.title ELSE visit_history.title END,
             source_name = CASE WHEN excluded.source_name != '' THEN excluded.source_name ELSE visit_history.source_name END,
@@ -552,7 +614,8 @@ pub fn record_article_visit(
                 WHEN ?13 IS NOT NULL THEN MAX(visit_history.completed, excluded.completed)
                 WHEN excluded.progress >= 0.95 THEN 1
                 ELSE visit_history.completed
-            END",
+            END,
+            summary = CASE WHEN length(excluded.summary) > length(visit_history.summary) THEN excluded.summary ELSE visit_history.summary END",
         params![
             key,
             article.id.trim(),
@@ -567,6 +630,7 @@ pub fn record_article_visit(
             i64::from(init_completed),
             progress_opt,
             completed_opt.map(i64::from),
+            summary,
         ],
     )?;
     let _ = prune_excess(conn);
@@ -906,18 +970,19 @@ fn load_matching_rows(conn: &Connection, query: &str) -> Result<Vec<VisitHistory
     let trimmed = query.trim();
     let sql = if trimmed.is_empty() {
         "SELECT item_key, kind, item_id, title, source_name, source_id, cover_url, link, origin,
-                visited_at, progress, position_sec, duration_sec, page, total_pages, chapter, completed
+                visited_at, progress, position_sec, duration_sec, page, total_pages, chapter, completed, summary
          FROM visit_history
          ORDER BY visited_at DESC, item_key ASC"
             .to_string()
     } else {
         "SELECT item_key, kind, item_id, title, source_name, source_id, cover_url, link, origin,
-                visited_at, progress, position_sec, duration_sec, page, total_pages, chapter, completed
+                visited_at, progress, position_sec, duration_sec, page, total_pages, chapter, completed, summary
          FROM visit_history
          WHERE lower(title) LIKE lower(?1)
             OR lower(source_name) LIKE lower(?1)
             OR lower(chapter) LIKE lower(?1)
             OR lower(link) LIKE lower(?1)
+            OR lower(summary) LIKE lower(?1)
          ORDER BY visited_at DESC, item_key ASC"
             .to_string()
     };
@@ -942,6 +1007,7 @@ fn load_matching_rows(conn: &Connection, query: &str) -> Result<Vec<VisitHistory
             chapter: r.get(15)?,
             completed: r.get::<_, i64>(16)? != 0,
             is_bookmarked: false,
+            summary: r.get(17)?,
         })
     };
     let rows = if trimmed.is_empty() {
@@ -1030,23 +1096,34 @@ pub fn list(state: &SipState, payload: &Value) -> Result<Value> {
         HashSet::new()
     };
 
-    let bookmarked_articles: HashSet<String> = {
+    let (bookmarked_articles, article_summaries): (HashSet<String>, HashMap<String, String>) = {
         let art_ids: Vec<String> = page_items
             .iter()
             .filter(|i| i.kind == "article")
             .map(|i| i.item_id.clone())
             .collect();
         if art_ids.is_empty() {
-            HashSet::new()
+            (HashSet::new(), HashMap::new())
         } else {
             let db = state.rss_db.lock();
             let mut set = HashSet::new();
+            let mut summaries = HashMap::new();
             for id in art_ids {
                 if db.article_is_bookmarked(&id).unwrap_or(false) {
-                    set.insert(id);
+                    set.insert(id.clone());
+                }
+                if let Ok(Some((sum, html))) = db.conn().query_row(
+                    "SELECT COALESCE(summary,''), content_html FROM articles WHERE id = ?1",
+                    params![&id],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+                ).optional() {
+                    let rich = excerpt_from_article_fields(&sum, html.as_deref());
+                    if !rich.is_empty() {
+                        summaries.insert(id, rich);
+                    }
                 }
             }
-            set
+            (set, summaries)
         }
     };
 
@@ -1084,6 +1161,13 @@ pub fn list(state: &SipState, payload: &Value) -> Result<Value> {
             }
             "article" => {
                 item.is_bookmarked = bookmarked_articles.contains(&item.item_id);
+                if item.summary.chars().count() < 80 {
+                    if let Some(rich) = article_summaries.get(&item.item_id) {
+                        if rich.chars().count() > item.summary.chars().count() {
+                            item.summary = rich.clone();
+                        }
+                    }
+                }
             }
             "podcast" | "video" => {
                 item.is_bookmarked = fav_episodes.contains(&item.item_id);

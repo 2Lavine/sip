@@ -51,6 +51,44 @@ export function groupHistoryByDate<T extends { visitedAt: number }>(
     .map((bucket) => ({ bucket, items: map[bucket] }));
 }
 
+const LEADING_NOISE = /[\s\p{P}\p{S}]+/gu;
+function normHead(s: string): string {
+  return s.replace(LEADING_NOISE, "").toLowerCase();
+}
+
+export function historyDisplayCopy(item: VisitHistoryItem): {
+  headline: string;
+  excerpt: string;
+  headlineLines: number;
+  excerptLines: number;
+} {
+  const cleanTitle = (item.title ?? "").replace(/\s+/g, " ").trim();
+  const rawSummary = (item.summary ?? "").replace(/\s+/g, " ").trim();
+  const cleanSummary = /^https?:\/\/\S+$/i.test(rawSummary) ? "" : rawSummary;
+
+  if (item.kind !== "article") {
+    return { headline: cleanTitle, excerpt: "", headlineLines: 2, excerptLines: 0 };
+  }
+  if (!cleanSummary) {
+    return { headline: cleanTitle, excerpt: "", headlineLines: 3, excerptLines: 0 };
+  }
+
+  const nt = normHead(cleanTitle);
+  const ns = normHead(cleanSummary);
+  if (cleanTitle.length <= 22) {
+    if (nt && ns.startsWith(nt) && ns.length > nt.length) {
+      return { headline: cleanSummary, excerpt: "", headlineLines: 3, excerptLines: 0 };
+    }
+    return { headline: cleanTitle, excerpt: cleanSummary, headlineLines: 2, excerptLines: 3 };
+  }
+
+  let excerpt = cleanSummary;
+  if (cleanSummary.startsWith(cleanTitle)) {
+    excerpt = cleanSummary.slice(cleanTitle.length).replace(/^[\s·•:：\-—|]+/, "").trim();
+  }
+  return { headline: cleanTitle, excerpt, headlineLines: 2, excerptLines: excerpt ? 2 : 0 };
+}
+
 export function historyProgressFraction(item: VisitHistoryItem): number {
   if (item.completed) return 1;
   if ((item.kind === "podcast" || item.kind === "video") && item.durationSec > 0 && item.positionSec > 0) {

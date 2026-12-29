@@ -9,6 +9,7 @@ import type { VisitHistoryItem } from "../src/types";
 import {
   classifyHistoryBucket,
   groupHistoryByDate,
+  historyDisplayCopy,
   historyProgressFraction,
   historyStatusParts,
 } from "../src/utils/historyGroups";
@@ -88,6 +89,36 @@ describe("historyGroups", () => {
       key: "bookPage",
       page: 42,
       totalPages: 210,
+    });
+  });
+
+  test("expands titleless and short-titled X posts cleanly", () => {
+    expect(
+      historyDisplayCopy(
+        makeItem({
+          title: "前提是",
+          summary: "前提是你要先做出真正好用的产品，不然分发只是放大噪音",
+        }),
+      ),
+    ).toEqual({
+      headline: "前提是你要先做出真正好用的产品，不然分发只是放大噪音",
+      excerpt: "",
+      headlineLines: 3,
+      excerptLines: 0,
+    });
+
+    expect(
+      historyDisplayCopy(
+        makeItem({
+          title: "这个说的很好",
+          summary: "长期主义不是熬时间，而是每天都做对复利最有利的那件事",
+        }),
+      ),
+    ).toEqual({
+      headline: "这个说的很好",
+      excerpt: "长期主义不是熬时间，而是每天都做对复利最有利的那件事",
+      headlineLines: 2,
+      excerptLines: 3,
     });
   });
 });

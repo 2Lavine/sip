@@ -2614,6 +2614,7 @@ export interface VisitHistoryItem {
   chapter: string;
   completed: boolean;
   isBookmarked: boolean;
+  summary?: string;
 }
 
 export interface VisitHistoryListResponse {

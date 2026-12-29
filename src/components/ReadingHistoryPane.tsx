@@ -34,6 +34,7 @@ import type { VisitHistoryItem } from "../types";
 import { formatRelativeTime } from "../utils/format";
 import {
   groupHistoryByDate,
+  historyDisplayCopy,
   historyProgressFraction,
   historyStatusParts,
   type HistoryDateBucket,
@@ -133,6 +134,9 @@ function HistoryThumb(props: { item: VisitHistoryItem }) {
 
   const isBook = props.item.kind === "book";
   const isMedia = props.item.kind === "podcast" || props.item.kind === "video";
+  if (!isBook && !isMedia && !hasImage()) {
+    return null;
+  }
   const w = isBook ? 34 : 42;
   const h = isBook ? 46 : 42;
 
@@ -196,6 +200,7 @@ function HistoryRow(props: { item: VisitHistoryItem }) {
   const active = () => selectedHistoryKey() === props.item.itemKey;
   const parts = () => historyStatusParts(props.item);
   const ratio = () => historyProgressFraction(props.item);
+  const copy = () => historyDisplayCopy(props.item);
   const statusText = () => formatStatusLabel(props.item);
   const sourceText = () => {
     const src = props.item.sourceName?.trim();
@@ -238,9 +243,14 @@ function HistoryRow(props: { item: VisitHistoryItem }) {
     >
       <HistoryThumb item={props.item} />
       <View class="flex-1 min-w-0 gap-1">
-        <Text class="text-[13.5px] leading-[18.5px] font-semibold text-foreground line-clamp-2">
-          {props.item.title}
+        <Text class={copy().headlineLines >= 3 ? "text-[13.5px] leading-[19px] font-semibold text-foreground line-clamp-3" : "text-[13.5px] leading-[18.5px] font-semibold text-foreground line-clamp-2"}>
+          {copy().headline}
         </Text>
+        <If when={Boolean(copy().excerpt)}>
+          <Text class={copy().excerptLines >= 3 ? "text-[12px] leading-[17px] text-muted-foreground line-clamp-3" : "text-[12px] leading-[17px] text-muted-foreground line-clamp-2"}>
+            {copy().excerpt}
+          </Text>
+        </If>
         <Text class="text-[11.5px] leading-[16px] text-muted-foreground line-clamp-1">
           {sourceText()}
         </Text>
