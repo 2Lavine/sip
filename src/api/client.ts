@@ -604,10 +604,11 @@ export const sipApi = {
     rpc<{ items: DiscoveryItem[]; total: number }>("/discovery/query", { collection, query, limit, offset }),
 
   // ── SubCast Video & Podcast Media Engine ──────────────────────────────────
-  searchMedia: (query: string, country?: string) =>
-    rpc<{ results: MediaSearchResult[]; warning?: string | null }>("/media/search", {
+  searchMedia: (query: string, country?: string, kind?: "all" | "podcast" | "youtube") =>
+    rpc<{ results: MediaSearchResult[]; warning?: string | null; translatedQuery?: string | null }>("/media/search", {
       query,
       country,
+      ...(kind ? { kind } : {}),
     }),
 
   previewMedia: (input: string, cachedOnly = false) =>
@@ -791,6 +792,7 @@ export const sipApi = {
         subscribed: boolean;
       }>;
       signedIn: boolean;
+      translatedQuery?: string | null;
     }>("/media/youtube/search", { query, mode, limit }),
   youtubeSubscriptions: () =>
     rpc<{

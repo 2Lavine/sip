@@ -57,6 +57,7 @@ mod book_webdav;
 pub mod cohere_worker;
 pub mod cohere;
 pub mod http_client;
+pub mod query_expand;
 mod image_gen;
 mod pdf_export;
 mod pdf_layout_model;

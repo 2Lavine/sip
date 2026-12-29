@@ -1453,9 +1453,10 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         "/media/search" => {
             let query = payload.get("query").and_then(Value::as_str).unwrap_or("");
             let country = payload.get("country").and_then(Value::as_str);
+            let kind = payload.get("kind").and_then(Value::as_str);
             state
                 .rt
-                .block_on(media::search_media(&state, query, country))?
+                .block_on(media::search_media(&state, query, country, kind))?
         }
         "/media/preview" => {
             let input = payload

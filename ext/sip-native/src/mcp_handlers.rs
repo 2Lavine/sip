@@ -888,7 +888,7 @@ pub fn handle_discover_web(state: &Arc<SipState>, args: &Value) -> Result<Value>
             }
         }),
         "podcast" => state.rt.block_on(async {
-            let res = crate::media::search_media(state, q, None).await?;
+            let res = crate::media::search_media(state, q, None, Some("podcast")).await?;
             Ok(json!({ "platform": "podcast", "results": res }))
         }),
         "ted" => state.rt.block_on(async {
@@ -1102,7 +1102,7 @@ pub fn handle_discover_web(state: &Arc<SipState>, args: &Value) -> Result<Value>
             let (social_res, media_res) = state.rt.block_on(async {
                 tokio::join!(
                     crate::social::search_people(state, q, None, Some(lim)),
-                    crate::media::search_media(state, q, None),
+                    crate::media::search_media(state, q, None, Some("all")),
                 )
             });
             Ok(json!({

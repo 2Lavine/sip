@@ -137,7 +137,7 @@ export function createCommandSearch() {
         const res = await sipApi.searchSocialPeople(q, "all", 36);
         if (seq === generation) socialResults.set(res.results ?? []);
       } else if (source === "podcast") {
-        const res = await sipApi.searchMedia(q);
+        const res = await sipApi.searchMedia(q, undefined, "podcast");
         if (seq !== generation) return;
         podcasts.set(res.results ?? []);
         if (res.warning && !res.results?.length) failed.update(list => [...list, source]);

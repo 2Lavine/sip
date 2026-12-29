@@ -45,11 +45,113 @@ fn norm_feed_key(url: &str) -> String {
         .to_string()
 }
 
-pub async fn search_media(state: &SipState, query: &str, country: Option<&str>) -> Result<Value> {
+const APPLE_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+const APPLE_CACHE_MAX: usize = 32;
+
+struct CachedAppleSearch {
+    key: (String, String),
+    at: std::time::Instant,
+    results: Vec<subcast_core::feeds::SearchResult>,
+}
+
+static APPLE_SEARCH_CACHE: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::VecDeque<CachedAppleSearch>>> =
+    once_cell::sync::Lazy::new(|| parking_lot::Mutex::new(std::collections::VecDeque::new()));
+
+async fn cached_apple_podcasts(q: &str, cc: &str) -> Result<Vec<subcast_core::feeds::SearchResult>> {
+    let key = (
+        cc.trim().to_ascii_lowercase(),
+        q.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase(),
+    );
+    {
+        let mut cache = APPLE_SEARCH_CACHE.lock();
+        cache.retain(|e| e.at.elapsed() < APPLE_CACHE_TTL);
+        if let Some(hit) = cache.iter().find(|e| e.key == key) {
+            return Ok(hit.results.clone());
+        }
+    }
+    let list = feeds::search_apple_podcasts(q, cc).await?;
+    if !list.is_empty() {
+        let mut cache = APPLE_SEARCH_CACHE.lock();
+        cache.retain(|e| e.at.elapsed() < APPLE_CACHE_TTL && e.key != key);
+        cache.push_front(CachedAppleSearch {
+            key,
+            at: std::time::Instant::now(),
+            results: list.clone(),
+        });
+        cache.truncate(APPLE_CACHE_MAX);
+    }
+    Ok(list)
+}
+
+fn canonical_media_key(url: &str) -> String {
+    let u = url.trim();
+    if let Some(idx) = u.find("channel_id=") {
+        let cid: String = u[idx + 11..]
+            .chars()
+            .take_while(|c| *c != '&' && *c != '#')
+            .collect();
+        if cid.starts_with("UC") && cid.len() == 24 {
+            return format!("yt:{cid}");
+        }
+    }
+    if let Some(idx) = u.find("playlist_id=UULF") {
+        let tail: String = u[idx + 16..]
+            .chars()
+            .take_while(|c| *c != '&' && *c != '#')
+            .collect();
+        if tail.len() == 22 {
+            return format!("yt:UC{tail}");
+        }
+    }
+    if let Some(idx) = u.find("playlist_id=UU") {
+        let tail: String = u[idx + 14..]
+            .chars()
+            .take_while(|c| *c != '&' && *c != '#')
+            .collect();
+        if tail.len() == 22 {
+            return format!("yt:UC{tail}");
+        }
+    }
+    norm_feed_key(u)
+}
+
+fn score_podcast_match(query: &str, title: &str, author: &str) -> u8 {
+    let norm_q = feeds::normalize_show_title(query);
+    let norm_t = feeds::normalize_show_title(title);
+    let norm_a = author.trim().to_lowercase();
+    if !norm_q.is_empty() && norm_t == norm_q {
+        return 0;
+    }
+    if !norm_q.is_empty() && norm_t.starts_with(&norm_q) {
+        return 1;
+    }
+    let tokens: Vec<&str> = norm_q.split_whitespace().collect();
+    if !tokens.is_empty() && tokens.iter().all(|t| norm_t.contains(t)) {
+        return 2;
+    }
+    let hay = format!("{norm_t} {norm_a}");
+    if !tokens.is_empty() && tokens.iter().all(|t| hay.contains(t)) {
+        return 3;
+    }
+    4
+}
+
+pub async fn search_media(
+    state: &SipState,
+    query: &str,
+    country: Option<&str>,
+    kind: Option<&str>,
+) -> Result<Value> {
     let q = query.trim();
     if q.is_empty() {
         return Ok(json!({ "results": [], "warning": null }));
     }
+    let mode = kind
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| "all".to_string());
+    let want_podcast = mode != "youtube";
+    let want_youtube = mode != "podcast";
+
     let cc = match country.map(str::trim).filter(|s| !s.is_empty()) {
         Some(c) => c,
         None => {
@@ -61,15 +163,78 @@ pub async fn search_media(state: &SipState, query: &str, country: Option<&str>) 
         }
     };
 
-    // 1. Live SubCast search (YouTube channels + Apple Podcasts)
-    let mut warning: Option<String> = None;
-    let live = match feeds::search_podcasts(q, cc).await {
-        Ok(list) => list,
-        Err(e) => {
-            warning = Some(format!("在线搜索受限，已展示精选匹配（{e}）"));
-            Vec::new()
+    // 1. Cross-language zh->en expansion + multi-track live search
+    let translated_query = if crate::query_expand::has_cjk(q) {
+        crate::query_expand::expand_zh_to_en(q).await
+    } else {
+        None
+    };
+
+    let mut warnings: Vec<String> = Vec::new();
+    let mut live_podcasts: Vec<subcast_core::feeds::SearchResult> = Vec::new();
+    let mut live_yt: Vec<Value> = Vec::new();
+    let mut any_live_ok = false;
+
+    let fetch_pods = async {
+        if let Some(ref en) = translated_query {
+            let (zh_res, en_res) = tokio::join!(
+                cached_apple_podcasts(q, cc),
+                cached_apple_podcasts(en, "US"),
+            );
+            match (zh_res, en_res) {
+                (Ok(mut z), Ok(e)) => {
+                    z.extend(e);
+                    Ok(z)
+                }
+                (Ok(z), Err(_)) => Ok(z),
+                (Err(_), Ok(e)) => Ok(e),
+                (Err(e), Err(_)) => Err(e),
+            }
+        } else {
+            cached_apple_podcasts(q, cc).await
         }
     };
+
+    if want_podcast && want_youtube {
+        let (pod_res, yt_res) = tokio::join!(
+            fetch_pods,
+            crate::youtube::search(state, q, "channel", 8),
+        );
+        match pod_res {
+            Ok(list) => {
+                any_live_ok = true;
+                live_podcasts = list;
+            }
+            Err(e) => warnings.push(format!("播客搜索受限（{e}）")),
+        }
+        match yt_res {
+            Ok(val) => {
+                any_live_ok = true;
+                if let Some(arr) = val["results"].as_array() {
+                    live_yt = arr.clone();
+                }
+            }
+            Err(e) => warnings.push(format!("YouTube 搜索受限（{e}）")),
+        }
+    } else if want_podcast {
+        match fetch_pods.await {
+            Ok(list) => {
+                any_live_ok = true;
+                live_podcasts = list;
+            }
+            Err(e) => warnings.push(format!("播客搜索受限（{e}）")),
+        }
+    } else {
+        match crate::youtube::search(state, q, "channel", 24).await {
+            Ok(val) => {
+                any_live_ok = true;
+                if let Some(arr) = val["results"].as_array() {
+                    live_yt = arr.clone();
+                }
+            }
+            Err(e) => warnings.push(format!("YouTube 搜索受限（{e}）")),
+        }
+    }
 
     // 2. Curated SubCast picks fuzzy match (instant, rich Chinese titles & intros)
     let q_low = q.to_lowercase();
@@ -77,6 +242,12 @@ pub async fn search_media(state: &SipState, query: &str, country: Option<&str>) 
     let curated_hits: Vec<picks::Pick> = picks::all()
         .into_iter()
         .filter(|p| {
+            if !want_podcast && !p.video {
+                return false;
+            }
+            if !want_youtube && p.video {
+                return false;
+            }
             let hay = format!(
                 "{} {} {} {} {} {}",
                 p.title,
@@ -95,17 +266,24 @@ pub async fn search_media(state: &SipState, query: &str, country: Option<&str>) 
         db::list_shows(&state.subcast.db.lock())
             .unwrap_or_default()
             .into_iter()
-            .map(|s| norm_feed_key(&s.feed_url))
+            .map(|s| canonical_media_key(&s.feed_url))
             .collect();
 
     let mut results: Vec<Value> = Vec::new();
-    let mut seen_urls: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut seen_keys: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut seen_pod_titles: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-    // Put curated hits first so popular shows (Lex Fridman, Dwarkesh, 张小珺, Next Token, etc.) feel instant & authoritative
+    // Put curated hits first so popular shows feel instant & authoritative
     for p in curated_hits {
-        let key = norm_feed_key(&p.input);
-        if !seen_urls.insert(key.clone()) {
+        let key = canonical_media_key(&p.input);
+        if !seen_keys.insert(key.clone()) {
             continue;
+        }
+        if !p.video {
+            let nt = feeds::normalize_show_title(&p.title);
+            if !nt.is_empty() {
+                seen_pod_titles.insert(nt);
+            }
         }
         let display_title = if !p.zh.is_empty() && p.zh != p.title {
             format!("{} · {}", p.zh, p.title)
@@ -129,13 +307,51 @@ pub async fn search_media(state: &SipState, query: &str, country: Option<&str>) 
         }));
     }
 
-    for r in live {
-        let key = norm_feed_key(&r.feed_url);
-        if !seen_urls.insert(key.clone()) {
+    // Add upgraded YouTube channels
+    for y in live_yt {
+        let feed_url = y["feedUrl"].as_str().unwrap_or("");
+        if feed_url.is_empty() {
             continue;
         }
-        let is_video = r.source.as_deref() == Some("youtube")
-            || r.feed_url.contains("youtube.com/");
+        let key = canonical_media_key(feed_url);
+        if !seen_keys.insert(key.clone()) {
+            continue;
+        }
+        results.push(json!({
+            "title": y["title"].as_str().unwrap_or(""),
+            "origTitle": y["title"].as_str().unwrap_or(""),
+            "author": y["author"].as_str().unwrap_or("YouTube"),
+            "intro": y["intro"].as_str().unwrap_or(""),
+            "cover": y["cover"].clone(),
+            "feedUrl": feed_url,
+            "genre": "YouTube 频道",
+            "episodes": Value::Null,
+            "source": "youtube",
+            "isVideo": true,
+            "hasDeep": false,
+            "curated": false,
+            "subscribed": subscribed_keys.contains(&key) || y["subscribed"].as_bool().unwrap_or(false),
+        }));
+    }
+
+    // Relevance-rank dual-storefront Apple Podcasts across original & translated queries
+    let en_ref = translated_query.as_deref();
+    live_podcasts.sort_by_key(|r| {
+        let s_zh = score_podcast_match(q, &r.title, &r.author);
+        match en_ref {
+            Some(en) => s_zh.min(score_podcast_match(en, &r.title, &r.author)),
+            None => s_zh,
+        }
+    });
+    for r in live_podcasts {
+        let key = canonical_media_key(&r.feed_url);
+        if !seen_keys.insert(key.clone()) {
+            continue;
+        }
+        let nt = feeds::normalize_show_title(&r.title);
+        if !nt.is_empty() && !seen_pod_titles.insert(nt) {
+            continue;
+        }
         results.push(json!({
             "title": r.title,
             "origTitle": r.title,
@@ -145,18 +361,25 @@ pub async fn search_media(state: &SipState, query: &str, country: Option<&str>) 
             "feedUrl": r.feed_url,
             "genre": r.genre,
             "episodes": r.episodes,
-            "source": if is_video { "youtube" } else { "podcast" },
-            "isVideo": is_video,
+            "source": "podcast",
+            "isVideo": false,
             "hasDeep": false,
             "curated": false,
             "subscribed": subscribed_keys.contains(&key),
         }));
     }
 
-    results.truncate(24);
+    let warning = if !any_live_ok && !warnings.is_empty() {
+        Some(format!("在线搜索受限，已展示精选匹配（{}）", warnings.join("；")))
+    } else {
+        None
+    };
+
+    results.truncate(30);
     Ok(json!({
         "results": results,
         "warning": warning,
+        "translatedQuery": translated_query,
     }))
 }
 

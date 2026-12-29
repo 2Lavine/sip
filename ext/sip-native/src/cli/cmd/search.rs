@@ -382,7 +382,7 @@ pub async fn query_single_platform(
                 (hits, None)
             }
             "podcast" => {
-                let val = media::search_media(&state, &query, None).await.unwrap_or(Value::Null);
+                let val = media::search_media(&state, &query, None, None).await.unwrap_or(Value::Null);
                 let hits = val["results"]
                     .as_array()
                     .cloned()

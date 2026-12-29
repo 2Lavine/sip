@@ -228,6 +228,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
   const blogFailed = signal(false);
   const mediaSearchResults = signal<MediaSearchResult[]>(saved?.media ?? []);
   const mediaSearchWarning = signal<string | null>(saved?.mediaWarning ?? null);
+  const mediaTranslatedQuery = signal<string | null>(null);
   const rssSearchResults = signal<DiscoveryItem[]>(saved?.rss ?? []);
   const socialSearchResults = signal<SocialSearchPerson[]>(saved?.people ?? []);
   const contentSearchResults = signal<SocialContentItem[]>(saved?.content ?? []);
@@ -482,6 +483,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
     contentSearchResults.set([]);
     contentSearchNotice.set(null);
     mediaSearchWarning.set(null);
+    mediaTranslatedQuery.set(null);
     searchFailure.set("");
     searching.set(false);
     contentSearchLoading.set(false);
@@ -598,7 +600,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
             });
 
         const pMedia = Promise.all([
-          sipApi.searchMedia(q).catch(failed("音视频暂时无法加载", { results: [] as MediaSearchResult[], warning: null })),
+          sipApi.searchMedia(q, undefined, "all").catch(failed("音视频暂时无法加载", { results: [] as MediaSearchResult[], warning: null, translatedQuery: null })),
           sipApi.bilibiliSearch(q, "channel", 4).catch(failed("B 站频道暂时无法加载", { results: [], signedIn: false })),
           sipApi.tedSearch(q, 4).catch(failed("TED 演讲暂时无法加载", { results: [] })),
         ]).then(([mRes, biliRes, tedRes]) => {
@@ -635,12 +637,25 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
           }));
           mediaSearchResults.set([...biliRows, ...tedRows, ...mRes.results]);
           mediaSearchWarning.set(mRes.warning ?? null);
+          mediaTranslatedQuery.set(mRes.translatedQuery ?? null);
         });
 
         await Promise.all([pDiscovery, pSocial, pMedia]);
+      } else if (scope === "podcast") {
+        const mRes = await sipApi
+          .searchMedia(q, undefined, "podcast")
+          .catch(failed("播客节目暂时无法加载", { results: [] as MediaSearchResult[], warning: null, translatedQuery: null }));
+        if (seq !== searchSeq) return;
+        mediaSearchResults.set(mRes.results ?? []);
+        mediaSearchWarning.set(mRes.warning ?? null);
+        mediaTranslatedQuery.set(mRes.translatedQuery ?? null);
+        rssSearchResults.set([]);
+        socialSearchResults.set([]);
+        contentSearchResults.set([]);
+        contentSearchNotice.set(null);
       } else if (scope === "youtube") {
         const [ytRes, contentRes] = await Promise.all([
-          sipApi.youtubeSearch(q, "channel", 16).catch(failed("YouTube 频道暂时无法加载", { results: [], signedIn: false })),
+          sipApi.youtubeSearch(q, "channel", 24).catch(failed("YouTube 频道暂时无法加载", { results: [], signedIn: false, translatedQuery: null })),
           searchContent(16),
         ]);
         if (seq !== searchSeq) return;
@@ -660,6 +675,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
           subscribed: y.subscribed,
         }));
         mediaSearchResults.set(ytRows);
+        mediaTranslatedQuery.set(ytRes.translatedQuery ?? null);
         rssSearchResults.set([]);
         socialSearchResults.set([]);
         contentSearchResults.set(contentRes.items);
@@ -1600,24 +1616,37 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                         <If
                           when={
                             searchScope() === "all" ||
+                            searchScope() === "podcast" ||
                             searchScope() === "youtube" ||
                             searchScope() === "bilibili" ||
                             searchScope() === "ted"
                           }
                         >
                           <View class="flex-col gap-2.5">
-                            <View class="flex-row items-center justify-between">
-                              <Text class="text-[14px] font-semibold text-foreground">
-                                {searching()
-                                  ? `正在搜索「${trimmedQuery()}」…`
-                                  : searchScope() === "bilibili"
-                                    ? `B 站 UP 主（${mediaSearchResults().length}）`
-                                    : searchScope() === "youtube"
-                                      ? `YouTube 频道（${mediaSearchResults().length}）`
-                                      : searchScope() === "ted"
-                                        ? `TED 演讲（${mediaSearchResults().length}）`
-                                        : `视频与播客（${mediaSearchResults().length}）`}
-                              </Text>
+                            <View class="flex-row items-center justify-between gap-2">
+                              <View class="flex-row items-center gap-2 min-w-0">
+                                <Text class="text-[14px] font-semibold text-foreground">
+                                  {searching()
+                                    ? `正在搜索「${trimmedQuery()}」…`
+                                    : searchScope() === "podcast"
+                                      ? `播客节目（${mediaSearchResults().length}）`
+                                      : searchScope() === "bilibili"
+                                        ? `B 站 UP 主（${mediaSearchResults().length}）`
+                                        : searchScope() === "youtube"
+                                          ? `YouTube 频道（${mediaSearchResults().length}）`
+                                          : searchScope() === "ted"
+                                            ? `TED 演讲（${mediaSearchResults().length}）`
+                                            : `视频与播客（${mediaSearchResults().length}）`}
+                                </Text>
+                                <If when={!searching() && Boolean(mediaTranslatedQuery())}>
+                                  <Text
+                                    testID="discover-media-translated"
+                                    class="text-[11.5px] text-muted-foreground rounded-md bg-muted/70 px-1.5 py-0.5 line-clamp-1"
+                                  >
+                                    {`含英文「${mediaTranslatedQuery()}」`}
+                                  </Text>
+                                </If>
+                              </View>
                               <If when={mediaSearchWarning()}>
                                 <Text class="text-[11.5px] text-rose-600 dark:text-rose-400">
                                   {mediaSearchWarning()}
@@ -1629,7 +1658,11 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                               else={
                                 <If when={!searching() && !searchFailure() && !mediaSearchWarning()}>
                                   <Text testID="discover-media-empty" class="text-[12.5px] text-muted-foreground py-2">
-                                    未找到匹配的播客或视频频道，可以换个关键词，或切换至「帖子 / 内容」检索单条视频。
+                                    {searchScope() === "podcast"
+                                      ? "未找到匹配的播客节目，试试节目原名或主播名。"
+                                      : searchScope() === "youtube"
+                                        ? "未找到匹配的 YouTube 频道，试试频道原名、@handle 或切换至「帖子 / 内容」检索视频。"
+                                        : "未找到匹配的播客或视频频道，可以换个关键词，或切换至「帖子 / 内容」检索单条视频。"}
                                   </Text>
                                 </If>
                               }

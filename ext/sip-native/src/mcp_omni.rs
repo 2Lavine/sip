@@ -858,7 +858,7 @@ async fn query_one_platform_normalized(
                 }
             }
             "podcast" => {
-                if let Ok(v) = crate::media::search_media(&state, &query, None).await {
+                if let Ok(v) = crate::media::search_media(&state, &query, None, Some("podcast")).await {
                     if let Some(arr) = v["results"].as_array() {
                         for it in arr.iter().filter(|it| it["isVideo"] != true).take(limit) {
                             hits.push(ResearchHit {
