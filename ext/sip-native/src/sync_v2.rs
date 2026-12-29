@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 书籍授权覆盖 book_lists。微信记录和关联仅存本机。depends on sip_sync_core, webdav_client::SyncTransport, book_webdav::{WebDavConfig, load_config, get_password, build_transport, mime_for_format, choose_local_book_path}, app_sync::{AppSyncReport, AppSyncScopes, SYNCED_SETTINGS_ALLOWLIST}, state::SipState, subcast_core::{db, vocab, model, ops}
+ * [INPUT]: RssDb 按书号读取划线。书籍授权覆盖 book_lists。微信记录和关联仅存本机。depends on sip_sync_core, webdav_client::SyncTransport, book_webdav::{WebDavConfig, load_config, get_password, build_transport, mime_for_format, choose_local_book_path}, app_sync::{AppSyncReport, AppSyncScopes, SYNCED_SETTINGS_ALLOWLIST}, state::SipState, subcast_core::{db, vocab, model, ops}
  * [OUTPUT]: 按用户授权交换设备副本。提供 reset_marks、SyncV2Report、run_sync_v2、download_book_streaming_nfc、 webdav_keys_preview, webdav_keys_save, webdav_keys_list, webdav_keys_restore
  * [POS]: Desktop adapter for the unified sip-sync-v2 multi-device protocol (per-device conflict-free directories + content-addressed blobs + lossless 2-level folders + dual-track transcripts + encrypted API key migration)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -10,7 +10,7 @@ use crate::book_webdav::{
     build_transport, choose_local_book_path, get_password, load_config, mime_for_format,
     WebDavConfig,
 };
-use crate::rss_db::{HighlightItem, PersonalFeed, RssArticle};
+use crate::rss_db::{HighlightItem, PersonalFeed, RssArticle, RssDb};
 use crate::state::SipState;
 use crate::webdav_client::SyncTransport;
 use anyhow::{anyhow, ensure, Result};
@@ -626,7 +626,7 @@ use books::sync_v2_books;
 mod subscriptions;
 use subscriptions::sync_v2_subscriptions;
 mod reading;
-use reading::{sync_v2_reading_state, highlight_item_to_synced, synced_to_highlight_item, sync_v2_highlights, sync_v2_vocab};
+use reading::{sync_v2_reading_state, highlight_item_to_synced, save_synced_highlight, sync_v2_highlights, sync_v2_vocab};
 mod content;
 use content::{sync_v2_transcripts, sync_v2_clips};
 mod settings;
