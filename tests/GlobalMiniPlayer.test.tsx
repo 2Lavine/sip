@@ -133,3 +133,50 @@ test("AI 回答朗读不弹出悬浮条，组件卸载立即停止播放", async
   await app.press("id:toggle-answer-btn");
   await app.waitFor("text:state:idle|owner:none|cb:none");
 });
+
+test("朗读切句不闪 loading，桌面字幕支持朗读/早报手动弹出与英文查词，睡眠定时收入更多菜单", async () => {
+  using app = await launch();
+  await app.waitFor("id:trigger-article-read");
+  await app.press("id:trigger-article-read");
+  await app.waitFor("id:read-mini-player");
+  await app.waitFor("text:朗读中 · 1 / 3");
+
+  // 手动打开朗读桌面字幕并切换至英文句查词
+  await app.press("id:read-desktop-subs");
+  await app.waitFor("id:desktop-current");
+  expect(app.accessibility("id:desktop-current")?.label).toBe("第一句朗读内容。");
+
+  await app.press("id:read-next");
+  await app.waitFor("text:朗读中 · 2 / 3");
+  expect(app.accessibility("id:desktop-current")?.label).toBe(
+    "Modern software engineering rewards calm interfaces."
+  );
+
+  await app.press("id:desktop-words-0 >> text:calm");
+  await app.waitFor("id:desktop-word-card");
+  await app.waitFor("text:adj. 平静的；v. 使镇静");
+  await app.press("id:desktop-word-close");
+  await app.waitUntil(() => !app.shows("id:desktop-word-card"));
+
+  // 关闭桌面字幕窗（先悬停显示控制条）
+  await app.hover("id:desktop-current");
+  await app.waitFor("id:desktop-subtitle-close");
+  await app.press("id:desktop-subtitle-close");
+  await app.waitUntil(() => app.window("desktop-subtitles").state() === null);
+
+  // 通过更多菜单设置睡眠定时，状态行出现倒计时徽章
+  await app.press("id:read-more");
+  await app.waitFor("id:read-sleep");
+  await app.press("id:read-sleep");
+  await app.waitFor("id:read-sleep-15");
+  await app.press("id:read-sleep-15");
+  await app.waitFor("id:read-sleep-badge");
+
+  // 切换到早报并手动打开早报桌面字幕，停止后自动关闭字幕窗
+  await app.press("id:trigger-briefing");
+  await app.waitFor("id:briefing-mini-player");
+  await app.press("id:briefing-desktop-subs");
+  await app.waitFor("id:desktop-current");
+  await app.press("id:briefing-mini-close");
+  await app.waitUntil(() => app.window("desktop-subtitles").state() === null);
+});

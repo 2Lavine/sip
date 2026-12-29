@@ -1,6 +1,6 @@
 /**
  * [INPUT]: MediaWorkspace 提供校准段落、试听时间和跳转。audioCues 配对双语句子。WordCard 提供 LookupSentence、openWordCard 与 PronounceButton。
- * [OUTPUT]: 未识别的音频区间显示转写状态。AudioSubtitles 与 DesktopSubtitles 按行共用字幕字体和英文字体设置。桌面字幕默认使用自适应深色半透明胶囊底板（支持切换透明无底），句间静音不关窗并显式持久化拖动位置（仅完全离屏时拉回），悬停带 350ms 移出宽限期并提供播放、倍速、字号 A-/A+、底板切换与调色控件。双端英文行均支持点词查词、发音与收藏（桌面端原地弹出迷你词卡并导出 desktopWordCardVisible）。主窗口随听字幕悬停微岛使用 Monitor 图标弹出，去除卡片顶部干扰 Tooltip，弹出后互斥显示收回提示条。
+ * [OUTPUT]: 未识别的音频区间显示转写状态。AudioSubtitles 与通用 DesktopSubtitleWindow（及播客包装 DesktopSubtitles）按行共用字幕字体和英文字体设置，通过 desktopSubtitleOwner 确保全局唯一悬浮字幕窗。导出 podcastDesktopCaption 供 GlobalMiniPlayer 播客模式复用。桌面字幕默认使用自适应深色半透明胶囊底板（支持切换透明无底），句间静音不关窗并显式持久化拖动位置（仅完全离屏时拉回），悬停带 350ms 移出宽限期并提供播放、倍速、字号 A-/A+、底板切换与调色控件。双端英文行均支持点词查词、发音与收藏（桌面端原地弹出迷你词卡并导出 desktopWordCardVisible）。主窗口随听字幕悬停微岛使用 Monitor 图标弹出，去除卡片顶部干扰 Tooltip，弹出后互斥显示收回提示条。
  * [POS]: 音频双栏视图优先显示完整当前句。共用字幕偏好与译文，不请求转写，也不启动第二个播放器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -475,13 +475,68 @@ function DesktopMiniWordCard(props: { compact: () => boolean }) {
   }</If>;
 }
 
-export function DesktopSubtitles(props: AudioTimeline & {
+export const desktopSubtitleOwner = signal<"media" | "mini" | null>(null);
+
+export interface DesktopSubtitleWindowProps {
+  lines: () => string[];
+  wordSource: () => WordSource | null;
   playbackControls: () => JSX.Element;
   paused: () => boolean;
   rate: () => number;
+  rates?: readonly number[];
   changeRate: (rate: number) => void;
   close: () => void;
-}) {
+}
+
+export function podcastDesktopCaption(
+  detail: () => EpisodeDetail | null,
+  lines: () => TranscriptSegment[],
+  index: () => number,
+  time: () => number
+): { lines: () => string[]; wordSource: () => WordSource | null } {
+  const row = computed(() => {
+    const playing = index();
+    if (playing >= 0) return playing;
+    const list = lines();
+    const at = time();
+    let lo = 0, hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (list[mid].start < at) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  });
+  const current = computed(() => {
+    const det = detail();
+    if (!det) return [];
+    const r = row();
+    return audioCues(lines()[r], det.zh?.[r], det.study, true);
+  });
+  const piece = computed(() => {
+    const parts = current();
+    if (parts.length < 2) return 0;
+    const at = time();
+    let i = 0;
+    while (i + 1 < parts.length && parts[i + 1].start <= at) ++i;
+    return i;
+  });
+  const now = computed(() => current()[piece()]);
+  const seg = computed(() => lines()[row()]);
+  return {
+    lines: computed(() => {
+      const cue = index() >= 0 ? now() : undefined;
+      return cue ? subtitleLines(cue) : [];
+    }),
+    wordSource: computed(() => {
+      const det = detail();
+      const cue = index() >= 0 ? now() : undefined;
+      return det && cue ? cueWordSource(det, cue, seg()) : null;
+    }),
+  };
+}
+
+export function DesktopSubtitleWindow(props: DesktopSubtitleWindowProps) {
   const allScreens = displays();
   const screen = hudDisplay(allScreens, currentWindow().state()?.display?.id);
   if (!screen) return null;
@@ -492,7 +547,13 @@ export function DesktopSubtitles(props: AudioTimeline & {
   // 恢复的浮窗宽度与当前显示器宽度可以不同。工具栏以实测值分行。
   const panelWidth = signal(width);
   const compact = computed(() => panelWidth() < 580);
-  const rates = computed(() => compact() ? [MEDIA_RATES.slice(0, 4), MEDIA_RATES.slice(4)] : [MEDIA_RATES]);
+  const rateList = () => props.rates ?? MEDIA_RATES;
+  const rates = computed(() => {
+    const list = rateList();
+    if (!compact() || list.length <= 4) return [list];
+    const half = Math.ceil(list.length / 2);
+    return [list.slice(0, half), list.slice(half)];
+  });
   const fallbackPosition = {
     x: Math.round(origin.x + (size.width - width) / 2),
     y: Math.round(origin.y + Math.max(0, size.height - (width < 580 ? 280 : 224))),
@@ -548,15 +609,8 @@ export function DesktopSubtitles(props: AudioTimeline & {
     persistPos(x, y, display.id);
   }
 
-  const { now, seg } = audioTrack(props, () => true);
-  const lines = computed(() => {
-    const cue = props.index() >= 0 ? now() : undefined;
-    return cue ? subtitleLines(cue) : [];
-  });
-  const wordSrc = computed(() => {
-    const cue = props.index() >= 0 ? now() : undefined;
-    return cue ? cueWordSource(props.detail(), cue, seg()) : null;
-  });
+  const lines = props.lines;
+  const wordSrc = props.wordSource;
   const baseFont = () => sipSettings().subtitleFontSize || 15;
   const fontSize = () => Math.min(26, baseFont() + 6);
   function desktopSize(text: string, index: number, foreign: boolean) {
@@ -764,6 +818,25 @@ export function DesktopSubtitles(props: AudioTimeline & {
       </View>
     </View>
   </Window>;
+}
+
+export function DesktopSubtitles(props: AudioTimeline & {
+  playbackControls: () => JSX.Element;
+  paused: () => boolean;
+  rate: () => number;
+  changeRate: (rate: number) => void;
+  close: () => void;
+}) {
+  const caption = podcastDesktopCaption(props.detail, props.lines, props.index, props.time);
+  return <DesktopSubtitleWindow
+    lines={caption.lines}
+    wordSource={caption.wordSource}
+    playbackControls={props.playbackControls}
+    paused={props.paused}
+    rate={props.rate}
+    changeRate={props.changeRate}
+    close={props.close}
+  />;
 }
 
 export function AudioSubtitles(props: AudioTimeline & {

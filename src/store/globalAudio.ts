@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on AudioPlayer/computed/signal from "nsh", sipApi from "../api/client", toFileUrl from "../utils/desktopFiles", onBeforeTtsStart/sipTts from "../utils/ttsController", notify/openEpisodeFromCommand/translatedTitles/activeEpisodeDetail/episodes/sipSettings/unifiedSettings/updateSipTypography from "./appStore", and EpisodeDetail from "../types"
- * [OUTPUT]: exports GlobalAudioEpisode, globalEpisode, globalAudioPlaying, globalAudioBuffering, globalAudioResolving, globalAudioResolvingMeta, globalAudioTime, globalAudioDuration, globalAudioRate, MINI_PLAYER_RATES, isGlobalEpisodeActive, playEpisodeInMiniPlayer, handoffEpisodeToMiniPlayer, toggleGlobalEpisodePlay, pauseGlobalEpisode, seekGlobalEpisode, skipGlobalEpisode, setGlobalAudioRate, stopGlobalEpisode, openGlobalEpisodeDetail, consumeEpisodeHandoff
+ * [OUTPUT]: exports GlobalAudioEpisode, globalEpisode, globalEpisodeDetail, globalAudioPlaying, globalAudioBuffering, globalAudioResolving, globalAudioResolvingMeta, globalAudioTime, globalAudioDuration, globalAudioRate, MINI_PLAYER_RATES, isGlobalEpisodeActive, playEpisodeInMiniPlayer, handoffEpisodeToMiniPlayer, toggleGlobalEpisodePlay, pauseGlobalEpisode, seekGlobalEpisode, skipGlobalEpisode, setGlobalAudioRate, stopGlobalEpisode, openGlobalEpisodeDetail, consumeEpisodeHandoff
  * [POS]: Global persistent podcast audio session enabling one-click floating timestamp playback from Learning Assistant and Highlights, seamless background handoff when leaving MediaWorkspace, mutual exclusion with Daily Briefing and read-aloud TTS, and exact-timestamp jump back to the full episode detail view
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,6 +46,7 @@ export interface EpisodeHandoff {
 }
 
 export const globalEpisode = signal<GlobalAudioEpisode | null>(null);
+export const globalEpisodeDetail = signal<EpisodeDetail | null>(null);
 export const globalAudioPlaying = signal(false);
 export const globalAudioBuffering = signal(false);
 export const globalAudioResolving = signal(false);
@@ -415,6 +416,7 @@ export async function playEpisodeInMiniPlayer(
     return;
   }
 
+  globalEpisodeDetail.set(detail);
   const meta = toGlobalEpisode(detail, playableUrl);
   const explicitStart = typeof opts?.startSec === "number";
   const startSec = explicitStart
@@ -434,6 +436,7 @@ export function handoffEpisodeToMiniPlayer(
   if (!detail?.episode || detail.episode.videoId) return;
   const playableUrl = resolvePlayableAudioUrl(detail);
   if (!playableUrl) return;
+  globalEpisodeDetail.set(detail);
   const meta = toGlobalEpisode(detail, playableUrl);
   if (durSec > 0 && Number.isFinite(durSec)) {
     meta.durationSec = durSec;
@@ -578,6 +581,7 @@ export function stopGlobalEpisode(opts?: { silent?: boolean }) {
   globalAudioTime.set(0);
   globalAudioDuration.set(0);
   globalEpisode.set(null);
+  globalEpisodeDetail.set(null);
 }
 
 export function consumeEpisodeHandoff(episodeId: string): EpisodeHandoff | null {

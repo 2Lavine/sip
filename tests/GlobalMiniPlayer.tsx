@@ -21,6 +21,13 @@ sipApi.setEpisodeProgress = async () => ({ ok: true });
 sipApi.recordLearningHeartbeat = async () => ({ ok: true });
 sipApi.saveSettings = async (patch) => ({ ...unifiedSettings()!, ...patch });
 sipApi.updateTtsNowPlaying = async () => ({ ok: true });
+sipApi.lookupVocab = async (word) => ({
+  word,
+  ipa: "/kɑːm/",
+  meaning: "adj. 平静的；v. 使镇静",
+  tag: "",
+  source: "dict",
+});
 sipApi.synthesizeBookTts = async ({ text }) => ({
   filePath: `/tmp/sip-mini-test-${encodeURIComponent(text.slice(0, 8))}.mp3`,
   seconds: 1.0,
@@ -84,7 +91,7 @@ function startMockArticleRead() {
     ownerId: "article:art-1",
     items: [
       { text: "第一句朗读内容。" },
-      { text: "第二句朗读内容。" },
+      { text: "Modern software engineering rewards calm interfaces." },
       { text: "第三句朗读内容。" },
     ],
     index: 0,

@@ -171,6 +171,7 @@ export class SipTtsController {
   private nowPlayingMeta: TtsNowPlayingMeta | undefined;
   private sleepInterval: ReturnType<typeof setInterval> | null = null;
   private progressInterval: ReturnType<typeof setInterval> | null = null;
+  private continuationLoadTimer: ReturnType<typeof setTimeout> | null = null;
   private lastReportedProgress = -1;
   private onSleepStopped: (() => void) | undefined;
 
@@ -275,7 +276,23 @@ export class SipTtsController {
     }, 1000);
   }
 
+  private clearContinuationLoadTimer(): void {
+    if (this.continuationLoadTimer !== null) {
+      clearTimeout(this.continuationLoadTimer);
+      this.continuationLoadTimer = null;
+    }
+  }
+
+  private hasCachedAudio(profile: TtsProfile, text: string): boolean {
+    const normalized = normalizeSpeechPronunciation(text, {
+      isEnglishDocument: this.documentIsEnglish,
+    });
+    const spokenText = speechPlan(normalized, profile.engine).spoken;
+    return this.cache.has(this.cacheKey(profile, spokenText));
+  }
+
   private releasePlayer(): void {
+    this.clearContinuationLoadTimer();
     this.stopProgressPolling();
     const old = this.player;
     this.player = null;
@@ -503,7 +520,7 @@ export class SipTtsController {
     }
   }
 
-  private async playCurrent(gen: number): Promise<void> {
+  private async playCurrent(gen: number, opts?: { continuation?: boolean }): Promise<void> {
     if (gen !== this.generation) return;
     this.releasePlayer();
     this.error.set(null);
@@ -537,15 +554,28 @@ export class SipTtsController {
       return;
     }
 
-    this.state.set("loading");
+    const prof = this.profile();
+    const cached = this.hasCachedAudio(prof, item.text);
+    if (opts?.continuation) {
+      if (!cached) {
+        this.continuationLoadTimer = setTimeout(() => {
+          this.continuationLoadTimer = null;
+          if (gen === this.generation && this.state() === "playing" && !this.player) {
+            this.state.set("loading");
+          }
+        }, 1000);
+      }
+    } else {
+      this.state.set("loading");
+    }
     const activeOwner = this.ownerId();
     if (activeOwner) notifyBeforeTtsStart(activeOwner);
     this.recordProgress(idx, false, false);
-    const prof = this.profile();
 
     try {
       const start = Date.now();
       const url = await this.synthesizeOne(prof, item.text);
+      this.clearContinuationLoadTimer();
       if (gen !== this.generation) return;
 
       const pressure = this.m5Cost * this.rate();
@@ -567,7 +597,7 @@ export class SipTtsController {
       audio.on("end", () => {
         if (gen !== this.generation || this.player !== audio) return;
         this.index.set(idx + 1);
-        void this.playCurrent(gen);
+        void this.playCurrent(gen, { continuation: true });
       });
       audio.on("error", (err) => {
         if (gen !== this.generation || this.player !== audio) return;
@@ -606,6 +636,7 @@ export class SipTtsController {
         }
       }
     } catch (e) {
+      this.clearContinuationLoadTimer();
       if (gen !== this.generation) return;
       this.releasePlayer();
       this.state.set("error");
@@ -650,6 +681,7 @@ export class SipTtsController {
   pause(): void {
     const s = this.state();
     if (s !== "playing" && s !== "loading") return;
+    this.clearContinuationLoadTimer();
     this.stopProgressPolling();
     this.state.set("paused");
     this.player?.pause();

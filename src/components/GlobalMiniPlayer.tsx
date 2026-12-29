@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on nsh primitives (Canvas, cleanup, colorScheme, computed, Image, PanResponder, reduceMotion, signal, Storage, Text, View, type ViewRef, windowSize), Input from "nsh/base", globalAudio store, briefingAudio store, briefingVideo store, appStore, bookStore, firstTouch, sipTts, floatingPlayerPos helpers, formatClock, i18n, SIP_ACCENT/SIP_BACKDROP/SIP_LAYOUT/activeThemePalette/currentThemeId, Icons, SipArt (SipSpinner), Popup, RateMenu, TtsVoicePopover, and SipTooltip
- * [OUTPUT]: exports GlobalMiniPlayer — Two-Tier Studio Precision Card (方案 D) draggable floating mini player supporting Podcast Episode mode, Daily Briefing mode, and unified pure-floating Read-Aloud mode (articles, books, deep reads) with live sentence scrubbing, speed, language toggle, voice picker, sleep timer, follow/locate, more menu (including 朗读时高亮当前短句 toggle), and collapsing into a circular Cover + 60fps Canvas progress ring orb
+ * [INPUT]: depends on nsh primitives (Canvas, cleanup, colorScheme, computed, effect, Image, PanResponder, reduceMotion, signal, Storage, Text, View, type ViewRef, windowSize), Input from "nsh/base", isAvailable from "nsh/desktop", globalAudio store (incl. globalEpisodeDetail), briefingAudio store, briefingVideo store, study/playback subtitle helpers, appStore, bookStore, firstTouch, sipTts, AudioSubtitles (DesktopSubtitleWindow, desktopSubtitleOwner, podcastDesktopCaption), WordCard types, floatingPlayerPos helpers, formatClock, i18n, SIP_ACCENT/SIP_BACKDROP/SIP_LAYOUT/activeThemePalette/currentThemeId, Icons, SipArt (SipSpinner), Popup, RateMenu, TtsVoicePopover, and SipTooltip
+ * [OUTPUT]: exports GlobalMiniPlayer — Two-Tier Studio Precision Card (方案 D) draggable floating mini player supporting Podcast Episode mode, Daily Briefing mode, and unified pure-floating Read-Aloud mode (articles, books, deep reads) with flicker-free steady Play/Pause button (400ms cold-start hysteresis), unified manual DesktopSubtitleWindow toggle (Monitor icon across all three modes), live sentence scrubbing, speed, language toggle, voice picker, sleep timer inside more menu with clickable Tier 2 countdown badge, follow/locate, more menu (including 朗读时高亮当前短句 toggle), and collapsing into a circular Cover + 60fps Canvas progress ring orb
  * [POS]: Mounted globally in SipShell so podcast, briefing audio, and article/book/deep read-aloud persist seamlessly across Learning Assistant and all other Sip views
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,6 +9,7 @@ import {
   cleanup,
   colorScheme,
   computed,
+  effect,
   Image,
   PanResponder,
   reduceMotion,
@@ -20,6 +21,7 @@ import {
   windowSize,
 } from "nsh";
 import { Input } from "nsh/base";
+import { isAvailable as hasDesktopWindows } from "nsh/desktop";
 import {
   BRIEFING_TTS_OWNER,
   briefingAudioExportDone,
@@ -45,6 +47,7 @@ import {
   globalAudioResolvingMeta,
   globalAudioTime,
   globalEpisode,
+  globalEpisodeDetail,
   isGlobalEpisodeActive,
   MINI_PLAYER_RATES,
   openGlobalEpisodeDetail,
@@ -65,6 +68,8 @@ import {
 } from "../store/appStore";
 import { openBookReader } from "../store/bookStore";
 import { pendingMediaCompanionTab } from "../store/firstTouch";
+import { subtitleAt } from "../store/playback";
+import { timedLines } from "../store/study";
 import {
   clampDragFrame,
   clampFloatingPlayerPos,
@@ -108,6 +113,7 @@ import {
   Ico,
   Maximize2,
   Minus,
+  Monitor,
   Pause,
   Play,
   RotateCcw,
@@ -121,9 +127,11 @@ import {
 import { sipButtonTransition, sipIconPressStyle } from "../utils/motion";
 import { RateMenu } from "./PlaybackControls";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
+import { DesktopSubtitleWindow, desktopSubtitleOwner, podcastDesktopCaption } from "./AudioSubtitles";
 import { SipSpinner } from "./SipArt";
 import { SipTooltip } from "./SipTooltip";
 import { TtsVoicePopover } from "./TtsVoicePopover";
+import type { WordSource } from "./WordCard";
 
 const MINI_POS_KEY = "sip.briefing.mini.pos.v1";
 const MINI_PIN_KEY = "sip.briefing.mini.pinned.v1";
@@ -171,6 +179,9 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
   const langOpen = signal(false);
   const moreOpen = signal(false);
   const rateOpen = signal(false);
+  const miniDesktopSubsOn = signal(false);
+  const sessionPlayedOnce = signal(false);
+  const slowColdLoading = signal(false);
   const customMinutes = signal("25");
   const anyPopupOpen = () =>
     voiceOpen() || sleepOpen() || langOpen() || moreOpen() || rateOpen();
@@ -216,6 +227,8 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
     langOpen.set(false);
     moreOpen.set(false);
     rateOpen.set(false);
+    miniDesktopSubsOn.set(false);
+    if (desktopSubtitleOwner() === "mini") desktopSubtitleOwner.set(null);
     pillRef = null;
   });
 
@@ -256,11 +269,116 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
     return isBriefingAudioPlaying();
   };
 
+  // Steady Play/Pause button hysteresis: never flicker on continuation or brief buffers.
+  const sessionKey = computed(() =>
+    isEpisode()
+      ? `ep:${globalEpisode()?.id || ""}`
+      : isReadAloud()
+        ? `tts:${sipTts.ownerId() || ""}`
+        : mode() === "briefing"
+          ? "briefing"
+          : ""
+  );
+  let lastSessionKey = "";
+  effect(() => {
+    const key = sessionKey();
+    if (key !== lastSessionKey) {
+      lastSessionKey = key;
+      sessionPlayedOnce.set(false);
+      slowColdLoading.set(false);
+    }
+    if (!key) return;
+    const activePlaying = isEpisode()
+      ? globalAudioPlaying() && !globalAudioResolving() && !globalAudioBuffering()
+      : sipTts.state() === "playing";
+    if (activePlaying) {
+      sessionPlayedOnce.set(true);
+      slowColdLoading.set(false);
+      return;
+    }
+    if (!sessionPlayedOnce() && loading() && !isPreviewing()) {
+      const timer = setTimeout(() => {
+        slowColdLoading.set(true);
+      }, 400);
+      cleanup(() => clearTimeout(timer));
+    } else {
+      slowColdLoading.set(false);
+    }
+  });
+  const showToggleSpinner = () => slowColdLoading() && !isPreviewing();
+
+  // Unified manual Desktop Subtitles (single window coordinated with MediaWorkspace).
+  effect(() => {
+    if (!mode()) {
+      miniDesktopSubsOn.set(false);
+      if (desktopSubtitleOwner() === "mini") desktopSubtitleOwner.set(null);
+    } else if (desktopSubtitleOwner() === "media" && miniDesktopSubsOn()) {
+      miniDesktopSubsOn.set(false);
+    }
+  });
+  const toggleMiniDesktopSubs = () => {
+    if (Date.now() < suppressPressUntil) return;
+    const next = !miniDesktopSubsOn();
+    if (next) {
+      desktopSubtitleOwner.set("mini");
+      miniDesktopSubsOn.set(true);
+    } else {
+      miniDesktopSubsOn.set(false);
+      if (desktopSubtitleOwner() === "mini") desktopSubtitleOwner.set(null);
+    }
+  };
+  const closeMiniDesktopSubs = () => {
+    miniDesktopSubsOn.set(false);
+    if (desktopSubtitleOwner() === "mini") desktopSubtitleOwner.set(null);
+  };
+  const epTimedLines = computed(() => {
+    const d = globalEpisodeDetail();
+    return d ? timedLines({ transcript: d.transcript, study: d.study } as Parameters<typeof timedLines>[0]) : [];
+  });
+  const epSubIndex = computed(() => subtitleAt(epTimedLines())(globalAudioTime()));
+  const epCaption = podcastDesktopCaption(globalEpisodeDetail, epTimedLines, epSubIndex, globalAudioTime);
+  const desktopSubLines = computed<string[]>(() => {
+    if (isEpisode()) return epCaption.lines();
+    if (isReadAloud()) {
+      const text = sipTts.items()[displayIdx()]?.text?.trim() || "";
+      return text ? [text] : [];
+    }
+    const seg = displaySegment();
+    const text = seg?.text?.trim() || seg?.label?.trim() || "";
+    return text ? [text] : [];
+  });
+  const desktopSubWordSource = computed<WordSource | null>(() => {
+    if (isEpisode()) return epCaption.wordSource();
+    const line = desktopSubLines()[0];
+    if (!line) return null;
+    if (isReadAloud()) {
+      const meta = readMeta();
+      return {
+        sentence: line,
+        episodeId: meta?.kind === "book" ? `book:${meta.bookId || "book"}` : `article:${meta?.articleId || "read"}`,
+        episodeTitle: meta?.title || "",
+        showTitle: meta?.subtitle || "",
+        start: 0,
+        end: 0,
+      };
+    }
+    const seg = displaySegment();
+    return {
+      sentence: line,
+      episodeId: "briefing",
+      episodeTitle: seg?.label || "今日早报",
+      showTitle: "今日早报",
+      start: 0,
+      end: 0,
+    };
+  });
+  const DESKTOP_SUB_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
   const readAloudStatusText = () => {
     if (isPreviewing()) return "试听中";
     switch (sipTts.state()) {
       case "loading":
-        return "准备中";
+        return sessionPlayedOnce() ? "缓冲中" : "准备中";
       case "playing":
         return "朗读中";
       case "paused":
@@ -616,6 +734,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
     "w-[26px] h-[26px] rounded-full items-center justify-center hover:bg-accent active:opacity-75";
 
   return (
+    <>
     <If when={mode() !== null}>
       <View
         ref={(el) => {
@@ -995,6 +1114,27 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                 </View>
               </If>
 
+              <If when={isReadAloud() && Boolean(sleepBadge())}>
+                <View
+                  testID="read-sleep-badge"
+                  role="button"
+                  accessibilityLabel={`睡眠定时 · ${sleepBadge()}`}
+                  tooltip={<SipTooltip label="调整睡眠定时" placement="top" disabled={controlsTooltipDisabled} />}
+                  onPress={() => {
+                    if (Date.now() < suppressPressUntil) return;
+                    moreOpen.set(false);
+                    sleepOpen.update((v) => !v);
+                  }}
+                  style={{ flexShrink: 0, cursor: "pointer" }}
+                  class="flex-row items-center gap-0.5 rounded-full bg-sip-dot/12 px-1.5 py-0.5 hover:bg-sip-dot/20 active:opacity-75"
+                >
+                  <Ico icon={Clock} size={10} class={SIP_ACCENT.icon} />
+                  <Text class={`text-[10px] leading-[12px] font-medium tabular-nums ${SIP_ACCENT.text}`}>
+                    {sleepBadge()}
+                  </Text>
+                </View>
+              </If>
+
               <View
                 testID={
                   isEpisode()
@@ -1168,7 +1308,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                       class="rounded-full items-center justify-center hover:opacity-90 active:opacity-75"
                     >
                       <If
-                        when={loading()}
+                        when={showToggleSpinner()}
                         else={
                           <Ico
                             icon={playing() ? Pause : Play}
@@ -1199,7 +1339,36 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                     </View>
                   </View>
 
-                  <View class="flex-1 flex-row items-center justify-end">
+                  <View class="flex-1 flex-row items-center justify-end gap-0.5">
+                    <If when={hasDesktopWindows}>
+                      <View
+                        testID="briefing-desktop-subs"
+                        role="button"
+                        accessibilityLabel={miniDesktopSubsOn() ? "收回桌面字幕" : "弹出桌面字幕"}
+                        accessibilityState={{ selected: miniDesktopSubsOn() }}
+                        tooltip={
+                          <SipTooltip
+                            label={() => (miniDesktopSubsOn() ? "收回桌面字幕" : "弹出桌面字幕")}
+                            placement="top"
+                            disabled={controlsTooltipDisabled}
+                          />
+                        }
+                        activeStyle={sipIconPressStyle(false)}
+                        style={{ cursor: "pointer", ...sipButtonTransition() }}
+                        class={
+                          miniDesktopSubsOn()
+                            ? "w-[26px] h-[26px] rounded-full items-center justify-center bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
+                            : iconBtnClass
+                        }
+                        onPress={toggleMiniDesktopSubs}
+                      >
+                        <Ico
+                          icon={Monitor}
+                          size={13.5}
+                          class={miniDesktopSubsOn() ? SIP_ACCENT.icon : "text-muted-foreground"}
+                        />
+                      </View>
+                    </If>
                     <View
                       onPress={jumpToCurrentTarget}
                       role="button"
@@ -1282,7 +1451,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                     class="rounded-full items-center justify-center hover:opacity-90 active:opacity-75"
                   >
                     <If
-                      when={loading()}
+                      when={showToggleSpinner()}
                       else={
                         <Ico
                           icon={playing() ? Pause : Play}
@@ -1309,7 +1478,36 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                   </View>
                 </View>
 
-                <View class="flex-1 flex-row items-center justify-end">
+                <View class="flex-1 flex-row items-center justify-end gap-0.5">
+                  <If when={hasDesktopWindows && epTimedLines().length > 0}>
+                    <View
+                      testID="global-mini-desktop-subs"
+                      role="button"
+                      accessibilityLabel={miniDesktopSubsOn() ? "收回桌面字幕" : "弹出桌面字幕"}
+                      accessibilityState={{ selected: miniDesktopSubsOn() }}
+                      tooltip={
+                        <SipTooltip
+                          label={() => (miniDesktopSubsOn() ? "收回桌面字幕" : "弹出桌面字幕")}
+                          placement="top"
+                          disabled={controlsTooltipDisabled}
+                        />
+                      }
+                      activeStyle={sipIconPressStyle(false)}
+                      style={{ cursor: "pointer", ...sipButtonTransition() }}
+                      class={
+                        miniDesktopSubsOn()
+                          ? "w-[26px] h-[26px] rounded-full items-center justify-center bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
+                          : iconBtnClass
+                      }
+                      onPress={toggleMiniDesktopSubs}
+                    >
+                      <Ico
+                        icon={Monitor}
+                        size={13.5}
+                        class={miniDesktopSubsOn() ? SIP_ACCENT.icon : "text-muted-foreground"}
+                      />
+                    </View>
+                  </If>
                   <View
                     onPress={jumpToCurrentTarget}
                     role="button"
@@ -1438,7 +1636,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                     class="rounded-full items-center justify-center hover:opacity-90 active:opacity-75"
                   >
                     <If
-                      when={loading() && !isPreviewing()}
+                      when={showToggleSpinner()}
                       else={
                         <Ico
                           icon={
@@ -1479,6 +1677,36 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                 </View>
 
                 <View class="flex-row items-center gap-0.5" style={{ flexShrink: 0 }}>
+                  <If when={hasDesktopWindows}>
+                    <View
+                      testID="read-desktop-subs"
+                      role="button"
+                      accessibilityLabel={miniDesktopSubsOn() ? "收回桌面字幕" : "弹出桌面字幕"}
+                      accessibilityState={{ selected: miniDesktopSubsOn() }}
+                      tooltip={
+                        <SipTooltip
+                          label={() => (miniDesktopSubsOn() ? "收回桌面字幕" : "弹出桌面字幕")}
+                          placement="top"
+                          disabled={controlsTooltipDisabled}
+                        />
+                      }
+                      activeStyle={sipIconPressStyle(false)}
+                      style={{ cursor: "pointer", ...sipButtonTransition() }}
+                      class={
+                        miniDesktopSubsOn()
+                          ? "w-[26px] h-[26px] rounded-full items-center justify-center bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
+                          : iconBtnClass
+                      }
+                      onPress={toggleMiniDesktopSubs}
+                    >
+                      <Ico
+                        icon={Monitor}
+                        size={13.5}
+                        class={miniDesktopSubsOn() ? SIP_ACCENT.icon : "text-muted-foreground"}
+                      />
+                    </View>
+                  </If>
+
                   <View
                     ref={voiceAnchor.ref}
                     testID="read-voice"
@@ -1501,37 +1729,6 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                     }}
                   >
                     <Ico icon={Headphones} size={13.5} class="text-muted-foreground" />
-                  </View>
-
-                  <View
-                    ref={sleepAnchor.ref}
-                    testID="read-sleep"
-                    role="button"
-                    accessibilityLabel="睡眠定时"
-                    tooltip={
-                      <SipTooltip
-                        label={() => (sleepBadge() ? `睡眠定时 · ${sleepBadge()}` : "睡眠定时")}
-                        placement="top"
-                        disabled={() => controlsTooltipDisabled() || sleepOpen()}
-                      />
-                    }
-                    activeStyle={sipIconPressStyle(false)}
-                    style={{ cursor: "pointer", ...sipButtonTransition() }}
-                    class={
-                      sleepBadge()
-                        ? "w-[26px] h-[26px] rounded-full items-center justify-center bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
-                        : iconBtnClass
-                    }
-                    onPress={() => {
-                      if (Date.now() < suppressPressUntil) return;
-                      sleepOpen.update((v) => !v);
-                    }}
-                  >
-                    <Ico
-                      icon={Clock}
-                      size={13.5}
-                      class={sleepBadge() ? SIP_ACCENT.icon : "text-muted-foreground"}
-                    />
                   </View>
 
                   <View
@@ -1648,7 +1845,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
         </If>
 
         <If when={isReadAloud() && sleepOpen()}>
-          <Popup anchor={sleepAnchor} above={openAbove()} align="end" close={() => sleepOpen.set(false)}>
+          <Popup anchor={moreAnchor} above={openAbove()} align="end" close={() => sleepOpen.set(false)}>
             <SipPopoverCard class="w-[216px] p-2 gap-1">
               <Text class="px-2 py-1 text-[11px] font-medium text-muted-foreground">睡眠定时停止</Text>
               {(
@@ -1802,6 +1999,35 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
               </View>
               <View
                 role="button"
+                testID="read-sleep"
+                accessibilityLabel={sleepBadge() ? `睡眠定时 · ${sleepBadge()}` : "睡眠定时"}
+                style={{ cursor: "pointer" }}
+                class={
+                  sleepBadge()
+                    ? "rounded-lg px-2.5 h-8 flex-row items-center justify-between gap-2 bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
+                    : "rounded-lg px-2.5 h-8 flex-row items-center justify-between gap-2 hover:bg-accent active:opacity-75"
+                }
+                onPress={() => {
+                  moreOpen.set(false);
+                  sleepOpen.set(true);
+                }}
+              >
+                <View class="flex-row items-center gap-2 min-w-0">
+                  <Ico
+                    icon={Clock}
+                    size={13.5}
+                    class={sleepBadge() ? SIP_ACCENT.icon : "text-muted-foreground"}
+                  />
+                  <Text class="text-[12.5px] text-foreground">睡眠定时</Text>
+                </View>
+                <If when={Boolean(sleepBadge())}>
+                  <Text class={`text-[11px] font-medium tabular-nums ${SIP_ACCENT.text}`}>
+                    {sleepBadge()}
+                  </Text>
+                </If>
+              </View>
+              <View
+                role="button"
                 style={{ cursor: "pointer" }}
                 class="rounded-lg px-2.5 h-8 flex-row items-center gap-2 hover:bg-accent active:opacity-75"
                 onPress={() => {
@@ -1830,5 +2056,65 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
         </If>
       </View>
     </If>
+    <If when={hasDesktopWindows && miniDesktopSubsOn() && mode() !== null && desktopSubtitleOwner() === "mini"}>
+      <DesktopSubtitleWindow
+        lines={desktopSubLines}
+        wordSource={desktopSubWordSource}
+        paused={() => !playing()}
+        rate={() => (isEpisode() ? globalAudioRate() : sipTts.rate())}
+        rates={DESKTOP_SUB_RATES}
+        changeRate={(r) => {
+          if (isEpisode()) {
+            setGlobalAudioRate(r);
+          } else {
+            sipTts.setRate(r);
+            void updateSipTypography({ readRate: r });
+          }
+        }}
+        playbackControls={() => (
+          <View class="flex-row items-center gap-1">
+            <View
+              role="button"
+              accessibilityLabel={isEpisode() ? t("player.skipBack15") : "上一句"}
+              style={{ cursor: "pointer" }}
+              class="w-7 h-7 rounded-full items-center justify-center hover:bg-accent active:opacity-75"
+              onPress={() => {
+                if (isEpisode()) skipGlobalEpisode(-15);
+                else if (isReadAloud()) {
+                  if (idx() > 0) sipTts.skip(-1);
+                } else prevBriefingSegment();
+              }}
+            >
+              <Ico icon={isEpisode() ? RotateCcw : SkipBack} size={13.5} class="text-foreground" />
+            </View>
+            <View
+              role="button"
+              accessibilityLabel={playing() ? "暂停" : "播放"}
+              style={{ cursor: "pointer", backgroundColor: SIP_ACCENT.mark }}
+              class="w-7 h-7 rounded-full items-center justify-center hover:opacity-90 active:opacity-75"
+              onPress={handleTogglePlay}
+            >
+              <Ico icon={playing() ? Pause : Play} size={13} class="text-white" />
+            </View>
+            <View
+              role="button"
+              accessibilityLabel={isEpisode() ? t("player.skipForward30") : "下一句"}
+              style={{ cursor: "pointer" }}
+              class="w-7 h-7 rounded-full items-center justify-center hover:bg-accent active:opacity-75"
+              onPress={() => {
+                if (isEpisode()) skipGlobalEpisode(30);
+                else if (isReadAloud()) {
+                  if (idx() + 1 < total()) sipTts.skip(1);
+                } else nextBriefingSegment();
+              }}
+            >
+              <Ico icon={isEpisode() ? RotateCw : SkipForward} size={13.5} class="text-foreground" />
+            </View>
+          </View>
+        )}
+        close={closeMiniDesktopSubs}
+      />
+    </If>
+    </>
   );
 }

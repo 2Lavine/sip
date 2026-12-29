@@ -143,7 +143,7 @@ import {
 import { MediaCompanionPanel } from "./MediaCompanionPanel";
 import { MediaFocusBar } from "./MediaFocusBar";
 import { playbackVideoId, type CompanionTab, visibleMediaTab, mediaFocus, mediaFocused } from "../store/mediaReading";
-import { AudioSubtitles, desktopAutoFloat, DesktopSubtitles, desktopWordCardVisible } from "./AudioSubtitles";
+import { AudioSubtitles, desktopAutoFloat, DesktopSubtitles, desktopSubtitleOwner, desktopWordCardVisible } from "./AudioSubtitles";
 import { SipIconButton } from "./SipChrome";
 import { MediaTranscriptBody } from "./MediaTranscriptBody";
 import { SipEmptyState } from "./SipEmptyState";
@@ -627,6 +627,13 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
   const showDesktopCaptions = computed(
     () => (desktopCaptionsOn() || autoFloating()) && canShowDesktopCaptions() && !atEnd()
   );
+  effect(() => {
+    if (showDesktopCaptions() && desktopSubtitleOwner() !== "mini") {
+      desktopSubtitleOwner.set("media");
+    } else if (desktopSubtitleOwner() === "mini" && desktopCaptionsOn()) {
+      desktopCaptionsOn.set(false);
+    }
+  });
   const offHostFocus = hostWindow?.on("focusChange", (e) => {
     const focusedNow = Boolean(e.focused);
     mainWindowFocused.set(focusedNow);
@@ -2508,7 +2515,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       >
         {(det) => (
           <>
-            <If when={showDesktopCaptions()}>
+            <If when={showDesktopCaptions() && desktopSubtitleOwner() !== "mini"}>
               <DesktopSubtitles detail={det} lines={timed} index={activeSegmentIndex}
                 time={currentTime} paused={paused} rate={rate} changeRate={changeSpeed}
                 playbackControls={() => <>
@@ -2518,6 +2525,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                 </>}
                 close={() => {
                   desktopCaptionsOn.set(false);
+                  if (desktopSubtitleOwner() === "media") desktopSubtitleOwner.set(null);
                   if (mainWindowAway()) setAutoFloatDismissed(true);
                 }} />
             </If>

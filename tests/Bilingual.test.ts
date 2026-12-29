@@ -255,7 +255,7 @@ test("中文与原文跟随标签，双语记住选边，切换后保留同一�
 })
 
 test("朗读语言紧邻倍速，窄栏不遮挡关闭，暂停时按原段切换", async () => {
-  using app = await open("./Bilingual.tsx", { locale: "en" });
+  using app = await open("./Bilingual.tsx", { locale: "en", platform: "macos" });
   await app.setViewport(960, 720);
   await app.waitFor("id:bilingual-error-retry-btn");
   await app.press("id:article-read-aloud");
@@ -274,7 +274,7 @@ test("朗读语言紧邻倍速，窄栏不遮挡关闭，暂停时按原段切�
     expect(stopBox.x + stopBox.width).toBeLessThanOrEqual(width);
     let right = 0;
     const rate = app.layout("id:read-rate")!;
-    for (const id of ["rate", "language", "prev", "toggle", "next", "voice", "sleep", "follow", "more"]) {
+    for (const id of ["rate", "language", "prev", "toggle", "next", "desktop-subs", "voice", "follow", "more"]) {
       const box = app.layout("id:read-" + id)!;
       expect(box.clipped || box.hidden).toBe(false);
       expect(box.x).toBeGreaterThanOrEqual(right);
