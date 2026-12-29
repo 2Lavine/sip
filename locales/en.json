@@ -71,7 +71,9 @@
     "folders": "Create lists from top-level folders",
     "merge": "Merge matching list names",
     "again": "Retry",
-    "addedBatch": "Import batch"
+    "addedBatch": "Import batch",
+    "selected": "Selected",
+    "reset": "Clear"
   },
   "syncV2": {
     "customOnly": "Enable selected content only",

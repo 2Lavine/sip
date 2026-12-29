@@ -71,7 +71,9 @@
     "folders": "按一级文件夹建立书单",
     "merge": "合并同名书单",
     "again": "重试",
-    "addedBatch": "本次导入"
+    "addedBatch": "本次导入",
+    "selected": "已选",
+    "reset": "清空"
   },
   "syncV2": {
     "customOnly": "仅开启所选内容",

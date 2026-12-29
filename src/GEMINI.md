@@ -3,8 +3,8 @@
 
 Member list
 shelfPlan.ts: 按稳定书号管理书单、想读和撤销。保留多选与原有成员。
-shelfDesk.tsx: 以虚拟列表展示书单和来源。支持跨范围查找和版本确认。
-shelfHost.tsx: 从 bookStore 读取摘要。核对书号和可读性后关联本地版本。
+shelfDesk.tsx: 以虚拟列表展示书单和来源。支持跨范围查找、版本确认、单层选书顶栏、实心选中标、筛选胶囊与居中命令胶囊。
+shelfHost.tsx: 从 bookStore 读取摘要并补充 tint/onButton/button 语义色与 bottomInset。核对书号和可读性后关联本地版本。
 utils/bookAdvice.ts: 按主题与范围选书。匹配原句编号。追问沿用上轮顺序。
 utils/highlightOverlap.ts: 按选区锚点识别已有划线。区分同文不同位置。
 utils/sipUi.ts: 解析和校验对话中的交互卡片。分离完整数据与流式片段。

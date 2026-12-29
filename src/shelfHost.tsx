@@ -1,10 +1,10 @@
 /**
  * [INPUT]: bookStore 提供本地书目、微信读书快照和原书校验。sipApi 逐项写入书单。
- * [OUTPUT]: desk、Jacket、lookup 和 openVolume 连接桌面书架与书库。
+ * [OUTPUT]: desk、Jacket、bottomInset、lookup 和 openVolume 连接桌面书架与书库。colors 补充 tint/onButton/button 语义色。
  * [POS]: 保存当前查书上下文。离开查书页即拒绝迟到的关联请求。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, signal, openUrl } from 'nsh'
+import { computed, signal, openUrl, colorScheme } from 'nsh'
 import { sipApi } from './api/client'
 import {
   books,
@@ -22,10 +22,28 @@ import { organize, localKey, privateKey, type Receipt, type Volume } from './she
 import { ShelfCover } from './components/ShelfGrid'
 import { shelfSource, shelves, updateQuery } from './components/shelfSession'
 export const compact = true
+export const bottomInset = () => 8
 export const word = (key: string) => t(('shelfPlan.' + key) as 'shelfPlan.home')
+function hexAlpha(hex: string, alpha: number) {
+  const m = hex.trim().match(/^#([0-9a-f]{6})$/i)
+  if (!m) return hex
+  const n = parseInt(m[1], 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}
 export function colors() {
   const p = activeThemePalette()
-  return { ink: p.ink, sub: p.muted, paper: p.paper, line: p.border, wash: p.card, accent: p.accentText }
+  const dark = colorScheme() === 'dark'
+  return {
+    ink: p.ink,
+    sub: p.muted,
+    paper: p.paper,
+    line: p.border,
+    wash: p.card,
+    accent: p.accentText,
+    tint: hexAlpha(p.accentDot, dark ? 0.16 : 0.1),
+    onButton: p.btnFg,
+    button: p.btnBg,
+  }
 }
 export const desk = organize(
   async (body) => {

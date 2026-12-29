@@ -71,7 +71,9 @@
     "folders": "按第一層資料夾建立書單",
     "merge": "合併同名書單",
     "again": "重試",
-    "addedBatch": "本次匯入"
+    "addedBatch": "本次匯入",
+    "selected": "已選",
+    "reset": "清除"
   },
   "syncV2": {
     "customOnly": "僅開啟所選內容",
