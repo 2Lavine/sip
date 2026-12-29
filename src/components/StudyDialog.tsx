@@ -50,7 +50,24 @@ export function StudyDialog(p:{detail:()=>EpisodeDetail;index:()=>number;jump:(s
   const failed=computed(()=>missing(d()));
   const revision=()=>d().study?.revision;
   const offset=()=>d().study?.offset??0;
-  const source=()=>({youtube:"官方字幕","youtube-auto":"自动字幕",shared:"共享字幕",native:"本机识别",official:"官方字幕"} as Record<string,string>)[d().transcript?.source??""]??"当前字幕";
+  const source=()=>{
+    const raw=d().transcript?.source??"";
+    if(raw.startsWith("shared:"))return "共享字幕";
+    return ({
+      ted:"TED 官方字幕",
+      bilibili:"B 站官方字幕",
+      "bilibili-ai":"B 站 AI 字幕",
+      youtube:"官方字幕",
+      "youtube-auto":"自动字幕",
+      rss:"官方字幕",
+      qiaomu:"官方文稿",
+      "qiaomu-timed":"官方字幕",
+      podscribe:"Podscribe 字幕",
+      shared:"共享字幕",
+      native:"本机识别",
+      official:"官方字幕",
+    } as Record<string,string>)[raw]??"当前字幕";
+  };
   const hasLines=()=>!!lines().length;
   const disabled=()=>!!busy();
   const canExport=()=>!disabled() && (format()==="pdf"

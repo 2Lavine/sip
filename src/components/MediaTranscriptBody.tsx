@@ -21,6 +21,7 @@ import {Input} from "nsh/base";
 import { playbackTime, playhead, timedLines, finding, findTick, loopLine, shadowMode, matches, pane, editLine, missing } from "../store/study";
 import {Search,ChevronUp,ChevronDown,X} from "./Icons";
 import {
+  activeEpisodeDetail,
   activeTasks,
   cancelTranslateEpisode,
   fetchOfficialTranscript,
@@ -215,6 +216,8 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
 
   const zhEngineLabel = computed(() => {
     const eng = props.detail().zhEngine;
+    if (eng === "ted") return "TED 官方中字";
+    if (eng === "bilibili") return "B 站官方字幕";
     if (eng === "shared") return "社区共享双语";
     if (eng === "llm") return "AI 语境精翻";
     if (eng === "google") return "免费极速翻译";
@@ -230,6 +233,20 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
     const language=languageOverride||selected.language;
     const fastMode = fastModeOverride ?? selected.fastMode;
     const autoProofread = autoProofreadOverride ?? selected.autoProofread;
+    if (!skipShared && !choice && (selected.unavailable || (engine === "local" && !selected.installed))) {
+      startingTranscribe.set(true);
+      try {
+        await fetchOfficialTranscript(props.detail().episode.id);
+        const cur = activeEpisodeDetail();
+        if (cur?.episode.id === props.detail().episode.id && (cur.transcript?.segments?.length ?? 0) > 0) {
+          return;
+        }
+      } finally {
+        startingTranscribe.set(false);
+      }
+      openSettingsPage("asr");
+      return;
+    }
     if(choice && selected.unavailable){openSettingsPage("asr");return;}
     if(engine==="local" && !selected.installed){ openSettingsPage("asr"); return; }
     startingTranscribe.set(true);
@@ -639,7 +656,7 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                           {(() => {
                             const cur = current();
                             if (cur.engine === "local" && !cur.installed) return "下载本机模型，或配置云端识别服务";
-                            const base = cur.unavailable ? "云端未配置，使用" + cur.label : "优先使用共享字幕，找不到时使用" + cur.label;
+                            const base = cur.unavailable ? "云端未配置，使用" + cur.label : "优先使用平台已有字幕，找不到时使用" + cur.label;
                             const withAlign = supportsFastAlignToggle(cur.engine, cur.model)
                               ? `${base} · ${cur.fastMode ? "快速模式" : "精准模式"}`
                               : base;

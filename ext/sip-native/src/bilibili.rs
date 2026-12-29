@@ -1,6 +1,6 @@
 /**
  * [INPUT]: playback 保存续签参数。depends on crate::http_client, crate::wk_cookies, crate::state::SipState, subcast_core::{db, model, transcript}, and serde_json
- * [OUTPUT]: 登记可续签的渐进式 MP4 播放地址。 resolve_download_stream 按下载上限请求画质。exports Bilibili native engine (WBI signing, auth/nav status, followings import, uploader/video search, uploader show & single video fetch with multi-part p selection, proxied MP4 video stream, audio download for ASR, and official/AI subtitle fetch)
+ * [OUTPUT]: 登记可续签的渐进式 MP4 播放地址。 resolve_download_stream 按下载上限请求画质。exports Bilibili native engine (WBI signing, auth/nav status, followings import, uploader/video search, uploader show & single video fetch with multi-part p selection, proxied MP4 video stream, audio download for ASR, and official/AI subtitle fetch with player/v2 fallback and deterministic track selection)
  * [POS]: Native Bilibili media & discovery backend in ext/sip-native, bridging Bilibili into Sip's MediaWorkspace (SubCast DB) with zero RSSHub dependency
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1450,6 +1450,31 @@ async fn resolve_stream(state: &SipState, video_id: &str, limit: Option<u32>) ->
     }))
 }
 
+pub(crate) fn select_subtitle_track(subtitles: &[Value]) -> Option<&Value> {
+    subtitles
+        .iter()
+        .find(|s| matches!(s["lan"].as_str(), Some("zh-CN" | "zh-Hans")))
+        .or_else(|| subtitles.iter().find(|s| s["lan"].as_str() == Some("ai-zh")))
+        .or_else(|| {
+            subtitles.iter().find(|s| {
+                s["lan"]
+                    .as_str()
+                    .is_some_and(|l| l.starts_with("zh") && !l.starts_with("ai-"))
+            })
+        })
+        .or_else(|| {
+            subtitles
+                .iter()
+                .find(|s| s["lan"].as_str().is_some_and(|l| l.starts_with("zh")))
+        })
+        .or_else(|| {
+            subtitles
+                .iter()
+                .find(|s| s["lan"].as_str().is_some_and(|l| !l.starts_with("ai-")))
+        })
+        .or_else(|| subtitles.first())
+}
+
 pub async fn fetch_subtitle_transcript(
     state: &SipState,
     episode_id: &str,
@@ -1458,35 +1483,36 @@ pub async fn fetch_subtitle_transcript(
     let (bvid, page) = parse_bili_video_ref(video_id)
         .ok_or_else(|| anyhow!("无效的 B 站视频 ID：{video_id}"))?;
     let (cid, _) = fetch_video_cid_and_duration(&bvid, page).await?;
-    let resp = bili_wbi_get(
+    let mut subtitles: Vec<Value> = Vec::new();
+    if let Ok(resp) = bili_wbi_get(
         "https://api.bilibili.com/x/player/wbi/v2",
         &[("bvid", bvid.clone()), ("cid", cid.to_string())],
     )
-    .await?;
-    if resp["code"].as_i64() != Some(0) {
-        return Ok(None);
+    .await
+    {
+        if resp["code"].as_i64() == Some(0) {
+            subtitles = resp["data"]["subtitle"]["subtitles"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+        }
     }
-    let subtitles = resp["data"]["subtitle"]["subtitles"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
+    if subtitles.is_empty() {
+        let fallback_url = format!("https://api.bilibili.com/x/player/v2?bvid={bvid}&cid={cid}");
+        if let Ok(resp) = bili_get_json(&fallback_url).await {
+            if resp["code"].as_i64() == Some(0) {
+                subtitles = resp["data"]["subtitle"]["subtitles"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+            }
+        }
+    }
     if subtitles.is_empty() {
         return Ok(None);
     }
 
-    // Prefer manual zh-CN -> ai-zh -> en -> first available
-    let pick = subtitles
-        .iter()
-        .find(|s| matches!(s["lan"].as_str(), Some("zh-CN" | "zh-Hans")))
-        .or_else(|| subtitles.iter().find(|s| s["lan"].as_str() == Some("ai-zh")))
-        .or_else(|| {
-            subtitles
-                .iter()
-                .find(|s| s["lan"].as_str().is_some_and(|l| l.starts_with("zh")))
-        })
-        .or_else(|| subtitles.first());
-
-    let Some(track) = pick else {
+    let Some(track) = select_subtitle_track(&subtitles) else {
         return Ok(None);
     };
     let sub_url = normalize_https(track["subtitle_url"].as_str().unwrap_or(""));
@@ -1750,5 +1776,31 @@ mod tests {
         let edge_only = build_ordered_cdn_candidates(&[edge.clone()]);
         assert!(edge_only[0].starts_with("https://upos-sz-mirrorali.bilivideo.com/upgcxcode/"));
         assert_eq!(edge_only.last().unwrap(), &edge);
+    }
+
+    #[test]
+    fn selects_bilibili_subtitle_track_by_priority() {
+        let manual_zh = json!({ "lan": "zh-CN" });
+        let ai_zh = json!({ "lan": "ai-zh" });
+        let manual_en = json!({ "lan": "en-US" });
+        let ai_en = json!({ "lan": "ai-en" });
+
+        let all = vec![ai_en.clone(), manual_en.clone(), ai_zh.clone(), manual_zh.clone()];
+        assert_eq!(select_subtitle_track(&all).unwrap()["lan"], "zh-CN");
+
+        let no_manual_zh = vec![ai_en.clone(), manual_en.clone(), ai_zh.clone()];
+        assert_eq!(select_subtitle_track(&no_manual_zh).unwrap()["lan"], "ai-zh");
+
+        let manual_zh_hant = json!({ "lan": "zh-Hant" });
+        let zh_hant_vs_ai = vec![ai_en.clone(), json!({ "lan": "ai-zh-Hans" }), manual_zh_hant.clone()];
+        assert_eq!(select_subtitle_track(&zh_hant_vs_ai).unwrap()["lan"], "zh-Hant");
+
+        let en_only = vec![ai_en.clone(), manual_en.clone()];
+        assert_eq!(select_subtitle_track(&en_only).unwrap()["lan"], "en-US");
+
+        let ai_only = vec![ai_en.clone()];
+        assert_eq!(select_subtitle_track(&ai_only).unwrap()["lan"], "ai-en");
+
+        assert!(select_subtitle_track(&[]).is_none());
     }
 }

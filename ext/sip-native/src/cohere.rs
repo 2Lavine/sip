@@ -1018,6 +1018,11 @@ pub async fn episode(
     let ctx = &state.subcast;
     let ep = db::get_episode_resolved(&ctx.db.lock(), id)?.context("找不到这期节目")?;
     if !skip_shared {
+        if let Ok(Some(t)) = ops::fetch_official_transcript(ctx, &ep.id, None).await {
+            if !t.segments.is_empty() {
+                return Ok(t);
+            }
+        }
         if let Some(t) = ops::take_shared(ctx, &ep, None).await {
             return Ok(t);
         }

@@ -7069,8 +7069,19 @@ export async function fetchOfficialTranscript(episodeId: string) {
     delete nextErrs[episodeId];
     transcriptFetchErrors.set(nextErrs);
     if (res.transcript) {
-      await openEpisode(episodeId);
-      notify(res.source === "official" ? "已获取官方字幕" : "已加载社区共享字幕");
+      await openEpisode(res.episodeId || episodeId);
+      const src = res.source;
+      const msg =
+        src === "ted"
+          ? "已获取 TED 官方字幕"
+          : src === "bilibili"
+            ? "已获取 B 站官方字幕"
+            : src === "bilibili-ai"
+              ? "已获取 B 站 AI 字幕"
+              : src === "official" || src === "youtube" || src === "youtube-auto" || src === "rss"
+                ? "已获取官方字幕"
+                : "已加载社区共享字幕";
+      notify(msg);
     } else {
       notify("暂无现成字幕，可点击「AI 转写」使用本机或云端引擎识别");
     }
@@ -7246,6 +7257,19 @@ export async function ensureEpisodeTranscript(
   try {
     const det = await sipApi.getEpisodeDetail(episodeId);
     if ((det.transcript?.segments?.length ?? 0) > 0) {
+      applyEpisodeStudyDetail(det);
+      return { status: "ready" };
+    }
+  } catch {
+    // Fall through to official/shared fetch and transcription attempt
+  }
+
+  // Always check existing platform/official & shared transcripts before checking ASR model readiness.
+  try {
+    const fetched = await sipApi.fetchTranscript(episodeId);
+    if (fetched?.transcript && fetched.transcript.segments.length > 0) {
+      const targetId = fetched.episodeId || episodeId;
+      const det = await sipApi.getEpisodeDetail(targetId);
       applyEpisodeStudyDetail(det);
       return { status: "ready" };
     }

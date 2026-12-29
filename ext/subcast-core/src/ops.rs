@@ -1,5 +1,5 @@
 //! [INPUT]: timed_pages 读取有时码的节目发言。CoreCtx 提供媒体库和网络配置。db 提供单集迁移与存储。
-//! [OUTPUT]: llm_chat_with_images 沿用取图阶段的取消标记。浏览器本机识别不读取或上传共享字幕。提供订阅、检索、播放、转写和收藏操作。收藏在写事务内检查单集。
+//! [OUTPUT]: llm_chat_with_images 沿用取图阶段的取消标记。转写默认优先检查官方平台字幕，再查共享字幕。浏览器本机识别不读取或上传共享字幕。提供订阅、检索、播放、转写和收藏操作。收藏在写事务内检查单集。
 //! [POS]: 桌面端与命令行共享业务入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::ctx::{apply_remote_config, apply_runtime_settings, CoreCtx, ProgressEvent, ProgressSink};
@@ -843,7 +843,7 @@ pub async fn fetch_official_transcript(ctx: &CoreCtx, episode_id: &str, lang: Op
     } else { None };
     let t = if timed.is_some() {
         timed
-    } else if let Some(vid) = &ep.video_id {
+    } else if let Some(vid) = ep.video_id.as_deref().filter(|v| !v.contains(':')) {
         let info = youtube_info_with_fallback(ctx, vid, true).await?;
         let hint = youtube::script_hint(&info.title).or_else(|| youtube::script_hint(&ep.title));
         match youtube::choose(&info.tracks, info.original_language.as_deref(), hint, want_zh) {
@@ -2500,6 +2500,14 @@ async fn transcribe_inner(
     let ep = db::get_episode_resolved(&ctx.db.lock(), episode_id)?.ok_or_else(|| anyhow!("节目不存在"))?;
     let episode_id = ep.id.as_str();
     let share_keys = shared::keys(&ep);
+    if !skip_shared {
+        if let Ok(Some(t)) = fetch_official_transcript(ctx, episode_id, None).await {
+            if !t.segments.is_empty() {
+                emit_asr(sink.as_ref(), episode_id, "done", 1.0, None, None);
+                return Ok(t);
+            }
+        }
+    }
     if !skip_shared && (cloud.is_none() || !share_keys.is_empty()) {
         if let Some(t) = take_shared(ctx, &ep, None).await {
             emit_asr(sink.as_ref(), episode_id, "done", 1.0, None, None);

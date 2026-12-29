@@ -317,6 +317,18 @@ pub async fn video_info(video_id: &str) -> Result<VideoInfo> {
     }
     if let Some(mut info) = fallback {
         if info.tracks.is_empty() {
+            let non_retryable = playability_err
+                .as_ref()
+                .is_some_and(|e| is_non_retryable_video_error(&e.to_string()));
+            if !non_retryable {
+                if let Ok(html) = net::get_text(&format!("https://www.youtube.com/watch?v={video_id}&hl=en")).await {
+                    if let Some(watch_info) = parse_watch_html(&html) {
+                        if !watch_info.tracks.is_empty() {
+                            return Ok(watch_info);
+                        }
+                    }
+                }
+            }
             info.playability_error = playability_err.as_ref().map(ToString::to_string);
         }
         return Ok(info);
