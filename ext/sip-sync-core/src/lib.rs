@@ -533,4 +533,127 @@ mod tests {
         assert_eq!(ab.items["item:1"].content_html, "<p>much longer body</p>");
         assert_eq!(ab.items["item:1"].rewrite_md, "## Summary");
     }
+
+    #[test]
+    fn media_blob_paths_and_fetch_mode_and_rich_feed_items_merge() {
+        let sha = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+        let path = media_blob_path(sha);
+        assert_eq!(path, format!("_sip/v2/blobs/media/{sha}.jpg"));
+        assert!(is_v2_blob_path(&path));
+        assert!(!is_v2_blob_path("_sip/v2/blobs/media/../evil.jpg"));
+
+        assert!(feed_requires_desktop("desktop_only", "rss:1", "rss", "", "https://custom.example/feed"));
+        assert!(feed_requires_desktop("direct", "social:1", "social", "x", "https://x.com/vista8"));
+        assert!(feed_requires_desktop("direct", "feed:1", "rss", "", "wechat-mp://abc"));
+        assert!(!feed_requires_desktop("direct", "feed:2", "rss", "", "https://example.com/feed.xml"));
+
+        let dev_a = "11111111111111111111111111111111";
+        let dev_b = "22222222222222222222222222222222";
+        let mut s_a = SubscriptionsDomain::default();
+        s_a.feeds.insert(
+            "https://future.social/u/1".into(),
+            SyncedFeed {
+                key: "https://future.social/u/1".into(),
+                id: "future:1".into(),
+                url: "https://future.social/u/1".into(),
+                title: "Future".into(),
+                kind: "rss".into(),
+                fetch_mode: "desktop_only".into(),
+                updated_hlc: Hlc::new(100, 0, dev_a),
+                ..Default::default()
+            },
+        );
+        let mut s_b = SubscriptionsDomain::default();
+        s_b.feeds.insert(
+            "https://future.social/u/1".into(),
+            SyncedFeed {
+                key: "https://future.social/u/1".into(),
+                id: "desk:1".into(),
+                url: "https://future.social/u/1".into(),
+                title: "Future".into(),
+                kind: "rss".into(),
+                fetch_mode: "direct".into(),
+                updated_hlc: Hlc::new(200, 0, dev_b),
+                ..Default::default()
+            },
+        );
+        assert_eq!(merge_subscriptions(&s_a, &s_b), merge_subscriptions(&s_b, &s_a));
+        assert_eq!(
+            merge_subscriptions(&s_a, &s_b).feeds["https://future.social/u/1"].fetch_mode,
+            "desktop_only"
+        );
+
+        let mut fi_a = FeedItemsDomain::default();
+        let mut blobs_a = std::collections::BTreeMap::new();
+        blobs_a.insert("https://pbs.twimg.com/a.jpg".into(), sha.into());
+        fi_a.items.insert(
+            "x:1".into(),
+            SyncedFeedItem {
+                id: "x:1".into(),
+                kind: "article".into(),
+                platform: "x".into(),
+                author: "Joe".into(),
+                handle: "@vista8".into(),
+                images: vec!["https://pbs.twimg.com/a.jpg".into()],
+                embedded_video: Some(SyncedEmbeddedVideo {
+                    url: "https://video.twimg.com/v.mp4".into(),
+                    poster_url: "https://pbs.twimg.com/p.jpg".into(),
+                    duration_sec: 12.0,
+                    ..Default::default()
+                }),
+                media_blobs: blobs_a,
+                updated_hlc: Hlc::new(100, 0, dev_a),
+                ..Default::default()
+            },
+        );
+        let mut fi_b = FeedItemsDomain::default();
+        let sha2 = "0000000000000000000000000000000000000000000000000000000000000001";
+        let mut blobs_b = std::collections::BTreeMap::new();
+        blobs_b.insert("https://pbs.twimg.com/p.jpg".into(), sha2.into());
+        fi_b.items.insert(
+            "x:1".into(),
+            SyncedFeedItem {
+                id: "x:1".into(),
+                kind: "article".into(),
+                images: vec![
+                    "https://pbs.twimg.com/a.jpg".into(),
+                    "https://pbs.twimg.com/b.jpg".into(),
+                ],
+                embedded_video: Some(SyncedEmbeddedVideo {
+                    poster_blob: sha2.into(),
+                    is_gif: true,
+                    duration_sec: 8.0,
+                    ..Default::default()
+                }),
+                quoted: Some(SyncedQuotedPost {
+                    author: "Alice".into(),
+                    text: "Quoted".into(),
+                    ..Default::default()
+                }),
+                link_card: Some(SyncedLinkCard {
+                    url: "https://example.com".into(),
+                    title: "Example".into(),
+                    ..Default::default()
+                }),
+                media_blobs: blobs_b,
+                updated_hlc: Hlc::new(100, 0, dev_a),
+                ..Default::default()
+            },
+        );
+        let ab = merge_feed_items(&fi_a, &fi_b);
+        let ba = merge_feed_items(&fi_b, &fi_a);
+        assert_eq!(ab, ba);
+        let merged = &ab.items["x:1"];
+        assert_eq!(merged.platform, "x");
+        assert_eq!(merged.author, "Joe");
+        assert_eq!(merged.images.len(), 2);
+        assert_eq!(merged.media_blobs.len(), 2);
+        let vid = merged.embedded_video.as_ref().unwrap();
+        assert_eq!(vid.url, "https://video.twimg.com/v.mp4");
+        assert_eq!(vid.poster_blob, sha2);
+        assert_eq!(vid.duration_sec, 12.0);
+        assert!(vid.is_gif);
+        assert_eq!(merged.quoted.as_ref().unwrap().text, "Quoted");
+        assert_eq!(merged.link_card.as_ref().unwrap().title, "Example");
+    }
 }

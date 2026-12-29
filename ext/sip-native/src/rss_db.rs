@@ -4793,6 +4793,76 @@ impl RssDb {
         Ok(rows.filter_map(Result::ok).collect())
     }
 
+    pub fn get_article_links_map(
+        &self,
+        ids: &[String],
+    ) -> std::collections::HashMap<String, String> {
+        let mut out = std::collections::HashMap::new();
+        for chunk in ids.chunks(400) {
+            if chunk.is_empty() {
+                continue;
+            }
+            let placeholders = std::iter::repeat("?")
+                .take(chunk.len())
+                .collect::<Vec<_>>()
+                .join(",");
+            let sql = format!(
+                "SELECT id, link FROM articles WHERE id IN ({placeholders}) AND TRIM(COALESCE(link, '')) != ''"
+            );
+            if let Ok(mut stmt) = self.conn.prepare(&sql) {
+                let params: Vec<&dyn rusqlite::ToSql> =
+                    chunk.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+                if let Ok(rows) = stmt.query_map(params.as_slice(), |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                }) {
+                    for (id, link) in rows.filter_map(Result::ok) {
+                        out.insert(id, link);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    pub fn resolve_article_id_by_key_or_url(&self, key: &str, url: &str) -> Option<String> {
+        let k = key.trim();
+        if !k.is_empty() {
+            if let Ok(Some(id)) = self
+                .conn
+                .query_row("SELECT id FROM articles WHERE id = ?1 LIMIT 1", [k], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()
+            {
+                return Some(id);
+            }
+        }
+        let target = sip_sync_core::canonical_feed_key(url);
+        if target.is_empty() {
+            return None;
+        }
+        let trimmed = url.trim();
+        let no_slash = trimmed.trim_end_matches('/');
+        let with_slash = format!("{no_slash}/");
+        if let Ok(mut stmt) = self.conn.prepare(
+            "SELECT id, link FROM articles
+             WHERE link IN (?1, ?2, ?3)
+                OR LOWER(RTRIM(link, '/')) = LOWER(?2)
+             LIMIT 10",
+        ) {
+            if let Ok(rows) = stmt.query_map(params![trimmed, no_slash, with_slash], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            }) {
+                for (id, link) in rows.filter_map(Result::ok) {
+                    if sip_sync_core::canonical_feed_key(&link) == target {
+                        return Some(id);
+                    }
+                }
+            }
+        }
+        None
+    }
+
     pub fn upsert_read_state_batch(&self, items: &[(String, i64)]) -> Result<usize> {
         if items.is_empty() {
             return Ok(0);

@@ -49,6 +49,15 @@ fn collect_local_reading_state(state: &SipState, clock: &HlcClock) -> Result<Rea
                 entry.saved_hlc = dh;
             }
         }
+        let ids: Vec<String> = articles.keys().cloned().collect();
+        let links = db.get_article_links_map(&ids);
+        for (aid, st) in articles.iter_mut() {
+            if st.url.is_empty() {
+                if let Some(link) = links.get(aid) {
+                    st.url = link.clone();
+                }
+            }
+        }
     }
 
     let mut episodes = BTreeMap::new();
@@ -118,15 +127,24 @@ pub(super) async fn sync_v2_reading_state(
         {
             let db = state.rss_db.lock();
             for st in merged.articles.values() {
+                let target_id = if local.articles.contains_key(&st.key) {
+                    st.key.clone()
+                } else {
+                    db.resolve_article_id_by_key_or_url(&st.key, &st.url)
+                        .unwrap_or_else(|| st.key.clone())
+                };
                 if st.is_read && st.read_hlc.as_ms() > 0 {
-                    read_batch.push((st.key.clone(), st.read_hlc.as_ms()));
+                    read_batch.push((target_id.clone(), st.read_hlc.as_ms()));
                 }
-                let prev = local.articles.get(&st.key);
+                let prev = local
+                    .articles
+                    .get(&target_id)
+                    .or_else(|| local.articles.get(&st.key));
                 if st.saved_hlc > prev.map(|p| p.saved_hlc.clone()).unwrap_or_default() {
                     if st.is_saved {
-                        let _ = db.upsert_bookmark_raw(&st.key, st.saved_hlc.as_ms(), None);
+                        let _ = db.upsert_bookmark_raw(&target_id, st.saved_hlc.as_ms(), None);
                     } else {
-                        let _ = db.delete_bookmark_raw(&st.key);
+                        let _ = db.delete_bookmark_raw(&target_id);
                     }
                     applied += 1;
                 }
