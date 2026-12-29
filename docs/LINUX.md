@@ -87,7 +87,11 @@ done
 
 - **`Malloc=1`（推荐）**：WebKitGTK `2.54.x` 的 `libjavascriptcoregtk-6.0.so.1` 中，`bmalloc` / `libpas` 后台内存回收线程（scavenger）在部分 Linux 环境下可能触发 `SIGSEGV (SEGV_MAPERR)`。设置 `Malloc=1` 会触发内置的 `pas_system_heap_should_supplant_bmalloc`，平滑回退到系统 glibc `malloc`（无需关闭 WebKit `bwrap` 沙盒）。
 - **`GDK_DISABLE=vulkan`（老旧 Intel 核显推荐）**：避免 GTK 4 / Mesa 探测不完整的 `libvulkan_intel_hasvk.so` 驱动路径。
-- **`GSK_RENDERER=cairo`（纯阅读 / 驱动异常兜底）**：若旧版 Mesa `crocus` 驱动在特定环境下于 `gsk_renderer_render → libgallium` 触发 `SIGSEGV`，可临时回退 `GSK_RENDERER=cairo`（若以图文/电子书阅读为主，建议同时加上 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 避免视频回读开销）。
+- **`INTEL_DEBUG=norbc` + `bo_reuse=0`（Intel Gen7/7.5 `crocus` 核显推荐）**：规避 Mesa `26.2.x`–`26.3.x` `crocus` 驱动在 Ivy Bridge / Haswell 上的上游 Bug（[`mesa#17211`](https://gitlab.freedesktop.org/mesa/mesa/-/work_items/17211)）。GTK 4 OpenGL 渲染器调用 `glTexImage2D(..., NULL)` 分配小纹理（如 `24×24` 图标/字形纹理）时，`crocus` 默认附加 4 KB `CCS_D` 辅助表面，并在 `crocus_resource_init_aux_buf()` 中向 BO 缓存复用的 `bo->map_cpu + aux.offset` 执行 `memset`；若复用的缓存 BO 上 `bo->map_cpu` 映射已失效，会触发 `SIGSEGV (SEGV_MAPERR)`。
+  - `INTEL_DEBUG=norbc`（`DEBUG_NO_CCS`）在 `isl_surf_supports_ccs()` 入口关闭单采样彩色纹理的 `CCS_D` 辅助表面，完全绕开 `crocus_resource_init_aux_buf()`（`24×24` 纹理分配从 `8192 B` 降回 `4096 B`）。
+  - `bo_reuse=0`（Mesa `crocus` driconf 选项）关闭 BO 缓存复用，避免任何路径读到失效的缓存 `bo->map_cpu`。
+  - 两项均完整保留 `GSK_RENDERER=gl` 与 `i965` VA-API 零拷贝硬解；在 Intel HD 4000 实机 `500` 轮 `24×24` `glTexImage2D` 分配+渲染+释放基准中，耗时反而从 `138.1 ms`（`0.276 ms/次`）降至 `75.2 ms`（`0.150 ms/次`，快约 1.8×）。
+- **`GSK_RENDERER=cairo`（纯阅读 / 驱动异常兜底）**：若加上上述参数后 `GSK_RENDERER=gl` 仍在特定环境下触发驱动崩溃，可临时回退 `GSK_RENDERER=cairo`（若以图文/电子书阅读为主，建议同时加上 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 避免视频回读开销）。
 
 ---
 
@@ -109,6 +113,10 @@ export PATH="$HOME/.local/bin:$PATH"
 # 全链路 GPU 零拷贝（同时屏蔽老旧 Intel 核显不完整的 Vulkan ICD）
 export GSK_RENDERER="${GSK_RENDERER:-gl}"
 export GDK_DISABLE="${GDK_DISABLE:-vulkan}"
+
+# 规避 Intel Gen7/7.5 Mesa crocus 驱动 crocus_resource_init_aux_buf() SIGSEGV（mesa#17211）
+export INTEL_DEBUG="${INTEL_DEBUG:-norbc}"
+export bo_reuse="${bo_reuse:-0}"
 
 # 规避 WebKitGTK 2.54 bmalloc/libpas scavenger 线程 SIGSEGV
 export Malloc="${Malloc:-1}"
@@ -150,3 +158,4 @@ Categories=Office;Education;Network;Utility;
 - **Required GStreamer codecs on Linux**: Installing only GTK 4 and WebKitGTK 6.0 allows Sip to launch, but YouTube/HLS/MP4 playback fails to preroll (`Missing decoder: H.264 / MPEG-4 AAC`). Install `gst-libav`, `gst-plugins-base`, `gst-plugins-good`, `gst-plugins-bad`, and `gst-plugins-ugly` (plus `gst-plugin-va` / `gstreamer1.0-vaapi` for hardware decode).
 - **Zero-copy H.264 VA-API on legacy Intel GPUs (Ivy Bridge / HD 4000)**: Setting `LIBVA_DRIVER_NAME=i965`, `GST_PLUGIN_FEATURE_RANK="vah264dec:300,vp9dec:NONE,avdec_vp9:NONE,vp9alphadecodebin:NONE,av1dec:NONE,avdec_av1:NONE,dav1ddec:NONE"`, `GSK_RENDERER=gl`, and `GDK_DISABLE=vulkan` shifts YouTube playback from CPU VP9 software decoding to zero-copy H.264 VA-API (`Sip` CPU `99.9% → 9.9–15.5%`, compositor `27.5% → 5.0–6.5%`, total 3-process CPU `145.4% → 57.5%`, host `78.6%` idle at 2880×1800 fullscreen).
 - **WebKitGTK 2.54 stability**: Setting `Malloc=1` bypasses `libpas`/`bmalloc` scavenger thread `SIGSEGV` crashes in `libjavascriptcoregtk-6.0.so.1` while keeping the `bwrap` sandbox intact.
+- **Mesa `crocus` stability on Intel Gen7/7.5 GPUs ([`mesa#17211`](https://gitlab.freedesktop.org/mesa/mesa/-/work_items/17211))**: Setting `INTEL_DEBUG=norbc` (`DEBUG_NO_CCS`) and `bo_reuse=0` eliminates `SIGSEGV` crashes in `crocus_resource_init_aux_buf()` during GTK 4 `glTexImage2D` without giving up `GSK_RENDERER=gl` or zero-copy VA-API (and reduces 500× `24×24` texture alloc+render+free time on Intel HD 4000 from `138.1 ms` to `75.2 ms`).
