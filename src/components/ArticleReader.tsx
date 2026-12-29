@@ -4663,7 +4663,7 @@ export function ArticleReader(props: {
                           : [];
                     const qLong = Boolean(q && (q.text.length > 120 || q.images.length > 0 || Boolean(q.video)));
                     const qExpanded = expandedQuoteId() === art().id;
-                    const qZh = q?.text ? quotedZhMap()[q.text.trim()] : undefined;
+                    const qZh = () => (q?.text ? quotedZhMap()[q.text.trim()] : undefined);
                     return (
                       <View class="gap-4">
                         {/* Native Inline Video / GIF Player */}
@@ -4903,13 +4903,13 @@ export function ArticleReader(props: {
                               </Text>
                             </If>
 
-                            <If when={Boolean(qZh) && bilingualMode() !== "orig"}>
+                            <If when={Boolean(qZh()) && bilingualMode() !== "orig"}>
                               <View class="pt-2 border-t border-border/60 gap-0.5">
                                 <Text class="text-[10.5px] font-medium text-sip-accent">
                                   引用译文
                                 </Text>
                                 <Text class="text-[13px] leading-[21px] text-[#3C3934] dark:text-[#D5D0C6]">
-                                  {qZh}
+                                  {qZh()}
                                 </Text>
                               </View>
                             </If>

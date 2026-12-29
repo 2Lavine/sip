@@ -57,8 +57,10 @@ export function SocialVideoPlayer(props: {
     teardownFallbackWebView();
     playing.set(false);
     webFallback.set(false);
-    fullscreen.set(false);
-    lightboxActive.set(false);
+    if (fullscreen()) {
+      fullscreen.set(false);
+      lightboxActive.set(false);
+    }
     releaseActiveVideo(sessionId);
   }
 
