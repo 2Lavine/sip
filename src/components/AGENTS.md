@@ -149,7 +149,7 @@ AdaptiveMediaGrid.tsx: 单图、长图和多图共用加载与重试。失败时
 BrandIcon.tsx: 集中化 AI 厂商/本机 Agent/模型家族彩色品牌图标组件（31 枚 3x 透明 PNG 源自 yetone/magpie MIT & @lobehub/icons MIT，支持按模型 ID 自动推断厂商图标 `inferBrandId`）、Magpie 同款 4 格递增推理强度柱状图 `EffortBars` 及通用推理档解析 `resolveProviderEfforts`（保障 Codex CLI 等原生支持推理档的模型始终可配置）。
 KubaiIcon.tsx: 完整执行 `kubai087/kubai-icons`（MIT）Duotone `def.moves`/`def.ms` 原始编排（关键帧数组、标量目标、`rest` 初始态、`a0`/`c0` 动态层、`window` 遮罩与 `w` 描边生长），按一次性/保持姿态分类播放；三态双色层次（`resolveKubaiTones`）在素纸纯墨与 3 套彩色主题的浅/深模式下保持通透的主辅层分离，尊重系统减少动态效果偏好且零布局抖动，统一用于左栏全部导航、工具栏、编辑态与订阅文件夹图标。
 MagpieModelPicker.tsx: 吸收 yetone/magpie 设计的通用双栏模型选择器（顶部搜索与自定义模型 ID 直选、左侧 40px 全部/收藏/厂商图标纵栏 Rail、右侧按厂商分组列表、FREE 徽章与收藏星标持久化）及同行紧凑推理档下拉胶囊 `MagpieEffortPicker`（支持 `above` / `compact`）。
-QuickPromptsPopover.tsx: 对话输入框闪电图标（`Zap`）快捷指令弹层，支持分类筛选、关键词搜索、一键发送/填入编辑、弹层内快速新建及跳转设置页完整管理；`scope="assistant"` 时置顶专属「带我学透」入口。
+QuickPromptsPopover.tsx: 对话输入框闪电图标（`Zap`）快捷指令弹层，支持分类筛选、关键词搜索、一键发送/填入编辑、弹层内快速新建及跳转设置页完整管理（「带我学透」已上移至学习助理输入框上方作为轻量视觉按钮）。
 SettingsQuickPrompts.tsx: 后台设置 › AI 模型与路由「快捷指令」子标签完整 CRUD 管理页（12 条精选内置高价值阅读/思辨/转化/生图 Prompt、搜索、分类筛选、新增、编辑、排序、内联二次确认删除与一键恢复默认；作用域支持「仅学习助理」）。
 ChatModelPicker.tsx: 窄栏只显示模型图标。悬停可见全名。基于 `MagpieModelPickerPanel` 与 `BrandIcon` 的对话模型/本机 Agent 双栏切换器（带彩色品牌图标胶囊、左侧图标纵栏、收藏与实时搜索），嵌入文章、音视频与电子书问答框。
 AiChatEmptyIntro.tsx: 跨文章/音视频/电子书三端共享的问答空状态（严格 4 颗精选药丸：核心观点/思维导图/交互图解/讲解视频 + 底部「↻ 换一批」切至费曼/红队/3 题自测/分享短文）与流式光标 `AiStreamCaret`。
@@ -260,6 +260,7 @@ BookSourceReaderControls.tsx: 由 Labs 口令开关门控。阅读器顶栏锚�
 ReadingReview.tsx - 回看上文、划线、问题与关联文章。从原句朗读或整理摘录。
 ReadingShelf.tsx - 返回目录时使用会话快照。按可用时间筛选短文。从本机断点打开文章与书。
 ReadingHistoryPane.tsx - 三栏「最近浏览」视图（`mode === "history"`，侧栏 `Mod+Y` 进入）：按今天/昨天/近 7 天/更早分组，支持搜索、全部/文章/播客/视频/书筛选、未读完开关、进度条、单条移出与清空确认；保持列表顺序稳定在右侧打开原文或音视频。
+AssistantToolCallsBar.tsx: 学习助理工具调用记录的统一渐进式披露组件（默认折叠为单行轻量入口，去 JSON 化与人话动作映射，点击展开查看每步结果，失败项醒目标记）。
 AiAudioArtifactCard.tsx: 对话内嵌音频/音乐播放与下载卡（支持多版本切换标签、原生 AudioPlayer、进度拖拽、倍速、可折叠歌词、与全局播客/TTS 双向互斥、五态下载与访达定位）。
 AiFileArtifactCard.tsx: 对话内嵌通用文件附件卡（扩展名徽章、体积展示、五态下载与访达定位）。
 McpAppArtifactCard.tsx: 遵循 SEP-1865 (`io.modelcontextprotocol/ui`) 与内联 MCP-UI HTML 标准的沙箱交互宿主卡（双层 iframe sandbox + CSP 编译器、JSON-RPC 2.0 `postMessage` 桥接、`tools/call`/`resources/read` 代理、`ui/open-link`/`ui/download-file`/`ui/message`、实时主题同步与全屏展开）。

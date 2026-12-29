@@ -640,6 +640,28 @@ pub async fn prepare_assistant_mcp_context(state: &Arc<SipState>) -> ExternalMcp
     catalog
 }
 
+pub(crate) fn clean_summary_text(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with('{') || trimmed.starts_with('[') {
+        return String::new();
+    }
+    let normalized = trimmed.replace(['\r', '\n'], " ");
+    let mut cut = normalized.len();
+    for marker in [" {\"", " [{\"", " { ", " [{"] {
+        if let Some(pos) = normalized.find(marker) {
+            if pos < cut {
+                cut = pos;
+            }
+        }
+    }
+    let head = normalized[..cut].trim();
+    if head.is_empty() {
+        String::new()
+    } else {
+        truncate_chars(head, 64)
+    }
+}
+
 pub struct RichRemoteCallResult {
     pub ok: bool,
     pub summary: String,
@@ -698,10 +720,13 @@ pub async fn call_remote_tool_rich(
         "已展示交互组件".to_string()
     } else if materialized.media_count > 0 {
         format!("已返回 {} 个媒体", materialized.media_count)
-    } else if trimmed.is_empty() {
-        "已完成".to_string()
     } else {
-        truncate_chars(&trimmed.replace(['\n', '\r'], " "), 64)
+        let cleaned = clean_summary_text(trimmed);
+        if cleaned.is_empty() {
+            "已完成".to_string()
+        } else {
+            cleaned
+        }
     };
     Ok(RichRemoteCallResult {
         ok: !outcome.is_error,
@@ -736,10 +761,13 @@ pub async fn call_remote_tool(
             },
             72,
         )
-    } else if trimmed.is_empty() {
-        "已完成".to_string()
     } else {
-        truncate_chars(&trimmed.replace(['\n', '\r'], " "), 64)
+        let cleaned = clean_summary_text(trimmed);
+        if cleaned.is_empty() {
+            "已完成".to_string()
+        } else {
+            cleaned
+        }
     };
     Ok((!outcome.is_error, summary, formatted))
 }

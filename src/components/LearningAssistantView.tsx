@@ -94,6 +94,7 @@ import {
   ChevronDown,
   Compass,
   Feather,
+  GraduationCap,
   Headphones,
   Highlighter,
   Ico,
@@ -106,7 +107,7 @@ import { assistantImageSource } from "../utils/assistantImage";
 import { bindAssistantNav, inXiaowai, openLearningAssistant } from "../store/assistant";
 import { cancelTeam, startTeam, task, xiaowaiItem } from "../store/xiaowai";
 import { XiaowaiPanel } from "./XiaowaiPanel";
-import { expandMasterConceptCommand, expandSlashQuickPrompt } from "../utils/quickPrompts";
+import { expandMasterConceptCommand, expandSlashQuickPrompt, MASTER_CONCEPT_ENTRY } from "../utils/quickPrompts";
 import { AssistantSessionsMenu } from "./AssistantSessionsMenu";
 import { SipButton } from "./SipButton";
 import { SipSegmentedControl } from "./SipChrome";
@@ -1311,8 +1312,67 @@ export function LearningAssistantView() {
       </View>
 
       {/* Bottom Centered Composer (Reusing AiUnifiedComposer) */}
-      <View class={`items-center px-5 pb-4 pt-2 border-t border-border/60 ${surface()}`}>
+      <View class={`items-center px-5 pb-4 pt-2 ${surface()}`}>
         <View class="w-full" style={{ maxWidth: maxWidth() }}>
+          <If when={!needsOnboarding() && composerMode() === "ask"}>
+            <View class="flex-row items-center gap-2 pb-2">
+              <View
+                role="button"
+                testID="assistant-master-concept-btn"
+                accessibilityLabel={MASTER_CONCEPT_ENTRY.title}
+                tooltip={
+                  <SipTooltip label="一步步摸底、预测、讲解与检验，彻底吃透一个概念（也支持 /学透）" />
+                }
+                style={{
+                  cursor: assistantBusy() || switchingSession() ? "default" : "pointer",
+                  opacity: assistantBusy() || switchingSession() ? 0.55 : 1,
+                }}
+                onPress={() => {
+                  if (assistantBusy() || switchingSession()) return;
+                  const existing = draft().trim();
+                  if (
+                    existing &&
+                    !/^\/学透(?:\s|$)/.test(existing) &&
+                    !existing.startsWith("带我学透")
+                  ) {
+                    draft.set(`${MASTER_CONCEPT_ENTRY.prefix}${existing}`);
+                    void submitPrompt();
+                    return;
+                  }
+                  if (existing === MASTER_CONCEPT_ENTRY.prefix.trim() || existing === MASTER_CONCEPT_ENTRY.prefix) {
+                    draft.set("");
+                  } else {
+                    draft.set(MASTER_CONCEPT_ENTRY.prefix);
+                  }
+                  composerInputRef?.focus?.();
+                }}
+                class={
+                  draft().trim().startsWith("带我学透") || /^\/学透(?:\s|$)/.test(draft().trim())
+                    ? "flex-row items-center gap-1.5 rounded-full border border-sip-dot/35 bg-sip-dot/10 px-2.5 py-1 active:opacity-75"
+                    : "flex-row items-center gap-1.5 rounded-full border border-border/75 bg-secondary/50 hover:bg-secondary/90 px-2.5 py-1 active:opacity-75"
+                }
+              >
+                <Ico
+                  icon={GraduationCap}
+                  size={12.5}
+                  class={
+                    draft().trim().startsWith("带我学透") || /^\/学透(?:\s|$)/.test(draft().trim())
+                      ? "text-sip-accent"
+                      : "text-muted-foreground"
+                  }
+                />
+                <Text
+                  class={
+                    draft().trim().startsWith("带我学透") || /^\/学透(?:\s|$)/.test(draft().trim())
+                      ? "text-[11.5px] font-medium text-sip-accent"
+                      : "text-[11.5px] font-medium text-muted-foreground"
+                  }
+                >
+                  {MASTER_CONCEPT_ENTRY.title}
+                </Text>
+              </View>
+            </View>
+          </If>
           <If when={inXiaowai() && !!draft().trim() && !task() && composerMode() === "ask"}>
             <View class={tiny() ? "gap-1 items-start pb-2" : "flex-row items-center gap-2 px-3 pb-2"}>
               <SipButton size="sm" variant="secondary" testID="xiaowai-delegate"

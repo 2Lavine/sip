@@ -31,6 +31,7 @@ import { createStudyExcerpt, StudyExcerptToggle } from "./AssistantExcerpt";
 import { AssistantRelatedPassage, type AssistantRelatedPassageSession, createAssistantRelatedPassage } from "./AssistantRelatedPassage";
 import { AssistantMemorySources } from "./AssistantMemorySources";
 import { AssistantResourceCards } from "./AssistantResourceCards";
+import { AssistantToolCallsBar } from "./AssistantToolCallsBar";
 import { assistantTextStyles, prepareMessageLinks } from "./assistantMarkdown";
 import { AiArtifactMessage } from "./AiArtifactCard";
 import { AiStreamCaret } from "./AiChatEmptyIntro";
@@ -503,24 +504,7 @@ export function AssistantConversation(props: {
         </View>
 
         <View class="pl-8 gap-2.5">
-          <If when={Boolean(msg.toolCalls && msg.toolCalls.length > 0)}>
-            <View class="flex-row flex-wrap gap-1.5">
-              {(msg.toolCalls ?? []).map((tc) => (
-                <View class="flex-row items-center gap-1 rounded-md border border-border bg-secondary/60 px-2 py-0.5">
-                  <Ico
-                    icon={Check}
-                    size={10.5}
-                    class={tc.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}
-                  />
-                  <Text class="text-[11px] text-muted-foreground">
-                    {tc.summary && tc.summary !== tc.label
-                      ? `${tc.label} · ${tc.summary}`
-                      : tc.label}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </If>
+          <AssistantToolCallsBar calls={() => msg.toolCalls ?? []} />
 
           <If when={Boolean(msg.content)}>
             <AiArtifactMessage
