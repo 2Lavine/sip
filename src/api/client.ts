@@ -3142,6 +3142,7 @@ export const sipApi = {
 
   askAssistant: (payload: {
     question: string;
+    displayQuestion?: string;
     bookAdvice?: {session:string; lookup:string; suggest:boolean; count:number; choices:{id:string;kind:string;evidence?:string}[]; private:boolean;local:boolean;ready:boolean};
     quickRead?: boolean;
     compareRead?: boolean;

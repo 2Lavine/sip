@@ -1085,3 +1085,14 @@ fn http_streamable_sse_returns_result_before_eof_and_reads_resource() {
         assert_eq!(res["csp"]["connectDomains"][0], "https://api.example.com");
     });
 }
+
+#[test]
+fn clean_summary_text_strips_raw_json_and_preserves_plain_text() {
+    assert_eq!(clean_summary_text(r#"{"models":[{"name":"seedance"}]}"#), "");
+    assert_eq!(clean_summary_text(r#"[{"id":1}]"#), "");
+    assert_eq!(
+        clean_summary_text("1/1 finished. #1047392 image seedream-5-5: completed {\"text\":\"1/1\"}"),
+        "1/1 finished. #1047392 image seedream-5-5: completed"
+    );
+    assert_eq!(clean_summary_text("sse-pong"), "sse-pong");
+}

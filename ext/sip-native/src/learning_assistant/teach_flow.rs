@@ -173,6 +173,16 @@ pub(super) fn is_active(question: &str, history: &[AssistantMessage]) -> bool {
     {
         return true;
     }
+    // Continue if the user just tapped the bare "带我学透" button and is now replying with a concept.
+    if let Some(last_user) = history
+        .iter()
+        .rev()
+        .find(|m| m.role == "user" && !m.content.trim().is_empty())
+    {
+        if is_new_entry(&last_user.content) && last_user.content.trim().chars().count() <= 8 {
+            return true;
+        }
+    }
     false
 }
 
@@ -321,5 +331,13 @@ mod tests {
             "```sip-ui digest\ntitle: 推导笔记：KV Cache\n---\nclaim: A → B\nevidence: 因为\n```",
         )];
         assert!(!is_active("对了明天天气不错", &digest));
+    }
+
+    #[test]
+    fn bare_entry_prompt_continues_when_user_replies_with_concept() {
+        let mut user = assistant_msg("带我学透");
+        user.role = "user".to_string();
+        let reply = assistant_msg("你想学透什么概念？比如你最近看的 KV Cache、贝叶斯定理？");
+        assert!(is_active("KV Cache", &[user, reply]));
     }
 }

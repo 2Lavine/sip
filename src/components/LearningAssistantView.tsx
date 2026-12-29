@@ -36,6 +36,7 @@ import {
   activeArticle,
   activeEpisodeDetail,
   companionPrefs,
+  localAgents,
   openEpisodeFromCommand,
   openPreviewArticle,
   openRecommendationDetail,
@@ -45,6 +46,7 @@ import {
   saveHighlight,
   selectChannel,
   sidebarVisible,
+  unifiedSettings,
   updateCompanionPrefs,
   type AssistantDensity,
 } from "../store/appStore";
@@ -106,7 +108,13 @@ import { assistantImageSource } from "../utils/assistantImage";
 import { bindAssistantNav, inXiaowai, openLearningAssistant } from "../store/assistant";
 import { cancelTeam, startTeam, task, xiaowaiItem } from "../store/xiaowai";
 import { XiaowaiPanel } from "./XiaowaiPanel";
-import { expandMasterConceptCommand, expandSlashQuickPrompt } from "../utils/quickPrompts";
+import { AssistantQuickActionsBar } from "./AssistantQuickActionsBar";
+import {
+  MASTER_CONCEPT_START_PROMPT,
+  hasConfiguredImageGen,
+  resolveExploreActionPrompt,
+} from "../utils/assistantQuickActions";
+import { expandMasterConceptCommand, expandSlashQuickPrompt, MASTER_CONCEPT_ENTRY } from "../utils/quickPrompts";
 import { AssistantSessionsMenu } from "./AssistantSessionsMenu";
 import { SipButton } from "./SipButton";
 import { SipSegmentedControl } from "./SipChrome";
@@ -1311,8 +1319,43 @@ export function LearningAssistantView() {
       </View>
 
       {/* Bottom Centered Composer (Reusing AiUnifiedComposer) */}
-      <View class={`items-center px-5 pb-4 pt-2 border-t border-border/60 ${surface()}`}>
+      <View class={`items-center px-5 pb-4 pt-2 ${surface()}`}>
         <View class="w-full" style={{ maxWidth: maxWidth() }}>
+          <If when={!needsOnboarding() && composerMode() === "ask"}>
+            <AssistantQuickActionsBar
+              busy={() => assistantBusy() || switchingSession()}
+              onTriggerMasterConcept={() => {
+                dismissAssistantPrediction();
+                const existing = draft().trim();
+                if (
+                  existing &&
+                  !/^\/学透(?:\s|$)/.test(existing) &&
+                  !existing.startsWith("带我学透")
+                ) {
+                  draft.set("");
+                  void submitPrompt(`${MASTER_CONCEPT_ENTRY.prefix}${existing}`);
+                  return;
+                }
+                draft.set("");
+                void askLearningAssistant(MASTER_CONCEPT_START_PROMPT, undefined, {
+                  displayQuestion: MASTER_CONCEPT_ENTRY.title,
+                });
+                chatScroll.clearUnread();
+                chatScroll.jumpToBottom(true);
+              }}
+              onRunExploreAction={(action) => {
+                dismissAssistantPrediction();
+                const prompt = resolveExploreActionPrompt(action, {
+                  hasImageGen: hasConfiguredImageGen(unifiedSettings(), localAgents()),
+                });
+                void askLearningAssistant(prompt, undefined, {
+                  displayQuestion: action.label,
+                });
+                chatScroll.clearUnread();
+                chatScroll.jumpToBottom(true);
+              }}
+            />
+          </If>
           <If when={inXiaowai() && !!draft().trim() && !task() && composerMode() === "ask"}>
             <View class={tiny() ? "gap-1 items-start pb-2" : "flex-row items-center gap-2 px-3 pb-2"}>
               <SipButton size="sm" variant="secondary" testID="xiaowai-delegate"

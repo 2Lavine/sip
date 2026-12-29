@@ -423,4 +423,22 @@ test("行内 WebView 槽位采用最新优先 LRU 淘汰并支持 Mermaid 行内
     expect(inlineHtml).toContain('postHost({ type: "openFullscreen" })');
     expect(inlineHtml).toContain("window.nsh && window.nsh.postMessage");
   }
+
+  const flowNoTitle = splitAiArtifactSegments(
+    "```mermaid\nflowchart TD\n  A[事件] --> B[欲望]\n```",
+    false
+  ).find((s) => s.kind === "artifact");
+  expect(Boolean(flowNoTitle)).toBe(true);
+  if (flowNoTitle && flowNoTitle.kind === "artifact") {
+    expect(flowNoTitle.artifact.title).toBe("");
+  }
+
+  const flowWithTitle = splitAiArtifactSegments(
+    "```mermaid\nflowchart TD\n  title 故事推进\n  A[事件] --> B[欲望]\n```",
+    false
+  ).find((s) => s.kind === "artifact");
+  expect(Boolean(flowWithTitle)).toBe(true);
+  if (flowWithTitle && flowWithTitle.kind === "artifact") {
+    expect(flowWithTitle.artifact.title).toBe("故事推进");
+  }
 });

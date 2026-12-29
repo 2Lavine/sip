@@ -371,6 +371,7 @@ fn conversation(
 
     let mut sys_parts = vec![
         dialogue::COMPANION.to_owned(),
+        super::soul::IDENTITY_AND_SOUL.to_owned(),
         voice.to_owned(),
         SIP_PRODUCT_AND_TOOLS_GUIDE.to_string(),
         build_core_tools_guide(),
@@ -401,6 +402,25 @@ fn conversation(
         "【心跳规则 HEARTBEAT.md】\n{}",
         truncate_chars(&heartbeat_md, 800)
     ));
+    if history_enabled {
+        let insights_md = super::soul::read_insights_md(&state.data_dir);
+        if !insights_md.trim().is_empty() {
+            sys_parts.push(format!(
+                "【小歪的长期观察 INSIGHTS.md】\n{}",
+                truncate_chars(&insights_md, 900)
+            ));
+        }
+        if !continuity::refuses(question) && !dialogue::skip_recall(question) {
+            let ambient = super::soul::build_ambient_awareness(state, &messages, &now);
+            if !ambient.is_empty() {
+                sys_parts.push(ambient);
+            }
+            let contrast = super::soul::build_historical_contrast(state, question, &now);
+            if !contrast.is_empty() {
+                sys_parts.push(contrast);
+            }
+        }
+    }
     if !history.is_empty() {
         sys_parts.push(history.clone());
     }
@@ -571,6 +591,12 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("请输入问题"))?;
+    let display_question = payload
+        .get("displayQuestion")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(question);
     let provider_id = payload
         .get("providerId")
         .and_then(Value::as_str)
@@ -665,7 +691,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         let message = save_turn(
             state,
             &mut messages,
-            question,
+            display_question,
             CompletedTurn {
                 memory_sources: if picks.is_empty() {
                     vec![]
@@ -797,7 +823,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
 
     for round in 0..MAX_TOOL_ROUNDS {
         request.require_active()?;
-        let sink = state.stream_sink(stream_key);
+        let sink = super::soul::ThoughtFilteringSink::new(state.stream_sink(stream_key));
         if round > 0
             && let Some(k) = stream_key
         {
@@ -816,8 +842,10 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                 &active_native_tools, Some(max_tokens), studying.then_some(true), &sink,
             ) => outcome,
         }?;
+        sink.flush();
         request.require_active()?;
-        let (round_text, candidate) = prediction::separate(&tool_outcome.text);
+        let cleaned_round_text = super::soul::strip_inner_thought(&tool_outcome.text);
+        let (round_text, candidate) = prediction::separate(&cleaned_round_text);
         if predict
             && round_text.trim().is_empty()
             && tool_outcome.tool_calls.is_empty()
@@ -931,12 +959,12 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                         ));
                     }
                     Err(e) => {
-                        let err_msg = truncate_chars(&e.to_string(), 80);
+                        let err_msg = super::tools::humanize_tool_error(&e.to_string());
                         executed_tools.push(AssistantToolCall {
                             tool: tool_name.clone(),
                             label: remote_label,
                             ok: false,
-                            summary: err_msg.clone(),
+                            summary: err_msg,
                         });
                         tool_results_text.push(format!(
                             "【工具 {tool_name} 返回结果】\n{}",
@@ -1093,7 +1121,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                             tool: tool_name.clone(),
                             label,
                             ok: false,
-                            summary: truncate_chars(&err_str, 80),
+                            summary: super::tools::humanize_tool_error(&err_str),
                         });
                         let llm_out = json!({ "ok": false, "error": err_str });
                         tool_results_text.push(format!(
@@ -1291,7 +1319,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
             });
         }
         request.require_active()?;
-        let sink = state.stream_sink(stream_key);
+        let sink = super::soul::ThoughtFilteringSink::new(state.stream_sink(stream_key));
         if let Some(k) = stream_key {
             state
                 .stream_statuses
@@ -1307,16 +1335,18 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                 Some(1800), None, studying.then_some(true), &sink,
             ) => outcome,
         };
+        sink.flush();
         request.require_active()?;
-        let (final_text, final_candidate) = prediction::separate(&final_res?);
+        let cleaned_final_text = super::soul::strip_inner_thought(&final_res?);
+        let (final_text, final_candidate) = prediction::separate(&cleaned_final_text);
         raw_final = final_text;
         if predict && extract_tool_calls(&raw_final).is_empty() {
             next = final_candidate.filter(|s| s != prediction::example(payload));
         }
     }
 
-    // 最终答复不展示残留的工具调用。
-    let stripped_final = strip_tool_lines(&raw_final);
+    // 最终答复不展示残留的工具调用与隐形预思考。
+    let stripped_final = strip_tool_lines(&super::soul::strip_inner_thought(&raw_final));
     let (mut clean_answer, mem_append, hb_append, user_append) =
         extract_memory_update(&stripped_final);
     if !allow_actions && clean_answer.is_empty() && generated_artifact_blocks.is_empty() {
@@ -1420,7 +1450,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
     let assistant_msg = save_turn(
         state,
         &mut messages,
-        question,
+        display_question,
         CompletedTurn {
             memory_sources,
             persona,
