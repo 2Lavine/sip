@@ -339,6 +339,7 @@ pub fn webdav_save_config(state: &SipState, payload: &Value) -> Result<Value> {
         load_config(&db)
     };
     let previous_scopes = cfg.scopes.clone();
+    let prev_enabled = cfg.enabled;
     let prev_mode = cfg.mode.clone();
     let prev_user=cfg.username.clone();
     let previous_target = if cfg.mode=="folder" { !cfg.local_folder.is_empty() } else { !cfg.url.is_empty() };
@@ -414,12 +415,12 @@ pub fn webdav_save_config(state: &SipState, payload: &Value) -> Result<Value> {
         state.set_local_api_key(WEBDAV_PASSWORD_KEY, "")?;
     }
 
-    if cfg.mode != prev_mode
+    let target_changed = cfg.mode != prev_mode
         || cfg.username != prev_user
         || cfg.url != prev_url
         || cfg.remote_dir != prev_dir
-        || cfg.local_folder != prev_local
-    {
+        || cfg.local_folder != prev_local;
+    if target_changed {
         let _ = previous_target;
         cfg.last_sync_summary.clear();
         cfg.last_sync_at=0;
@@ -433,6 +434,17 @@ pub fn webdav_save_config(state: &SipState, payload: &Value) -> Result<Value> {
         // 变更范围后重新检查设备副本，避免沿用未授权时的 ETag。
         cfg.last_index_etag.clear();
         crate::sync_v2::reset_marks(state)?;
+    }
+
+    if target_changed || (!prev_enabled && cfg.enabled) {
+        let detail = if target_changed {
+            "切换云盘同步前"
+        } else {
+            "首次开启云同步前"
+        };
+        if let Err(err) = crate::backup::ensure_pre_sync_backup(state, detail) {
+            eprintln!("sip backup: pre-sync snapshot failed: {err:#}");
+        }
     }
 
     {
@@ -573,6 +585,13 @@ pub async fn webdav_sync_now(state: &SipState, force_scan: bool) -> Result<Value
         let db = state.book_db.lock();
         (load_config(&db), get_password(state))
     };
+    if cfg.last_sync_at == 0 {
+        let _ = tokio::task::block_in_place(|| {
+            if let Err(err) = crate::backup::ensure_pre_sync_backup(state, "首次云同步前") {
+                eprintln!("sip backup: pre-sync snapshot failed: {err:#}");
+            }
+        });
+    }
     let client = build_transport(&cfg, &password)?;
     match run_sync_with_client(state, &client, cfg.clone(), force_scan).await {
         Ok(report) => {

@@ -23,6 +23,7 @@ mod ai_memory;
 mod ai_notes;
 pub mod ambient_brain;
 mod app_sync;
+mod backup;
 mod page_points;
 mod listening;
 mod podcast_exchange;

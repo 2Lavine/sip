@@ -306,9 +306,75 @@ impl SipState {
                         }
                     }
                 }
-                let rss_db_path = data_dir.join("sip-rss.db");
-                let rss_db = RssDb::open(&rss_db_path)?;
                 let headless = is_headless_cli_mode();
+                let explicit_subcast_dir = std::env::var("SUBCAST_DATA_DIR")
+                    .ok()
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty());
+                let media_dir_for_backup = explicit_subcast_dir
+                    .as_deref()
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| data_dir.join("media-core"));
+                if !cfg!(test) && !headless {
+                    if let Err(err) = crate::backup::apply_pending_restore_if_any(
+                        &data_dir,
+                        &media_dir_for_backup,
+                    ) {
+                        eprintln!("sip backup: apply pending restore error: {err:#}");
+                    }
+                    match crate::backup::maybe_run_pre_upgrade_backup(
+                        &data_dir,
+                        &media_dir_for_backup,
+                        crate::APP_VERSION,
+                    ) {
+                        Ok(Some(entry)) => {
+                            eprintln!(
+                                "sip backup: created pre-upgrade snapshot {} ({})",
+                                entry.id, entry.detail
+                            );
+                        }
+                        Ok(None) => {}
+                        Err(err) => {
+                            eprintln!("sip backup: pre-upgrade snapshot failed: {err:#}");
+                        }
+                    }
+                }
+                let rss_db_path = data_dir.join("sip-rss.db");
+                let book_db_path = data_dir.join("sip-books.db");
+                let open_dbs = || -> Result<(RssDb, BookDb, Arc<CoreCtx>)> {
+                    let rss_db = RssDb::open(&rss_db_path)?;
+                    let book_db = BookDb::open(&book_db_path, &data_dir)?;
+                    let subcast = if explicit_subcast_dir.is_some() {
+                        Arc::new(CoreCtx::open(None)?)
+                    } else {
+                        let sip_media_dir = data_dir.join("media-core");
+                        if !cfg!(test) {
+                            migrate_legacy_subcast_dir_if_needed(&sip_media_dir);
+                        }
+                        Arc::new(CoreCtx::open(Some(sip_media_dir))?)
+                    };
+                    Ok((rss_db, book_db, subcast))
+                };
+                let (rss_db, book_db_raw, subcast) = match open_dbs() {
+                    Ok(v) => v,
+                    Err(err) if !cfg!(test) && !headless => {
+                        let recovered = crate::backup::quarantine_and_recover_corrupted_dbs(
+                            &data_dir,
+                            &media_dir_for_backup,
+                            &format!("{err:#}"),
+                        )
+                        .unwrap_or(false);
+                        if recovered {
+                            open_dbs()?
+                        } else {
+                            return Err(err);
+                        }
+                    }
+                    Err(err) => return Err(err),
+                };
+                if !cfg!(test) && !headless {
+                    crate::backup::record_app_version(&data_dir, crate::APP_VERSION);
+                }
                 let mut rss_readers = Vec::new();
                 if !headless {
                     rss_readers.reserve(3);
@@ -318,10 +384,7 @@ impl SipState {
                         }
                     }
                 }
-                let book_db = Arc::new(Mutex::new(BookDb::open(
-                    &data_dir.join("sip-books.db"),
-                    &data_dir,
-                )?));
+                let book_db = Arc::new(Mutex::new(book_db_raw));
                 let book_server = if headless {
                     BookAssetServer::noop()
                 } else {
@@ -330,23 +393,6 @@ impl SipState {
                         Arc::clone(&book_db),
                         data_dir.clone(),
                     )?
-                };
-                // Store Sip's media/AI/vocab core independently under `<sip_data_dir>/media-core`
-                // while performing a one-time, non-destructive import from legacy SubCast data
-                // if present (preserving subscriptions, transcripts, ASR models, and vocab).
-                // Explicit `SUBCAST_DATA_DIR` env override (used by tests) continues to be honored.
-                let explicit_subcast_dir = std::env::var("SUBCAST_DATA_DIR")
-                    .ok()
-                    .map(|v| v.trim().to_string())
-                    .filter(|v| !v.is_empty());
-                let subcast = if explicit_subcast_dir.is_some() {
-                    Arc::new(CoreCtx::open(None)?)
-                } else {
-                    let sip_media_dir = data_dir.join("media-core");
-                    if !cfg!(test) {
-                        migrate_legacy_subcast_dir_if_needed(&sip_media_dir);
-                    }
-                    Arc::new(CoreCtx::open(Some(sip_media_dir))?)
                 };
                 if let Ok(eff) = subcast_core::settings::load_effective(&subcast) {
                     if let Some(n) = eff["cliMaxConcurrency"].as_u64() {

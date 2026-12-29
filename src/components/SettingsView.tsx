@@ -400,6 +400,13 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
   },
   {
     section: "general",
+    target: "backup",
+    title: "本地自动备份与恢复",
+    desc: "升级前、同步前与每日自动备份，一键回到历史版本",
+    keywords: "backup restore snapshot history 备份 自动备份 恢复 历史版本 时光机 数据安全",
+  },
+  {
+    section: "general",
     target: "storage",
     title: "本地缓存与数据目录",
     desc: "清理图片和微信读书缓存、打开数据目录",

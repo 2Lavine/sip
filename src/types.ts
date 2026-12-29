@@ -2887,3 +2887,45 @@ export interface AssistantMemoryFiles {
 
 export type ReadingShelfEntry = { id:string; title:string; origin?:string; book?:boolean; line?:string; minutes?:number; fraction?:number };
 export type ReadingShelfData = {recent:ReadingShelfEntry[]; short:ReadingShelfEntry[]}
+
+export interface BackupCounts {
+  subscriptions: number;
+  highlights: number;
+  books: number;
+  vocab: number;
+}
+
+export interface BackupEntry {
+  id: string;
+  fileName: string;
+  createdAt: number;
+  appVersion: string;
+  reason: "daily" | "pre_upgrade" | "pre_sync" | "manual" | "pre_restore" | string;
+  detail: string;
+  sizeBytes: number;
+  counts: BackupCounts;
+}
+
+export interface BackupRestoreNotice {
+  ok: boolean;
+  restoredAt: number;
+  backupId: string;
+  backupCreatedAt: number;
+  backupReason: string;
+  backupDetail: string;
+  pausedCloudSync: boolean;
+  autoRecoveredFromCorruption: boolean;
+  message: string;
+}
+
+export interface BackupStatus {
+  backupDir: string;
+  count: number;
+  totalBytes: number;
+  maxBackups: number;
+  lastBackupAt: number | null;
+  backups: BackupEntry[];
+  pendingRestore: boolean;
+  anomalyWarning: string | null;
+  notice: BackupRestoreNotice | null;
+}

@@ -44,6 +44,7 @@ import {
 import { CHANGELOG_ITEMS } from "../utils/whatsNew";
 import { formatLastChecked, formatUpdateBytes } from "../utils/updater";
 import { SettingsSwitchRow } from "./SettingsPrimitives";
+import { SettingsBackupCard } from "./SettingsBackupCard";
 import type { NetworkCheckItem } from "../types";
 import {
   BookOpen,
@@ -443,6 +444,7 @@ export function SettingsGeneralSection() {
       </View>
 
       <ReadingCache/>
+      <SettingsBackupCard />
       <View testID="settings-target-storage" ref={settingAnchor("storage")} class="rounded-2xl border border-border bg-card p-5 gap-2.5">
         <View class="flex-row items-center gap-2">
           <Ico icon={FolderOpen} size={15} class={SIP_ACCENT.icon} />

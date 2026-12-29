@@ -121,6 +121,43 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             crate::desktop_files::reveal(&crate::desktop_files::local_path(raw)?)?;
             json!({ "ok": true, "path": raw })
         }
+        "/backup/status" => serde_json::to_value(crate::backup::get_status(&state))?,
+        "/backup/create" => {
+            let st = std::sync::Arc::clone(&state);
+            state
+                .rt
+                .block_on(tokio::task::spawn_blocking(move || {
+                    crate::backup::create_manual_backup(&st)
+                }))??
+        }
+        "/backup/maybe-daily" => {
+            let st = std::sync::Arc::clone(&state);
+            state
+                .rt
+                .block_on(tokio::task::spawn_blocking(move || {
+                    crate::backup::maybe_run_daily_backup(&st)
+                }))??
+        }
+        "/backup/restore" => {
+            let id = payload
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| anyhow!("缺少备份编号 id"))?
+                .to_string();
+            let st = std::sync::Arc::clone(&state);
+            state
+                .rt
+                .block_on(tokio::task::spawn_blocking(move || {
+                    crate::backup::prepare_restore(&st, &id)
+                }))??
+        }
+        "/backup/ack-notice" => {
+            crate::backup::ack_notice(&state.data_dir)?;
+            json!({ "ok": true })
+        }
+        "/backup/relaunch" => crate::backup::relaunch_app(),
         "/pdf/layout-model/status" => crate::pdf_layout_model::model_status()?,
         "/pdf/layout-model/ensure" => state.rt.block_on(crate::pdf_layout_model::ensure_model())?,
         "/tasks" => json!({ "tasks": crate::transcription::tasks(&state) }),

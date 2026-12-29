@@ -19,6 +19,8 @@ import type {
   AssistantAskEffects,
   AssistantConfig,
   AssistantMemoryFiles,
+  BackupEntry,
+  BackupStatus,
   AssistantMessage,
   AssistantPersonaOverride,
   AssistantStatePayload,
@@ -3162,4 +3164,22 @@ export const sipApi = {
 
   refreshAssistantProfile: (useAi = false) =>
     rpc<{ ok: boolean; userProfileMarkdown: string; dossier: string }>("/assistant/refresh-profile", { useAi }),
+
+  getBackupStatus: () =>
+    rpc<BackupStatus>("/backup/status"),
+
+  createBackupNow: () =>
+    rpc<{ backup: BackupEntry; status: BackupStatus }>("/backup/create"),
+
+  maybeRunDailyBackup: () =>
+    rpc<{ created: boolean; skippedReason: string | null; warning?: string | null; backup?: BackupEntry; status: BackupStatus }>("/backup/maybe-daily"),
+
+  restoreBackup: (id: string) =>
+    rpc<{ ok: boolean; backupId: string; status: BackupStatus }>("/backup/restore", { id }),
+
+  ackBackupNotice: () =>
+    rpc<{ ok: boolean }>("/backup/ack-notice"),
+
+  relaunchAfterRestore: () =>
+    rpc<{ relaunched: boolean }>("/backup/relaunch"),
 };

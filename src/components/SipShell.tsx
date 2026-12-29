@@ -133,6 +133,7 @@ import { GlobalShortcutHud } from "./GlobalShortcutHud";
 import { XBookmarkDeleteDialog } from "./XBookmarkDeleteDialog";
 import { useFolderScan } from "./WatchFolders";
 import { useWebDavSync } from "./WebDavSettings";
+import { useAutoBackup } from "./SettingsBackupCard";
 import { PosterModal, type PosterOptions } from "./PosterModal";
 import { ActivityCenterDialog } from "./ActivityCenterDialog";
 import { AiMemoryDialog } from "./AiMemoryDialog";
@@ -204,6 +205,7 @@ export function SipShell(props: PosterOptions = {}) {
   cleanup(listenForIconRewards());
   useFolderScan();
   useWebDavSync();
+  useAutoBackup();
   useNativeAppMenu();
   if (!booted) {
     booted = true;
