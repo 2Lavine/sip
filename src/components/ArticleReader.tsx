@@ -399,9 +399,16 @@ export function ArticleReader(props: {
   const measureWidth=()=>quietMeasure()?Math.min(sipSettings().maxWidth,Math.round(sipSettings().fontSize*(isForeignBody()?34:32))):sipSettings().maxWidth;
   let restoredArticle="",blockedRestore="",lastWidth=0;
   let delayedSave:ReturnType<typeof setTimeout>|undefined;
+  let programmaticScrollUntil=0;
+  function clearDelayedSave(){
+    if(delayedSave!==undefined){clearTimeout(delayedSave);delayedSave=undefined;}
+  }
+  function markProgrammaticScroll(ms=120){
+    programmaticScrollUntil=Math.max(programmaticScrollUntil,Date.now()+ms);
+  }
   const relay=articlePlace({
     active:()=>!readerMounted||pendingPassage()||articleLoading()||pendingArticleScrollRestore()||articleVersion()!=="original"||bilingualMode()!=="orig"?"":activeArticle()?.id||"",
-    reveal:(start,end)=>{if(passageRef){passageRef.revealRange({start,end});passageMatch.set({articleId:activeArticle()!.id,start,end})}},
+    reveal:(start,end)=>{if(passageRef){markProgrammaticScroll(450);passageRef.revealRange({start,end});passageMatch.set({articleId:activeArticle()!.id,start,end})}},
     pinned:()=>notify(t("readerV2.pinned")),missed:()=>notify(t("readerV2.miss")),failed:()=>notify(t("readerV2.failure"))
   });
   function savePosition(exact?:number){
@@ -418,7 +425,7 @@ export function ArticleReader(props: {
     reviewOffset.set(selectedText()&&wordStart!==undefined?wordStart:Math.max(0,Math.min(raw.length-240,Math.floor(pos*raw.length))));
     reviewOpen.set(true);
   }
-  cleanup(()=>clearTimeout(delayedSave));
+  cleanup(clearDelayedSave);
   const maxInspector = computed(() => {
     const width = workspaceWidth();
     return width > 0 ? Math.max(INSPECTOR_MIN_WIDTH, Math.min(520, width - READING_MIN - 1)) : 520;
@@ -465,6 +472,7 @@ export function ArticleReader(props: {
     scrollRestoreTimer = setTimeout(() => {
       scrollRestoreTimer = null;
       if (activeArticle()?.id === targetId && articleScrollRef) {
+        markProgrammaticScroll(120);
         articleScrollRef.scrollTo({ y: targetY, animated: false });
         currentArticleScrollY = targetY;
         const p = pendingArticleScrollRestore();
@@ -806,6 +814,7 @@ export function ArticleReader(props: {
   const progress = createReadingPosition(y => {
     clearScrollRestoreTimer();
     currentArticleScrollY = y;
+    markProgrammaticScroll(120);
     articleScrollRef?.scrollTo({ y, animated:false });
   });
   const surface = () => {
@@ -824,6 +833,7 @@ export function ArticleReader(props: {
   };
   const scrollToTop = () => {
     clearScrollRestoreTimer();
+    markProgrammaticScroll(120);
     articleScrollRef?.scrollTo({ y: 0, animated: false });
   };
   let pageTarget: number | undefined;
@@ -838,6 +848,14 @@ export function ArticleReader(props: {
   let articleBox: Bounds | null = null;
   // 同尺寸切篇不再触发 onLayout。保留几何尺寸供翻屏，原文锚点仍按篇清空。
   let measuredHeight = 0;
+  let measuredProgressHeight = 0;
+  const setProgressHeight = (content: number) => {
+    measuredHeight = content;
+    if (content !== measuredProgressHeight) {
+      measuredProgressHeight = content;
+      progress.measure(content);
+    }
+  };
   const laidOutHeight = (box: Bounds) => box.size.height + 2 * box.origin.y;
   function recordScroll(y: number, maxY: number) {
     currentArticleScrollY = y;
@@ -852,8 +870,7 @@ export function ArticleReader(props: {
     if (prev && prev.size.height !== next.size.height) pageTarget = undefined;
     articleBox = next;
     const contentHeight = laidOutHeight(next);
-    measuredHeight = contentHeight;
-    progress.measure(contentHeight);
+    setProgressHeight(contentHeight);
     if (viewportHeight > 0) progress.record(currentArticleScrollY, contentHeight - viewportHeight, false);
     const changed=lastWidth!==next.size.width || (!!prev&&Math.abs(prev.size.height-next.size.height)>1);
     lastWidth=next.size.width;
@@ -868,6 +885,7 @@ export function ArticleReader(props: {
     const target = next.origin.y + ratio * next.size.height - anchor;
     const y = atEnd ? maxY : Math.max(0, Math.min(maxY, target));
     recordScroll(y, maxY);
+    markProgrammaticScroll(120);
     articleScrollRef.scrollTo({ y, animated: false });
   }
   const articleTtsOwner = computed(() => {
@@ -960,7 +978,7 @@ export function ArticleReader(props: {
       docNoteDirtyArticleId = null;
       void saveArticleDocNote(flushId, flushText);
     }
-    clearTimeout(delayedSave);
+    clearDelayedSave();
     relay.begin(nextId||"");
     reviewOpen.set(false);
     restoredArticle="";
@@ -969,6 +987,7 @@ export function ArticleReader(props: {
     pageTarget = undefined;
     selecting = companionActive = false;
     articleBox = null;
+    measuredProgressHeight = 0;
     progress.reset();
     const pendingScroll = nextId ? pendingArticleScrollRestore() : null;
     if (pendingScroll && pendingScroll.articleId === nextId) {
@@ -978,6 +997,7 @@ export function ArticleReader(props: {
     } else {
       clearScrollRestoreTimer();
       recordScroll(0, 0);
+      markProgrammaticScroll(120);
       articleScrollRef?.scrollTo({ y: 0, animated: false });
     }
     selectedText.set("");
@@ -1619,6 +1639,7 @@ export function ArticleReader(props: {
         return;
       }
       recordScroll(0, 0);
+      markProgrammaticScroll(120);
       articleScrollRef?.scrollTo({ y: 0, animated: false });
     }
   });
@@ -2061,6 +2082,7 @@ export function ArticleReader(props: {
       if (Math.abs(y - base) < 1) return;
       manualScroll();
       pageTarget = y;
+      markProgrammaticScroll(!reduceMotion() ? 450 : 120);
       articleScrollRef.scrollTo({ y, animated: !reduceMotion() });
     };
     cleanup(props.registerKeys({
@@ -2804,7 +2826,7 @@ export function ArticleReader(props: {
     if(e.id==="resumeHere"){
       if(wordStart!==undefined && selectedText() && articleVersion()==="original" && bilingualMode()==="orig" &&
         activeArticle()?.link && plainReading().startsWith(selectedText(),wordStart)){
-        clearTimeout(delayedSave);
+        clearDelayedSave();
         savePosition(wordStart);
       }else notify(t("readerV2.miss"));
       return;
@@ -3666,42 +3688,49 @@ export function ArticleReader(props: {
       <View class="flex-1 relative overflow-hidden" onLayout={e => progress.height.set(e.bounds.size.height)}>
       <Scroll
         testID="article-scroll"
-        onTouchStartCapture={() => { companionActive = false; pageTarget = undefined; }}
-        onWheel={() => { companionActive = false; manualScroll(); }}
+        onTouchStartCapture={() => { companionActive = false; pageTarget = undefined; programmaticScrollUntil = 0; }}
         onLayout={e => {
           if (viewportHeight !== e.bounds.size.height) pageTarget = undefined;
           viewportHeight = e.bounds.size.height;
           if (articleBox && viewportHeight > 0) {
             const content = laidOutHeight(articleBox);
-            progress.measure(content);
+            setProgressHeight(content);
             progress.record(currentArticleScrollY, content - viewportHeight, false);
           }
         }}
         ref={(r) => { articleScrollRef = r; }}
         smoothWheel={articleWheel().smoothWheel}
         wheelLineHeight={articleWheel().wheelLineHeight}
-        scrollEventThrottle={48}
+        scrollEventThrottle={96}
         class={"flex-1 " + surface()}
         contentClass={
           narrow() ? (readingProgressMode() === "scroll" ? "pl-3 pr-11 py-7 items-center" : "px-6 py-7 items-center")
             : readerWidth() < 640 ? (readingProgressMode() === "scroll" ? "pl-4 pr-12 py-8 items-center" : "px-8 py-8 items-center")
             : "px-12 py-10 items-center"
         }
-        onScrollDragStart={() => { companionActive = false; manualScroll(); }}
+        onScrollDragStart={() => { companionActive = false; programmaticScrollUntil = 0; manualScroll(); }}
         onScroll={e => {
           // 节流的滚动回调可能晚于新布局。避免用旧尺寸覆盖重排结果。
           const content = articleBox ? laidOutHeight(articleBox) : e.contentSize.height;
-          measuredHeight = content;
-          progress.measure(content);
+          setProgressHeight(content);
+          if (Date.now() >= programmaticScrollUntil && Math.abs(e.offset.y - currentArticleScrollY) > 0.5) {
+            companionActive = false;
+            manualScroll();
+          }
           recordScroll(e.offset.y, content - (viewportHeight || e.size.height));
           if (e.offset.y>1) relay.interrupt();
-          clearTimeout(delayedSave);
-          delayedSave=setTimeout(()=>savePosition(),220);
+          if (delayedSave === undefined) {
+            delayedSave = setTimeout(() => {
+              delayedSave = undefined;
+              savePosition();
+            }, 400);
+          }
         }}
         onScrollEnd={e => {
+          programmaticScrollUntil = 0;
           if (pageTarget !== undefined && Math.abs(pageTarget - e.offset.y) < 2) pageTarget = undefined;
           recordScroll(e.offset.y, lastArticleScrollMaxY);
-          clearTimeout(delayedSave);
+          clearDelayedSave();
           savePosition();
         }}
       >

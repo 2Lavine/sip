@@ -152,7 +152,8 @@ export function ReadingProgress(p: {
     <View class={edge() ? "absolute items-center justify-center" : "items-center justify-center "+p.surface}
       style={edge() ? {
         pointerEvents:interactive() ? "box-none" : "none", height:footerHeight, width:40, right:7,
-        top:Math.round(Math.max(0,s.height()-footerHeight)*s.percent()/100),
+        top:0,
+        transform:[{translateY:Math.round(Math.max(0,s.height()-footerHeight)*s.percent()/100)}],
       } : {height:footerHeight, flexShrink:0, pointerEvents:interactive() ? "box-none" : "none"}}>
       <View testID={interactive() ? p.id+(s.canReturn() ? "-return" : "-top") : undefined}
         role={interactive() ? "button" : undefined} onPress={s.jump}

@@ -79,7 +79,13 @@ test("右侧 · 连续滚动重置 1.5 秒，淡出不改变正文宽度或位�
   await app.wait(900);
   expect(app.shows(top)).toBe(true);
   const y = doc().y;
-  await app.wait(900);
+  await app.press(top);
+  await app.waitFor(progress+"-return");
+  expect(doc().y).toBeGreaterThan(y+1500);
+  await app.press(progress+"-return");
+  await app.waitFor(top);
+  expect(Math.abs(doc().y-y)).toBeLessThan(3);
+  await app.wait(1800);
   expect(app.shows(top)).toBe(false);
   expect(app.shows(indicator)).toBe(false);
   expect(doc().y).toBe(y);
