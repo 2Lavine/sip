@@ -911,11 +911,12 @@ export const moreArticles = signal(false);
 export const pagingArticles = signal(false);
 let articlePageGen = 0;
 
-// 收藏按保存时间打开。用户在本栏选推荐时不影响订阅流。
+// 收藏与 X 书签按保存顺序打开。在本栏选推荐时不影响订阅流。
 const savedSortMode = signal<StreamSortMode>("latest");
 export const streamSortMode = computed<StreamSortMode>(() =>
-  activeChannel().mode === "bookmarks" ? savedSortMode() :
-  sipSettings().streamSortMode === "recommended" ? "recommended" : "latest"
+  activeChannel().mode === "bookmarks" || activeChannel().mode === "x_bookmarks"
+    ? savedSortMode()
+    : sipSettings().streamSortMode === "recommended" ? "recommended" : "latest"
 );
 let streamRankSessionId = "";
 let streamRankSeed = 0;
@@ -968,7 +969,7 @@ export async function setStreamSortMode(mode: StreamSortMode) {
     streamRankSeed += 1;
     impressionSentInBatch.clear();
   }
-  if (activeChannel().mode === "bookmarks") savedSortMode.set(mode);
+  if (activeChannel().mode === "bookmarks" || activeChannel().mode === "x_bookmarks") savedSortMode.set(mode);
   else await updateSipTypography({ streamSortMode: mode });
   await loadCurrentStream(false);
 }

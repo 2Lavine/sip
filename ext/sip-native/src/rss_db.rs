@@ -941,6 +941,7 @@ impl RssDb {
         );
         let mut db = Self { conn };
         crate::rss_fts::install(&db.conn)?;
+        crate::x_bookmarks::ensure_x_tables_conn(&db.conn)?;
         let _ = db.migrate_clean_highlight_colors();
         let _ = db.migrate_qiaomu_wechat_opt_in();
         let _ = db.migrate_legacy_t5t6_wechat_feeds();
@@ -1470,6 +1471,10 @@ impl RssDb {
 
     pub fn conn(&self) -> &Connection {
         &self.conn
+    }
+
+    pub(crate) fn conn_mut(&mut self) -> &mut Connection {
+        &mut self.conn
     }
 
     pub fn get_sip_settings(&self) -> SipSettings {
@@ -2722,6 +2727,7 @@ impl RssDb {
         // 收藏夹按保存时间排序。订阅内的“仅看收藏”保留原频道顺序。
         let saved_order = only_bookmarked
             && [origin, source_id, divider, group_name].into_iter().all(|v| v.is_none_or(str::is_empty));
+        let x_bookmark_order = !saved_order && origin == Some(crate::x_bookmarks::X_ORIGIN);
         let mut parsed = query
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -2753,9 +2759,12 @@ impl RssDb {
         if !only_bookmarked {
             sql.push_str("LEFT ");
         }
+        sql.push_str("JOIN bookmarks bm ON bm.article_id = a.id");
+        if x_bookmark_order {
+            sql.push_str(" LEFT JOIN x_bookmarks_meta xm ON xm.article_id = a.id");
+        }
         sql.push_str(
-            "JOIN bookmarks bm ON bm.article_id = a.id
-             LEFT JOIN qiaomu_sources qs ON qs.id = a.source_id
+            " LEFT JOIN qiaomu_sources qs ON qs.id = a.source_id
              LEFT JOIN personal_feeds pf ON pf.id = a.source_id
              LEFT JOIN obsidian_sources os ON os.id = a.source_id
              LEFT JOIN read_state rs ON rs.article_id = a.id
@@ -2771,6 +2780,23 @@ impl RssDb {
             )?.query_row([id], |r| Ok([r.get::<_, i64>(0)?, r.get(1)?])).optional()?;
             if let Some(keys) = cursor {
                 sql.push_str(" AND (bm.saved_at, bm.rowid) < (CAST(? AS INTEGER), CAST(? AS INTEGER))");
+                bind.extend(keys.map(|key| key.to_string()));
+                safe_offset = 0;
+            }
+        } else if let Some(id) = cursor_id.filter(|_| x_bookmark_order) {
+            let cursor = self.conn.prepare_cached(
+                "SELECT COALESCE(xm.bookmarked_at, a.published_ts), a.fetched_at, a.rowid
+                 FROM articles a
+                 LEFT JOIN x_bookmarks_meta xm ON xm.article_id = a.id
+                 WHERE a.id = ?"
+            )?.query_row([id], |r| {
+                Ok([r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?])
+            }).optional()?;
+            if let Some(keys) = cursor {
+                sql.push_str(
+                    " AND (COALESCE(xm.bookmarked_at, a.published_ts), a.fetched_at, -a.rowid) <
+                      (CAST(? AS INTEGER), CAST(? AS INTEGER), -CAST(? AS INTEGER))",
+                );
                 bind.extend(keys.map(|key| key.to_string()));
                 safe_offset = 0;
             }
@@ -2866,6 +2892,8 @@ impl RssDb {
         // 复合条件逐条匹配，收满本页即停。固定候选上限会截断稀疏结果。
         sql.push_str(if saved_order {
             " ORDER BY bm.saved_at DESC, bm.rowid DESC"
+        } else if x_bookmark_order {
+            " ORDER BY COALESCE(xm.bookmarked_at, a.published_ts) DESC, a.fetched_at DESC, a.rowid ASC"
         } else {
             " ORDER BY a.published_ts DESC, a.fetched_at DESC, a.rowid ASC"
         });

@@ -1854,6 +1854,19 @@ pub async fn fetch_x_user_via_cookie(
     ))
 }
 
+fn parse_entry_sort_index(entry: &Value) -> Option<i128> {
+    let v = entry.get("sortIndex")?;
+    if let Some(s) = v.as_str() {
+        let trimmed = s.trim();
+        if !trimmed.is_empty() {
+            return trimmed.parse::<i128>().ok();
+        }
+    }
+    v.as_i64()
+        .map(i128::from)
+        .or_else(|| v.as_u64().map(i128::from))
+}
+
 /// Parses X Web GraphQL `Bookmarks` response into Sip `XBookmarkInput` items + bottom pagination cursor.
 pub fn parse_graphql_bookmarks(
     proxy_fn: impl Fn(&str) -> String,
@@ -1877,9 +1890,8 @@ pub fn parse_graphql_bookmarks(
     }
 
     let mut next_cursor: Option<String> = None;
-    let mut out = Vec::new();
+    let mut parsed: Vec<(Option<i128>, XBookmarkInput)> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let now_ms = chrono::Utc::now().timestamp_millis();
 
     for entry in &raw_entries {
         if let Some(eid) = entry.get("entryId").and_then(Value::as_str) {
@@ -1894,6 +1906,7 @@ pub fn parse_graphql_bookmarks(
                 continue;
             }
         }
+        let sort_index = parse_entry_sort_index(entry);
         let Some(res_node) = entry.pointer("/content/itemContent/tweet_results/result") else {
             continue;
         };
@@ -2012,33 +2025,41 @@ pub fn parse_graphql_bookmarks(
             (None, None, text)
         };
 
-        out.push(XBookmarkInput {
-            tweet_id: tid.to_string(),
-            account_handle: String::new(),
-            author_name,
-            author_handle,
-            author_avatar,
-            text: final_text,
-            article_title,
-            article_html,
-            url,
-            created_at: if created_raw.is_empty() {
-                None
-            } else {
-                Some(created_raw.to_string())
+        parsed.push((
+            sort_index,
+            XBookmarkInput {
+                tweet_id: tid.to_string(),
+                account_handle: String::new(),
+                author_name,
+                author_handle,
+                author_avatar,
+                text: final_text,
+                article_title,
+                article_html,
+                url,
+                created_at: if created_raw.is_empty() {
+                    None
+                } else {
+                    Some(created_raw.to_string())
+                },
+                published_ts,
+                bookmarked_at: 0,
+                folder_id: None,
+                folder_name: None,
+                media,
+                quoted,
+                external_urls,
+                metrics,
+                is_partial: false,
+                source_channel: "x_native".to_string(),
             },
-            published_ts,
-            bookmarked_at: now_ms,
-            folder_id: None,
-            folder_name: None,
-            media,
-            quoted,
-            external_urls,
-            metrics,
-            is_partial: false,
-            source_channel: "x_native".to_string(),
-        });
+        ));
     }
+
+    if !parsed.is_empty() && parsed.iter().all(|(si, _)| si.is_some()) {
+        parsed.sort_by(|(a, _), (b, _)| b.cmp(a));
+    }
+    let out = parsed.into_iter().map(|(_, item)| item).collect();
 
     (out, next_cursor)
 }
@@ -3764,11 +3785,91 @@ mod tests {
         let (items, cursor) = parse_graphql_bookmarks(|u| format!("/proxy?u={u}"), &sample);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].tweet_id, "55501");
+        assert_eq!(items[0].bookmarked_at, 0);
         assert_eq!(items[0].text, "完整长文书签内容，不截断。");
         assert_eq!(items[0].author_handle, "vista8");
         assert_eq!(items[0].external_urls.len(), 1);
         assert_eq!(items[0].metrics.as_ref().unwrap().views, 4200);
         assert_eq!(cursor.as_deref(), Some("NEXT_PAGE_CURSOR_1"));
+    }
+
+    #[test]
+    fn parses_graphql_bookmarks_orders_by_sort_index_desc_and_leaves_bookmarked_at_zero() {
+        let make_entry = |tid: &str, sort_index: Option<&str>, created_at: &str| {
+            let mut obj = json!({
+                "entryId": format!("tweet-{tid}"),
+                "content": {
+                    "itemContent": {
+                        "tweet_results": {
+                            "result": {
+                                "__typename": "Tweet",
+                                "rest_id": tid,
+                                "core": {
+                                    "user_results": {
+                                        "result": {
+                                            "legacy": {
+                                                "name": "Author",
+                                                "screen_name": "author"
+                                            }
+                                        }
+                                    }
+                                },
+                                "legacy": {
+                                    "id_str": tid,
+                                    "created_at": created_at,
+                                    "full_text": format!("tweet {tid}")
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            if let Some(si) = sort_index {
+                obj["sortIndex"] = json!(si);
+            }
+            obj
+        };
+
+        let with_sort = json!({
+            "data": {
+                "bookmark_timeline_v2": {
+                    "timeline": {
+                        "instructions": [{
+                            "entries": [
+                                make_entry("100", Some("2000000000000000001"), "Sun Dec 13 10:00:00 +0000 2026"),
+                                make_entry("200", Some("2000000000000000003"), "Mon Jan 01 10:00:00 +0000 2022"),
+                                make_entry("300", Some("2000000000000000002"), "Tue Jun 01 10:00:00 +0000 2024"),
+                                { "entryId": "cursor-bottom-1", "content": { "value": "CUR" } }
+                            ]
+                        }]
+                    }
+                }
+            }
+        });
+        let (items, cursor) = parse_graphql_bookmarks(|u| u.to_string(), &with_sort);
+        assert_eq!(cursor.as_deref(), Some("CUR"));
+        assert_eq!(items.iter().map(|i| i.tweet_id.as_str()).collect::<Vec<_>>(), vec!["200", "300", "100"]);
+        assert!(items.iter().all(|i| i.bookmarked_at == 0));
+
+        // When sortIndex is omitted on any entry, preserve payload array order
+        let without_sort = json!({
+            "data": {
+                "bookmark_timeline_v2": {
+                    "timeline": {
+                        "instructions": [{
+                            "entries": [
+                                make_entry("100", None, "Sun Dec 13 10:00:00 +0000 2026"),
+                                make_entry("200", Some("2000000000000000003"), "Mon Jan 01 10:00:00 +0000 2022"),
+                                make_entry("300", None, "Tue Jun 01 10:00:00 +0000 2024")
+                            ]
+                        }]
+                    }
+                }
+            }
+        });
+        let (items, _) = parse_graphql_bookmarks(|u| u.to_string(), &without_sort);
+        assert_eq!(items.iter().map(|i| i.tweet_id.as_str()).collect::<Vec<_>>(), vec!["100", "200", "300"]);
+        assert!(items.iter().all(|i| i.bookmarked_at == 0));
     }
 
     #[test]
