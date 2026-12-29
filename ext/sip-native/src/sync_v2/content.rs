@@ -1,5 +1,5 @@
 //! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
-//! [OUTPUT]: 双语字幕、剪藏正文、富媒体桌面条目快照（feed_items）与离线 JPEG 媒体 blob；提取 HTML 图址时解码 &amp; / &#38; / &#x26; 并在拉取时解包 wechat2rss /img-proxy 到直连微信 HTTPS 图床。
+//! [OUTPUT]: 双语字幕、剪藏正文、富媒体桌面条目快照（feed_items，含 bilibili/ted/youtube/qiaomu/xiaoyuzhou 节目单集，上限 200 条）与离线 JPEG 媒体 blob；导出前解包本机回环代理封面图，提取 HTML 图址时解码 &amp; / &#38; / &#x26; 并在拉取时解包 wechat2rss /img-proxy 到直连微信 HTTPS 图床。
 //! [POS]: 索引只引用对应目录的内容；personal_feeds 始终导出为 kind="article"。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -512,6 +512,38 @@ fn upgrade_wechat_https(raw: &str) -> String {
         && parsed.host_str().is_some_and(is_wechat_image_host)
     {
         return format!("https://{}", &trimmed[7..]);
+    }
+    trimmed.to_string()
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    matches!(h.as_str(), "127.0.0.1" | "localhost" | "::1" | "[::1]")
+}
+
+pub(super) fn unwrap_local_proxy_image(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if let Ok(parsed) = reqwest::Url::parse(trimmed)
+        && parsed.host_str().is_some_and(is_loopback_host)
+    {
+        for (k, v) in parsed.query_pairs() {
+            if !matches!(k.as_ref(), "url" | "u") {
+                continue;
+            }
+            let inner = v.trim();
+            if let Ok(inner_url) = reqwest::Url::parse(inner)
+                && matches!(inner_url.scheme(), "http" | "https")
+                && inner_url
+                    .host_str()
+                    .is_some_and(|h| !is_loopback_host(h))
+            {
+                return inner.to_string();
+            }
+        }
+        return String::new();
     }
     trimmed.to_string()
 }
@@ -1067,28 +1099,37 @@ pub(super) async fn sync_v2_feed_items(
         if let Ok(shows) = media_db::list_shows(&conn) {
             let mut media_count = 0usize;
             for show in shows {
-                if media_count >= 80 {
+                if media_count >= 200 {
                     break;
                 }
                 if show.id == media_model::SINGLE_SHOW_ID || show.feed_url.trim().is_empty() {
                     continue;
                 }
-                if !matches!(show.kind.as_str(), "bilibili" | "qiaomu" | "xiaoyuzhou") {
+                if !matches!(
+                    show.kind.as_str(),
+                    "bilibili" | "ted" | "qiaomu" | "xiaoyuzhou" | "youtube"
+                ) {
                     continue;
                 }
                 let source_key = canonical_feed_key(&show.feed_url);
                 let eps = media_db::list_episodes(&conn, Some(&show.id), 15).unwrap_or_default();
-                let item_kind = if show.kind == "bilibili" {
+                let item_kind = if matches!(show.kind.as_str(), "bilibili" | "youtube") {
                     "video"
                 } else {
                     "podcast"
                 };
                 for ep in eps {
-                    if media_count >= 80 {
+                    if media_count >= 200 {
                         break;
                     }
                     let pub_ms = ep.published.unwrap_or(0);
                     let hlc = Hlc::from_legacy_ms(pub_ms.max(1));
+                    let cover_url = ep
+                        .cover
+                        .as_deref()
+                        .or(show.cover.as_deref())
+                        .map(unwrap_local_proxy_image)
+                        .unwrap_or_default();
                     domain.items.insert(
                         ep.id.clone(),
                         SyncedFeedItem {
@@ -1102,7 +1143,7 @@ pub(super) async fn sync_v2_feed_items(
                             title_zh: String::new(),
                             summary: truncate_utf8(&ep.notes.unwrap_or_default(), 4096),
                             link: ep.link.unwrap_or_default(),
-                            cover_url: ep.cover.or_else(|| show.cover.clone()).unwrap_or_default(),
+                            cover_url,
                             media_url: ep.audio_url.unwrap_or_default(),
                             duration_sec: ep.duration.unwrap_or(0.0),
                             published_at: pub_ms,
@@ -1172,5 +1213,31 @@ mod wechat_image_tests {
         assert_eq!(unwrap_wechat_img_proxy(non_wechat), non_wechat);
         let other_host = "https://wechat2rss.bestblogs.dev/img-proxy/?k=abc&u=https%3A%2F%2Fexample.org%2Fa.jpg";
         assert_eq!(unwrap_wechat_img_proxy(other_host), other_host);
+    }
+
+    #[test]
+    fn unwrap_local_proxy_image_unwraps_loopback_and_strips_non_public() {
+        let proxied = "http://127.0.0.1:18423/proxy-img?url=https%3A%2F%2Fpi.tedcdn.com%2Fr%2Ftalkstar-assets.s3.amazonaws.com%2Fthumb.jpg";
+        assert_eq!(
+            unwrap_local_proxy_image(proxied),
+            "https://pi.tedcdn.com/r/talkstar-assets.s3.amazonaws.com/thumb.jpg"
+        );
+        let localhost_u = "http://localhost:8080/img?u=https%3A%2F%2Fexample.com%2Fcover.jpg";
+        assert_eq!(
+            unwrap_local_proxy_image(localhost_u),
+            "https://example.com/cover.jpg"
+        );
+        assert_eq!(
+            unwrap_local_proxy_image("http://127.0.0.1:18423/proxy-img?url=http%3A%2F%2Flocalhost%2Fsecret.png"),
+            ""
+        );
+        assert_eq!(
+            unwrap_local_proxy_image("http://127.0.0.1:18423/local-only.jpg"),
+            ""
+        );
+        assert_eq!(
+            unwrap_local_proxy_image("https://pi.tedcdn.com/r/cover.jpg"),
+            "https://pi.tedcdn.com/r/cover.jpg"
+        );
     }
 }
