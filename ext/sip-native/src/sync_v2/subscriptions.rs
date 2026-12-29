@@ -220,7 +220,7 @@ pub(super) async fn sync_v2_subscriptions(
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
     pending: &mut Vec<PendingUpload>,
-    peer_mismatch: &mut BTreeMap<String, String>,
+    peer_mismatch: &mut PeerSyncHealth,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,

@@ -1942,19 +1942,24 @@ fn sync_v2_desktop_mobile_roundtrip_books_folders_transcripts_and_keys() {
             .unwrap();
     });
 
-    // 清单不变。书目缺失或损坏时不能记录已接收。恢复文件后普通同步应重新读取。
+    // 清单不变。书目缺失或陈旧时不报错且绝不推进 peer_marks；真损坏必须报错且不推进 peer_marks。
+    // 恢复文件后普通同步应自动重新读取并推进 peer_marks。
     let catalog = device_domain_path(mobile_id, DOMAIN_BOOKS);
     state.rt.block_on(async {
         client.delete(&catalog).await.unwrap();
-        assert!(crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.is_err());
+        crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.unwrap();
+        assert!(!state.rss_db.lock().get_kv("sync_v2_peer_marks").unwrap_or_default().contains(mobile_id));
         client.put_bytes(&catalog, b"broken".to_vec(), "application/gzip").await.unwrap();
         assert!(crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.is_err());
+        assert!(!state.rss_db.lock().get_kv("sync_v2_peer_marks").unwrap_or_default().contains(mobile_id));
         let stale = encode_json_gz(&BooksCatalogDomain::default()).unwrap();
         client.put_bytes(&catalog, stale, "application/gzip").await.unwrap();
-        assert!(crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.is_err());
+        crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.unwrap();
+        assert!(!state.rss_db.lock().get_kv("sync_v2_peer_marks").unwrap_or_default().contains(mobile_id));
         client.put_bytes(&catalog, encode_json_gz(&mob_books).unwrap(), "application/gzip").await.unwrap();
     });
     state.rt.block_on(webdav_sync_now(&state, false)).unwrap();
+    assert!(state.rss_db.lock().get_kv("sync_v2_peer_marks").unwrap_or_default().contains(mobile_id));
 
     let lists = crate::shelf_lists::request(state.rss_db.lock().conn(), &serde_json::json!({})).unwrap();
     let values = &lists["values"];
@@ -2728,20 +2733,21 @@ fn webdav_client_preserves_raw_gzip_bytes_and_sync_v2_breaks_deadlock() {
             .unwrap();
     });
 
-    let err = state.rt.block_on(webdav_sync_now(&state, true)).unwrap_err();
-    assert!(err.to_string().contains("同步文件与设备清单不一致"), "got: {err}");
-
-    // Bad peer feed must NOT be applied, and peer_marks must NOT be advanced for bad peer
+    // Case 2: Interrupted peer (newer valid `.json.gz` behind stale `manifest.json`).
+    // Desktop clicking Sync FIRST must succeed (zero error), safely merge the valid CRDT snapshot,
+    // NOT advance peer_marks for that peer, and still commit Desktop's own consistent manifest + feed_items.
+    let err_or_ok = state.rt.block_on(webdav_sync_now(&state, true));
+    assert!(err_or_ok.is_ok(), "valid CRDT snapshot behind stale manifest must NOT fail: {err_or_ok:?}");
     let feeds = state.rss_db.lock().list_personal_feeds().unwrap();
-    assert!(!feeds.iter().any(|f| f.url.contains("should-not-apply")));
+    assert!(feeds.iter().any(|f| f.url.contains("should-not-apply")));
     let marks_raw = state
         .rss_db
         .lock()
         .get_kv("sync_v2_peer_marks")
         .unwrap_or_else(|| "{}".into());
-    assert!(!marks_raw.contains(peer_id));
+    assert!(!marks_raw.contains(peer_id), "peer_marks must not advance while hash is unverified");
 
-    // Desktop MUST STILL have committed its own consistent manifest + feed_items
+    // Desktop MUST have committed its own consistent manifest + feed_items
     let dev_id = state.rss_db.lock().get_kv("sync_v2_device_id").unwrap();
     let own_manifest: DeviceManifest = serde_json::from_slice(
         &std::fs::read(cloud.path().join(device_manifest_path(&dev_id))).unwrap(),
@@ -2754,4 +2760,164 @@ fn webdav_client_preserves_raw_gzip_bytes_and_sync_v2_breaks_deadlock() {
     );
     let items: FeedItemsDomain = decode_json_gz(&items_gz, MAX_DECOMPRESSED_BYTES).unwrap();
     assert!(items.items.contains_key("social:x:local1"));
+
+    // Case 3: Eventual consistency (older valid `.json.gz` behind newer `manifest.json`).
+    // Sync must succeed without advancing peer_marks; once newer `.json.gz` arrives, next sync merges & advances.
+    let mut newer_subs = bad_subs.clone();
+    newer_subs.feeds.insert(
+        canonical_feed_key("https://example.org/arrived-later.xml"),
+        SyncedFeed {
+            key: canonical_feed_key("https://example.org/arrived-later.xml"),
+            id: "rss:later".into(),
+            url: "https://example.org/arrived-later.xml".into(),
+            title: "Arrived Later".into(),
+            kind: "rss".into(),
+            updated_hlc: Hlc::new(5000, 0, peer_id),
+            ..Default::default()
+        },
+    );
+    let newer_gz = encode_json_gz(&newer_subs).unwrap();
+    let newer_hash = sha256_hex(&newer_gz);
+    state.rt.block_on(async {
+        let mut hashes = BTreeMap::new();
+        hashes.insert(DOMAIN_SUBSCRIPTIONS.into(), newer_hash.clone());
+        let m = DeviceManifest {
+            protocol_version: PROTOCOL_VERSION,
+            device_id: peer_id.into(),
+            device_name: "Eventual Peer".into(),
+            platform: "ios".into(),
+            updated_hlc: Hlc::new(5000, 0, peer_id),
+            domain_hashes: hashes,
+            ..Default::default()
+        };
+        // Write newer manifest FIRST while old `.json.gz` is still on disk
+        client
+            .put_bytes(
+                &device_manifest_path(peer_id),
+                serde_json::to_vec(&m).unwrap(),
+                "application/json",
+            )
+            .await
+            .unwrap();
+    });
+    state.rt.block_on(webdav_sync_now(&state, true)).unwrap();
+    assert!(!state.rss_db.lock().list_personal_feeds().unwrap().iter().any(|f| f.url.contains("arrived-later")));
+    assert!(!state.rss_db.lock().get_kv("sync_v2_peer_marks").unwrap_or_default().contains(peer_id));
+    // Now deliver the matching newer `.json.gz`
+    state.rt.block_on(async {
+        client
+            .put_bytes(
+                &device_domain_path(peer_id, DOMAIN_SUBSCRIPTIONS),
+                newer_gz,
+                "application/gzip",
+            )
+            .await
+            .unwrap();
+    });
+    state.rt.block_on(webdav_sync_now(&state, true)).unwrap();
+    assert!(state.rss_db.lock().list_personal_feeds().unwrap().iter().any(|f| f.url.contains("arrived-later")));
+    assert!(state.rss_db.lock().get_kv("sync_v2_peer_marks").unwrap_or_default().contains(peer_id));
+
+    // Case 4: Actually corrupt `.json.gz` bytes MUST fail closed with unreadable-file error
+    // while still preserving local DB and committing Desktop's own clean manifest.
+    let bad_peer = "dddddddddddddddddddddddddddddddd";
+    state.rt.block_on(async {
+        client.ensure_dir(&device_dir(bad_peer)).await.unwrap();
+        let garbage = b"not-valid-gzip-garbage-data".to_vec();
+        let mut hashes = BTreeMap::new();
+        hashes.insert(DOMAIN_SUBSCRIPTIONS.into(), sha256_hex(&garbage));
+        client
+            .put_bytes(
+                &device_domain_path(bad_peer, DOMAIN_SUBSCRIPTIONS),
+                garbage,
+                "application/gzip",
+            )
+            .await
+            .unwrap();
+        let m = DeviceManifest {
+            protocol_version: PROTOCOL_VERSION,
+            device_id: bad_peer.into(),
+            device_name: "Corrupt Peer".into(),
+            platform: "ios".into(),
+            updated_hlc: Hlc::new(6000, 0, bad_peer),
+            domain_hashes: hashes,
+            ..Default::default()
+        };
+        client
+            .put_bytes(
+                &device_manifest_path(bad_peer),
+                serde_json::to_vec(&m).unwrap(),
+                "application/json",
+            )
+            .await
+            .unwrap();
+    });
+    let corrupt_err = state.rt.block_on(webdav_sync_now(&state, true)).unwrap_err();
+    assert!(corrupt_err.to_string().contains("无法读取同步文件"), "got: {corrupt_err}");
+    assert!(!state.rss_db.lock().get_kv("sync_v2_peer_marks").unwrap_or_default().contains(bad_peer));
+
+    // Case 5: Concurrent simultaneous two-device sync converges cleanly with zero errors
+    let cloud2 = tempfile::tempdir().unwrap();
+    let dir_a = tempfile::tempdir().unwrap();
+    let dir_b = tempfile::tempdir().unwrap();
+    let state_a = make_test_state(dir_a.path());
+    let state_b = make_test_state(dir_b.path());
+    for (st, url, id, title) in [
+        (&state_a, "https://example.org/from-a.xml", "feed:a", "From A"),
+        (&state_b, "https://example.org/from-b.xml", "feed:b", "From B"),
+    ] {
+        webdav_save_config(
+            st,
+            &json!({
+                "enabled": true,
+                "mode": "folder",
+                "localFolder": cloud2.path().to_string_lossy(),
+                "autoSync": true,
+            }),
+        )
+        .unwrap();
+        use crate::rss_db::PersonalFeed;
+        st.rss_db
+            .lock()
+            .upsert_personal_feed(&PersonalFeed {
+                id: id.into(),
+                title: title.into(),
+                url: url.into(),
+                feed_kind: "rss".into(),
+                updated_at: 2000,
+                created_at: 2000,
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    let (res_a, res_b) = state_a.rt.block_on(async {
+        tokio::join!(
+            webdav_sync_now(&state_a, true),
+            webdav_sync_now(&state_b, true)
+        )
+    });
+    assert!(res_a.is_ok(), "concurrent A failed: {res_a:?}");
+    assert!(res_b.is_ok(), "concurrent B failed: {res_b:?}");
+    // Second pass converges both devices identically
+    state_a.rt.block_on(webdav_sync_now(&state_a, true)).unwrap();
+    state_b.rt.block_on(webdav_sync_now(&state_b, true)).unwrap();
+    let feeds_a: std::collections::BTreeSet<String> = state_a
+        .rss_db
+        .lock()
+        .list_personal_feeds()
+        .unwrap()
+        .into_iter()
+        .map(|f| f.url)
+        .collect();
+    let feeds_b: std::collections::BTreeSet<String> = state_b
+        .rss_db
+        .lock()
+        .list_personal_feeds()
+        .unwrap()
+        .into_iter()
+        .map(|f| f.url)
+        .collect();
+    assert_eq!(feeds_a, feeds_b);
+    assert!(feeds_a.contains("https://example.org/from-a.xml"));
+    assert!(feeds_a.contains("https://example.org/from-b.xml"));
 }
