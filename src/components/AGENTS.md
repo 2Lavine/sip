@@ -93,7 +93,7 @@ BriefingVideoSetupDialog.tsx: 新建整期与单篇。切换文章或关闭时�
 BriefingVideoStyles.tsx: BRIEFING_CHOICES 供新建与重绘共用。briefingPreset 区分日报预设与自由定制。放映室可编辑提示，确认后才提交。
 BriefingVideoStudioDialog.tsx: 日报放映室播放成片与定位原文。按当前版本换画幅、重做单镜或重绘。切换作品或页签时丢弃草稿。仅提交时的重绘面板响应回执。导出视频、封面和发布资料。
 BriefingPictorialDialog.tsx: 零等待实时声画早报弹窗（SipDialog 840px），从悬浮播控条唤起，随早报 TTS 同步展示 L1 高清图/排版舞台、来源标、霞鹜文楷标题与柔底口播词，支持一键跳原文及导出高清视频。
-GlobalMiniPlayer.tsx: 统一可拖拽悬浮精听卡（方案 D 双层结构，376×128，收起为 54×54 圆形封面进度环球），同时支持全局音频播客、今日早报口播及纯悬浮朗读（文章/电子书/精读，含句进度、倍速、可选双语切换、音色弹窗、睡眠定时、跟随定位与更多菜单，弹层按位置向上展开且打开期间锁定拖拽）。
+GlobalMiniPlayer.tsx: 统一可拖拽悬浮精听卡（方案 D 双层结构，376×128，收起为 54×54 圆形封面进度环球），同时支持全局音频播客、今日早报口播及纯悬浮朗读（文章/电子书/精读，含句进度、倍速、可选双语切换、音色弹窗、睡眠定时、跟随定位与更多菜单，内置朗读时高亮当前短句快捷开关，弹层按位置向上展开且打开期间锁定拖拽）。
 BriefingMiniPlayer.tsx: 兼容导出层，转发至 GlobalMiniPlayer。
 AmbientRecallCards.tsx: 返回按钮隐藏长篇名。主动记忆闪电（`AmbientRecallEndSection` 文末主展示区 + `AmbientRecallSection` 右侧栏卡片 + `ReaderReturnButton` 跨篇/跨模态返回胶囊），整卡可点（忽略与底部操作保持兄弟节点零嵌套）、打开中加载态、AI 一句话连接点（柔和圆角底色无左竖线）、手动重新挖掘与永久忽略。
 BriefingQuickSection.tsx: 卡片和目录共用多看、减少推荐操作。写入期间锁定同一条反馈。按来源组合速览卡片与目录。只看未读时提供返回全部。
@@ -224,7 +224,7 @@ FeedGroups.tsx: 导出 `resolveSiteFaviconUrl`（为 Newsletter/乔木精选/个
 
 PlaybackControls.tsx: 主窗口和桌面字幕共用静音与速率。SeekBar 禁用时禁止定位。拖动预览进度，松开定位。节目和朗读共用倍速浮层，分别保存选择。
 
-DeepReader.tsx: 当前句按偏好高亮。接入共享 `sipTts` 与 `GlobalMiniPlayer` 纯悬浮播控条，离开仅解绑回调不中断朗读，返回原精读自动重连并滚动到当前句。
+DeepReader.tsx: 当前加载、播放或暂停的句子按偏好高亮。接入共享 `sipTts` 与 `GlobalMiniPlayer` 纯悬浮播控条，离开仅解绑回调不中断朗读，返回原精读自动重连并滚动到当前句。
 TtsTransportBar.tsx: 倍速旁按需显示朗读语言菜单。窄栏折叠音色名与原句预览。播放和暂停时标出原句。零抖动统一朗读控制条，提供可搜索音色触发器、按句 `PanResponder` 进度滑块（拖动预览、松手跳转且保持暂停态）、常驻跟随/定位回读按钮与实时倍速切换，供电子书、文章与精读面板共用。
 TtsVoicePopover.tsx: 按已安装模型过滤本机音色和历史。支持安装 NeuTTS，展示已就绪的本机音色。 同一就绪状态下优先 DeepSeek 和豆包。macOS 支持打开朗读设置并刷新音色。与设置共用系统音色和加载状态。一站式可搜索朗读语音选择器弹窗（显式滚动高度防塌陷、左对齐锚点），按就绪态优先排列引擎芯片、标记当前朗读引擎、弹窗内直接切换模型与音色、一键直切引擎、未配 Key 引导、最近 8 组「引擎+模型+音色」历史（不含密钥、可清空）、macOS 本机音色加载、无损试听（试听中选音色自动恢复并续播）及全局持久化保存。
 

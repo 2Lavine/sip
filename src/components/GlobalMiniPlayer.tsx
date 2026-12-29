@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on nsh primitives (Canvas, cleanup, colorScheme, computed, Image, PanResponder, reduceMotion, signal, Storage, Text, View, type ViewRef, windowSize), Input from "nsh/base", globalAudio store, briefingAudio store, briefingVideo store, appStore, bookStore, firstTouch, sipTts, floatingPlayerPos helpers, formatClock, i18n, SIP_ACCENT/SIP_BACKDROP/SIP_LAYOUT/activeThemePalette/currentThemeId, Icons, SipArt (SipSpinner), Popup, RateMenu, TtsVoicePopover, and SipTooltip
- * [OUTPUT]: exports GlobalMiniPlayer — Two-Tier Studio Precision Card (方案 D) draggable floating mini player supporting Podcast Episode mode, Daily Briefing mode, and unified pure-floating Read-Aloud mode (articles, books, deep reads) with live sentence scrubbing, speed, language toggle, voice picker, sleep timer, follow/locate, more menu, and collapsing into a circular Cover + 60fps Canvas progress ring orb
+ * [OUTPUT]: exports GlobalMiniPlayer — Two-Tier Studio Precision Card (方案 D) draggable floating mini player supporting Podcast Episode mode, Daily Briefing mode, and unified pure-floating Read-Aloud mode (articles, books, deep reads) with live sentence scrubbing, speed, language toggle, voice picker, sleep timer, follow/locate, more menu (including 朗读时高亮当前短句 toggle), and collapsing into a circular Cover + 60fps Canvas progress ring orb
  * [POS]: Mounted globally in SipShell so podcast, briefing audio, and article/book/deep read-aloud persist seamlessly across Learning Assistant and all other Sip views
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -82,7 +82,7 @@ import {
 } from "../utils/floatingPlayerPos";
 import { formatClock } from "../utils/format";
 import { resolvedUiLocale, t } from "../utils/i18n";
-import { loadSystemVoices } from "../utils/ttsCatalog";
+import { loadSystemVoices, saveSpeechOption, speechHighlight } from "../utils/ttsCatalog";
 import { sipTts } from "../utils/ttsController";
 import {
   activeThemePalette,
@@ -104,6 +104,7 @@ import {
   Eye,
   FileText,
   Headphones,
+  Highlighter,
   Ico,
   Maximize2,
   Minus,
@@ -1728,7 +1729,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
 
         <If when={isReadAloud() && moreOpen()}>
           <Popup anchor={moreAnchor} above={openAbove()} align="end" close={() => moreOpen.set(false)}>
-            <SipPopoverCard class="w-[184px] p-1 gap-0.5">
+            <SipPopoverCard class="w-[196px] p-1 gap-0.5">
               <If when={Boolean(readActions()?.onToggleSpotlight)}>
                 <View
                   role="button"
@@ -1768,6 +1769,37 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                   <Text class="text-[12.5px] text-foreground">从当前页读</Text>
                 </View>
               </If>
+              <View
+                role="button"
+                testID="read-speech-highlight"
+                accessibilityLabel={t("speech.highlight")}
+                accessibilityState={{ selected: speechHighlight() }}
+                style={{ cursor: "pointer" }}
+                class={
+                  speechHighlight()
+                    ? "rounded-lg px-2.5 h-8 flex-row items-center justify-between gap-2 bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
+                    : "rounded-lg px-2.5 h-8 flex-row items-center justify-between gap-2 hover:bg-accent active:opacity-75"
+                }
+                onPress={() => {
+                  const next = !speechHighlight();
+                  moreOpen.set(false);
+                  void saveSpeechOption({ sipSpeechHighlight: next })
+                    .then(() => notify(next ? "已开启朗读高亮" : "已关闭朗读高亮"))
+                    .catch(() => notify(t("speech.failed"), "error"));
+                }}
+              >
+                <View class="flex-row items-center gap-2 min-w-0">
+                  <Ico
+                    icon={Highlighter}
+                    size={13.5}
+                    class={speechHighlight() ? SIP_ACCENT.icon : "text-muted-foreground"}
+                  />
+                  <Text class="text-[12.5px] text-foreground">{t("speech.highlight")}</Text>
+                </View>
+                <If when={speechHighlight()}>
+                  <Ico icon={Check} size={13} class={SIP_ACCENT.icon} />
+                </If>
+              </View>
               <View
                 role="button"
                 style={{ cursor: "pointer" }}

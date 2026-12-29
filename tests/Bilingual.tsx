@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ArticleReader、内存文章和可延迟的翻译接口。
- * [OUTPUT]: 显示待播原句和状态。模拟末句结束。预览文章隐藏测试控件。记录请求段数，模拟第 48 段漏译、重复原文和切换文章。
+ * [OUTPUT]: 显示待播原句和状态。模拟末句结束。预览文章隐藏测试控件。包含 AI 改写合成文章以校验正文朗读高亮与悬浮条开关。记录请求段数，模拟第 48 段漏译、重复原文和切换文章。
  * [POS]: Bilingual.test.ts 驱动真实阅读器。所有内容均为合成数据。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -52,6 +52,27 @@ const preview = {
   ...short, id: "preview", title: "A morning by the river", titleZh: "河畔的清晨",
   contentHtml: example.map(([line]) => "<p>" + line + "</p>").join(""),
 };
+const rewriteArt: RssArticle = {
+  id: "rewrite-demo",
+  title: "Step Code",
+  origin: "qiaomu",
+  sourceId: "fixture",
+  sourceName: "Product Hunt",
+  link: "https://example.org/step-5-preview",
+  summary: "Step Code",
+  contentHtml: "<p>Step Code original summary.</p>",
+  rewriteTitle: "Step 5 Preview",
+  rewriteBody: [
+    "Product Hunt 上出现了一个叫 Step 5 Preview 的条目，点进去看，页面给的介绍却是阶跃星辰 2023 年成立时的公司简介，连 Step-1 和 Step-1V 都还在当主角。",
+    "",
+    "这说明一件事：**目前能确认的信息非常有限**。详情见 [Product Hunt](https://example.org/ph)。",
+  ].join("\n"),
+  publishedTs: 0,
+  isRead: true,
+  isBookmarked: false,
+  hasRewrite: true,
+  hasTranslation: false,
+};
 const requests = signal<string[]>([]);
 let finish: (() => void) | undefined;
 let missed = false;
@@ -62,7 +83,14 @@ mergePrefetchedBilingual("partial", {
 });
 articleVersion.set("original");
 unifiedSettings.set({ sip:sipSettings(), subcast:{sipSpeechSide:"orig"}, ttsPresets:[], providers:[], asrPresets:[], localModels:[] });
-sipApi.saveSettings = async patch => ({ ...unifiedSettings()!, ...patch });
+sipApi.saveSettings = async (patch) => {
+  const cur = unifiedSettings()!;
+  return {
+    ...cur,
+    ...patch,
+    subcast: { ...cur.subcast, ...(patch.subcast ?? {}) },
+  };
+};
 sipApi.synthesizeBookTts = () => new Promise<never>(()=>{});
 sipApi.getArticleArchiveStatus = async () => ({ archived: false, bytes: 0 });
 sipApi.getAmbientConnections = async () => ({ connections: [] });
@@ -91,6 +119,7 @@ mount(() => (
       <If when={activeArticle()?.id !== "preview"}>
         <View class="flex-row gap-4">
           <View testID="preview" onPress={() => activeArticle.set(preview)}><Text>预览</Text></View>
+          <View testID="rewrite" onPress={() => { articleVersion.set("rewrite"); activeArticle.set(rewriteArt); }}><Text>改写</Text></View>
           <View testID="long" onPress={() => activeArticle.set(long)}><Text>长文</Text></View>
           <View testID="short" onPress={() => activeArticle.set(short)}><Text>短文</Text></View>
           <View testID="delayed" onPress={() => activeArticle.set(delayed)}><Text>慢响应</Text></View>

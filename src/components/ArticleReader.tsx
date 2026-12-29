@@ -2907,11 +2907,11 @@ export function ArticleReader(props: {
         borderRadius: 3,
       },
       searchMatch: {
-        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.24)" : "rgba(251, 191, 36, 0.28)",
+        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.28)" : "rgba(251, 191, 36, 0.30)",
         borderRadius: 4,
       },
       currentSearchMatch: {
-        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.32)" : "rgba(251, 191, 36, 0.36)",
+        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.40)" : "rgba(251, 191, 36, 0.48)",
         borderRadius: 4,
       },
       code: {
@@ -4173,6 +4173,7 @@ export function ArticleReader(props: {
                       }
                       else={
                         <TextView
+                          testID="article-body-textview"
                           document={highlightedDoc()}
                           ref={(ref: TextViewRef) => { passageRef = ref; }}
                           searchMatches={bodyMatches()}

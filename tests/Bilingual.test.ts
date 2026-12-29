@@ -353,3 +353,36 @@ test("切换文章保持原朗读悬浮播放，只有点击新文章朗读才�
   await app.press("id:read-stop");
   await app.waitUntil(() => !app.shows("id:read-mini-player"));
 });
+
+test("AI 改写朗读在 TextView 中真实渲染当前句背景高亮，并可从悬浮条开关", async () => {
+  using app = await open("./Bilingual.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:rewrite");
+  await app.press("id:rewrite");
+  const fullParagraph = "Product Hunt 上出现了一个叫 Step 5 Preview 的条目，点进去看，页面给的介绍却是阶跃星辰 2023 年成立时的公司简介，连 Step-1 和 Step-1V 都还在当主角。";
+  const spokenChunk = "Product Hunt 上出现了一个叫 Step 5 Preview 的条目，点进去看，页面给的介绍却是阶跃星辰 2023 年成立时的公司简介，连 Step-1 和 Step-1V 都还在当";
+  const fullSelector = `id:article-body-textview >> text:${fullParagraph}`;
+  const chunkSelector = `id:article-body-textview >> text:${spokenChunk}`;
+  await app.waitFor(fullSelector);
+  expect(app.spanStyle(fullSelector).backgroundColor).toBeFalsy();
+
+  await app.press("id:article-read-aloud");
+  await app.waitFor("id:read-mini-player");
+  await app.press("id:read-next");
+  await app.waitFor(`text:待播 ${spokenChunk}`);
+  await app.waitUntil(() => Boolean(app.spanStyle(chunkSelector).backgroundColor));
+
+  // 通过悬浮条更多菜单关闭高亮，正文背景色立刻消失
+  await app.press("id:read-more");
+  await app.waitFor("id:read-speech-highlight");
+  await app.press("id:read-speech-highlight");
+  await app.waitUntil(() => !app.spanStyle(fullSelector).backgroundColor);
+
+  // 再从悬浮条更多菜单重新开启高亮，背景色立刻恢复
+  await app.press("id:read-more");
+  await app.waitFor("id:read-speech-highlight");
+  await app.press("id:read-speech-highlight");
+  await app.waitUntil(() => Boolean(app.spanStyle(chunkSelector).backgroundColor));
+
+  await app.press("id:read-stop");
+  await app.waitUntil(() => !app.shows("id:read-mini-player"));
+});

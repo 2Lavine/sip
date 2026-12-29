@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 精读 Markdown、当前单集和朗读设置。复用共享 sipTts 控制器与 GlobalMiniPlayer 纯悬浮播控条。
- * [OUTPUT]: 只高亮当前播放或暂停的短句。DeepReader 逐句朗读与高亮，离开时仅解绑回调不中断朗读，返回时自动重连并滚动到当前句。readSentences 提取可朗读文本，resumeLine 恢复持久化进度。
+ * [OUTPUT]: 只高亮当前加载、播放或暂停的短句。DeepReader 逐句朗读与高亮，离开时仅解绑回调不中断朗读，返回时自动重连并滚动到当前句。readSentences 提取可朗读文本，resumeLine 恢复持久化进度。
  * [POS]: 仅在精读面板朗读时挂载，与 GlobalMiniPlayer 协同实现跨页持续朗读与高亮同步。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -114,7 +114,7 @@ export function DeepReader(p: {
   const activeIndex = () =>
     speechHighlight() &&
     sipTts.isOwner(ownerId) &&
-    (sipTts.state() === "playing" || sipTts.state() === "paused")
+    (sipTts.state() === "playing" || sipTts.state() === "paused" || sipTts.state() === "loading")
       ? sipTts.index()
       : -1;
 
