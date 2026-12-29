@@ -187,3 +187,5 @@ StreamingReveal.test.ts: 用可控时钟模拟错过动画帧。验证突发追�
 
 ReadingLocator.test.ts - 验证重复段、表情和长文定位。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
+
+BookReadModeAndAnchor.test.ts: 验证电子书默认翻页、按书 `bookReadModes` 覆盖不污染默认以及 `bookPassage` 生成的 PDF 归一化矩形 / EPUB CFI 结构化 `anchorJson`。

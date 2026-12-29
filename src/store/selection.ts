@@ -146,16 +146,56 @@ export function articlePassage(art:RssArticle,title:string,text:string,sentence:
     sourceId:art.id,sourceTitle:art.title||title,sourceAuthor:art.sourceName,sourceUrl:art.link,
     anchorJson:anchored.anchorJson,quoteOrig:text,positionOrder:pos}};
 }
-export function bookPassage(book:BookItem,sel:{text:string;sentence:string;contextBefore?:string;contextAfter?:string;cfi:string;page:number},chapter:string):Passage{
-  const epub=sel.cfi.startsWith("epubcfi(");
-  const page=sel.page>0&&!(epub&&chapter)?"第 "+sel.page+(epub?" 节":" 页"):"";
+export function bookPassage(
+  book: BookItem,
+  sel: {
+    text: string;
+    sentence: string;
+    contextBefore?: string;
+    contextAfter?: string;
+    cfi: string;
+    page: number;
+    pdfRects?: Array<{ x: number; y: number; width: number; height: number }>;
+  },
+  chapter: string
+): Passage {
+  const epub = sel.cfi.startsWith("epubcfi(");
+  const page = sel.page > 0 && !(epub && chapter) ? "第 " + sel.page + (epub ? " 节" : " 页") : "";
+  let anchorJson: string | undefined;
+  if (Array.isArray(sel.pdfRects) && sel.pdfRects.length > 0) {
+    anchorJson = JSON.stringify({
+      schema: "sip-pdf-v1",
+      page: sel.page,
+      rects: sel.pdfRects,
+      exact: sel.text,
+      prefix: sel.contextBefore || "",
+      suffix: sel.contextAfter || "",
+    });
+  } else if (epub) {
+    anchorJson = JSON.stringify({
+      schema: "sip-epub-v1",
+      cfi: sel.cfi,
+      page: sel.page,
+      exact: sel.text,
+      prefix: sel.contextBefore || "",
+      suffix: sel.contextAfter || "",
+    });
+  }
   return {
-    sentence:sel.sentence||sel.text,
-    contextBefore:sel.contextBefore,
-    contextAfter:sel.contextAfter,
-    quote:{sourceKind:"book",sourceId:book.id,sourceTitle:book.title,
-      sourceAuthor:book.author||"电子书",sourceUrl:`sip://book/${encodeURIComponent(book.id)}?cfi=${encodeURIComponent(sel.cfi)}&page=${sel.page}`,
-      quoteOrig:sel.text,timeLabel:[chapter,page].filter(Boolean).join(" · "),positionOrder:sel.page},
+    sentence: sel.sentence || sel.text,
+    contextBefore: sel.contextBefore,
+    contextAfter: sel.contextAfter,
+    quote: {
+      sourceKind: "book",
+      sourceId: book.id,
+      sourceTitle: book.title,
+      sourceAuthor: book.author || "电子书",
+      sourceUrl: `sip://book/${encodeURIComponent(book.id)}?cfi=${encodeURIComponent(sel.cfi)}&page=${sel.page}`,
+      quoteOrig: sel.text,
+      timeLabel: [chapter, page].filter(Boolean).join(" · "),
+      positionOrder: sel.page,
+      ...(anchorJson ? { anchorJson } : {}),
+    },
   };
 }
 function episodeSource(d:EpisodeDetail){

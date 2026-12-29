@@ -182,6 +182,8 @@ pub struct BookAppearance {
     pub columns: String,
     #[serde(default = "default_read_mode")]
     pub read_mode: String,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub book_read_modes: std::collections::HashMap<String, String>,
     #[serde(default = "default_true")]
     pub compact_epub_spacers: bool,
     #[serde(default)]
@@ -249,6 +251,7 @@ impl Default for BookAppearance {
             text_align: default_align(),
             columns: default_columns(),
             read_mode: default_read_mode(),
+            book_read_modes: std::collections::HashMap::new(),
             compact_epub_spacers: true,
             eink: false,
             show_images: true,
@@ -1587,8 +1590,8 @@ impl BookDb {
 }
 
 #[cfg(test)]
-mod appearance_tests {
-    use super::BookAppearance;
+mod tests {
+    use super::*;
 
     #[test]
     fn book_appearance_legacy_json_defaults_page_turn_and_width() {
@@ -1604,5 +1607,28 @@ mod appearance_tests {
         assert!(!custom.click_turn_page);
         assert!(!custom.wheel_turn_page);
         assert_eq!(custom.page_width, "wide");
+    }
+
+    #[test]
+    fn book_appearance_defaults_paginated_and_persists_per_book_read_modes() {
+        let dir = std::env::temp_dir().join(format!("sip-book-db-test-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = BookDb::open(&dir.join("books.db"), &dir).unwrap();
+
+        let initial = db.get_appearance();
+        assert_eq!(initial.read_mode, "paginated");
+        assert!(initial.book_read_modes.is_empty());
+
+        let mut next = initial.clone();
+        next.book_read_modes.insert("book-a".into(), "scroll".into());
+        next.book_read_modes.insert("book-b".into(), "paginated".into());
+        db.save_appearance(&next).unwrap();
+
+        let reloaded = db.get_appearance();
+        assert_eq!(reloaded.read_mode, "paginated");
+        assert_eq!(reloaded.book_read_modes.get("book-a").map(String::as_str), Some("scroll"));
+        assert_eq!(reloaded.book_read_modes.get("book-b").map(String::as_str), Some("paginated"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

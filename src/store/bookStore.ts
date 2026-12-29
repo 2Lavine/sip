@@ -47,6 +47,7 @@ export const DEFAULT_BOOK_APPEARANCE: BookAppearance = {
   textAlign: "left",
   columns: "1",
   readMode: "paginated",
+  bookReadModes: {},
   compactEpubSpacers: true,
   eink: false,
   showImages: true,
@@ -830,6 +831,34 @@ export async function deleteCustomFont(id: string): Promise<boolean> {
     notify(t("fonts.cleanupFailed", { error: String(e) }), "error");
   }
   return true;
+}
+
+export function resolveBookReadMode(
+  app: BookAppearance,
+  bookId?: string | null
+): "paginated" | "scroll" {
+  const perBook = bookId ? app.bookReadModes?.[bookId] : undefined;
+  if (perBook === "scroll" || perBook === "paginated") return perBook;
+  return app.readMode === "scroll" ? "scroll" : "paginated";
+}
+
+export async function setBookReadMode(
+  bookId: string | null | undefined,
+  mode: "paginated" | "scroll"
+) {
+  if (!bookId) {
+    await updateBookAppearance({ readMode: mode });
+    return;
+  }
+  const nextModes: Record<string, "paginated" | "scroll"> = {
+    ...(bookAppearance().bookReadModes ?? {}),
+    [bookId]: mode,
+  };
+  await updateBookAppearance({ bookReadModes: nextModes });
+}
+
+export async function setDefaultBookReadMode(mode: "paginated" | "scroll") {
+  await updateBookAppearance({ readMode: mode });
 }
 
 export async function updateBookAppearance(patch: Partial<BookAppearance>) {

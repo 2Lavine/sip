@@ -77,7 +77,10 @@ import {
   openBookReader,
   openBookshelf,
   removeBookFromLibrary,
+  resolveBookReadMode,
   scheduleWebDavAutoSync,
+  setBookReadMode,
+  setDefaultBookReadMode,
   trackBookProgressSave,
   updateBookAppearance,
   updateBookStatusOrMeta,
@@ -118,6 +121,7 @@ import {
 } from "./FontPicker";
 import {
   ArrowLeft,
+  BookOpen,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -149,6 +153,7 @@ import {
   PenLine,
   Play,
   RotateCcw,
+  Rows2,
   Search,
   SlidersHorizontal,
   Square,
@@ -169,6 +174,7 @@ interface SelectionPayload {
   cfi: string;
   page: number;
   rect: { x: number; y: number; width: number; height: number };
+  pdfRects?: Array<{ x: number; y: number; width: number; height: number }>;
   regionRect?: { x: number; y: number; width: number; height: number };
   imageDataUrl?: string;
   imageBase64?: string;
@@ -302,10 +308,10 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     if (canvasWidth === width) return;
     canvasWidth = width;
     clearTimeout(resizeTimer);
-    if (!isPdf() || bookAppearance().readMode === "scroll") return;
+    if (!isPdf() || effectiveReadMode() === "scroll") return;
     const id = loadedBookId();
     resizeTimer = setTimeout(() => {
-      if (!id || loadedBookId() !== id || bookAppearance().readMode === "scroll") return;
+      if (!id || loadedBookId() !== id || effectiveReadMode() === "scroll") return;
       const mode = pdfViewMode();
       if (mode === "original" || mode === "split") postToCanvas({ type: "setPdfViewMode", mode });
     }, 120);
@@ -485,6 +491,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     const owner = bookTtsOwner();
     return Boolean(owner) && sipTts.isOwner(owner) && sipTts.state() !== "idle";
   });
+  const effectiveReadMode = computed(() => resolveBookReadMode(bookAppearance(), book()?.id));
   const legadoBlockReason = computed(() => {
     const d = detail();
     return d ? getLegadoBookBlockReason(d) : null;
@@ -531,6 +538,23 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           locationCfi = params.get("cfi") || "";
           locationPage = Number(params.get("page")) || 0;
         }
+        let pdfRects: Array<{ x: number; y: number; width: number; height: number }> | undefined;
+        let contextBefore = "";
+        let contextAfter = "";
+        if (h.anchorJson && h.anchorJson !== "{}") {
+          try {
+            const parsed = JSON.parse(h.anchorJson) as {
+              rects?: Array<{ x: number; y: number; width: number; height: number }>;
+              prefix?: string;
+              suffix?: string;
+            };
+            if (Array.isArray(parsed.rects) && parsed.rects.length > 0) pdfRects = parsed.rects;
+            if (typeof parsed.prefix === "string") contextBefore = parsed.prefix;
+            if (typeof parsed.suffix === "string") contextAfter = parsed.suffix;
+          } catch {
+            // ignore malformed legacy anchorJson
+          }
+        }
         return {
           id: h.id,
           quoteOrig: h.quoteOrig,
@@ -539,6 +563,9 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           note: stripHighlightColorTag(h.note || ""),
           locationCfi,
           locationPage,
+          ...(pdfRects ? { pdfRects } : {}),
+          ...(contextBefore ? { contextBefore } : {}),
+          ...(contextAfter ? { contextAfter } : {}),
         };
       });
   }
@@ -557,6 +584,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       : Boolean(b?.title && isNonChineseText(b.title));
     return {
       ...app,
+      readMode: resolveBookReadMode(app, b?.id),
       ...webFont,
       englishFontFamily: enWebFont.englishFontFamily || "",
       englishFontUrl: enWebFont.englishFontUrl,
@@ -1202,6 +1230,9 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         contextAfter: typeof msg.contextAfter === "string" ? msg.contextAfter : "",
         cfi: String(msg.cfi || currentCfi()),
         page: Number(msg.page || currentPage()),
+        pdfRects: Array.isArray(msg.pdfRects)
+          ? (msg.pdfRects as SelectionPayload["pdfRects"])
+          : undefined,
         rect: (msg.rect as SelectionPayload["rect"]) || { x: 240, y: 180, width: 120, height: 24 },
       };
       if (!sel.text) return;
@@ -2139,6 +2170,48 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                 />
               </If>
 
+              {/* One-click Reading Mode Toggle (Paginated / Waterfall Scroll, remembered per book) */}
+              <If when={isPdf() || !fixedPages()}>
+                <View
+                  testID="book-read-mode-toggle"
+                  onPress={() => {
+                    const next = effectiveReadMode() === "scroll" ? "paginated" : "scroll";
+                    void setBookReadMode(book()?.id, next);
+                  }}
+                  role="button"
+                  accessibilityLabel={effectiveReadMode() === "scroll" ? "切换为翻页模式" : "切换为瀑布滚动"}
+                  tooltip={
+                    <SipTooltip
+                      label={() =>
+                        effectiveReadMode() === "scroll"
+                          ? "切换为翻页（本书记住）"
+                          : "切换为滚动（本书记住）"
+                      }
+                    />
+                  }
+                  activeStyle={sipPressStyle(false, 0.96)}
+                  style={{
+                    cursor: "pointer",
+                    backgroundColor: effectiveReadMode() === "scroll" ? "rgba(233,111,26,0.14)" : hudPillBg(),
+                    borderColor: effectiveReadMode() === "scroll" ? "rgba(233,111,26,0.40)" : activeTheme().border,
+                    ...sipColorTransition(120),
+                  }}
+                  class="h-7 px-2 rounded-lg border flex-row items-center gap-1"
+                >
+                  <Ico
+                    icon={effectiveReadMode() === "scroll" ? Rows2 : BookOpen}
+                    size={12.5}
+                    class={effectiveReadMode() === "scroll" ? SIP_ACCENT.text : hudMutedClass()}
+                  />
+                  <Text
+                    class="text-[11px] font-semibold"
+                    style={{ color: effectiveReadMode() === "scroll" ? SIP_ACCENT.mark : hudMuted() }}
+                  >
+                    {effectiveReadMode() === "scroll" ? "滚动" : "翻页"}
+                  </Text>
+                </View>
+              </If>
+
               {/* Aa Appearance & Typography */}
               <View ref={aaPopoverOpenAnchor.ref}
                 onPress={() => {
@@ -2624,6 +2697,58 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                   </View>
                 </View>
 
+                {/* Reading Mode (Per-book remembered + global default) */}
+                <View class="gap-1.5 pb-2 border-b border-border">
+                  <View class="flex-row items-center justify-between">
+                    <Text class="text-[11.5px] font-medium text-muted-foreground">本书阅读</Text>
+                    <View class="flex-row gap-1.5">
+                      <SipButton
+                        testID="book-mode-paginated"
+                        label={effectiveReadMode() === "paginated" ? "翻页 ✓" : "翻页"}
+                        size="sm"
+                        variant={effectiveReadMode() === "paginated" ? "primary" : "secondary"}
+                        onPress={() => void setBookReadMode(book()?.id, "paginated")}
+                      />
+                      <SipButton
+                        testID="book-mode-scroll"
+                        label={effectiveReadMode() === "scroll" ? "滚动 ✓" : "滚动"}
+                        size="sm"
+                        variant={effectiveReadMode() === "scroll" ? "primary" : "secondary"}
+                        onPress={() => void setBookReadMode(book()?.id, "scroll")}
+                      />
+                      <If when={effectiveReadMode() === "paginated"}>
+                        <SipButton
+                          label={bookAppearance().columns === "2" ? "双页 ✓" : "双页"}
+                          size="sm"
+                          variant={bookAppearance().columns === "2" ? "primary" : "secondary"}
+                          onPress={() =>
+                            void updateBookAppearance({
+                              columns: bookAppearance().columns === "2" ? "1" : "2",
+                            })
+                          }
+                        />
+                      </If>
+                    </View>
+                  </View>
+                  <View class="flex-row items-center justify-between">
+                    <Text class="text-[11px] text-muted-foreground">新书默认</Text>
+                    <View class="flex-row gap-1">
+                      <SipButton
+                        label={bookAppearance().readMode !== "scroll" ? "翻页 ✓" : "翻页"}
+                        size="xs"
+                        variant={bookAppearance().readMode !== "scroll" ? "primary" : "ghost"}
+                        onPress={() => void setDefaultBookReadMode("paginated")}
+                      />
+                      <SipButton
+                        label={bookAppearance().readMode === "scroll" ? "滚动 ✓" : "滚动"}
+                        size="xs"
+                        variant={bookAppearance().readMode === "scroll" ? "primary" : "ghost"}
+                        onPress={() => void setDefaultBookReadMode("scroll")}
+                      />
+                    </View>
+                  </View>
+                </View>
+
                 {/* 12 Themes Swatch Grid */}
                 <View class="gap-1.5">
                   <Text class="text-[11.5px] font-medium text-muted-foreground">12 套阅读纸张主题</Text>
@@ -2735,14 +2860,14 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                   <Text class="text-[12px] text-muted-foreground">翻页与分栏</Text>
                   <View class="flex-row gap-1.5">
                     <SipButton
-                      label={bookAppearance().readMode === "paginated" ? "翻页 ✓" : "翻页"}
-                      variant={bookAppearance().readMode === "paginated" ? "primary" : "secondary"}
-                      onPress={() => void updateBookAppearance({ readMode: "paginated" })}
+                      label={effectiveReadMode() === "paginated" ? "翻页 ✓" : "翻页"}
+                      variant={effectiveReadMode() === "paginated" ? "primary" : "secondary"}
+                      onPress={() => void setBookReadMode(book()?.id, "paginated")}
                     />
                     <SipButton
-                      label={bookAppearance().readMode === "scroll" ? "滚动 ✓" : "滚动"}
-                      variant={bookAppearance().readMode === "scroll" ? "primary" : "secondary"}
-                      onPress={() => void updateBookAppearance({ readMode: "scroll" })}
+                      label={effectiveReadMode() === "scroll" ? "滚动 ✓" : "滚动"}
+                      variant={effectiveReadMode() === "scroll" ? "primary" : "secondary"}
+                      onPress={() => void setBookReadMode(book()?.id, "scroll")}
                     />
                     <SipButton
                       label={bookAppearance().columns === "2" ? "双页 ✓" : "双页"}
@@ -2752,6 +2877,24 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                           columns: bookAppearance().columns === "2" ? "1" : "2",
                         })
                       }
+                    />
+                  </View>
+                </View>
+
+                <View class="flex-row items-center justify-between">
+                  <Text class="text-[11px] text-muted-foreground">新书默认</Text>
+                  <View class="flex-row gap-1">
+                    <SipButton
+                      label={bookAppearance().readMode !== "scroll" ? "翻页 ✓" : "翻页"}
+                      size="xs"
+                      variant={bookAppearance().readMode !== "scroll" ? "primary" : "ghost"}
+                      onPress={() => void setDefaultBookReadMode("paginated")}
+                    />
+                    <SipButton
+                      label={bookAppearance().readMode === "scroll" ? "滚动 ✓" : "滚动"}
+                      size="xs"
+                      variant={bookAppearance().readMode === "scroll" ? "primary" : "ghost"}
+                      onPress={() => void setDefaultBookReadMode("scroll")}
                     />
                   </View>
                 </View>
@@ -2809,7 +2952,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                         </View>
                       </View>
 
-                      <If when={bookAppearance().readMode === "paginated"}>
+                      <If when={effectiveReadMode() === "paginated"}>
                         <View class="flex-row items-center justify-between gap-2">
                           <Text class="text-[12px] text-muted-foreground">翻页方式</Text>
                           <View class="flex-row flex-wrap justify-end gap-1.5">
@@ -3043,7 +3186,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
               onPress={() => postToCanvas({ type: "navigate", action: "prev" })}
               role="button"
               accessibilityLabel={t("bookNav.previous")}
-              tooltip={<SipTooltip label={() => t("bookNav.previous")} shortcut="← / ↑ / K / ⇧Space" placement="top" />}
+              tooltip={<SipTooltip label={() => t("bookNav.previous")} shortcut={effectiveReadMode() === "scroll" ? "↑ / K / ⇧Space" : "← / ↑ / K / ⇧Space / 滚轮"} placement="top" />}
               activeStyle={sipPressStyle(false, 0.95)}
               style={{ cursor: "pointer", ...sipButtonTransition() }}
               class={`flex-row items-center gap-1 rounded-lg px-2.5 py-1 ${hudHoverClass()}`}
@@ -3095,7 +3238,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
               onPress={() => postToCanvas({ type: "navigate", action: "next" })}
               role="button"
               accessibilityLabel={t("bookNav.next")}
-              tooltip={<SipTooltip label={() => t("bookNav.next")} shortcut="→ / ↓ / J / Space" placement="top" />}
+              tooltip={<SipTooltip label={() => t("bookNav.next")} shortcut={effectiveReadMode() === "scroll" ? "↓ / J / Space" : "→ / ↓ / J / Space / 滚轮"} placement="top" />}
               activeStyle={sipPressStyle(false, 0.95)}
               style={{ cursor: "pointer", ...sipButtonTransition() }}
               class={`flex-row items-center gap-1 rounded-lg px-2.5 py-1 ${hudHoverClass()}`}

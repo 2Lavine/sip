@@ -1919,6 +1919,7 @@ export interface BookAppearance {
   textAlign: "left" | "justify" | "center" | "right";
   columns: "1" | "2";
   readMode: "paginated" | "scroll";
+  bookReadModes?: Record<string, "paginated" | "scroll">;
   compactEpubSpacers: boolean;
   eink: boolean;
   showImages: boolean;
