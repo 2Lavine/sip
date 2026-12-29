@@ -4278,10 +4278,33 @@ impl RssDb {
     }
 
     pub fn update_highlight_color(&self, id: &str, color: &str) -> Result<String> {
+        let now = chrono::Utc::now().timestamp_millis();
+        if let Some((base_raw, style_raw)) = color.split_once(':') {
+            let base = parse_strict_highlight_color(base_raw).ok_or_else(|| {
+                anyhow::anyhow!("无效的划线颜色: {color}（支持 amber/rose/violet/sky/emerald）")
+            })?;
+            let stored = match style_raw.trim().to_ascii_lowercase().as_str() {
+                "marker" => base.to_string(),
+                "underline" => format!("{base}:underline"),
+                "wavy" => format!("{base}:wavy"),
+                _ => anyhow::bail!("无效的划线样式: {color}（支持 marker/underline/wavy）"),
+            };
+            return self
+                .conn
+                .query_row(
+                    "UPDATE highlights
+                     SET color = ?2,
+                         color_updated_at = MAX(COALESCE(color_updated_at, 0) + 1, ?3)
+                     WHERE id = ?1 AND deleted_at IS NULL RETURNING color",
+                    params![id, stored, now],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .ok_or_else(|| anyhow::anyhow!("未找到划线: {id}"));
+        }
         let norm_color = parse_strict_highlight_color(color).ok_or_else(|| {
             anyhow::anyhow!("无效的划线颜色: {color}（支持 amber/rose/violet/sky/emerald）")
         })?;
-        let now = chrono::Utc::now().timestamp_millis();
         // 改色保留原划线的直线或波浪线。单条语句返回实际保存值。
         self.conn.query_row(
             "UPDATE highlights
@@ -6573,6 +6596,16 @@ fn update_highlight_color_normalizes_preserves_note_and_rejects_missing_id() -> 
     assert_eq!(final_row.color, "amber");
     assert!(final_row.color_updated_at > after_violet.color_updated_at);
     assert_eq!(final_row.note, "Keep this thought untouched");
+
+    // Explicit style updates (color:style) and rejection of unknown styles
+    assert_eq!(db.update_highlight_color(&hl.id, "sky:underline")?, "sky:underline");
+    assert_eq!(db.get_highlight(&hl.id)?.unwrap().color, "sky:underline");
+    assert_eq!(db.update_highlight_color(&hl.id, "rose:wavy")?, "rose:wavy");
+    assert_eq!(db.get_highlight(&hl.id)?.unwrap().color, "rose:wavy");
+    assert_eq!(db.update_highlight_color(&hl.id, "amber:marker")?, "amber");
+    assert_eq!(db.get_highlight(&hl.id)?.unwrap().color, "amber");
+    assert!(db.update_highlight_color(&hl.id, "amber:dotted").is_err());
+    assert_eq!(db.get_highlight(&hl.id)?.unwrap().color, "amber");
 
     assert!(db.update_highlight_color("hl-missing", "sky").is_err());
     Ok(())

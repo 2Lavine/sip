@@ -1159,30 +1159,26 @@ html, body {
   border-radius: 0 !important;
 }
 
-.sip-note-badge {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--sip-hl-stroke, #D97706);
-  color: #FFFFFF;
-  font-size: 10px;
-  line-height: 1;
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  pointer-events: auto;
-  z-index: 6;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
-  opacity: 0.92;
-  transition: opacity 0.14s ease;
+.sip-pdf-hl-rect.sip-pdf-hl-has-note:not(.sip-pdf-hl-underline):not(.sip-pdf-hl-wavy) {
+  border-bottom: 1.5px dotted var(--sip-hl-stroke, #D97706);
+  border-radius: 2px 2px 0 0;
 }
 
-.sip-note-badge:hover {
-  opacity: 1;
+.sip-pdf-hl-underline.sip-pdf-hl-has-note,
+.sip-pdf-hl-wavy.sip-pdf-hl-has-note {
+  background-color: color-mix(in srgb, var(--sip-hl-stroke, #D97706) 11%, transparent) !important;
+}
+
+.sip-pdf-hl-note-end::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--sip-hl-stroke, #D97706);
+  pointer-events: none;
 }
 
 /* Floating opaque note tooltip (no left vertical accent bar) */

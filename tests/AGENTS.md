@@ -189,3 +189,5 @@ ReadingLocator.test.ts - 验证重复段、表情和长文定位。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 BookReadModeAndAnchor.test.ts: 验证电子书默认翻页、按书 `bookReadModes` 覆盖不污染默认以及 `bookPassage` 生成的 PDF 归一化矩形 / EPUB CFI 结构化 `anchorJson`。
+ThoughtDrafts.test.ts: 验证已有划线与新选文草稿的保存、读取、基线自动清除、显式清除、同源重叠选文找回及 40 条 LRU 上限。
+WorkspaceLayout.test.ts: 验证电子书、文章与音视频伴读栏在宽窗、窄窗与未测量前的动态上限与自适应宽度计算。

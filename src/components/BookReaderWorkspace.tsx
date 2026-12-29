@@ -1,5 +1,5 @@
 /**
- * [INPUT]: MoreMenu 统一图标、文字与快捷键。knowledge 按书查询划线，按编号判定撤销目标。选文存储提供书内浮卡偏好与划线记忆色（resolveHighlightColor）。测试可替换书页画布并发送相同的消息。ReadingProgress 根据阅读偏好控制页脚文字。画布上报位置与翻页原因。backTarget 为书架时，返回原筛选与位置。首次打开从书籍详情读取金句位置。Popup 承载阅读和朗读菜单。FontPicker 提供内置、已导入与本机字体选择并通过 resolveBookWebFont 注入 WKWebView。SelectionBar 复用金句、查词与翻译。传入书页位置和朗读动作。SIP_ACCENT 提供品牌橙。depends on nsh primitives (AudioPlayer, Clipboard, WebView, WebViewRef, cleanup, computed, effect, lifecycle, signal, Text, View), Input from "nsh/base", sipApi, appStore, bookStore, BookReaderInspector, Splitter, SipButton, SipArt, textHighlights, Icons
+ * [INPUT]: workspaceLayout 提供伴读栏动态比例上限。MoreMenu 统一图标、文字与快捷键。knowledge 按书查询划线，按编号判定撤销目标。选文存储提供书内浮卡偏好与划线记忆色（resolveHighlightColor）。测试可替换书页画布并发送相同的消息。ReadingProgress 根据阅读偏好控制页脚文字。画布上报位置与翻页原因。backTarget 为书架时，返回原筛选与位置。首次打开从书籍详情读取金句位置。Popup 承载阅读和朗读菜单。FontPicker 提供内置、已导入与本机字体选择并通过 resolveBookWebFont 注入 WKWebView。SelectionBar 复用金句、查词与翻译。传入书页位置和朗读动作。SIP_ACCENT 提供品牌橙。depends on nsh primitives (AudioPlayer, Clipboard, WebView, WebViewRef, cleanup, computed, effect, lifecycle, signal, Text, View), Input from "nsh/base", sipApi, appStore, bookStore, BookReaderInspector, Splitter, SipButton, SipArt, textHighlights, Icons
  * [OUTPUT]: 选文时暂停外壳翻页。按朗读偏好开关正文高亮。原版 PDF 接续页码。流式书按原句复核。切换 PDF 圈选、手写、文字与擦除工具。按书保存批注。确认保存封面后刷新缓存。区分本地有声书、同步播放和朗读。页脚目录与顶栏搜索共用伴读栏。切书清空目录并丢弃旧书加载消息。窄窗工具栏换行。阅读区变宽或变窄时重排分页 PDF。双击和生词点击沿用已保存标签。选区快捷键指定本次动作。bookPositionLabel 为流式书保留百分比和能放下的章名。固定版式只显示页码。隐藏页脚文字时保留翻页、跳回和续读。视频单独按书籍 ID、请求 ID 读取 EPUB 当前章，不覆盖问答与选文。仅在前台激活态累计阅读秒数，顶栏阅读计时器默认隐藏（可通过 `bookAppearance.showReadingTimer` 在更多菜单或阅读设置中开关，关闭后后台仍静默累计），并在切书、窗口失活与退出阅读器时强制刷盘未落库的翻页位置与末尾阅读时长后再触发 WebDAV 同步。exports BookReaderWorkspace immersive native-shell ebook reader with embedded WKWebView book canvas (Foliate/PDF.js/TextBook), Quiet HUD, 12 themes + typography popover, anchored SelectionBar, viewport-decoupled Read-Aloud TTS pill with sentence-level CFI/PDF highlight sync, and 4-tab AI/TOC/Notes/Cards Inspector
  * [POS]: Dedicated reading workspace mounted inside SipShell when activeChannel().mode === "book-reader"
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -46,7 +46,6 @@ import {
   escapeDismissTick,
   highlights,
   inspectorVisible,
-  INSPECTOR_MIN_WIDTH,
   inspectorWidth,
   notify,
   notifyFileSaved,
@@ -165,6 +164,7 @@ import { SipLiveEq, SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
 import { SipTooltip } from "./SipTooltip";
 import { Splitter } from "./Splitter";
+import { BOOK_INSPECTOR_MIN, BOOK_WEBVIEW_GUTTER, bookInspectorMax, fitBookInspector } from "../utils/workspaceLayout";
 
 interface SelectionPayload {
   text: string;
@@ -302,13 +302,31 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   }
 
   // 目录收放改变画布宽度。分页 PDF 重新计算单页或双页，保留当前页与缩放。
+  const workspaceWidth = signal(0);
+  const splitterDragging = signal(false);
+  const maxInspector = computed(() => bookInspectorMax(workspaceWidth()));
+  const fittedInspector = () => fitBookInspector(workspaceWidth(), inspectorWidth());
   let canvasWidth = 0;
+  let pendingPdfReflow = false;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  function flushDeferredPdfResize() {
+    if (!pendingPdfReflow) return;
+    pendingPdfReflow = false;
+    if (!isPdf() || effectiveReadMode() === "scroll") return;
+    const id = loadedBookId();
+    if (!id) return;
+    const mode = pdfViewMode();
+    if (mode === "original" || mode === "split") postToCanvas({ type: "setPdfViewMode", mode });
+  }
   function resizeCanvas(width: number) {
     if (canvasWidth === width) return;
     canvasWidth = width;
     clearTimeout(resizeTimer);
     if (!isPdf() || effectiveReadMode() === "scroll") return;
+    if (splitterDragging()) {
+      pendingPdfReflow = true;
+      return;
+    }
     const id = loadedBookId();
     resizeTimer = setTimeout(() => {
       if (!id || loadedBookId() !== id || effectiveReadMode() === "scroll") return;
@@ -1801,7 +1819,11 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   const hudPillActiveBg = () => (isDarkCanvas() ? "#2E3236" : "#FFFFFF");
 
   return (
-    <View class="flex-1 flex-row overflow-hidden" style={{ backgroundColor: activeTheme().bg }}>
+    <View
+      class="flex-1 flex-row overflow-hidden relative"
+      style={{ backgroundColor: activeTheme().bg }}
+      onLayout={(e) => workspaceWidth.set(Math.round(e.bounds.size.width))}
+    >
       {/* Main Book Reading Column */}
       <View class="flex-1 min-w-0 flex-col overflow-hidden relative">
         {/* Top Quiet HUD */}
@@ -2473,8 +2495,12 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         </If>
 
         {/* Native WKWebView Book Rendering Canvas */}
-        <View class="flex-1 relative overflow-hidden" ref={r=>{canvas=r;}}
-          onLayout={e => resizeCanvas(Math.round(e.bounds.size.width))}>
+        <View
+          class="flex-1 relative overflow-hidden"
+          ref={r=>{canvas=r;}}
+          style={{ paddingRight: inspectorVisible() && Boolean(book()) ? BOOK_WEBVIEW_GUTTER : 0 }}
+          onLayout={e => resizeCanvas(Math.round(e.bounds.size.width))}
+        >
           <If
             when={Boolean(detail()?.engineUrl) && !activeBookLoading()}
             else={
@@ -2544,6 +2570,13 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                 class="flex-1 w-full h-full"
               />
             </If>
+          </If>
+
+          <If when={splitterDragging()}>
+            <View
+              testID="book-splitter-drag-shield"
+              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 40, cursor: "col-resize" }}
+            />
           </If>
 
           <If when={selection() && selectionBounds() && book()}>
@@ -2851,50 +2884,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                           lineHeight: Math.min(2.4, Number((bookAppearance().lineHeight + 0.1).toFixed(2))),
                         })
                       }
-                    />
-                  </View>
-                </View>
-
-                {/* Read Mode & Columns */}
-                <View class="flex-row items-center justify-between">
-                  <Text class="text-[12px] text-muted-foreground">翻页与分栏</Text>
-                  <View class="flex-row gap-1.5">
-                    <SipButton
-                      label={effectiveReadMode() === "paginated" ? "翻页 ✓" : "翻页"}
-                      variant={effectiveReadMode() === "paginated" ? "primary" : "secondary"}
-                      onPress={() => void setBookReadMode(book()?.id, "paginated")}
-                    />
-                    <SipButton
-                      label={effectiveReadMode() === "scroll" ? "滚动 ✓" : "滚动"}
-                      variant={effectiveReadMode() === "scroll" ? "primary" : "secondary"}
-                      onPress={() => void setBookReadMode(book()?.id, "scroll")}
-                    />
-                    <SipButton
-                      label={bookAppearance().columns === "2" ? "双页 ✓" : "双页"}
-                      variant={bookAppearance().columns === "2" ? "primary" : "secondary"}
-                      onPress={() =>
-                        void updateBookAppearance({
-                          columns: bookAppearance().columns === "2" ? "1" : "2",
-                        })
-                      }
-                    />
-                  </View>
-                </View>
-
-                <View class="flex-row items-center justify-between">
-                  <Text class="text-[11px] text-muted-foreground">新书默认</Text>
-                  <View class="flex-row gap-1">
-                    <SipButton
-                      label={bookAppearance().readMode !== "scroll" ? "翻页 ✓" : "翻页"}
-                      size="xs"
-                      variant={bookAppearance().readMode !== "scroll" ? "primary" : "ghost"}
-                      onPress={() => void setDefaultBookReadMode("paginated")}
-                    />
-                    <SipButton
-                      label={bookAppearance().readMode === "scroll" ? "滚动 ✓" : "滚动"}
-                      size="xs"
-                      variant={bookAppearance().readMode === "scroll" ? "primary" : "ghost"}
-                      onPress={() => void setDefaultBookReadMode("scroll")}
                     />
                   </View>
                 </View>
@@ -3252,22 +3241,13 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
 
       {/* Right Resizable 4-Tab Reading Companion Inspector */}
       <If when={inspectorVisible() && Boolean(book())}>
-        <Splitter
-          testID="splitter-book-inspector"
-          value={() => Math.max(INSPECTOR_MIN_WIDTH, inspectorWidth())}
-          min={INSPECTOR_MIN_WIDTH}
-          max={540}
-          defaultValue={360}
-          edge="left"
-          onChange={(w) => inspectorWidth.set(Math.max(INSPECTOR_MIN_WIDTH, w))}
-          onCommit={(w) => void updateSipTypography({ inspectorWidth: Math.max(INSPECTOR_MIN_WIDTH, w) })}
-        />
+        <View style={{ width: 1, flexShrink: 0 }} />
         <BookReaderInspector
           book={() => book()!}
           tab={inspectorTab}
           requestedNavSubTab={requestedNavSubTab}
           onTabChange={(t) => inspectorTab.set(t)}
-          width={() => Math.max(INSPECTOR_MIN_WIDTH, inspectorWidth())}
+          width={fittedInspector}
           toc={toc}
           bookmarks={bookmarks}
           chats={chats}
@@ -3323,7 +3303,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           }
           onAcceptAllSmartCandidates={() => void acceptAllSmartCandidates()}
           onClearSmartCandidates={() => syncSmartCandidatesToCanvas([])}
-          onExportBookNoteToFolder={() => void exportBookNoteToFolder()}
           onRequestVideoChapter={() =>
             new Promise<string>((resolve) => {
               const requestId = ++videoChapterId;
@@ -3348,6 +3327,22 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
               }, 2500);
             })
           }
+        />
+        <Splitter
+          testID="splitter-book-inspector"
+          value={fittedInspector}
+          min={BOOK_INSPECTOR_MIN}
+          max={maxInspector}
+          defaultValue={360}
+          edge="left"
+          overlay={() => ({ side: "right", offset: fittedInspector() - 8, lineAt: "center" })}
+          totalWidth={workspaceWidth}
+          onDragChange={(d) => {
+            splitterDragging.set(d);
+            if (!d) flushDeferredPdfResize();
+          }}
+          onChange={(w) => inspectorWidth.set(Math.max(BOOK_INSPECTOR_MIN, w))}
+          onCommit={(w) => void updateSipTypography({ inspectorWidth: Math.max(BOOK_INSPECTOR_MIN, w) })}
         />
       </If>
     </View>

@@ -24,7 +24,7 @@ import { savePreference, type Preference } from "./recommendation";
 import { stopActiveVideo } from "./videoPlayback";
 import { moveInHistory, readingPosition, recordDeparture, sameFilters, type BrowseDirection, type BrowsePoint,
   type ForYouReadingTarget, type HnSort, type LinkPlatform, type StreamFilter } from "./navigation";
-import { INSPECTOR_MIN } from "../utils/workspaceLayout";
+import { BOOK_INSPECTOR_MIN, INSPECTOR_MIN } from "../utils/workspaceLayout";
 import { readArticleTabs, readMediaTabs, type OptionalArticleTab, type OptionalMediaTab } from "./mediaReading";
 import { desktopFiles } from "../utils/desktopFiles";
 import { Window } from "nsh/desktop";
@@ -3188,7 +3188,7 @@ export async function bootstrapApp() {
       sidebarWidth.set(data.settings.sip.sidebarWidth || 226);
       streamWidth.set(data.settings.sip.streamWidth || 320);
       mediaPanelWidth.set(data.settings.sip.mediaPanelWidth || 420);
-      inspectorWidth.set(Math.max(INSPECTOR_MIN_WIDTH, data.settings.sip.inspectorWidth || INSPECTOR_DEFAULT_WIDTH));
+      inspectorWidth.set(Math.max(BOOK_INSPECTOR_MIN, data.settings.sip.inspectorWidth || INSPECTOR_DEFAULT_WIDTH));
     }
 
     // Startup landing guard: if the user hid the default startup channel, land on the first visible fallback.

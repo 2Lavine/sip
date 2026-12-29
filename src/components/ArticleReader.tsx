@@ -1,5 +1,5 @@
 /**
- * [INPUT]: readingProgress 提供本机文章滚轮设置。MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 响应专注与换栏。knowledge 按当前来源提供划线。wantsDerivedImage 识别读图后创作。输入框用当前会话标识隔离听写。companionPrefs.articleTabs 决定文章伴读栏的可选标签。inspectorTab 接收快捷键与笔记跳转。ReadingProgress 提供页脚与右侧位置。导出 PDF 取当前中文与英文阅读字体。articleImages 依据阅读主题调整原文字色。activity 记录 A4 导出与文件位置。globalShortcuts 显示本机组合键。desktopPlatform 决定本机文件定位文案。exportPdfHtml 生成 A4 排版和导出提示。外链正文统一通过 applyHydratedArticle 回填，保留阅读器收藏状态。空划线列表直接复用正文。ArticleFlow 提供标题、阅读估时和相邻文章。navigation 按文章 ID 接收当前阅读偏移。Scroll 与正文上报布局。SipShell 提供专注状态及切换操作。workspaceLayout 提供正文最小宽度。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。Popup 在根层显示菜单。SelectionBar 传递原始文章、上下文和选区起点。MarkdownNoteView 渲染多行 Markdown 批注。WordCard 提供选词与语境收藏。WalkView 提供漫步返回按钮。SipTooltip 提供自定义图标悬停提示。SIP_ACCENT 提供品牌橙。bilingual 分批翻译长文。articlePrefetch 按文章缓存成功译文，articleImages 提供文档内联图片归一化与全屏灯箱入口，AdaptiveMediaGrid 提供自适应自然比例画廊，SocialVideoPlayer 提供行内视频播放，HnReaderPane 提供 Hacker News 原文×速读×评论双核阅读。depends on nsh primitives (AudioPlayer, Clipboard, openUrl, Overlay), TextView/Input from "nsh/base", appStore, fonts, socialMeta (incl. formatDisplaySocialHandle), textHighlights, Icons, MediaCardDeckPanel, SipPixelFriend, ReadingType
+ * [INPUT]: readingProgress 提供本机文章滚轮设置。MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 响应专注与换栏。knowledge 按当前来源提供划线。wantsDerivedImage 识别读图后创作。输入框用当前会话标识隔离听写。companionPrefs.articleTabs 决定文章伴读栏的可选标签。inspectorTab 接收快捷键与笔记跳转。ReadingProgress 提供页脚与右侧位置。导出 PDF 取当前中文与英文阅读字体。articleImages 依据阅读主题调整原文字色。activity 记录 A4 导出与文件位置。globalShortcuts 显示本机组合键。desktopPlatform 决定本机文件定位文案。exportPdfHtml 生成 A4 排版和导出提示。外链正文统一通过 applyHydratedArticle 回填，保留阅读器收藏状态。空划线列表直接复用正文。ArticleFlow 提供标题、阅读估时和相邻文章。navigation 按文章 ID 接收当前阅读偏移。Scroll 与正文上报布局。SipShell 提供专注状态及切换操作。workspaceLayout 提供正文最小宽度与伴读栏动态比例上限。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。Popup 在根层显示菜单。SelectionBar 传递原始文章、上下文和选区起点。MarkdownNoteView 渲染多行 Markdown 批注。WordCard 提供选词与语境收藏。WalkView 提供漫步返回按钮。SipTooltip 提供自定义图标悬停提示。SIP_ACCENT 提供品牌橙。bilingual 分批翻译长文。articlePrefetch 按文章缓存成功译文，articleImages 提供文档内联图片归一化与全屏灯箱入口，AdaptiveMediaGrid 提供自适应自然比例画廊，SocialVideoPlayer 提供行内视频播放，HnReaderPane 提供 Hacker News 原文×速读×评论双核阅读。depends on nsh primitives (AudioPlayer, Clipboard, openUrl, Overlay), TextView/Input from "nsh/base", appStore, fonts, socialMeta (incl. formatDisplaySocialHandle), textHighlights, Icons, MediaCardDeckPanel, SipPixelFriend, ReadingType
  * [OUTPUT]: 向外壳注册正文翻屏与取消选文。只向双语全文播放条提供语种切换。按原段号续读。文章纸色同时用于正文、进度条和字色检查。 文末打开回顾。更多菜单切换舒适行宽与行距。从助理或扩展回看时，定位当前正文中的原句。文章伴读保存锁定来源和消息。追加笔记写入按文章串行。过期回执不改当前草稿。文章伴读栏采用极淡 `bg-sip-companion` 底色（与音视频、电子书伴读栏统一）并保持方案 A 纯文字轻胶囊标签与齐平右侧工具栏，支持 `articlePanelLeft` 左右互换与专注模式平滑动效。网页剪藏 / 本地 Markdown 外文文章通过 `format="markdown"` 接入逐段双语对照。AI 对话常驻，移除顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼/追加本篇笔记并排除 AI 伴读笔记于正文孤立检测外。卡片和笔记独立显示。隐藏笔记时，明确跳转只临时打开本篇笔记。只在正文、解析方式或基准网址变化时重建文档。长文从进度回顶后可返回原处。正文宽度变化时保留阅读位置。专注模式为系统窗口控件保留空间。按实际正文宽度换行语言选项、调整页边距和限制伴读栏。按文章 ID 区分问答忙碌状态。防止重复保存和导出。用收藏夹保存文章，非中文文章、动态与引用分批显示译文。重试只补缺段（失败或空返回时就近展示行内重试/AI 设置/仅看原文恢复条，零静默吞错），支持微博截断长文与引用按需展开（`/social/weibo-hydrate`）、行内视频播放、外链抓全文与 Hacker News 双核精读，正文/外链/问答图片点击直达全局 MediaLightbox。 exports ArticleReader with Readwise-style header, custom toolbar tooltips, persistent in-article TextView highlights, anchored selection pill, and configurable article inspector
  * [POS]: 信息流或正文加载时先显示骨架。加载结束仍未选文时显示阅读提示。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,7 +7,7 @@
 import { SavedBookmark } from "./ActionMotion";
 import { highlightsForSource } from "../store/knowledge";
 import { formatGlobalShortcutLabel, resolveReadingFocusShortcut } from "../utils/globalShortcuts";
-import { desktopPlatform } from "../utils/desktopPlatform";
+import { desktopPlatform, isMacPlatform } from "../utils/desktopPlatform";
 import { createReadingPosition, ReadingProgress } from "./ReadingProgress";
 import { articleWheel, readingProgressMode } from "../store/readingProgress";
 import { reportArticleVisitProgress } from "../store/historyStore";
@@ -42,6 +42,13 @@ import {
 import { colorScheme } from "nsh";
 import { Menu } from "nsh/desktop";
 import { SelectionBar,selectionAction } from "./SelectionTools";
+import {
+  clearThoughtDraft,
+  getThoughtDraft,
+  hasThoughtDraft,
+  highlightDraftKey,
+  setThoughtDraft,
+} from "../store/thoughtDrafts";
 import { HighlightColorDotPicker, HighlightDeleteAction } from "./HighlightManageControls";
 import { findOverlappingHighlight } from "../utils/highlightOverlap";
 import { MarkdownNoteView } from "./MarkdownNoteView";
@@ -195,7 +202,7 @@ import { ReadingType } from "./ReadingType";
 import { FontChipStrip } from "./FontPicker";
 import { SocialAvatar } from "./SocialAvatar";
 import { SIP_BACKDROP, SIP_LAYOUT } from "../utils/tokens";
-import { READING_MIN } from "../utils/workspaceLayout";
+import { articleInspectorMax, fitArticleInspector } from "../utils/workspaceLayout";
 import {
   applyDifficultWordsToDocument,
   knownWordsTick,
@@ -433,11 +440,8 @@ export function ArticleReader(props: {
     reviewOpen.set(true);
   }
   cleanup(clearDelayedSave);
-  const maxInspector = computed(() => {
-    const width = workspaceWidth();
-    return width > 0 ? Math.max(INSPECTOR_MIN_WIDTH, Math.min(520, width - READING_MIN - 1)) : 520;
-  });
-  const fittedInspector = () => Math.min(maxInspector(), Math.max(INSPECTOR_MIN_WIDTH, inspectorWidth()));
+  const maxInspector = computed(() => articleInspectorMax(workspaceWidth()));
+  const fittedInspector = () => fitArticleInspector(workspaceWidth(), inspectorWidth());
   const narrow = () => readerWidth() > 0 && readerWidth() < 480;
   const typoOpenAnchor = popupAnchor();
   const typoOpen = signal(false);
@@ -666,7 +670,30 @@ export function ArticleReader(props: {
   const editingHighlightId = signal<string | null>(null);
   const editingHighlightDraft = signal("");
   const editingHighlightHeight = signal(84);
+  const editingHighlightComposing = signal(false);
   const savingHighlightNoteId = signal<string | null>(null);
+  effect(() => {
+    const targetId = editingHighlightId();
+    if (!targetId || editingHighlightComposing()) return;
+    const submit = () => {
+      if (savingHighlightNoteId() === targetId) return;
+      savingHighlightNoteId.set(targetId);
+      void updateHighlightNoteById(targetId, editingHighlightDraft())
+        .then((ok) => {
+          if (ok) {
+            clearThoughtDraft(highlightDraftKey(targetId));
+            editingHighlightId.set(null);
+          }
+        })
+        .finally(() => {
+          savingHighlightNoteId.set(null);
+        });
+    };
+    return keymap.bind(
+      { "mod+enter": submit, "ctrl+enter": submit },
+      { when: "always", overFocused: true }
+    );
+  });
   let docNoteAutoTimer: ReturnType<typeof setTimeout> | null = null;
   let docNoteDirtyArticleId: string | null = null;
   let docNoteDirtyText = "";
@@ -2753,6 +2780,34 @@ export function ArticleReader(props: {
     );
   }
 
+  const inspectorTabMode = computed<"text" | "compact" | "icons">(() => {
+    const visibleTabs: Array<{ label: string; badge: number }> = [
+      { label: t("reader.tabAi"), badge: 0 },
+    ];
+    if (cardsEnabled()) visibleTabs.push({ label: t("reader.tabCards"), badge: 0 });
+    if (notesEnabled() || inspectorPage() === "notes") {
+      visibleTabs.push({ label: t("reader.tabNotes"), badge: articleNoteCount() });
+    }
+    const available =
+      fittedInspector() -
+      (inspectorHasTrafficLights() ? SIP_LAYOUT.TRAFFIC_LIGHT_SAFE_LEFT : 10) -
+      104;
+    const estWidth = (padX: number, gap: number) =>
+      visibleTabs.reduce((sum, item) => {
+        const text = item.badge > 0 ? `${item.label} ${item.badge}` : item.label;
+        return (
+          sum +
+          padX * 2 +
+          2 +
+          Array.from(text).reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 12.5 : 7), 0)
+        );
+      }, 0) +
+      Math.max(0, visibleTabs.length - 1) * gap;
+    if (available >= estWidth(10, 4)) return "text";
+    if (available >= estWidth(6, 2)) return "compact";
+    return "icons";
+  });
+
   function InspectorTabBtn(props: {
     id: "ai" | "cards" | "notes";
     label: string;
@@ -2761,36 +2816,68 @@ export function ArticleReader(props: {
     busy?: () => boolean;
   }) {
     const active = () => inspectorPage() === props.id;
+    const isIcons = () => inspectorTabMode() === "icons";
+    const padX = () => (inspectorTabMode() === "text" ? 10 : 6);
+    const fullLabel = () =>
+      (props.badge?.() ?? 0) > 0 ? `${props.label} ${props.badge?.()}` : props.label;
     return (
       <View
         testID={props.id === "ai" ? "article-tab-chat" : "article-tab-" + props.id}
         onPress={() => inspectorTab.set(props.id)}
         role="tab"
-        accessibilityLabel={props.label}
+        accessibilityLabel={fullLabel()}
         accessibilityState={{ selected: active() }}
-        style={{ height: 28, paddingLeft: 10, paddingRight: 10, cursor: "pointer", flexShrink: 0 }}
+        tooltip={<SipTooltip label={fullLabel} disabled={() => !isIcons()} />}
+        style={
+          isIcons()
+            ? { width: (props.badge?.() ?? 0) > 0 ? undefined : 28, minWidth: 28, paddingLeft: 5, paddingRight: 5, height: 28, cursor: "pointer", flexShrink: 0 }
+            : { height: 28, paddingLeft: padX(), paddingRight: padX(), cursor: "pointer", flexShrink: 0 }
+        }
         class={
           active()
-            ? "flex-row items-center justify-center gap-1 rounded-md border border-border bg-card active:opacity-75"
-            : "flex-row items-center justify-center gap-1 rounded-md border border-transparent hover:bg-accent active:opacity-75"
+            ? "flex-row items-center justify-center gap-1 rounded-md border border-border bg-card active:opacity-75 relative"
+            : "flex-row items-center justify-center gap-1 rounded-md border border-transparent hover:bg-accent active:opacity-75 relative"
         }
       >
-        <Text
-          class={
-            active()
-              ? "text-[12px] font-semibold text-foreground"
-              : "text-[12px] font-medium text-muted-foreground"
+        <If
+          when={isIcons()}
+          else={
+            <>
+              <Text
+                class={
+                  active()
+                    ? "text-[12px] font-semibold text-foreground line-clamp-1"
+                    : "text-[12px] font-medium text-muted-foreground line-clamp-1"
+                }
+              >
+                {props.label}
+              </Text>
+              <If when={Boolean(props.busy?.())}>
+                <SipWorkingDot size={9} />
+              </If>
+              <If when={(props.badge?.() ?? 0) > 0}>
+                <Text class="text-[10.5px] tabular-nums text-muted-foreground/85">
+                  {props.badge?.()}
+                </Text>
+              </If>
+            </>
           }
         >
-          {props.label}
-        </Text>
-        <If when={Boolean(props.busy?.())}>
-          <SipWorkingDot size={9} />
-        </If>
-        <If when={(props.badge?.() ?? 0) > 0}>
-          <Text class="text-[10.5px] tabular-nums text-muted-foreground/85">
-            {props.badge?.()}
-          </Text>
+          <Ico
+            icon={props.icon}
+            size={14}
+            class={active() ? "text-foreground" : "text-muted-foreground"}
+          />
+          <If when={(props.badge?.() ?? 0) > 0}>
+            <Text class="text-[10px] tabular-nums text-muted-foreground">
+              {props.badge?.()}
+            </Text>
+          </If>
+          <If when={Boolean(props.busy?.())}>
+            <View class="absolute top-0.5 right-0.5">
+              <SipWorkingDot size={7} />
+            </View>
+          </If>
         </If>
       </View>
     );
@@ -4989,16 +5076,7 @@ export function ArticleReader(props: {
 
       {/* 文章伴读栏保留 AI 对话，卡片和笔记各自读取文章偏好。 */}
       <If when={inspectorVisible() && Boolean(activeArticle())}>
-        <Splitter
-          testID="splitter-inspector"
-          value={fittedInspector}
-          min={INSPECTOR_MIN_WIDTH}
-          max={maxInspector}
-          defaultValue={INSPECTOR_DEFAULT_WIDTH}
-          edge={inspectorLeft() ? "right" : "left"}
-          onChange={(w) => inspectorWidth.set(Math.max(INSPECTOR_MIN_WIDTH, w))}
-          onCommit={(w) => void updateSipTypography({ inspectorWidth: Math.max(INSPECTOR_MIN_WIDTH, w) })}
-        />
+        <View style={{ width: 1, flexShrink: 0 }} />
         <View
           class="bg-sip-companion flex-col relative overflow-hidden"
           testID="article-inspector"
@@ -6392,7 +6470,11 @@ export function ArticleReader(props: {
                                     multiline
                                     autoFocus
                                     placeholder="写下你对这句话的想法，支持多行 Markdown…"
-                                    onChange={(e) => editingHighlightDraft.set(e.value)}
+                                    onCompositionChange={(e) => editingHighlightComposing.set(e.composing)}
+                                    onChange={(e) => {
+                                      editingHighlightDraft.set(e.value);
+                                      setThoughtDraft(highlightDraftKey(h().id), e.value, { baseline: cleanNote() });
+                                    }}
                                     onContentSizeChange={(e) =>
                                       editingHighlightHeight.set(
                                         Math.max(84, Math.min(280, Math.ceil(e.size.height) + 18))
@@ -6407,11 +6489,14 @@ export function ArticleReader(props: {
                                   />
                                   <View class="flex-row items-center justify-between gap-1.5 pt-1 border-t border-border/60">
                                     <Text class="text-muted-foreground" style={{ fontSize: metaFs() }}>
-                                      支持 Markdown · 回车换行
+                                      {isMacPlatform() ? "⌘↵ 保存 · ↵ 换行" : "Ctrl+Enter 保存 · ↵ 换行"}
                                     </Text>
                                     <View class="flex-row items-center gap-1.5">
                                       <View
-                                        onPress={() => editingHighlightId.set(null)}
+                                        onPress={() => {
+                                          clearThoughtDraft(highlightDraftKey(h().id));
+                                          editingHighlightId.set(null);
+                                        }}
                                         role="button"
                                         style={{ cursor: "pointer" }}
                                         class="rounded-md px-2 py-0.5 hover:bg-accent active:opacity-75"
@@ -6433,7 +6518,10 @@ export function ArticleReader(props: {
                                               h().id,
                                               editingHighlightDraft()
                                             );
-                                            if (ok) editingHighlightId.set(null);
+                                            if (ok) {
+                                              clearThoughtDraft(highlightDraftKey(h().id));
+                                              editingHighlightId.set(null);
+                                            }
                                           } finally {
                                             savingHighlightNoteId.set(null);
                                           }
@@ -6457,16 +6545,17 @@ export function ArticleReader(props: {
                                     <View
                                       onPress={() => {
                                         editingHighlightHeight.set(84);
-                                        editingHighlightDraft.set(cleanNote());
+                                        const savedDraft = getThoughtDraft(highlightDraftKey(h().id));
+                                        editingHighlightDraft.set(savedDraft ?? cleanNote());
                                         editingHighlightId.set(h().id);
                                       }}
                                       role="button"
                                       style={{ cursor: "pointer" }}
                                       class="flex-row items-center gap-1 rounded px-2 py-0.5 hover:bg-accent active:opacity-75"
                                     >
-                                      <Ico icon={PenLine} size={11} class="text-muted-foreground" />
-                                      <Text class="text-muted-foreground" style={{ fontSize: metaFs() }}>
-                                        {cleanNote() ? "改想法" : "写想法"}
+                                      <Ico icon={PenLine} size={11} class={hasThoughtDraft(highlightDraftKey(h().id)) ? SIP_ACCENT.text : "text-muted-foreground"} />
+                                      <Text class={hasThoughtDraft(highlightDraftKey(h().id)) ? SIP_ACCENT.text : "text-muted-foreground"} style={{ fontSize: metaFs() }}>
+                                        {hasThoughtDraft(highlightDraftKey(h().id)) ? "继续写草稿" : cleanNote() ? "改想法" : "写想法"}
                                       </Text>
                                     </View>
                                   </If>
@@ -6595,6 +6684,18 @@ export function ArticleReader(props: {
               })()}
             </If>
           </View>
+        <Splitter
+          testID="splitter-inspector"
+          value={fittedInspector}
+          min={INSPECTOR_MIN_WIDTH}
+          max={maxInspector}
+          defaultValue={INSPECTOR_DEFAULT_WIDTH}
+          edge={inspectorLeft() ? "right" : "left"}
+          overlay={() => ({ side: inspectorLeft() ? "left" : "right", offset: fittedInspector() - 8, lineAt: "center" })}
+          totalWidth={workspaceWidth}
+          onChange={(w) => inspectorWidth.set(Math.max(INSPECTOR_MIN_WIDTH, w))}
+          onCommit={(w) => void updateSipTypography({ inspectorWidth: Math.max(INSPECTOR_MIN_WIDTH, w) })}
+        />
         </If>
 
     </View>

@@ -517,3 +517,15 @@ test("文章更多按用途分组，舒适排版与导出文字对齐，回顾�
   await app.press("id:recap-close");
   await app.waitUntil(() => !app.shows("id:reading-recap"));
 });
+
+test("文章 AI 伴读栏突破旧 520px 上限，拖拽后仍保留正文最小阅读宽度", async () => {
+  using app = await openReader({ "audit.size": "12" });
+  await app.setViewport(1680, 900);
+  await app.waitFor("id:article-document");
+  await app.press("id:article-inspector-open");
+  await app.waitFor("id:article-inspector");
+  await app.drag("id:splitter-inspector", { x: -340, y: 0 });
+  await app.waitUntil(() => app.layout("id:article-inspector")!.width > 600);
+  expect(app.layout("id:article-inspector")!.width).toBeGreaterThan(600);
+  expect(app.layout("id:article-column")!.width).toBeGreaterThanOrEqual(396);
+});

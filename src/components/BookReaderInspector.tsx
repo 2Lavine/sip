@@ -9,6 +9,7 @@ import { highlightsForSource } from "../store/knowledge";
 import { t } from "../utils/i18n";
 import { isNetBookSourcesEnabled } from "../utils/labs";
 import { toFileUrl } from "../utils/desktopFiles";
+import { isMacPlatform } from "../utils/desktopPlatform";
 import { colorScheme } from "nsh";
 import { sipButtonTransition, sipColorTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { activeThemePalette, SIP_ACCENT } from "../utils/tokens";
@@ -34,6 +35,13 @@ import {
   vocabBook,
 } from "../store/appStore";
 import { openWordCard } from "./WordCard";
+import {
+  clearThoughtDraft,
+  getThoughtDraft,
+  hasThoughtDraft,
+  highlightDraftKey,
+  setThoughtDraft,
+} from "../store/thoughtDrafts";
 import { resolveFontFamily } from "../utils/fonts";
 import {
   bookNotes, books, openBookReader, weReadStatus, bookQuickPrompts,
@@ -165,6 +173,7 @@ import {
 } from "./ArtControls";
 import { SipButton } from "./SipButton";
 import { SipSpinner } from "./SipArt";
+import { SipTooltip } from "./SipTooltip";
 
 export interface BookAiContextState {
   kind: "selection" | "page" | "pdfFull" | "pdfFullTrimmed";
@@ -217,7 +226,6 @@ export interface BookReaderInspectorProps {
   onDismissSmartCandidate?: (id: string) => void;
   onAcceptAllSmartCandidates?: () => void;
   onClearSmartCandidates?: () => void;
-  onExportBookNoteToFolder?: () => void;
 }
 
 export function BookReaderInspector(props: BookReaderInspectorProps) {
@@ -518,12 +526,36 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
     return (vocabBook()?.words ?? []).filter((w) => w.episodeId === bookKey || w.episodeTitle === b.title);
   });
   const editingNoteId = signal<string | null>(null);
+  const editingNoteComposing = signal(false);
+  effect(() => {
+    const targetId = editingNoteId();
+    if (!targetId || editingNoteComposing()) return;
+    const submit = () => {
+      if (savingNoteId() === targetId) return;
+      savingNoteId.set(targetId);
+      void updateHighlightNoteById(targetId, editingNoteVal())
+        .then((ok) => {
+          if (ok) {
+            clearThoughtDraft(highlightDraftKey(targetId));
+            editingNoteId.set(null);
+          }
+        })
+        .finally(() => {
+          savingNoteId.set(null);
+        });
+    };
+    return keymap.bind(
+      { "mod+enter": submit, "ctrl+enter": submit },
+      { when: "always", overFocused: true }
+    );
+  });
   const editingNoteVal = signal("");
   const editingNoteHeight = signal(124);
   const savingNoteId = signal<string | null>(null);
   function openNoteEditor(id: string, currentText: string) {
     editingNoteHeight.set(124);
-    editingNoteVal.set(currentText);
+    const savedDraft = getThoughtDraft(highlightDraftKey(id));
+    editingNoteVal.set(savedDraft ?? currentText);
     editingNoteId.set(id);
   }
 
@@ -1429,43 +1461,97 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
     );
   }
 
+  const bookTabDefs = () =>
+    [
+      { key: "ai" as const, label: "AI 伴读", icon: Feather, badge: 0 },
+      { key: "toc" as const, label: t("bookNav.contents"), icon: BookOpen, badge: 0 },
+      { key: "notes" as const, label: "笔记", icon: Highlighter, badge: bookHighlights().length },
+      { key: "cards" as const, label: "卡片", icon: Layers, badge: 0 },
+    ];
+  const bookTabMode = computed<"text" | "compact" | "icons">(() => {
+    const defs = bookTabDefs();
+    const space = props.width() - 16;
+    const estWidth = (padX: number, gap: number) =>
+      defs.reduce((sum, item) => {
+        const full = item.badge > 0 ? `${item.label} ${item.badge}` : item.label;
+        return (
+          sum +
+          padX * 2 +
+          2 +
+          Array.from(full).reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 12.5 : 7), 0)
+        );
+      }, 0) +
+      Math.max(0, defs.length - 1) * gap;
+    if (space >= estWidth(8, 4)) return "text";
+    if (space >= estWidth(4, 2)) return "compact";
+    return "icons";
+  });
+
   return (
     <View
-      class="border-l border-border bg-sip-companion flex-col overflow-hidden"
+      testID="book-inspector"
+      class="bg-sip-companion flex-col overflow-hidden"
       style={{ width: props.width(), flexShrink: 0 }}
     >
-      {/* 4 Clean Text-Only Pill Tabs (aligned with article & media companion panels) */}
-      <View class="flex-row items-center gap-1 border-b border-border px-2 bg-sip-companion" style={{ height: 44 }}>
-        {(
-          [
-            ["ai", "AI 伴读"],
-            ["toc", t("bookNav.contents")],
-            ["notes", "笔记"],
-            ["cards", "卡片"],
-          ] as const
-        ).map(([key, label]) => (
-          <View
-            onPress={() => props.onTabChange(key)}
-            role="button"
-            style={{ cursor: "pointer", height: 28 }}
-            class={
-              props.tab() === key
-                ? "flex-1 items-center justify-center rounded-md border border-border bg-card active:opacity-75"
-                : "flex-1 items-center justify-center rounded-md border border-transparent hover:bg-accent active:opacity-75"
-            }
-          >
-            <Text
+      {/* 4 Clean Pill Tabs: text → compact → icon pills + Tooltip on narrow widths */}
+      <View
+        class={
+          bookTabMode() === "text"
+            ? "flex-row items-center gap-1 border-b border-border px-2 bg-sip-companion"
+            : "flex-row items-center gap-0.5 border-b border-border px-2 bg-sip-companion"
+        }
+        style={{ height: 44 }}
+      >
+        {bookTabDefs().map((item) => {
+          const active = () => props.tab() === item.key;
+          const fullLabel = () => (item.badge > 0 ? `${item.label} ${item.badge}` : item.label);
+          const isIcons = () => bookTabMode() === "icons";
+          return (
+            <View
+              testID={`book-tab-${item.key}`}
+              onPress={() => props.onTabChange(item.key)}
+              role="tab"
+              accessibilityLabel={fullLabel()}
+              accessibilityState={{ selected: active() }}
+              tooltip={<SipTooltip label={fullLabel} disabled={() => !isIcons()} />}
+              style={{
+                cursor: "pointer",
+                height: 28,
+                paddingLeft: bookTabMode() === "text" ? 8 : 4,
+                paddingRight: bookTabMode() === "text" ? 8 : 4,
+              }}
               class={
-                props.tab() === key
-                  ? "text-[12px] font-semibold text-foreground"
-                  : "text-[12px] font-medium text-muted-foreground"
+                active()
+                  ? "flex-1 flex-row items-center justify-center gap-1 rounded-md border border-border bg-card active:opacity-75"
+                  : "flex-1 flex-row items-center justify-center gap-1 rounded-md border border-transparent hover:bg-accent active:opacity-75"
               }
             >
-              {label}
-              {key === "notes" && bookHighlights().length > 0 ? ` ${bookHighlights().length}` : ""}
-            </Text>
-          </View>
-        ))}
+              <If
+                when={isIcons()}
+                else={
+                  <Text
+                    class={
+                      active()
+                        ? "text-[12px] font-semibold text-foreground line-clamp-1"
+                        : "text-[12px] font-medium text-muted-foreground line-clamp-1"
+                    }
+                  >
+                    {fullLabel()}
+                  </Text>
+                }
+              >
+                <Ico
+                  icon={item.icon}
+                  size={14}
+                  class={active() ? "text-foreground" : "text-muted-foreground"}
+                />
+                <If when={item.badge > 0}>
+                  <Text class="text-[10px] tabular-nums text-muted-foreground">{item.badge}</Text>
+                </If>
+              </If>
+            </View>
+          );
+        })}
       </View>
 
       {/* ── TAB 1: AI 伴读 ───────────────────────────────────────────────────── */}
@@ -2667,10 +2753,13 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                 />
               </View>
               <SipButton
-                label="搜"
+                label=""
+                accessibilityLabel="搜索全书"
+                tooltip="搜索全书"
                 loading={() => props.searchBusy()}
                 icon={Search}
                 variant="primary"
+                fixedWidth={32}
                 onPress={() => { if (searchQuery().trim()) { searchExecuted.set(true); props.onRunSearch(searchQuery()); } }}
               />
             </View>
@@ -2747,17 +2836,7 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                 />
               }
             >
-              <View class="flex-row items-center gap-1.5">
-                <SipButton label="导出 MD" icon={Copy} variant="secondary" onPress={() => void handleExportBookNote()} />
-                <If when={Boolean(props.onExportBookNoteToFolder)}>
-                  <SipButton
-                    label="同步文件"
-                    size="xs"
-                    variant="secondary"
-                    onPress={() => props.onExportBookNoteToFolder?.()}
-                  />
-                </If>
-              </View>
+              <SipButton label="导出 MD" icon={Copy} variant="secondary" onPress={() => void handleExportBookNote()} />
             </If>
           </View>
 
@@ -3065,8 +3144,11 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                             role="button"
                             activeStyle={sipIconPressStyle(false)}
                             style={{ cursor: "pointer", ...sipButtonTransition() }}
-                            class="p-1 rounded hover:bg-accent"
+                            class="flex-row items-center gap-1 px-1 py-0.5 rounded hover:bg-accent"
                           >
+                            <If when={hasThoughtDraft(highlightDraftKey(hl().id))}>
+                              <Text class="text-[10.5px] font-medium text-sip-accent">草稿</Text>
+                            </If>
                             <Ico icon={PenLine} size={11.5} class="text-muted-foreground" />
                           </View>
                         </If>
@@ -3114,9 +3196,11 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                           autoFocus
                           value={editingNoteVal()}
                           placeholder="写下批注，支持多行 Markdown…"
+                          onCompositionChange={(e) => editingNoteComposing.set(e.composing)}
                           onChange={(e) => {
                             const v = e.value;
                             editingNoteVal.set(v);
+                            setThoughtDraft(highlightDraftKey(hl().id), v, { baseline: cleanNote() });
                           }}
                           onContentSizeChange={(e) => {
                             editingNoteHeight.set(Math.max(124, Math.min(320, Math.ceil(e.size.height) + 18)));
@@ -3131,7 +3215,7 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                         />
                         <View class="flex-row items-center justify-between gap-2 pt-1.5 border-t border-border/60">
                           <Text class="text-[11px] text-muted-foreground">
-                            支持多行 Markdown · 回车换行
+                            {isMacPlatform() ? "⌘↵ 保存 · ↵ 换行" : "Ctrl+Enter 保存 · ↵ 换行"}
                           </Text>
                           <View class="flex-row items-center gap-1.5">
                             <SipButton
@@ -3140,7 +3224,10 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                               size="xs"
                               variant="secondary"
                               disabled={() => savingNoteId() === hl().id}
-                              onPress={() => editingNoteId.set(null)}
+                              onPress={() => {
+                                clearThoughtDraft(highlightDraftKey(hl().id));
+                                editingNoteId.set(null);
+                              }}
                             />
                             <SipButton
                               testID={`book-note-save-${hl().id}`}
@@ -3153,7 +3240,10 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                                 savingNoteId.set(hl().id);
                                 try {
                                   const ok = await updateHighlightNoteById(hl().id, editingNoteVal());
-                                  if (ok) editingNoteId.set(null);
+                                  if (ok) {
+                                    clearThoughtDraft(highlightDraftKey(hl().id));
+                                    editingNoteId.set(null);
+                                  }
                                 } finally {
                                   savingNoteId.set(null);
                                 }

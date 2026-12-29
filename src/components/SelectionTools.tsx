@@ -4,12 +4,13 @@
  * [POS]: 各阅读器只提供选文与专用动作。工具栏与更多菜单共用一份操作表。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import {Clipboard,cleanup,computed,effect,Scroll,signal,Text,View} from "nsh";
+import {Clipboard,cleanup,computed,effect,keymap,Scroll,signal,Text,View} from "nsh";
 import {Input} from "nsh/base";
 import {sipApi} from "../api/client";
 import {bookAppearance,updateBookAppearance} from "../store/bookStore";
 import {deleteHighlightById,hasAiReady,highlights,notify,openPosterForQuote,saveHighlight,unifiedSettings,updateHighlightColorById,updateHighlightNoteById,vocabBook} from "../store/appStore";
 import {configuringTools,highlightColor,names,prefs,resetTools,resolveHighlightColor,setHighlightColor,toolLabel,tools,wordSource,type HighlightColorId,type Passage,type Place,type Tool} from "../store/selection";
+import {clearThoughtDraft,findSelectionThoughtDraft,getThoughtDraft,hasThoughtDraft,highlightDraftKey,selectionDraftKey,setThoughtDraft} from "../store/thoughtDrafts";
 import type {BookLookupResponse,HighlightItem,SentenceAnalysisResult} from "../types";
 import {findOverlappingHighlight,hasHighlightThought} from "../utils/highlightOverlap";
 import {t} from "../utils/i18n";
@@ -21,7 +22,8 @@ import {SipDialog} from "./SipDialog";
 import {SipSpinner} from "./SipArt";
 import {sipButtonTransition,sipColorTransition,sipEnterMotion,sipIconPressStyle,sipPressStyle} from "../utils/motion";
 import {SIP_ACCENT} from "../utils/tokens";
-import {encodeHighlightColor,HIGHLIGHT_STYLES,type HighlightStyle,HIGHLIGHT_PALETTE,parseHighlightColor,stripHighlightColorTag} from "../utils/textHighlights";
+import {encodeHighlightColor,HIGHLIGHT_STYLES,type HighlightStyle,HIGHLIGHT_PALETTE,parseHighlightColor,parseHighlightStyle,stripHighlightColorTag} from "../utils/textHighlights";
+import {isMacPlatform} from "../utils/desktopPlatform";
 import {BookOpen,Bookmark,ChevronDown,Copy,Ellipsis,Feather,GitBranch,Highlighter,Ico,ImageIcon,Languages,PenLine,RefreshCw,Settings,Trash2,Volume2} from "./Icons";
 
 const ink="text-[#322F2B] dark:text-[#F1EDE7]";
@@ -29,6 +31,7 @@ const accent="text-[#AC4708] dark:text-[#FFAA68]";
 const muted="text-[12px] leading-[19px] text-[#756F68] dark:text-[#B6B0A7]";
 const surface="bg-card border border-border";
 const hover="rounded-lg hover:bg-black/[0.05] dark:hover:bg-white/[0.09]";
+const saveShortcutHint=()=>isMacPlatform()?"⌘↵ 保存":"Ctrl+Enter 保存";
 const icons={color:Highlighter,translate:Languages,analyze:GitBranch,quote:Bookmark,lookup:BookOpen,note:PenLine,ask:Feather,poster:ImageIcon,read:Volume2,copy:Copy};
 const places:Place[]=["bar","more","off"];
 const position={bar:"常用",more:"更多",off:"隐藏"};
@@ -175,7 +178,7 @@ async function collect(p:Passage,kind:"quote"|"note"|"color",color:HighlightColo
   if(duplicate){notify("已在笔记中");return true;}
   saving.add(key);
   try{
-    const item=await saveHighlight({...q,color:kind==="color"?encodeHighlightColor(color,bookAppearance().highlightStyle??"marker"):color,note,tags:kind==="quote"?["金句"]:[]},
+    const item=await saveHighlight({...q,color:kind==="quote"?color:encodeHighlightColor(color,bookAppearance().highlightStyle??"marker"),note,tags:kind==="quote"?["金句"]:[]},
       kind==="quote"?"已收入笔记":kind==="note"?"已保存想法":"已保存划线");
     if(item)p.onSaved?.(item);
     return !!item;
@@ -246,13 +249,43 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
       p.hold?.(false);
     }
   }
-  cleanup(()=>{alive=false;setHold(false);});
   const matched=computed<HighlightItem|null>(()=>p.matchedHighlight?p.matchedHighlight():findOverlappingHighlight(p.passage(),highlights()));
-  const panel=signal<Panel>(p.noteOpen?.()?"note":null),draft=signal(""),draftHeight=signal(72),busy=signal(false);
-  effect(()=>{
-    if(p.noteOpen?.()){
+  const panel=signal<Panel>(p.noteOpen?.()?"note":null),draft=signal(""),restoredDraft=signal(false),draftHeight=signal(72),draftComposing=signal(false),busy=signal(false);
+  let activeDraftKey="";
+  let savedOrCancelled=false;
+  function resolveDraftEntry(){
+    const m=matched();
+    if(m){
+      const k=highlightDraftKey(m.id);
+      return {key:k,text:getThoughtDraft(k)};
+    }
+    const q=p.passage().quote;
+    const found=findSelectionThoughtDraft(q);
+    return found??{key:selectionDraftKey(q),text:undefined};
+  }
+  const hasPendingDraft=()=>resolveDraftEntry().text!==undefined;
+  function hydrateNoteDraft(){
+    const entry=resolveDraftEntry();
+    activeDraftKey=entry.key;
+    savedOrCancelled=false;
+    if(entry.text!==undefined){
+      draft.set(entry.text);
+      restoredDraft.set(true);
+    }else{
       const m=matched();
       draft.set(m?stripHighlightColorTag(m.note||""):"");
+      restoredDraft.set(false);
+    }
+  }
+  cleanup(()=>{
+    if(!savedOrCancelled&&panel()==="note"&&activeDraftKey&&hasThoughtDraft(activeDraftKey)){
+      notify("已暂存想法草稿，再次选文或点划线即可恢复");
+    }
+    alive=false;setHold(false);
+  });
+  effect(()=>{
+    if(p.noteOpen?.()){
+      hydrateNoteDraft();
       draftHeight.set(72);
       panel.set("note");
     }
@@ -263,13 +296,21 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
       setHold(false);
     }
   });
+  effect(()=>{
+    if(panel()!=="note"||draftComposing())return;
+    const submit=()=>{
+      if(!busy()&&(Boolean(matched())||Boolean(draft().trim()))){
+        void save("note");
+      }
+    };
+    return keymap.bind({"mod+enter":submit,"ctrl+enter":submit},{when:"always",overFocused:true});
+  });
   const visible=(id:Tool)=>id==="ask"?!!p.ask:id==="read"?!!p.read:id==="lookup"?p.canLookup:id==="analyze"?isAnalyzableEnglishSentence(p.passage().quote.quoteOrig):true;
   const group=(place:Place)=>tools.filter(id=>visible(id)&&prefs[id].place()===place);
   const primary=computed(()=>group("bar")),extra=computed(()=>group("more"));
   function show(v:Panel){
     if(v==="note"){
-      const m=matched();
-      draft.set(m?stripHighlightColorTag(m.note||""):"");
+      hydrateNoteDraft();
     }else{
       draftHeight.set(72);
     }
@@ -283,14 +324,29 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
     try{
       if(kind==="note"&&m){
         const ok=await updateHighlightNoteById(m.id,draft().trim());
-        if(ok&&alive&&passageIdentity(p.passage())===startedKey){
-          done();after?.();
+        if(ok){
+          savedOrCancelled=true;
+          if(activeDraftKey)clearThoughtDraft(activeDraftKey);
+          clearThoughtDraft(highlightDraftKey(m.id));
+          clearThoughtDraft(selectionDraftKey(a.quote));
+          restoredDraft.set(false);
+          if(alive&&passageIdentity(p.passage())===startedKey){
+            done();after?.();
+          }
         }
         return;
       }
       const targetColor=color??(kind==="color"?await resolveHighlightColor():"amber");
-      if(await collect(a,kind,targetColor,kind==="note"?draft().trim():"")&&alive&&passageIdentity(p.passage())===startedKey){
-        done();if(kind==="note")after?.();
+      if(await collect(a,kind,targetColor,kind==="note"?draft().trim():"")){
+        if(kind==="note"){
+          savedOrCancelled=true;
+          if(activeDraftKey)clearThoughtDraft(activeDraftKey);
+          clearThoughtDraft(selectionDraftKey(a.quote));
+          restoredDraft.set(false);
+        }
+        if(alive&&passageIdentity(p.passage())===startedKey){
+          done();if(kind==="note")after?.();
+        }
       }
     }finally{if(alive){busy.set(false);setHold(panel()!==null);}else{setHold(false);}}
   }
@@ -301,11 +357,21 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
     if(currentId===color){setHighlightColor(color);show(null);return;}
     busy.set(true);setHold(true);
     try{
-      const ok=await updateHighlightColorById(m.id,color);
+      const ok=await updateHighlightColorById(m.id,encodeHighlightColor(color,activeStyleId()));
       if(ok){
         setHighlightColor(color);
         if(alive)show(null);
       }
+    }finally{if(alive){busy.set(false);setHold(panel()!==null);}else{setHold(false);}}
+  }
+  async function restyleMatched(nextStyle:HighlightStyle){
+    if(busy())return;
+    const m=matched();
+    void updateBookAppearance({highlightStyle:nextStyle});
+    if(!m||parseHighlightStyle(m.color)===nextStyle)return;
+    busy.set(true);setHold(true);
+    try{
+      await updateHighlightColorById(m.id,encodeHighlightColor(activeColorId(),nextStyle));
     }finally{if(alive){busy.set(false);setHold(panel()!==null);}else{setHold(false);}}
   }
   async function removeMatched(withThought:boolean){
@@ -322,6 +388,7 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
     }finally{if(alive){busy.set(false);setHold(panel()!==null);}else{setHold(false);}}
   }
   const activeColorId=()=>matched()?parseHighlightColor(matched()!.color,matched()!.note||"").id:highlightColor();
+  const activeStyleId=():HighlightStyle=>matched()?parseHighlightStyle(matched()!.color):(bookAppearance().highlightStyle??"marker");
   const activeSwatch=()=>HIGHLIGHT_PALETTE.find(c=>c.id===activeColorId())??HIGHLIGHT_PALETTE[0];
   function run(id:Tool){
     if(busy())return;
@@ -379,6 +446,9 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
       <Ico icon={icons[id]} size={15} class={tint()}/>
       <If when={id==="color"}>{colorDot()}</If>
       <Text class={"font-medium text-[12.5px] "+tint()}>{toolLabel(id)}</Text>
+      <If when={id==="note"&&hasPendingDraft()}>
+        <View class="w-1.5 h-1.5 rounded-full bg-sip-dot"/>
+      </If>
     </View>;
   }
   return <View testID={p.prefix+"-bar"} class={surface+" rounded-xl p-1 "+(p.inline?"":"shadow-lg")} style={[barMotion.style,{maxWidth:p.inline?"100%":620,borderCurve:"continuous"}]}>
@@ -411,21 +481,26 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
         </If>
         <If when={panel()==="color"}>
           <View class="gap-1.5 px-1 py-0.5">
-            <If when={!matched()}>
             <View class="flex-row items-center gap-1 rounded-lg bg-secondary/70 p-0.5">
               <Each of={HIGHLIGHT_STYLES}>{s=>
                 <View
                   role="button"
                   testID={p.prefix+"-hl-style-"+s().id}
-                  style={{cursor:"pointer",...sipColorTransition(120)}}
-                  class={"flex-1 items-center justify-center rounded-md py-1 "+((bookAppearance().highlightStyle??"marker")===s().id?"bg-card shadow-sm":"hover:opacity-75")}
-                  onPress={()=>void updateBookAppearance({highlightStyle:s().id as HighlightStyle})}
+                  accessibilityState={{selected:activeStyleId()===s().id,disabled:busy()}}
+                  activeStyle={busy()?undefined:sipPressStyle(false, 0.97)}
+                  style={{cursor:busy()?"default":"pointer",opacity:busy()?0.55:1,...sipColorTransition(120)}}
+                  class={"flex-1 items-center justify-center rounded-md py-1 "+(activeStyleId()===s().id?"bg-card shadow-sm":"hover:opacity-75")}
+                  onPress={()=>{
+                    if(busy())return;
+                    const nextStyle=s().id as HighlightStyle;
+                    if(matched()){void restyleMatched(nextStyle);return;}
+                    void updateBookAppearance({highlightStyle:nextStyle});
+                  }}
                 >
-                  <Text class={"text-[11px] "+((bookAppearance().highlightStyle??"marker")===s().id?"font-semibold "+ink:"text-muted-foreground")}>{s().label}</Text>
+                  <Text class={"text-[11px] "+(activeStyleId()===s().id?"font-semibold "+ink:"text-muted-foreground")}>{s().label}</Text>
                 </View>}
               </Each>
             </View>
-            </If>
           <View class="flex-row items-center justify-around px-1">
             <Each of={HIGHLIGHT_PALETTE}>{c=>{
               const selected=()=>activeColorId()===c().id;
@@ -459,21 +534,44 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
           </View>
         </If>
         <If when={panel()==="note"}>
-          <View class="gap-2 p-1.5" style={{width:328,maxWidth:"100%"}}>
+          <View class="w-full gap-2 p-1.5" style={p.inline?undefined:{minWidth:328}}>
             <Input
               testID={p.prefix+"-draft"}
               multiline
               autoFocus
               value={draft()}
               placeholder="写下想法，支持多行 Markdown…"
-              onChange={e=>draft.set(e.value)}
+              onCompositionChange={e=>draftComposing.set(e.composing)}
+              onChange={e=>{
+                const q=p.passage().quote;
+                const m=matched();
+                const key=activeDraftKey||resolveDraftEntry().key;
+                activeDraftKey=key;
+                savedOrCancelled=false;
+                draft.set(e.value);
+                setThoughtDraft(key,e.value,{
+                  baseline:m?stripHighlightColorTag(m.note||""):"",
+                  sourceKind:q.sourceKind,
+                  sourceId:q.sourceId,
+                  quote:q.quoteOrig.trim(),
+                });
+              }}
               onContentSizeChange={e=>draftHeight.set(Math.max(72,Math.min(180,Math.ceil(e.size.height)+14)))}
               style={{height:draftHeight(),lineHeight:20}}
               class={"w-full rounded-lg border border-border/75 bg-background px-2.5 py-2 text-[12.5px] "+ink}
             />
             <View class="flex-row items-center justify-between gap-2">
-              <Text class="text-[10.5px] text-muted-foreground">支持 Markdown · 回车换行</Text>
-              <SipButton label="保存" size="xs" variant="primary" testID={p.prefix+"-save"} loading={busy} disabled={()=>!matched()&&!draft().trim()} onPress={()=>save("note")}/>
+              <Text class="text-[10.5px] text-muted-foreground">{restoredDraft()?`已恢复草稿 · ${saveShortcutHint()}`:`${saveShortcutHint()} · ↵ 换行`}</Text>
+              <View class="flex-row items-center gap-1.5">
+                <SipButton label={t("highlights.cancel")} size="xs" variant="ghost" testID={p.prefix+"-draft-cancel"} disabled={busy} onPress={()=>{
+                  savedOrCancelled=true;
+                  if(activeDraftKey)clearThoughtDraft(activeDraftKey);
+                  clearThoughtDraft(selectionDraftKey(p.passage().quote));
+                  restoredDraft.set(false);
+                  show(null);
+                }}/>
+                <SipButton label="保存" size="xs" variant="primary" testID={p.prefix+"-save"} loading={busy} disabled={()=>!matched()&&!draft().trim()} onPress={()=>save("note")}/>
+              </View>
             </View>
           </View>
         </If>

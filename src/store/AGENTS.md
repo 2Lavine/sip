@@ -42,6 +42,7 @@ videoPlayback.ts: 全局活跃视频会话协调器与 `<WebView>` 媒体销毁�
 epubBasket.ts: 收集文章与转写章节。向制书对话框提供章节顺序。
 globalHud.ts: 按主窗口焦点和应用状态选择提示（透传可选 `action`）。按键时确定目标屏幕。回到前台时用结果替换桌面进度。支持悬停暂停/恢复倒计时（`pauseGlobalHudTimer` / `resumeGlobalHudTimer`），带操作按钮时默认延长停留至 5.5s。
 firstTouch.ts: 保存初次体验进度。把示范节目送到指定伴读页。
+thoughtDrafts.ts: 跨浮条与侧栏共享划线/选文想法草稿缓存（`hl:<id>` / `sel:...`），300ms 防抖本地持久化、40 条 LRU 上限与同源重叠选文找回。
 
 articlePlace.ts - 按文章隔离延时保存与异步定位。选区保存须核实写入回执。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -161,7 +161,10 @@ import { ReaderReturnButton } from "./AmbientRecallCards";
 import { isFromWalk, WalkReturn } from "./WalkView";
 
 import {
-  PLAYER_MIN as MIN_STAGE_WIDTH, COMPANION_MIN as MIN_PANEL_WIDTH, PLAYER_GUTTER,
+  PLAYER_MIN as MIN_STAGE_WIDTH,
+  COMPANION_MIN as MIN_PANEL_WIDTH,
+  PLAYER_GUTTER,
+  mediaCompanionMax,
 } from "../utils/workspaceLayout";
 const EMBED_BLOCK_TTL_MS = 5 * 60_000;
 const sessionEmbedBlocked = new Set<string>();
@@ -266,11 +269,8 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
   const normalStage = () => !mediaFullscreen() && !focused();
 
   /** Max right-panel width that always preserves MIN_STAGE_WIDTH for the player/transcript stage. */
-  const maxPanelWidth = computed(() => {
-    const total = workspaceWidth();
-    if (total <= 0) return 680;
-    return Math.max(MIN_PANEL_WIDTH, Math.min(680, total - MIN_STAGE_WIDTH - PLAYER_GUTTER));
-  });
+  const splitterDragging = signal(false);
+  const maxPanelWidth = computed(() => mediaCompanionMax(workspaceWidth()));
 
   /** Responsive right-panel width: adapts gracefully on narrow windows without clipping or crushing the stage. */
   const effectivePanelWidth = computed(() => {
@@ -2146,6 +2146,12 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                     class="w-full h-full"
                   />
                 </If>
+                <If when={splitterDragging()}>
+                  <View
+                    testID="media-splitter-drag-shield"
+                    style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 40, cursor: "col-resize" }}
+                  />
+                </If>
                 <If when={!embedReady() && !embedError() && !paused()}>
                   <View
                     class="pointer-events-none absolute inset-0 items-center justify-center gap-2.5"
@@ -2955,18 +2961,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
             </View>
 
             <If when={panelOpen() && normalStage()}>
-              <Splitter
-                testID="splitter-media"
-                value={effectivePanelWidth}
-                min={MIN_PANEL_WIDTH}
-                max={maxPanelWidth}
-                defaultValue={380}
-                edge={left() ? "right" : "left"}
-                onChange={(w) => mediaPanelWidth.set(Math.min(w, maxPanelWidth()))}
-                onCommit={(w) =>
-                  void updateSipTypography({ mediaPanelWidth: Math.min(w, maxPanelWidth()) })
-                }
-              />
+              <View style={{ width: 1, flexShrink: 0 }} />
             </If>
             <If when={panelOpen()}>
               <MediaCompanionPanel
@@ -2993,6 +2988,23 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                 stopReading={readingStop}
                 beforeReading={()=>{listening.cancel();if(!paused()){if(videoMode()==="embed"){paused.set(true);videoBuffering.set(false);sendEmbedCmd({type:"pause"});}else togglePlay();}}}
                 onCollapse={() => panelOpen.set(false)}
+              />
+            </If>
+            <If when={panelOpen() && normalStage()}>
+              <Splitter
+                testID="splitter-media"
+                value={effectivePanelWidth}
+                min={MIN_PANEL_WIDTH}
+                max={maxPanelWidth}
+                defaultValue={380}
+                edge={left() ? "right" : "left"}
+                overlay={() => ({ side: left() ? "left" : "right", offset: effectivePanelWidth() - 8, lineAt: "center" })}
+                totalWidth={workspaceWidth}
+                onDragChange={(d) => splitterDragging.set(d)}
+                onChange={(w) => mediaPanelWidth.set(Math.min(w, maxPanelWidth()))}
+                onCommit={(w) =>
+                  void updateSipTypography({ mediaPanelWidth: Math.min(w, maxPanelWidth()) })
+                }
               />
             </If>
             <If when={focused()}>

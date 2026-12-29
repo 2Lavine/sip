@@ -216,6 +216,10 @@ pub struct BookAppearance {
     pub wheel_turn_page: bool,
     #[serde(default = "default_page_width")]
     pub page_width: String,
+    #[serde(default)]
+    pub tts_spotlight: bool,
+    #[serde(default = "default_highlight_style")]
+    pub highlight_style: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -238,6 +242,15 @@ fn default_translate_to() -> String { "zh-CN".to_string() }
 fn default_translate_engine() -> String { "google".to_string() }
 fn default_import_mode() -> String { "copy".to_string() }
 fn default_page_width() -> String { "standard".to_string() }
+fn default_highlight_style() -> String { "marker".to_string() }
+
+pub fn normalize_highlight_style(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "underline" => "underline".to_string(),
+        "wavy" => "wavy".to_string(),
+        _ => "marker".to_string(),
+    }
+}
 
 impl Default for BookAppearance {
     fn default() -> Self {
@@ -276,6 +289,8 @@ impl Default for BookAppearance {
             click_turn_page: true,
             wheel_turn_page: true,
             page_width: default_page_width(),
+            tts_spotlight: false,
+            highlight_style: default_highlight_style(),
         }
     }
 }
@@ -592,7 +607,9 @@ impl BookDb {
     }
 
     pub fn save_appearance(&self, appearance: &BookAppearance) -> Result<()> {
-        self.set_kv("appearance", &serde_json::to_string(appearance)?)
+        let mut normalized = appearance.clone();
+        normalized.highlight_style = normalize_highlight_style(&normalized.highlight_style);
+        self.set_kv("appearance", &serde_json::to_string(&normalized)?)
     }
 
     pub fn get_book_glossary(&self, book_id: &str) -> Vec<serde_json::Value> {
@@ -1630,5 +1647,30 @@ mod tests {
         assert_eq!(reloaded.book_read_modes.get("book-b").map(String::as_str), Some("paginated"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn appearance_round_trips_highlight_style_and_tts_spotlight() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = BookDb::open(&dir.path().join("books.db"), dir.path())?;
+        let initial = db.get_appearance();
+        assert_eq!(initial.highlight_style, "marker");
+        assert!(!initial.tts_spotlight);
+
+        for style in ["underline", "wavy", "marker"] {
+            let mut next = initial.clone();
+            next.highlight_style = style.to_string();
+            next.tts_spotlight = true;
+            db.save_appearance(&next)?;
+            let loaded = db.get_appearance();
+            assert_eq!(loaded.highlight_style, style);
+            assert!(loaded.tts_spotlight);
+        }
+
+        let mut invalid = initial;
+        invalid.highlight_style = "dotted".to_string();
+        db.save_appearance(&invalid)?;
+        assert_eq!(db.get_appearance().highlight_style, "marker");
+        Ok(())
     }
 }

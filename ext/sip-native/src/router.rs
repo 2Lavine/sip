@@ -2583,7 +2583,8 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         }
         "/books/appearance/get" => json!({ "appearance": state.book_db.lock().get_appearance() }),
         "/books/appearance/save" => {
-            let next: book_db::BookAppearance = serde_json::from_value(payload.clone())?;
+            let mut next: book_db::BookAppearance = serde_json::from_value(payload.clone())?;
+            next.highlight_style = book_db::normalize_highlight_style(&next.highlight_style);
             state.book_db.lock().save_appearance(&next)?;
             json!({ "appearance": next })
         }

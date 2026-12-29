@@ -1778,21 +1778,26 @@ class SipBookController {
       const win = doc.defaultView;
       const frame = win?.frameElement;
       const fRect = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
-      let hit = null;
+      let hitRect = null;
+      let hitNote = "";
       for (const b of map.values()) {
-        if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) {
-          hit = b;
-          break;
+        for (const r of b.rects || []) {
+          if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom + 3) {
+            hitRect = r;
+            hitNote = b.note;
+            break;
+          }
         }
+        if (hitRect) break;
       }
-      if (hit) {
+      if (hitRect) {
         showNoteTooltip({
-          left: fRect.left + hit.left,
-          top: fRect.top + hit.top,
-          bottom: fRect.top + hit.bottom,
-          width: hit.width,
-          height: hit.height,
-        }, hit.note);
+          left: fRect.left + hitRect.left,
+          top: fRect.top + hitRect.top,
+          bottom: fRect.top + hitRect.bottom,
+          width: hitRect.width,
+          height: hitRect.height,
+        }, hitNote);
       } else {
         hideNoteTooltip();
       }

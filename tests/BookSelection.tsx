@@ -10,7 +10,7 @@ import { keymap, mount, nativeComponent, signal, Storage, Text, View, type WebVi
 import { Window } from "nsh/desktop";
 import { sipApi } from "../src/api/client";
 import { BookReaderWorkspace } from "../src/components/BookReaderWorkspace";
-import { highlights, inspectorVisible } from "../src/store/appStore";
+import { highlights, inspectorVisible, sipSettings, unifiedSettings } from "../src/store/appStore";
 import { triggerBookReaderNav, activeBookDetail, bookAppearance, books, DEFAULT_BOOK_APPEARANCE } from "../src/store/bookStore";
 import { highlightColor } from "../src/store/selection";
 import type { BookItem, BookLookupResponse, HighlightItem, VocabBookResponse } from "../src/types";
@@ -116,7 +116,19 @@ sipApi.deleteHighlight = async id => {
   return { ok: true };
 };
 sipApi.saveBookProgress = async () => ({ ok: true });
-sipApi.saveBookAppearance = async (next) => ({ appearance: next });
+sipApi.saveBookAppearance = async next => ({ appearance: next });
+sipApi.saveSettings = async payload => {
+  if (payload?.sip?.inspectorWidth !== undefined) {
+    await Storage.setItem("fixture.savedInspectorWidth", String(payload.sip.inspectorWidth));
+  }
+  const cur = unifiedSettings();
+  return {
+    providers: [],
+    subcast: {},
+    ...cur,
+    sip: { ...sipSettings(), ...payload?.sip },
+  } as Awaited<ReturnType<typeof sipApi.saveSettings>>;
+};
 
 function seedBookHighlights(items: HighlightItem[]) {
   highlights.set(items);

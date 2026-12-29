@@ -18,7 +18,7 @@ utils/assistantPersonas.ts: 默认主助理为小歪。小歪沿用 cat-scholar 
 utils/assistantThinking.ts: 为 9 位学习助理提供四语无名前缀、带冷幽默与深夜彩蛋的分拍思考文案轮播引擎。
 utils/folderTree.ts: 为侧栏与分组编辑按原序建立两级索引。
 utils/passageFocus.ts: 将归一化锚点换算成原生正文中的 UTF-16 位置。
-utils/workspaceLayout.ts: 设置页优先保留分类与正文的双栏宽度。按正文或播放器所需宽度计算临时列宽。只返回显示值，不写入偏好。
+utils/workspaceLayout.ts: 设置页优先保留分类与正文的双栏宽度。按正文或播放器所需宽度计算临时列宽，并提供电子书、文章、音视频伴读栏动态比例上限与自适应宽度（取消固定像素封顶，书内伴读最小 260px 并预留 8px 无缝 WebView 右内距使 ±8px 光标热区零遮挡，保留两侧最小可读宽度）。只返回显示值，不写入偏好。
 utils/format.ts: 区分 Pinterest 公开源和单张图片地址。识别 X/微博/Bluesky/即刻/知乎/Reddit 与小宇宙/播客 RSS 链接。Human-friendly date/time, media duration, timestamp parsing, and URL helpers.
 utils/discoverSearch.ts: 按入口缓存目录检索文本。按地址查找首个订阅。翻译链接操作和账号标签。为键盘、预览和订阅提供同一来源标识。归一化并去重发现候选（乔木精选/RSS/博客/视听/Hacker Books/远程播客与社交博主），提供链接直达分类与已订阅判断，供 `CommandModal` 与发现流程复用。
 utils/manualSignIn.ts: 定义站点表单和外部浏览器入口。保存前拒绝导出文件。只返回本地化提示。
