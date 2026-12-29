@@ -51,6 +51,7 @@ import {
   type YoutubeStreamMode,
 } from "../utils/youtubePlayer";
 import { mediaSurface, playerAction, subtitleAt } from "../store/playback";
+import { sipTts } from "../utils/ttsController";
 import {
   consumeEpisodeHandoff,
   globalAudioPlaying,
@@ -1159,8 +1160,9 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     if (!ep) return;
     clearHandoffAutoPlayTimer();
     listening.cancelResume();
-    if (paused() && isGlobalEpisodeActive()) {
-      stopGlobalEpisode();
+    if (paused()) {
+      sipTts.stop();
+      if (isGlobalEpisodeActive()) stopGlobalEpisode();
     }
     if (ep.videoId && videoMode() === "embed") {
       if (embedError()) {
@@ -1280,6 +1282,8 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
 
   function seekTo(seconds: number) {
     clearHandoffAutoPlayTimer();
+    sipTts.stop();
+    if (isGlobalEpisodeActive()) stopGlobalEpisode();
     const dur = duration();
     const sec = Math.max(0, dur > 0 ? Math.min(dur, seconds) : seconds);
     currentTime.set(sec);playhead.set(sec);

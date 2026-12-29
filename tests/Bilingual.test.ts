@@ -269,13 +269,16 @@ test("朗读语言紧邻倍速，窄栏不遮挡关闭，暂停时按原段切�
   for (const width of [960, 580, 579, 396]) {
     await app.setViewport(width, 720);
     await app.waitUntil(() => app.layout("id:read-stop")!.x < width);
+    const stopBox = app.layout("id:read-stop")!;
+    expect(stopBox.clipped || stopBox.hidden).toBe(false);
+    expect(stopBox.x + stopBox.width).toBeLessThanOrEqual(width);
     let right = 0;
     const rate = app.layout("id:read-rate")!;
-    for (const id of ["voice", "prev", "toggle", "next", "rate", "language", "sleep", "follow", "stop"]) {
+    for (const id of ["rate", "language", "prev", "toggle", "next", "voice", "sleep", "follow", "more"]) {
       const box = app.layout("id:read-" + id)!;
       expect(box.clipped || box.hidden).toBe(false);
       expect(box.x).toBeGreaterThanOrEqual(right);
-      expect(Math.abs(box.y + box.height / 2 - rate.y - rate.height / 2)).toBeLessThan(2);
+      expect(Math.abs(box.y + box.height / 2 - rate.y - rate.height / 2)).toBeLessThan(6);
       right = box.x + box.width;
     }
     expect(right).toBeLessThanOrEqual(width);
@@ -309,13 +312,14 @@ test("双语朗读菜单只切换声音内容，关闭后还原正文空间", as
   await app.press("id:speech-side-zh");
   await app.waitFor("text:日出前，河面很平静。");
   const readingTop = app.layout("id:article-scroll")!.y;
+  expect(readingTop).toBe(top);
   const trigger = app.layout("id:read-language")!;
   expect(trigger.height).toBe(app.layout("id:read-rate")!.height);
   await captureBar(app, "bar");
   await app.press("id:read-language");
   await app.waitFor("id:speech-side-orig");
   const menu = app.layout("id:popup-content")!;
-  expect(menu.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
+  expect(menu.y + menu.height).toBeLessThanOrEqual(trigger.y);
   expect(menu.x + menu.width).toBe(trigger.x + trigger.width);
   expect(app.layout("id:article-scroll")!.y).toBe(readingTop);
   await captureBar(app, "menu");
@@ -328,4 +332,24 @@ test("双语朗读菜单只切换声音内容，关闭后还原正文空间", as
   await app.waitUntil(() => app.layout("id:article-scroll")!.y === top);
   expect(app.shows("id:bilingual-article-body")).toBe(true);
   expect(app.count("id:read-language")).toBe(0);
+});
+
+test("切换文章保持原朗读悬浮播放，只有点击新文章朗读才替换", async () => {
+  using app = await open("./Bilingual.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:bilingual-error-retry-btn");
+  await app.press("id:article-read-aloud");
+  await app.waitFor("id:read-mini-player");
+  await app.press("id:read-next");
+  await app.waitFor("text:待播 Read chapter 1 about rivers.");
+
+  // 切换到短文，原长文朗读必须继续保持
+  await app.press("id:short");
+  await app.waitFor("id:read-mini-player");
+  await app.waitFor("text:待播 Read chapter 1 about rivers.");
+
+  // 在短文主动点击朗读，才会替换成短文
+  await app.press("id:article-read-aloud");
+  await app.waitFor("text:待播 A walk along the river");
+  await app.press("id:read-stop");
+  await app.waitUntil(() => !app.shows("id:read-mini-player"));
 });

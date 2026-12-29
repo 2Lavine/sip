@@ -318,13 +318,11 @@ function resolvePreferredRate(detail: EpisodeDetail): number {
 
 // Single-audio-source mutual exclusion when TTS or Daily Briefing starts.
 onBeforeTtsStart((ownerId) => {
-  if (ownerId === "daily-briefing-audio") {
-    if (isGlobalEpisodeActive()) stopGlobalEpisode();
+  if (ownerId === "__tts_preview__") {
+    if (globalAudioPlaying()) pauseGlobalEpisode();
     return;
   }
-  if (globalAudioPlaying()) {
-    pauseGlobalEpisode();
-  }
+  if (isGlobalEpisodeActive()) stopGlobalEpisode();
 });
 
 export async function playEpisodeInMiniPlayer(

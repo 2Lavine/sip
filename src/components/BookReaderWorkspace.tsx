@@ -14,11 +14,10 @@ import { SelectionBar, selectionAction } from "./SelectionTools";
 import { BookHighlightPopover } from "./HighlightManageControls";
 import { findOverlappingHighlight } from "../utils/highlightOverlap";
 import { BookSelectionPopover } from "./BookSelectionPopover";
-import { TtsTransportBar } from "./TtsTransportBar";
 import { createReadingPulse, ReadingProgressText } from "./ReadingProgress";
 import { bookPassage, bookPopoverPreference, resolveHighlightColor, wordSource, type BookPopoverMode } from "../store/selection";
 import { englishTerm } from "./WordCard";
-import { sipTts } from "../utils/ttsController";
+import { sipTts, type TtsOwnerCallbacks, type TtsSessionActions } from "../utils/ttsController";
 import { t } from "../utils/i18n";
 import {
   Clipboard,
@@ -31,6 +30,7 @@ import {
   Scroll,
   signal,
   Text,
+  untracked,
   View,
   WebView,
   type WebViewProps,type WebViewRef,type ViewRef,type Bounds,Overlay,
@@ -41,6 +41,7 @@ import { sipApi } from "../api/client";
 import {
   activeChatModel,
   activeChatProviderId,
+  activeChannel,
   deleteHighlightById,
   escapeDismissTick,
   highlights,
@@ -65,6 +66,7 @@ import {
   activeBookLoading,
   BOOK_THEMES,
   bookAppearance,
+  bookCoverSrc,
   bookReaderNavTick,
   bookServer,
   books,
@@ -347,8 +349,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     notify("正在将批注无损写入 PDF 副本…");
     postToCanvas({ type: "exportAnnotatedPdf", requestId: `pdf-exp-${Date.now()}` });
   }
-  const BOOK_TTS_OWNER = "book-reader";
-
   // ── Core Reader State ──────────────────────────────────────────────────────
   const hudVisible = signal(true);
   const readingPulse = createReadingPulse();
@@ -459,7 +459,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   }
 
   // ── Read-Aloud TTS Transport State (powered by shared sipTts) ─────────────
-  const ttsOpen = signal(false);
+  const ttsExtracting = signal(false);
   const ttsHasNextSection = signal(false);
   const ttsSelectionScope = signal(false);
 
@@ -469,6 +469,15 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
 
   const detail = computed(() => activeBookDetail());
   const book = computed(() => detail()?.book ?? null);
+  const bookTtsOwner = computed(() => {
+    const id = book()?.id;
+    return id ? `book:${id}` : "";
+  });
+  const ttsOpen = computed(() => {
+    if (ttsExtracting()) return true;
+    const owner = bookTtsOwner();
+    return Boolean(owner) && sipTts.isOwner(owner) && sipTts.state() !== "idle";
+  });
   const legadoBlockReason = computed(() => {
     const d = detail();
     return d ? getLegadoBookBlockReason(d) : null;
@@ -490,7 +499,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   });
 
   effect(() => {
-    if (!ttsOpen() || !sipTts.isOwner(BOOK_TTS_OWNER)) return;
+    if (!ttsOpen() || !sipTts.isOwner(bookTtsOwner())) return;
     if (!speechHighlight()) postToCanvas({type:"ttsClear"});
   });
 
@@ -823,7 +832,9 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     if (sessionTickTimer) clearInterval(sessionTickTimer);
     clearTimeout(resizeTimer);
     const flushJob = flushBookReadingSession(true);
-    stopTtsPlayback();
+    ttsExtracting.set(false);
+    const owner = untracked(bookTtsOwner);
+    if (owner) sipTts.detachCallbacks(owner);
     if (flushJob) {
       void flushJob.finally(() => scheduleWebDavAutoSync(3500));
     } else {
@@ -956,7 +967,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       if (ch) currentChapter.set(ch);
 
       // If TTS is playing and user manually browsed elsewhere, decouple viewport follow
-      if (ttsOpen() && sipTts.isOwner(BOOK_TTS_OWNER) && sipTts.state() === "playing" && reason !== "tts-follow") {
+      if (ttsOpen() && sipTts.isOwner(bookTtsOwner()) && sipTts.state() === "playing" && reason !== "tts-follow") {
         const activeItem = sipTts.items()[sipTts.index()];
         if (activeItem && activeItem.page !== pg) {
           sipTts.markManualScroll();
@@ -1407,40 +1418,33 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     }
     if (type === "ttsItemsReady") {
       const items = (Array.isArray(msg.items) ? msg.items : []) as TtsSentenceItem[];
+      const b = book();
+      const owner = bookTtsOwner();
+      ttsExtracting.set(false);
       ttsHasNextSection.set(Boolean(msg.hasNext));
-      if (!items.length) {
-        sipTts.stop(BOOK_TTS_OWNER);
+      if (!items.length || !b || !owner) {
+        if (owner) sipTts.stop(owner);
         notify("当前页没有可朗读的文字内容");
         return;
       }
       sipTts.start({
-        ownerId: BOOK_TTS_OWNER,
+        ownerId: owner,
         items,
         index: 0,
         selectionOnly: ttsSelectionScope(),
         nowPlaying: {
-          title: book()?.title || "Sip · 细品",
+          title: b.title || "Sip · 细品",
           subtitle: currentChapter() || "",
         },
-        callbacks: {
-          onSegment: (item) => {
-            if (!speechHighlight()) return postToCanvas({type:"ttsClear"});
-            postToCanvas({
-              type: "ttsHighlight",
-              cfi: item.cfi,
-              page: item.page,
-              text: item.text,
-              follow: sipTts.follow(),
-              spotlight: Boolean(bookAppearance().ttsSpotlight),
-            });
-          },
-          onProgress: (progress) => {
-            if (speechHighlight() && sipTts.follow()) postToCanvas({type:"ttsProgress",progress});
-          },
-          onClearHighlight: () => postToCanvas({ type: "ttsClear" }),
-          hasNextSection: () => !ttsSelectionScope() && ttsHasNextSection(),
-          onNeedNextSection: () => postToCanvas({ type: "ttsExtract", scope: "nextSection" }),
+        meta: {
+          kind: "book",
+          bookId: b.id,
+          title: b.title || "Sip · 细品",
+          subtitle: currentChapter() || b.author || "",
+          cover: bookCoverSrc(b),
         },
+        callbacks: makeBookTtsCallbacks(),
+        actions: makeBookTtsActions(),
       });
       return;
     }
@@ -1647,18 +1651,78 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   }
 
   // ── Read-Aloud TTS Transport Controller (delegated to shared sipTts) ───────
+  function makeBookTtsCallbacks(): TtsOwnerCallbacks {
+    return {
+      onSegment: (item) => {
+        if (!speechHighlight()) return postToCanvas({ type: "ttsClear" });
+        postToCanvas({
+          type: "ttsHighlight",
+          cfi: item.cfi,
+          page: item.page,
+          text: item.text,
+          follow: sipTts.follow(),
+          spotlight: Boolean(bookAppearance().ttsSpotlight),
+        });
+      },
+      onProgress: (progress) => {
+        if (speechHighlight() && sipTts.follow()) postToCanvas({ type: "ttsProgress", progress });
+      },
+      onClearHighlight: () => postToCanvas({ type: "ttsClear" }),
+      hasNextSection: () => !ttsSelectionScope() && ttsHasNextSection(),
+      onNeedNextSection: () => postToCanvas({ type: "ttsExtract", scope: "nextSection" }),
+    };
+  }
+
+  function makeBookTtsActions(): TtsSessionActions {
+    return {
+      onLocate: locateActiveTtsSentence,
+      onReadFromHere: () => startReadAloud("currentPage"),
+      spotlight: () => Boolean(bookAppearance().ttsSpotlight),
+      onToggleSpotlight: () => {
+        const next = !bookAppearance().ttsSpotlight;
+        void updateBookAppearance({ ttsSpotlight: next });
+        postToCanvas({ type: "setTtsSpotlight", enabled: next });
+      },
+      isViewingSource: () =>
+        activeChannel().mode === "book-reader" && activeBookDetail()?.book.id === book()?.id,
+    };
+  }
+
   function stopTtsPlayback() {
-    sipTts.stop(BOOK_TTS_OWNER);
+    ttsExtracting.set(false);
+    const owner = bookTtsOwner();
+    if (owner) sipTts.stop(owner);
     postToCanvas({ type: "ttsClear" });
   }
 
   function startReadAloud(scope: "currentPage" | "selection" = "currentPage") {
     if (readAlongOpen()) readAlongOpen.set(false);
     if (smilPlaying()) smilPlaying.set(false);
-    ttsOpen.set(true);
+    ttsExtracting.set(true);
     ttsSelectionScope.set(scope === "selection");
     postToCanvas({ type: "ttsExtract", scope });
   }
+
+  // Reattach live canvas highlighting & floating bar actions when returning to an actively-read book
+  effect(() => {
+    const loaded = loadedBookId();
+    const b = book();
+    const owner = bookTtsOwner();
+    if (!webViewReady || !loaded || !b || loaded !== b.id || !owner) return;
+    if (!sipTts.isOwner(owner) || sipTts.state() === "idle") return;
+    sipTts.attachCallbacks(owner, makeBookTtsCallbacks(), makeBookTtsActions());
+    const item = untracked(() => sipTts.items()[sipTts.index()]);
+    if (item && speechHighlight()) {
+      postToCanvas({
+        type: "ttsHighlight",
+        cfi: item.cfi,
+        page: item.page,
+        text: item.text,
+        follow: untracked(() => sipTts.follow()),
+        spotlight: Boolean(bookAppearance().ttsSpotlight),
+      });
+    }
+  });
 
   function locateActiveTtsSentence() {
     const it = sipTts.items()[sipTts.index()];
@@ -1919,7 +1983,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                   const next = !readAlongOpen();
                   readAlongOpen.set(next);
                   if (next) {
-                    ttsOpen.set(false);
                     stopTtsPlayback();
                     if (!bookAudioState() && activeBookDetail()?.audioState) {
                       bookAudioState.set(activeBookDetail()!.audioState!);
@@ -1985,7 +2048,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                 onPress={() => {
                   if (ttsOpen()) {
                     stopTtsPlayback();
-                    ttsOpen.set(false);
                   } else {
                     startReadAloud("currentPage");
                   }
@@ -2001,10 +2063,10 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                 }
               >
                 <If
-                  when={ttsOpen() && sipTts.isOwner(BOOK_TTS_OWNER) && sipTts.state() === "loading"}
+                  when={ttsOpen() && sipTts.isOwner(bookTtsOwner()) && sipTts.state() === "loading"}
                   else={
                     <If
-                      when={ttsOpen() && sipTts.isOwner(BOOK_TTS_OWNER) && sipTts.state() === "playing"}
+                      when={ttsOpen() && sipTts.isOwner(bookTtsOwner()) && sipTts.state() === "playing"}
                       else={
                         <Ico
                           icon={Volume2}
@@ -2021,9 +2083,9 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                 </If>
                 <If when={ttsOpen()}>
                   <Text class="text-[11px] font-semibold text-sip-accent">
-                    {sipTts.isOwner(BOOK_TTS_OWNER) && sipTts.state() === "loading"
+                    {sipTts.isOwner(bookTtsOwner()) && sipTts.state() === "loading"
                       ? "合成中…"
-                      : sipTts.isOwner(BOOK_TTS_OWNER) && sipTts.state() === "playing"
+                      : sipTts.isOwner(bookTtsOwner()) && sipTts.state() === "playing"
                         ? "朗读中"
                         : "已暂停"}
                   </Text>
@@ -2134,25 +2196,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
             postToCanvas({ type: "navigate", action: "gotoFraction", target: frac })
           }
         />
-
-        {/* Unified Zero-Jitter Read-Aloud Transport Bar */}
-        <If when={ttsOpen()}>
-          <TtsTransportBar
-            hudBackdrop
-            spotlight={() => Boolean(bookAppearance().ttsSpotlight)}
-            onToggleSpotlight={() => {
-              const next = !bookAppearance().ttsSpotlight;
-              void updateBookAppearance({ ttsSpotlight: next });
-              postToCanvas({ type: "setTtsSpotlight", enabled: next });
-            }}
-            onClose={() => {
-              stopTtsPlayback();
-              ttsOpen.set(false);
-            }}
-            onLocate={locateActiveTtsSentence}
-            onReadFromHere={() => startReadAloud("currentPage")}
-          />
-        </If>
 
         {/* Dedicated Zero-Modifier PDF Annotation Bar (Select / Region / Ink / Text / Erase) */}
         <If when={hudVisible() && isPdf() && pdfAnnotBarOpen()}>

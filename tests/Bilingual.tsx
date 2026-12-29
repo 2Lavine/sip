@@ -10,6 +10,7 @@ import { mount, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { sipApi } from "../src/api/client";
 import { ArticleReader } from "../src/components/ArticleReader";
+import { GlobalMiniPlayer } from "../src/components/GlobalMiniPlayer";
 import { sipTts } from "../src/utils/ttsController";
 import { activeArticle, articleVersion, sipSettings, unifiedSettings } from "../src/store/appStore";
 import { clearPrefetchCache, mergePrefetchedBilingual } from "../src/utils/articlePrefetch";
@@ -105,6 +106,7 @@ mount(() => (
         <Text>{"待播 " + (sipTts.items()[sipTts.index()]?.text ?? "")}</Text>
       </If>
       <ArticleReader />
+      <GlobalMiniPlayer walking={() => false} />
     </View>
   </Window>
 ));

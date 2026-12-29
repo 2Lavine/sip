@@ -15,7 +15,7 @@ export const MEDIA_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 export const READ_RATES = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
 
 export function RateMenu(p:{
-  rate:()=>number; change:(rate:number)=>void; reading?:boolean; cinema?:boolean;
+  rate:()=>number; change:(rate:number)=>void; reading?:boolean; cinema?:boolean; above?:boolean;
   onOpen?:(value:boolean)=>void;
 }){
   const anchor=popupAnchor();
@@ -34,7 +34,7 @@ export function RateMenu(p:{
       <Text class={p.cinema?"text-[11px] font-mono text-white":"text-[11px] font-mono text-muted-foreground"} style={{ fontVariant: ["tabular-nums"] }}>{p.rate()}×</Text>
     </View>
     <If when={open()}>
-      <Popup anchor={anchor} above={!p.reading} align="end" close={()=>show(false)}>
+      <Popup anchor={anchor} above={p.above ?? !p.reading} align="end" close={()=>show(false)}>
         <SipPopoverCard class="w-[114px] p-1">
           <Each of={rates}>{r=>
             <View testID={id+"-"+r()} role="button" style={{ cursor: "pointer" }} onPress={()=>{show(false);p.change(r());}}

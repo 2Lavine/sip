@@ -1,6 +1,6 @@
 /**
  * [INPUT]: desktopFiles 提供本机路径或文件操作文案。depends on AudioPlayer and signal from "nsh", sipApi from ../api/client, unifiedSettings and sipSettings from ../store/appStore, ttsCatalog, and ttsText
- * [OUTPUT]: Pokka 首句直接播放，后续短句后台预读。语音使用改写副本，实播短句保留原文。 M5 依据实测生成时长和倍速串行预读。exports singleton sipTts (SipTtsController) and onBeforeTtsStart hook providing single-active-session coordination, chapter-level language detection, pronunciation normalization, sleep timer (minutes / endOfChapter), Now Playing hook, LRU audio caching, concurrent deduplication, adaptive prefetching (1 cloud / 3 local), live rate adjustment, progress polling, paused seeking, and lossless voice audition/preview
+ * [OUTPUT]: Pokka 首句直接播放，后续短句后台预读。语音使用改写副本，实播短句保留原文。 M5 依据实测生成时长和倍速串行预读。exports singleton sipTts (SipTtsController), TtsSessionMeta, TtsSessionActions, and onBeforeTtsStart hook providing single-active-session coordination, persistent cross-page session metadata/actions with detachCallbacks/attachCallbacks/updateSessionMeta, chapter-level language detection, pronunciation normalization, sleep timer (minutes / endOfChapter), Now Playing hook, LRU audio caching, concurrent deduplication, adaptive prefetching (1 cloud / 3 local), live rate adjustment, progress polling, paused seeking, and lossless voice audition/preview
  * [POS]: Central TTS playback controller shared by BookReaderWorkspace, DeepReader, ArticleReader, and TtsVoicePopover
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -46,6 +46,34 @@ export interface TtsNowPlayingMeta {
   subtitle?: string;
 }
 
+export interface TtsSessionMeta {
+  kind: "article" | "book" | "deep";
+  title: string;
+  subtitle?: string;
+  cover?: string | null;
+  articleId?: string;
+  sourceKind?: string;
+  articleVersion?: "original" | "rewrite" | "translation";
+  readingSide?: boolean;
+  readingBlocks?: number[];
+  bookId?: string;
+  episodeId?: string;
+}
+
+export interface TtsSessionActions {
+  language?: {
+    current: () => "orig" | "zh" | undefined;
+    select: (side: "orig" | "zh") => void;
+  };
+  onLocate?: () => void;
+  onReadFromHere?: () => void;
+  onRestart?: () => void;
+  spotlight?: () => boolean;
+  onToggleSpotlight?: () => void;
+  onProfileChange?: (profile: TtsProfile) => void;
+  isViewingSource?: () => boolean;
+}
+
 export interface TtsStartOptions {
   ownerId: string;
   items: TtsItem[];
@@ -57,6 +85,8 @@ export interface TtsStartOptions {
   fingerprint?: string;
   selectionOnly?: boolean;
   nowPlaying?: TtsNowPlayingMeta;
+  meta?: TtsSessionMeta;
+  actions?: TtsSessionActions;
   callbacks?: TtsOwnerCallbacks;
 }
 
@@ -71,6 +101,8 @@ interface SavedPreviewSession {
   fingerprint?: string;
   selectionOnly?: boolean;
   nowPlaying?: TtsNowPlayingMeta;
+  meta?: TtsSessionMeta;
+  actions?: TtsSessionActions;
   callbacks?: TtsOwnerCallbacks;
 }
 
@@ -121,6 +153,8 @@ export class SipTtsController {
   readonly previewingVoice = signal<string | null>(null);
   readonly sleepMode = signal<"off" | "minutes" | "endOfChapter">("off");
   readonly sleepRemainingSec = signal<number | null>(null);
+  readonly sessionMeta = signal<TtsSessionMeta | null>(null);
+  readonly sessionActions = signal<TtsSessionActions | null>(null);
 
   private player: AudioPlayer | null = null;
   private generation = 0;
@@ -353,10 +387,60 @@ export class SipTtsController {
     return this.ownerId() === id;
   }
 
+  attachCallbacks(
+    expectedOwnerId: string,
+    callbacks?: TtsOwnerCallbacks,
+    actions?: TtsSessionActions
+  ): boolean {
+    if (this.ownerId() === expectedOwnerId) {
+      this.callbacks = callbacks;
+      this.sessionActions.set(actions ?? null);
+      return true;
+    }
+    if (this.savedForPreview?.ownerId === expectedOwnerId) {
+      this.savedForPreview.callbacks = callbacks;
+      this.savedForPreview.actions = actions;
+      this.sessionActions.set(actions ?? null);
+      return true;
+    }
+    return false;
+  }
+
+  detachCallbacks(expectedOwnerId: string): void {
+    if (this.ownerId() === expectedOwnerId) {
+      this.stopProgressPolling();
+      this.callbacks = undefined;
+      this.sessionActions.set(null);
+      return;
+    }
+    if (this.savedForPreview?.ownerId === expectedOwnerId) {
+      this.savedForPreview.callbacks = undefined;
+      this.savedForPreview.actions = undefined;
+      this.sessionActions.set(null);
+    }
+  }
+
+  updateSessionMeta(expectedOwnerId: string, patch: Partial<TtsSessionMeta>): void {
+    if (this.ownerId() === expectedOwnerId) {
+      const cur = this.sessionMeta();
+      if (cur) this.sessionMeta.set({ ...cur, ...patch });
+      return;
+    }
+    if (this.savedForPreview?.ownerId === expectedOwnerId) {
+      if (this.savedForPreview.meta) {
+        this.savedForPreview.meta = { ...this.savedForPreview.meta, ...patch };
+      }
+      const cur = this.sessionMeta();
+      if (cur) this.sessionMeta.set({ ...cur, ...patch });
+    }
+  }
+
   start(opts: TtsStartOptions): void {
     if (opts.ownerId !== PREVIEW_OWNER_ID) {
       this.savedForPreview = null;
       this.previewingVoice.set(null);
+      this.sessionMeta.set(opts.meta ?? null);
+      this.sessionActions.set(opts.actions ?? null);
     }
     this.generation++;
     this.releasePlayer();
@@ -700,6 +784,8 @@ export class SipTtsController {
         fingerprint: this.fingerprint,
         selectionOnly: this.selectionOnly,
         nowPlaying: this.nowPlayingMeta,
+        meta: this.sessionMeta() ?? undefined,
+        actions: this.sessionActions() ?? undefined,
         callbacks: this.callbacks,
       };
     }
@@ -753,6 +839,8 @@ export class SipTtsController {
     this.index.set(0);
     this.error.set(null);
     this.awayFromReader.set(false);
+    this.sessionMeta.set(null);
+    this.sessionActions.set(null);
     this.state.set("idle");
     this.syncNowPlaying("stopped");
   }

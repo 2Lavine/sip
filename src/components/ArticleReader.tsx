@@ -45,10 +45,9 @@ import { HighlightColorDotPicker, HighlightDeleteAction } from "./HighlightManag
 import { findOverlappingHighlight } from "../utils/highlightOverlap";
 import { MarkdownNoteView } from "./MarkdownNoteView";
 import { FirstTouchQuickBar } from "./FirstTouchShowcase";
-import { TtsTransportBar } from "./TtsTransportBar";
 import { t } from "../utils/i18n";
 import { speechHighlight, saveSpeechOption, speechSide, resolveActiveTtsProfile } from "../utils/ttsCatalog";
-import { sipTts } from "../utils/ttsController";
+import { sipTts, type TtsSessionActions } from "../utils/ttsController";
 import {
   extractArticleSpeechSentences,
   articleSpeechBlocks, getSavedTtsIndex,
@@ -67,6 +66,7 @@ import { sipApi } from "../api/client";
 import type { AmbientConnection } from "../types";
 import { xDeleteDialogTarget } from "../store/xBookmarks";
 import { openBookReader } from "../store/bookStore";
+import { stopGlobalEpisode } from "../store/globalAudio";
 import {
   activeArticle,
   activeChatModel,
@@ -831,7 +831,7 @@ export function ArticleReader(props: {
     pageTarget = undefined;
     clearScrollRestoreTimer();
     relay.drag();
-    if (ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) sipTts.markManualScroll();
+    if (articleTtsMatchesView()) sipTts.markManualScroll();
   }
   let viewportHeight = 0;
   let articleBox: Bounds | null = null;
@@ -869,10 +869,19 @@ export function ArticleReader(props: {
     recordScroll(y, maxY);
     articleScrollRef.scrollTo({ y, animated: false });
   }
-  const ARTICLE_TTS_OWNER = "article-reader";
-  const ttsOpen = signal(false);
-  const ttsLoading = computed(() => ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER) && sipTts.state() === "loading");
-  const ttsPlaying = computed(() => ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER) && sipTts.state() === "playing");
+  const articleTtsOwner = computed(() => {
+    const id = activeArticle()?.id;
+    return id ? `article:${id}` : "";
+  });
+  const articleTtsMatchesView = computed(() => {
+    const owner = articleTtsOwner();
+    if (!owner || !sipTts.isOwner(owner) || sipTts.state() === "idle") return false;
+    const meta = sipTts.sessionMeta();
+    return !meta?.articleVersion || meta.articleVersion === articleVersion();
+  });
+  const ttsOpen = articleTtsMatchesView;
+  const ttsLoading = computed(() => articleTtsMatchesView() && sipTts.state() === "loading");
+  const ttsPlaying = computed(() => articleTtsMatchesView() && sipTts.state() === "playing");
   let player: AudioPlayer | null = null;
   let loadedAudioUrl = "";
   let audioAnchorSec = 0;
@@ -883,7 +892,8 @@ export function ArticleReader(props: {
   cleanup(() => {
     readerMounted = false;
     cancelDismissTimer();
-    stopTts();
+    const owner = untracked(articleTtsOwner);
+    if (owner) sipTts.detachCallbacks(owner);
     if (player) {
       try {
         player.pause();
@@ -929,8 +939,8 @@ export function ArticleReader(props: {
   });
 
   function stopTts() {
-    sipTts.stop(ARTICLE_TTS_OWNER);
-    ttsOpen.set(false);
+    const owner = articleTtsOwner();
+    if (owner) sipTts.stop(owner);
   }
 
   let lastResetArticleId: string | null = null;
@@ -938,7 +948,10 @@ export function ArticleReader(props: {
     const art = activeArticle();
     const nextId = art?.id ?? null;
     if (nextId === lastResetArticleId) return;
-    if (lastResetArticleId) untracked(leaveTemporaryNotes);
+    if (lastResetArticleId) {
+      untracked(leaveTemporaryNotes);
+      sipTts.detachCallbacks(`article:${lastResetArticleId}`);
+    }
     clearDocNoteTimer();
     if (docNoteDirtyArticleId && docNoteDirtyArticleId !== nextId) {
       const flushId = docNoteDirtyArticleId;
@@ -1014,7 +1027,6 @@ export function ArticleReader(props: {
         })
         .catch(() => {});
     }
-    stopTts();
     const url = art?.audioUrl ?? "";
     if (url !== loadedAudioUrl) {
       if (player) {
@@ -1134,9 +1146,36 @@ export function ArticleReader(props: {
     if (zh && !Object.keys(bilingualMap()).length) return notify(t("speech.wait"));
     void saveSpeechOption({sipSpeechSide:zh ? "zh":"orig"}).catch(() => notify(t("speech.failed"),"error"));
   }
+  function buildArticleTtsActions(): TtsSessionActions {
+    return {
+      language: {
+        current: () =>
+          isForeignBody() &&
+          bilingualMode() === "bilingual" &&
+          articleTtsMatchesView() &&
+          readingSide() != null
+            ? readingSide()
+              ? "zh"
+              : "orig"
+            : undefined,
+        select: (side) => swapReadSide(side === "zh"),
+      },
+      onLocate: () => {
+        const at = readingOffsets()[sipTts.index()];
+        if (typeof at === "number" && at >= 0) {
+          const target = dual() ? dualRef : passageRef;
+          target?.revealRange({ start: at, end: at + 1 });
+        }
+      },
+      onRestart: () => startArticleReadAloud({ fromStart: true }),
+      isViewingSource: () => articleTtsMatchesView(),
+    };
+  }
+
   function startArticleReadAloud(opts: { block?:number; paused?:boolean; selectionText?: string; fromStart?: boolean; fromPosition?:number } = {}) {
     const art = activeArticle();
     if (!art) return;
+    const ownerId = `article:${art.id}`;
     const prof = resolveActiveTtsProfile();
     let sentences: string[];
     let selectionOnly = false;
@@ -1219,25 +1258,49 @@ export function ArticleReader(props: {
       return;
     }
 
-    if (opts.block != null) sipTts.stop(ARTICLE_TTS_OWNER);
+    if (opts.block != null) sipTts.stop(ownerId);
     readingBlocks = blocks;
     readingSide.set(side);
-    ttsOpen.set(true);
     sipTts.start({
-      ownerId: ARTICLE_TTS_OWNER,
-      paused:opts.paused,
+      ownerId,
+      paused: opts.paused,
       items: sentences.map((text) => ({ text })),
       index: startIdx,
       profile: prof,
       progressKey,
       fingerprint,
       selectionOnly,
+      meta: {
+        kind: "article",
+        articleId: art.id,
+        sourceKind: art.origin,
+        articleVersion: articleVersion(),
+        readingSide: side,
+        readingBlocks: blocks,
+        title: displayTitle() || art.title,
+        subtitle: art.sourceName || "",
+        cover: art.image ?? null,
+      },
+      actions: buildArticleTtsActions(),
     });
   }
 
+  // Reattach floating player actions & block indices when returning to the actively-read article/version
+  effect(() => {
+    const matches = articleTtsMatchesView();
+    const owner = articleTtsOwner();
+    if (!matches || !owner) return;
+    const meta = untracked(() => sipTts.sessionMeta());
+    if (meta?.readingBlocks) readingBlocks = meta.readingBlocks;
+    if (meta && meta.readingSide !== readingSide()) {
+      readingSide.set(meta.readingSide);
+    }
+    sipTts.attachCallbacks(owner, undefined, buildArticleTtsActions());
+  });
+
   effect(() => {
     const zh = readSide();
-    if (!ttsOpen() || !sipTts.isOwner(ARTICLE_TTS_OWNER)) return;
+    if (!articleTtsMatchesView()) return;
     untracked(() => {
       if (readingSide() != null && isForeignBody() && zh !== readingSide()) {
         const state = sipTts.state();
@@ -1250,7 +1313,7 @@ export function ArticleReader(props: {
   });
 
   function toggleReadAloud() {
-    if (ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) {
+    if (articleTtsMatchesView()) {
       stopTts();
       return;
     }
@@ -1316,6 +1379,8 @@ export function ArticleReader(props: {
       audioWantPlaying.set(false);
       audioBuffering.set(false);
     } else {
+      sipTts.stop();
+      stopGlobalEpisode();
       const req = ++audioReqId;
       const target = player;
       audioAnchorSec = audioTime();
@@ -1538,7 +1603,10 @@ export function ArticleReader(props: {
   effect(() => {
     const v = articleVersion();
     if (v !== lastScrollVersion) {
-      if (ttsOpen() && sipTts.isOwner(ARTICLE_TTS_OWNER)) untracked(stopTts);
+      const owner = untracked(articleTtsOwner);
+      if (owner && untracked(() => sipTts.isOwner(owner))) {
+        sipTts.detachCallbacks(owner);
+      }
       lastScrollVersion = v;
       selecting = false;
       pageTarget = undefined;
@@ -1690,7 +1758,7 @@ export function ArticleReader(props: {
   const dual = () => isForeignBody() && bilingualMode() !== "orig";
   let dualRef: TextViewRef | null = null;
   const readingOffsets = computed(() => {
-    if (!ttsOpen() || !sipTts.isOwner(ARTICLE_TTS_OWNER) || !speechHighlight()) return [];
+    if (!articleTtsMatchesView() || !speechHighlight()) return [];
     const doc = dual() ? dualDoc() : highlightedDoc();
     if (!doc) return [];
     const plain = TextView.plainText(doc);
@@ -3585,19 +3653,6 @@ export function ArticleReader(props: {
       {/* Quiet dismissible first-touch showcase bar on the default curated stream */}
       <If when={activeChannel().mode === "qiaomu" && !previewSession() && !props.hideSidebarToggle}>
         <FirstTouchQuickBar />
-      </If>
-
-      <If when={ttsOpen() && Boolean(activeArticle())}>
-        <TtsTransportBar
-          language={{
-            current: () => isForeignBody() && bilingualMode() === "bilingual" &&
-              sipTts.isOwner(ARTICLE_TTS_OWNER) && readingSide() != null
-              ? (readingSide() ? "zh" : "orig") : undefined,
-            select: side => swapReadSide(side === "zh"),
-          }}
-          onClose={stopTts}
-          onRestart={() => startArticleReadAloud({ fromStart: true })}
-        />
       </If>
 
       <View class="flex-1 relative overflow-hidden" onLayout={e => progress.height.set(e.bounds.size.height)}>

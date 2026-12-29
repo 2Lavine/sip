@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 挂载 GlobalMiniPlayer.tsx 离线窗口并监控 NSH 无头音频命令。
- * [OUTPUT]: 验证播客时间戳原地起播、同集二次跳转复用同一播放器、倍速切换、主动关闭销毁，以及与早报音频的互斥。
+ * [OUTPUT]: 验证播客时间戳原地起播、纯悬浮朗读、全方向音频互斥、回调解绑续播及回答朗读卸载自停。
  * [POS]: 全局迷你播控条的集成回归测试。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -59,4 +59,77 @@ test("播客播放与今日早报互斥（启动早报自动关闭播客悬浮�
   await app.press("id:trigger-briefing");
   await app.waitFor("id:briefing-mini-player");
   expect(app.shows("id:global-mini-player")).toBe(false);
+});
+
+test("文章纯悬浮朗读：切句/暂停/倍速/收起展开/解绑回调不中断/主动关闭", async () => {
+  using app = await launch();
+  await app.waitFor("id:trigger-article-read");
+  await app.press("id:trigger-article-read");
+  await app.waitFor("id:read-mini-player");
+  await app.waitFor("text:跨页悬浮朗读示例");
+  await app.waitFor("text:朗读中 · 1 / 3");
+
+  // 解绑回调后继续播放，悬浮条依然保留且不中断
+  await app.press("id:trigger-detach-read");
+  await app.waitFor("id:read-mini-player");
+  await app.press("id:read-next");
+  await app.waitFor("text:朗读中 · 2 / 3");
+
+  // 暂停与倍速切换
+  await app.press("id:read-toggle");
+  await app.waitFor("text:已暂停 · 2 / 3");
+  await app.press("id:read-rate");
+  await app.press("id:read-rate-1.5");
+  await app.waitFor("text:1.5×");
+
+  // 收起为悬浮球再展开
+  await app.press("id:global-mini-collapse");
+  await app.waitFor("id:read-mini-orb");
+  await app.press("id:read-mini-orb");
+  await app.waitFor("id:read-stop");
+
+  // 主动关闭销毁
+  await app.press("id:read-stop");
+  await app.waitUntil(() => !app.shows("id:read-mini-player"));
+});
+
+test("播客、早报与纯悬浮朗读三向抢占互斥", async () => {
+  using app = await launch();
+  await app.waitFor("id:trigger-play-708");
+
+  // 播客 → 朗读文章：自动关闭播客悬浮条
+  await app.press("id:trigger-play-708");
+  await app.waitFor("id:global-mini-player");
+  await app.press("id:trigger-article-read");
+  await app.waitFor("id:read-mini-player");
+  expect(app.shows("id:global-mini-player")).toBe(false);
+
+  // 朗读文章 → 早报：自动切换为早报
+  await app.press("id:trigger-briefing");
+  await app.waitFor("id:briefing-mini-player");
+  expect(app.shows("id:read-mini-player")).toBe(false);
+
+  // 早报 → 朗读文章：自动切换为朗读
+  await app.press("id:trigger-article-read");
+  await app.waitFor("id:read-mini-player");
+  expect(app.shows("id:briefing-mini-player")).toBe(false);
+
+  // 朗读文章 → 播客：自动关闭朗读悬浮条
+  await app.press("id:trigger-play-708");
+  await app.waitFor("id:global-mini-player");
+  expect(app.shows("id:read-mini-player")).toBe(false);
+});
+
+test("AI 回答朗读不弹出悬浮条，组件卸载立即停止播放", async () => {
+  using app = await launch();
+  await app.waitFor("id:ai-answer-read-aloud");
+  await app.press("id:ai-answer-read-aloud");
+  await app.waitFor("text:state:playing|owner:art-chat:1:0|cb:none");
+  expect(app.shows("id:read-mini-player")).toBe(false);
+  expect(app.shows("id:global-mini-player")).toBe(false);
+  expect(app.shows("id:briefing-mini-player")).toBe(false);
+
+  // 卸载按钮后立即停止
+  await app.press("id:toggle-answer-btn");
+  await app.waitFor("text:state:idle|owner:none|cb:none");
 });

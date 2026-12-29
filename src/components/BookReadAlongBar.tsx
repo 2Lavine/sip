@@ -10,6 +10,8 @@ import { SIP_ACCENT } from "../utils/tokens";
 import { AudioPlayer, cleanup, effect, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
+import { stopGlobalEpisode } from "../store/globalAudio";
+import { sipTts } from "../utils/ttsController";
 import { notify } from "../store/appStore";
 import type { BookAudioState } from "../types";
 import { SIP_BACKDROP } from "../utils/tokens";
@@ -152,6 +154,8 @@ export function BookReadAlongBar(props: BookReadAlongBarProps) {
       playing.set(false);
     } else {
       try {
+        sipTts.stop();
+        stopGlobalEpisode();
         await p.play();
         playing.set(true);
       } catch (e) {
@@ -276,12 +280,16 @@ export function BookReadAlongBar(props: BookReadAlongBarProps) {
               </View>
 
               <View
-                onPress={() =>
+                onPress={() => {
+                  if (!props.smilPlaying()) {
+                    sipTts.stop();
+                    stopGlobalEpisode();
+                  }
                   props.onSmilCommand({
                     type: props.smilPlaying() ? "mediaOverlayPause" : "mediaOverlayStart",
                     rate: props.smilRate(),
-                  })
-                }
+                  });
+                }}
                 role="button"
                 activeStyle={sipPressStyle(false, 0.96)}
                 style={{ cursor: "pointer", ...sipButtonTransition() }}
