@@ -1,5 +1,5 @@
 //! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
-//! [OUTPUT]: 订阅、分组和节目（导出前解包本机回环代理封面图）。
+//! [OUTPUT]: 订阅、分组和节目（导出前解包本机回环代理封面图；播客与视频分组同步写入 SyncedMediaShow.group_name 并兼容 show_id/canonical_feed_key 双键 LWW 合并与清空未分组）。
 //! [POS]: 按用户授权拆分订阅与媒体。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -10,6 +10,20 @@ fn collect_local_subscriptions_domain(
     state: &SipState,
     clock: &HlcClock,
 ) -> Result<SubscriptionsDomain> {
+    let (org_ts, org_hlc, show_groups_local, show_names_local) = {
+        let db = state.rss_db.lock();
+        let org_ts = db
+            .get_kv("subscriptions_org_updated_at")
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0);
+        (
+            org_ts,
+            Hlc::from_legacy_ms(org_ts),
+            db.get_media_show_groups(),
+            db.get_media_show_names(),
+        )
+    };
+
     // SubCast media shows collected first so polluted mirror rows can be filtered out of `feeds`.
     let mut media_shows = BTreeMap::new();
     let mut local_media_keys = std::collections::BTreeSet::new();
@@ -21,6 +35,13 @@ fn collect_local_subscriptions_domain(
                     continue;
                 }
                 let key = canonical_feed_key(&s.feed_url);
+                let group_name = show_groups_local.get(&s.id).cloned().unwrap_or_default();
+                let alias = show_names_local.get(&s.id).cloned().unwrap_or_default();
+                let show_ts = if !group_name.is_empty() || !alias.is_empty() {
+                    s.updated_at.max(org_ts)
+                } else {
+                    s.updated_at
+                };
                 local_media_keys.insert(key.clone());
                 media_shows.insert(
                     key.clone(),
@@ -37,9 +58,9 @@ fn collect_local_subscriptions_domain(
                             .map(content::unwrap_local_proxy_image)
                             .unwrap_or_default(),
                         link: s.link.unwrap_or_default(),
-                        alias: String::new(),
-                        group_name: String::new(),
-                        updated_hlc: Hlc::from_legacy_ms(s.updated_at),
+                        alias,
+                        group_name,
+                        updated_hlc: Hlc::from_legacy_ms(show_ts),
                         deleted_hlc: Hlc::zero(),
                     },
                 );
@@ -69,11 +90,6 @@ fn collect_local_subscriptions_domain(
     }
 
     let db = state.rss_db.lock();
-    let org_ts = db
-        .get_kv("subscriptions_org_updated_at")
-        .and_then(|s| s.parse::<i64>().ok())
-        .unwrap_or(0);
-    let org_hlc = Hlc::from_legacy_ms(org_ts);
 
     let mut feeds = BTreeMap::new();
     for f in db.list_personal_feeds()? {
@@ -182,13 +198,11 @@ fn collect_local_subscriptions_domain(
         );
     }
 
-    let media_show_groups = db
-        .get_media_show_groups()
+    let media_show_groups = show_groups_local
         .into_iter()
         .map(|(k, v)| (k, Lww::new(v, org_hlc.clone())))
         .collect();
-    let media_show_names = db
-        .get_media_show_names()
+    let media_show_names = show_names_local
         .into_iter()
         .map(|(k, v)| (k, Lww::new(v, org_hlc.clone())))
         .collect();
@@ -367,29 +381,62 @@ pub(super) async fn sync_v2_subscriptions(
                 }
             }
 
-            let show_groups: BTreeMap<String, String> = merged
-                .media_show_groups
+            let local_show_id_by_key: BTreeMap<String, String> = local
+                .media_shows
                 .iter()
-                .map(|(k, v)| (k.clone(), v.value.clone()))
+                .filter(|(_, s)| !s.id.trim().is_empty())
+                .map(|(k, s)| (k.clone(), s.id.clone()))
                 .collect();
-            let show_names: BTreeMap<String, String> = merged
-                .media_show_names
-                .iter()
-                .map(|(k, v)| (k.clone(), v.value.clone()))
+            let media_keys_set: std::collections::BTreeSet<String> = merged
+                .media_shows
+                .keys()
+                .cloned()
                 .collect();
+            let show_groups = resolve_desktop_media_map(
+                &merged.media_shows,
+                &local_show_id_by_key,
+                &media_keys_set,
+                &merged.media_show_groups,
+                |s| &s.group_name,
+            );
+            let show_names = resolve_desktop_media_map(
+                &merged.media_shows,
+                &local_show_id_by_key,
+                &media_keys_set,
+                &merged.media_show_names,
+                |s| &s.alias,
+            );
             let order_map: BTreeMap<String, Vec<String>> = merged
                 .subscription_order
                 .iter()
                 .map(|(k, v)| (k.clone(), v.value.clone()))
                 .collect();
+            let mut org_changed = false;
+            if folder_names != db.list_feed_folders() || parents_clean != db.get_feed_folder_parents() {
+                org_changed = true;
+            }
             if scopes.media_shows && show_groups != db.get_media_show_groups() {
                 let _ = db.set_kv("media_show_groups", &serde_json::to_string(&show_groups)?);
+                org_changed = true;
             }
             if scopes.media_shows && show_names != db.get_media_show_names() {
                 let _ = db.set_kv("media_show_names", &serde_json::to_string(&show_names)?);
+                org_changed = true;
             }
             if order_map != db.get_subscription_order() {
                 let _ = db.set_kv("subscription_order", &serde_json::to_string(&order_map)?);
+                org_changed = true;
+            }
+            if org_changed {
+                let local_org_ts = db
+                    .get_kv("subscriptions_org_updated_at")
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .unwrap_or(0);
+                let max_org_ms = max_merged_org_hlc_ms(&merged);
+                let next_org_ts = local_org_ts.max(max_org_ms);
+                if next_org_ts > local_org_ts {
+                    let _ = db.set_kv("subscriptions_org_updated_at", &next_org_ts.to_string());
+                }
             }
 
             for o in merged.qiaomu_overrides.values() {
@@ -516,4 +563,188 @@ pub(super) async fn sync_v2_subscriptions(
         &mut own_manifest.domain_hashes,
         pending,
     )
+}
+
+fn resolve_desktop_media_map(
+    media_shows: &BTreeMap<String, SyncedMediaShow>,
+    local_show_id_by_key: &BTreeMap<String, String>,
+    media_keys_set: &std::collections::BTreeSet<String>,
+    lww_map: &BTreeMap<String, Lww<String>>,
+    inline: impl Fn(&SyncedMediaShow) -> &str,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (k, v) in lww_map {
+        if !media_keys_set.contains(k) && !v.value.trim().is_empty() {
+            out.insert(k.clone(), v.value.trim().to_string());
+        }
+    }
+    for s in media_shows.values() {
+        if !s.deleted_hlc.is_zero() && s.deleted_hlc >= s.updated_hlc {
+            continue;
+        }
+        let target_id = local_show_id_by_key
+            .get(&s.key)
+            .filter(|id| !id.trim().is_empty())
+            .or_else(|| if s.id.trim().is_empty() { None } else { Some(&s.id) });
+        let Some(target_id) = target_id else {
+            continue;
+        };
+        let mut best = Lww::new(inline(s).to_string(), s.updated_hlc.clone());
+        if let Some(c) = lww_map.get(target_id) {
+            best = merge_lww(&best, c);
+        }
+        if s.id != *target_id {
+            if let Some(c) = lww_map.get(&s.id) {
+                best = merge_lww(&best, c);
+            }
+        }
+        if let Some(c) = lww_map.get(&s.key) {
+            best = merge_lww(&best, c);
+        }
+        let trimmed = best.value.trim();
+        if trimmed.is_empty() {
+            out.remove(target_id);
+        } else {
+            out.insert(target_id.clone(), trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn max_merged_org_hlc_ms(d: &SubscriptionsDomain) -> i64 {
+    let mut max_ms = 0i64;
+    for f in d.folders.values() {
+        for h in [&f.updated_hlc, &f.order_hlc, &f.parent_hlc, &f.deleted_hlc] {
+            max_ms = max_ms.max(h.as_ms());
+        }
+    }
+    for v in d.media_show_groups.values() {
+        max_ms = max_ms.max(v.hlc.as_ms());
+    }
+    for v in d.media_show_names.values() {
+        max_ms = max_ms.max(v.hlc.as_ms());
+    }
+    for v in d.subscription_order.values() {
+        max_ms = max_ms.max(v.hlc.as_ms());
+    }
+    max_ms
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_desktop_media_map_handles_feed_key_and_clearing_group() {
+        let show_key = canonical_feed_key("https://example.com/pod.xml");
+        let mut media_shows = BTreeMap::new();
+        media_shows.insert(
+            show_key.clone(),
+            SyncedMediaShow {
+                key: show_key.clone(),
+                id: "mobile-id".into(),
+                feed_url: "https://example.com/pod.xml".into(),
+                kind: "podcast".into(),
+                title: "Pod".into(),
+                group_name: "AI".into(),
+                updated_hlc: Hlc::from_legacy_ms(2000),
+                ..Default::default()
+            },
+        );
+        let mut local_ids = BTreeMap::new();
+        local_ids.insert(show_key.clone(), "desk-show-1".into());
+        let keys_set: std::collections::BTreeSet<String> = [show_key.clone()].into_iter().collect();
+
+        let mut lww_map = BTreeMap::new();
+        lww_map.insert(
+            "desk-show-1".into(),
+            Lww::new("OldGroup".into(), Hlc::from_legacy_ms(1000)),
+        );
+        lww_map.insert(
+            show_key.clone(),
+            Lww::new("AI".into(), Hlc::from_legacy_ms(2500)),
+        );
+        lww_map.insert(
+            "other-show-id".into(),
+            Lww::new("Keep".into(), Hlc::from_legacy_ms(500)),
+        );
+
+        let resolved =
+            resolve_desktop_media_map(&media_shows, &local_ids, &keys_set, &lww_map, |s| {
+                &s.group_name
+            });
+        assert_eq!(resolved.get("desk-show-1").map(String::as_str), Some("AI"));
+        assert_eq!(
+            resolved.get("other-show-id").map(String::as_str),
+            Some("Keep")
+        );
+        assert!(!resolved.contains_key(&show_key));
+
+        // Now mobile clears the show back to ungrouped with a newer HLC.
+        lww_map.insert(
+            show_key.clone(),
+            Lww::new("".into(), Hlc::from_legacy_ms(4000)),
+        );
+        let cleared =
+            resolve_desktop_media_map(&media_shows, &local_ids, &keys_set, &lww_map, |s| {
+                &s.group_name
+            });
+        assert!(!cleared.contains_key("desk-show-1"));
+        assert_eq!(
+            cleared.get("other-show-id").map(String::as_str),
+            Some("Keep")
+        );
+    }
+
+    #[test]
+    fn resolve_desktop_media_map_uses_inline_group_when_newer() {
+        let show_key = canonical_feed_key("https://example.com/yt.xml");
+        let mut media_shows = BTreeMap::new();
+        media_shows.insert(
+            show_key.clone(),
+            SyncedMediaShow {
+                key: show_key.clone(),
+                id: "show-yt".into(),
+                feed_url: "https://example.com/yt.xml".into(),
+                kind: "youtube".into(),
+                title: "YT".into(),
+                group_name: "视频精选".into(),
+                updated_hlc: Hlc::from_legacy_ms(5000),
+                ..Default::default()
+            },
+        );
+        let local_ids = BTreeMap::from([(show_key.clone(), "show-yt".into())]);
+        let keys_set: std::collections::BTreeSet<String> = [show_key.clone()].into_iter().collect();
+        let lww_map = BTreeMap::from([(
+            "show-yt".into(),
+            Lww::new("旧组".into(), Hlc::from_legacy_ms(1000)),
+        )]);
+
+        let resolved =
+            resolve_desktop_media_map(&media_shows, &local_ids, &keys_set, &lww_map, |s| {
+                &s.group_name
+            });
+        assert_eq!(
+            resolved.get("show-yt").map(String::as_str),
+            Some("视频精选")
+        );
+    }
+
+    #[test]
+    fn max_merged_org_hlc_ms_tracks_all_org_fields() {
+        let mut d = SubscriptionsDomain::default();
+        d.folders.insert(
+            "A".into(),
+            SyncedFolder {
+                name: "A".into(),
+                order_hlc: Hlc::from_legacy_ms(3000),
+                ..Default::default()
+            },
+        );
+        d.media_show_groups.insert(
+            "k".into(),
+            Lww::new("B".into(), Hlc::from_legacy_ms(7500)),
+        );
+        assert_eq!(max_merged_org_hlc_ms(&d), 7500);
+    }
 }

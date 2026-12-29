@@ -2353,6 +2353,8 @@ impl RssDb {
             let _ = self.create_feed_folder(g);
         }
         self.set_kv("media_show_groups", &serde_json::to_string(&map)?)?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let _ = self.set_kv("subscriptions_org_updated_at", &now.to_string());
         Ok(map)
     }
 
@@ -2375,6 +2377,8 @@ impl RssDb {
             map.insert(show_id.to_string(), clean.to_string());
         }
         self.set_kv("media_show_names", &serde_json::to_string(&map)?)?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let _ = self.set_kv("subscriptions_org_updated_at", &now.to_string());
         Ok(map)
     }
 
