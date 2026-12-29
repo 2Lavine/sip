@@ -43,6 +43,7 @@ import { notify, personalFeeds } from "../store/appStore";
 import type { WechatSearchAccount } from "../types";
 import { SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
+import catEmptyArt from "../../assets/sip-cat-empty.png";
 
 export interface CommandNavItem {
   key: string;
@@ -559,7 +560,12 @@ export function CommandSearchCanvas(props: CommandSearchCanvasProps) {
             </If>
             <If when={showEmpty()}>
               <View testID="cmd-empty" class="py-10 items-center px-6 gap-3">
-                <Text class="text-[13px] text-muted-foreground text-center line-clamp-2">
+                <Image
+                  testID="cmd-empty-cat"
+                  src={catEmptyArt}
+                  style={{ width: 72, height: 72, objectFit: "contain" }}
+                />
+                <Text class="text-[14px] font-medium text-foreground text-center line-clamp-2">
                   {props.libraryOnly() ? t("command.noLocal") : overview()
                     ? t("command.noResults", { query: trimmedQ() }) : t("command.emptyScope")}
                 </Text>

@@ -41,6 +41,7 @@ test("仅本地记住选择，输入、回车和粘贴网址均不发起站外�
   expect(app.accessibility(local)?.checked).toBe("true");
   await app.type(input, "https://example.org/private");
   await app.waitFor("id:cmd-empty");
+  expect(app.shows("id:cmd-empty-cat")).toBe(true);
   expect(app.shows("id:cmd-link-preview")).toBe(false);
   await app.press(submit);
   await app.wait(400);
@@ -74,6 +75,7 @@ test("启用仅本地后丢弃已在途的线上结果和重试入口", async ()
   await app.waitFor(podcast);
   await app.press(local);
   await app.waitFor("id:cmd-empty");
+  expect(app.shows("id:cmd-empty-cat")).toBe(true);
   await app.wait(1800);
   expect(app.shows("text:远端访谈频道")).toBe(false);
   expect(app.shows(podcast)).toBe(false);
