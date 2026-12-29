@@ -1,4 +1,4 @@
-//! [INPUT]: 上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
+//! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
 //! [OUTPUT]: 订阅、分组和节目。
 //! [POS]: 按用户授权拆分订阅与媒体。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -210,15 +210,9 @@ pub(super) async fn sync_v2_subscriptions(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_SUBSCRIPTIONS, peer_marks, force_scan) {
             continue;
         }
-        if let Some(remote) = fetch_gz_domain::<SubscriptionsDomain>(
-            client,
-            &device_domain_path(pid, DOMAIN_SUBSCRIPTIONS),
-        )
-        .await?
-        {
-            merged = merge_subscriptions(&merged, &remote);
-            got_remote = true;
-        }
+        let remote: SubscriptionsDomain = fetch_snapshot(client, pid, manifest, DOMAIN_SUBSCRIPTIONS).await?;
+        merged = merge_subscriptions(&merged, &remote);
+        got_remote = true;
     }
 
     if got_remote {

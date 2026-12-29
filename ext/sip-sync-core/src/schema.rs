@@ -1,5 +1,5 @@
 //! [INPUT]: Domain records from desktop and mobile backends.
-//! [OUTPUT]: Versioned sip-sync-v2 JSON schemas for all 10 domains plus bounded gzip encode/decode helpers.
+//! [OUTPUT]: 按清单摘要校验设备副本。Versioned sip-sync-v2 JSON schemas for all 10 domains plus bounded gzip encode/decode helpers.
 //! [POS]: Wire contract shared identically by ext/sip-native and ext/sip-pocket.
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -37,6 +37,17 @@ pub fn decode_json_gz<T: DeserializeOwned>(bytes: &[u8], max_bytes: usize) -> Re
         .read_to_end(&mut out)?;
     ensure!(out.len() <= max_bytes, "sync payload exceeds size limit");
     Ok(serde_json::from_slice(&out)?)
+}
+
+/// 只合并清单指定的版本。网盘可以先返回新清单，再返回旧文件。
+pub fn decode_snapshot<T: DeserializeOwned>(bytes: Option<&[u8]>, expected: &str) -> Result<T> {
+    let bytes = bytes.ok_or_else(|| anyhow::anyhow!("同步文件尚未到达，请稍后重试"))?;
+    ensure!(
+        crate::paths::sha256_hex(bytes) == expected,
+        "同步文件与设备清单不一致，请稍后重试"
+    );
+    decode_json_gz(bytes, MAX_DECOMPRESSED_BYTES)
+        .map_err(|_| anyhow::anyhow!("无法读取同步文件，请在原设备重新同步"))
 }
 
 // ── Device Manifest ──────────────────────────────────────────────────────────

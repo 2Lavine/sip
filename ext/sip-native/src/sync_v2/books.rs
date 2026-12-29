@@ -1,4 +1,4 @@
-//! [INPUT]: 上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
+//! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
 //! [OUTPUT]: 书目、书内批注和按需下载。只写入有变化的批注。
 //! [POS]: 同一书籍按文件摘要关联。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -234,22 +234,18 @@ pub(super) async fn sync_v2_books(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_BOOKS, peer_marks, force_scan) {
             continue;
         }
-        if let Some(mut remote) =
-            fetch_gz_domain::<BooksCatalogDomain>(client, &device_domain_path(pid, DOMAIN_BOOKS))
-                .await?
-        {
-            // 外部书目中的哈希与后缀会进入本机文件名，先限定范围。
-            remote.books.retain(|hash, book| {
-                is_valid_sha256(hash) && book.file_hash == *hash
-                    && (book.remote_path.is_empty() || (validate_rel_path(&book.remote_path).is_ok()
-                        && !book.remote_path.starts_with("_sip/")))
-                    && book.format.len() <= 16 && book.format.bytes().all(|b| b.is_ascii_alphanumeric())
-            });
-            for h in remote.books.keys() {
-                remote_seen.insert(h.clone());
-            }
-            merged = merge_books_catalog(&merged, &remote);
+        let mut remote: BooksCatalogDomain = fetch_snapshot(client, pid, manifest, DOMAIN_BOOKS).await?;
+        // 外部书目中的哈希与后缀会进入本机文件名，先限定范围。
+        remote.books.retain(|hash, book| {
+            is_valid_sha256(hash) && book.file_hash == *hash
+                && (book.remote_path.is_empty() || (validate_rel_path(&book.remote_path).is_ok()
+                    && !book.remote_path.starts_with("_sip/")))
+                && book.format.len() <= 16 && book.format.bytes().all(|b| b.is_ascii_alphanumeric())
+        });
+        for h in remote.books.keys() {
+            remote_seen.insert(h.clone());
         }
+        merged = merge_books_catalog(&merged, &remote);
     }
 
     // Stream-upload new non-starter local books whose binary isn't on remote yet.
@@ -475,9 +471,9 @@ pub(super) async fn sync_v2_books(
                 continue;
             }
             let npath = device_book_notes_path(pid, &book.file_hash);
-            if let Some(rnotes) = fetch_gz_domain::<BookNotesDomain>(client, &npath).await? {
-                notes = merge_book_notes(&notes, &rnotes);
-            }
+            let bytes = client.get_bytes(&npath).await?.map(|(data, _)| data);
+            let rnotes: BookNotesDomain = decode_snapshot(bytes.as_deref(), rh)?;
+            notes = merge_book_notes(&notes, &rnotes);
         }
         // 版本时间不影响内容，对方没有新内容时不写库，也不计入更新。
         let changed = BookNotesDomain { updated_hlc: known.updated_hlc.clone(), ..notes.clone() } != known;

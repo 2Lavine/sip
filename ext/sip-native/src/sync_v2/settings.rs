@@ -1,4 +1,4 @@
-//! [INPUT]: 上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
+//! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
 //! [OUTPUT]: 阅读记忆、界面与模型偏好。
 //! [POS]: 共享键白名单隔离快捷提示词。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -40,12 +40,9 @@ pub(super) async fn sync_v2_memory(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_MEMORY, peer_marks, force_scan) {
             continue;
         }
-        if let Some(remote) =
-            fetch_gz_domain::<MemoryDomain>(client, &device_domain_path(pid, DOMAIN_MEMORY)).await?
-        {
-            merged = merge_memory(&merged, &remote);
-            got_remote = true;
-        }
+        let remote: MemoryDomain = fetch_snapshot(client, pid, manifest, DOMAIN_MEMORY).await?;
+        merged = merge_memory(&merged, &remote);
+        got_remote = true;
     }
     if got_remote && merged.memory_md.value != local.memory_md.value {
         let db = state.rss_db.lock();
@@ -142,13 +139,9 @@ pub(super) async fn sync_v2_settings(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_SETTINGS, peer_marks, force_scan) {
             continue;
         }
-        if let Some(remote) =
-            fetch_gz_domain::<SettingsDomain>(client, &device_domain_path(pid, DOMAIN_SETTINGS))
-                .await?
-        {
-            merged = merge_settings(&merged, &remote);
-            got_remote = true;
-        }
+        let remote: SettingsDomain = fetch_snapshot(client, pid, manifest, DOMAIN_SETTINGS).await?;
+        merged = merge_settings(&merged, &remote);
+        got_remote = true;
     }
 
     // 本机与对端共同过滤，避免转发未启用的配置。快捷提示词只走专用授权。

@@ -1,4 +1,4 @@
-//! [INPUT]: 上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
+//! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
 //! [OUTPUT]: 双语字幕和剪藏正文。
 //! [POS]: 索引只引用对应目录的内容。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -156,17 +156,11 @@ pub(super) async fn sync_v2_transcripts(
         {
             continue;
         }
-        if let Some(remote) = fetch_gz_domain::<TranscriptsIndexDomain>(
-            client,
-            &device_domain_path(pid, DOMAIN_TRANSCRIPTS_INDEX),
-        )
-        .await?
-        {
-            for r in remote.entries.values() {
-                remote_candidates.push(r.clone());
-            }
-            merged_index = merge_transcripts_index(&merged_index, &remote);
+        let remote: TranscriptsIndexDomain = fetch_snapshot(client, pid, manifest, DOMAIN_TRANSCRIPTS_INDEX).await?;
+        for r in remote.entries.values() {
+            remote_candidates.push(r.clone());
         }
+        merged_index = merge_transcripts_index(&merged_index, &remote);
     }
 
     let mut applied = 0usize;
@@ -347,76 +341,70 @@ pub(super) async fn sync_v2_clips(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_CLIPS_INDEX, peer_marks, force_scan) {
             continue;
         }
-        if let Some(remote) = fetch_gz_domain::<ClipsIndexDomain>(
-            client,
-            &device_domain_path(pid, DOMAIN_CLIPS_INDEX),
-        )
-        .await?
-        {
-            for r in remote.entries.values() {
-                if !r.deleted_hlc.is_zero() && r.deleted_hlc >= r.updated_hlc {
-                    continue;
-                }
-                if local_index.entries.contains_key(&r.key) || !is_v2_blob_path(&r.blob_path) || !r.blob_path.starts_with("_sip/v2/blobs/clips/") {
-                    continue;
-                }
-                if let Some(blob) = fetch_gz_domain::<ClipBlob>(client, &r.blob_path).await? {
-                    let aid = format!("clip-{}", &sha256_hex(blob.key.as_bytes())[..12]);
-                    let has_rewrite = !blob.markdown.is_empty();
-                    let art = RssArticle {
-                        id: aid.clone(),
-                        source_id: "local:clips".to_string(),
-                        source_name: if blob.source_name.is_empty() {
-                            "剪藏".to_string()
-                        } else {
-                            blob.source_name
-                        },
-                        origin: "personal".to_string(),
-                        title: blob.title,
-                        title_zh: None,
-                        summary: blob.summary,
-                        link: blob.url,
-                        image: if blob.cover_url.is_empty() {
-                            None
-                        } else {
-                            Some(blob.cover_url)
-                        },
-                        audio_url: None,
-                        video_url: None,
-                        published: None,
-                        published_ts: blob.published_at,
-                        content_html: if blob.html.is_empty() {
-                            None
-                        } else {
-                            Some(blob.html)
-                        },
-                        rewrite_title: None,
-                        rewrite_body: if has_rewrite {
-                            Some(blob.markdown)
-                        } else {
-                            None
-                        },
-                        translation_md: None,
-                        is_read: false,
-                        is_bookmarked: true,
-                        has_rewrite,
-                        has_translation: false,
-                        local_path: None,
-                        labels: Vec::new(),
-                        doc_note: None,
-                        triage_status: String::new(),
-                        reading_minutes: 1,
-                        highlight_count: 0,
-                        social_meta_json: None,
-                    };
-                    let mut db = state.rss_db.lock();
-                    let _ = db.upsert_articles(&[art]);
-                    let _ = db.upsert_bookmark_raw(&aid, blob.updated_hlc.as_ms(), None);
-                    pulled += 1;
-                }
+        let remote: ClipsIndexDomain = fetch_snapshot(client, pid, manifest, DOMAIN_CLIPS_INDEX).await?;
+        for r in remote.entries.values() {
+            if !r.deleted_hlc.is_zero() && r.deleted_hlc >= r.updated_hlc {
+                continue;
             }
-            merged_index = merge_clips_index(&merged_index, &remote);
+            if local_index.entries.contains_key(&r.key) || !is_v2_blob_path(&r.blob_path) || !r.blob_path.starts_with("_sip/v2/blobs/clips/") {
+                continue;
+            }
+            if let Some(blob) = fetch_gz_domain::<ClipBlob>(client, &r.blob_path).await? {
+                let aid = format!("clip-{}", &sha256_hex(blob.key.as_bytes())[..12]);
+                let has_rewrite = !blob.markdown.is_empty();
+                let art = RssArticle {
+                    id: aid.clone(),
+                    source_id: "local:clips".to_string(),
+                    source_name: if blob.source_name.is_empty() {
+                        "剪藏".to_string()
+                    } else {
+                        blob.source_name
+                    },
+                    origin: "personal".to_string(),
+                    title: blob.title,
+                    title_zh: None,
+                    summary: blob.summary,
+                    link: blob.url,
+                    image: if blob.cover_url.is_empty() {
+                        None
+                    } else {
+                        Some(blob.cover_url)
+                    },
+                    audio_url: None,
+                    video_url: None,
+                    published: None,
+                    published_ts: blob.published_at,
+                    content_html: if blob.html.is_empty() {
+                        None
+                    } else {
+                        Some(blob.html)
+                    },
+                    rewrite_title: None,
+                    rewrite_body: if has_rewrite {
+                        Some(blob.markdown)
+                    } else {
+                        None
+                    },
+                    translation_md: None,
+                    is_read: false,
+                    is_bookmarked: true,
+                    has_rewrite,
+                    has_translation: false,
+                    local_path: None,
+                    labels: Vec::new(),
+                    doc_note: None,
+                    triage_status: String::new(),
+                    reading_minutes: 1,
+                    highlight_count: 0,
+                    social_meta_json: None,
+                };
+                let mut db = state.rss_db.lock();
+                let _ = db.upsert_articles(&[art]);
+                let _ = db.upsert_bookmark_raw(&aid, blob.updated_hlc.as_ms(), None);
+                pulled += 1;
+            }
         }
+        merged_index = merge_clips_index(&merged_index, &remote);
     }
     report.clips_synced = pulled;
 

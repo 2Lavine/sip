@@ -1,4 +1,4 @@
-//! [INPUT]: 上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
+//! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
 //! [OUTPUT]: 阅读进度、划线与生词。接收划线时保留本机的章节名、原文链接和外部编号。
 //! [POS]: 播放进度需要额外授权。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -104,15 +104,9 @@ pub(super) async fn sync_v2_reading_state(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_READING_STATE, peer_marks, force_scan) {
             continue;
         }
-        if let Some(remote) = fetch_gz_domain::<ReadingStateDomain>(
-            client,
-            &device_domain_path(pid, DOMAIN_READING_STATE),
-        )
-        .await?
-        {
-            merged = merge_reading_state(&merged, &remote);
-            got_remote = true;
-        }
+        let remote: ReadingStateDomain = fetch_snapshot(client, pid, manifest, DOMAIN_READING_STATE).await?;
+        merged = merge_reading_state(&merged, &remote);
+        got_remote = true;
     }
     // “已读与收藏”不授权同步播放历史。
     if !playback {
@@ -315,15 +309,9 @@ pub(super) async fn sync_v2_highlights(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_HIGHLIGHTS, peer_marks, force_scan) {
             continue;
         }
-        if let Some(remote) = fetch_gz_domain::<HighlightsDomain>(
-            client,
-            &device_domain_path(pid, DOMAIN_HIGHLIGHTS),
-        )
-        .await?
-        {
-            merged = merge_highlights(&merged, &remote);
-            got_remote = true;
-        }
+        let remote: HighlightsDomain = fetch_snapshot(client, pid, manifest, DOMAIN_HIGHLIGHTS).await?;
+        merged = merge_highlights(&merged, &remote);
+        got_remote = true;
     }
     if got_remote {
         let mut applied = 0usize;
@@ -419,12 +407,9 @@ pub(super) async fn sync_v2_vocab(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_VOCAB, peer_marks, force_scan) {
             continue;
         }
-        if let Some(remote) =
-            fetch_gz_domain::<VocabDomain>(client, &device_domain_path(pid, DOMAIN_VOCAB)).await?
-        {
-            merged = merge_vocab(&merged, &remote);
-            got_remote = true;
-        }
+        let remote: VocabDomain = fetch_snapshot(client, pid, manifest, DOMAIN_VOCAB).await?;
+        merged = merge_vocab(&merged, &remote);
+        got_remote = true;
     }
     if got_remote {
         let mut applied = 0usize;

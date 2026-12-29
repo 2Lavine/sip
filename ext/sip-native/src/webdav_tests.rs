@@ -1,6 +1,6 @@
 /**
  * [INPUT]: test_state 提供隔离数据库。同步测试共用 TEST_SYNC_LOCK，避免争用进程内同步标记。
- * [OUTPUT]: 测试已接收回执和隔离检查清理。接收移动书单和想读，排除微信关联。验证移动设备分组、原件下载、字幕和独立密钥备份。验证换目录时撤销书页和快捷提示词授权。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
+ * [OUTPUT]: 核对书籍划线上传和损坏书目重试。测试已接收回执和隔离检查清理。接收移动书单和想读，排除微信关联。验证移动设备分组、原件下载、字幕和独立密钥备份。验证换目录时撤销书页和快捷提示词授权。核对听读授权、WebDAV 传输和旧文件重放。End-to-end offline integration tests covering RFC 4918 WebDAV, Nutstore 429 retry, two-device semantic merge (books/covers/progress/bookmarks/highlights/chats/drafts), on-demand download, manual remote book discovery, deletion tombstones, and 1-request ETag fast path
  * [POS]: Test module included under #[cfg(test)] in book_webdav.rs
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -435,6 +435,15 @@ fn webdav_end_to_end_two_devices_merge_on_demand_and_discovery() {
         .block_on(webdav_sync_now(&state_a, true))
         .unwrap();
     assert_eq!(rep_a["report"]["uploadedBooks"], 1);
+
+    // 直接检查 v2 副本，避免旧版合并掩盖划线漏传。
+    let notes = {
+        let st = store.lock();
+        let suffix = format!("/book_notes/{}.json.gz", book_a.file_hash);
+        let (_, (gz, _)) = st.files.iter().find(|(path, _)| path.ends_with(&suffix)).unwrap();
+        sip_sync_core::decode_json_gz::<sip_sync_core::BookNotesDomain>(gz, 1024 * 1024).unwrap()
+    };
+    assert!(notes.highlights.contains_key("hl-a"), "v2 副本缺少书内划线");
 
     // Also drop a manual book directly into WebDAV root (simulating user NAS/Alist folder)
     {
@@ -1922,8 +1931,19 @@ fn sync_v2_desktop_mobile_roundtrip_books_folders_transcripts_and_keys() {
             .unwrap();
     });
 
-    // Run full Desktop sync!
-    state.rt.block_on(webdav_sync_now(&state, true)).unwrap();
+    // 清单不变。书目缺失或损坏时不能记录已接收。恢复文件后普通同步应重新读取。
+    let catalog = device_domain_path(mobile_id, DOMAIN_BOOKS);
+    state.rt.block_on(async {
+        client.delete(&catalog).await.unwrap();
+        assert!(crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.is_err());
+        client.put_bytes(&catalog, b"broken".to_vec(), "application/gzip").await.unwrap();
+        assert!(crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.is_err());
+        let stale = encode_json_gz(&BooksCatalogDomain::default()).unwrap();
+        client.put_bytes(&catalog, stale, "application/gzip").await.unwrap();
+        assert!(crate::sync_v2::run_sync_v2(&state, &client, &cfg, false).await.is_err());
+        client.put_bytes(&catalog, encode_json_gz(&mob_books).unwrap(), "application/gzip").await.unwrap();
+    });
+    state.rt.block_on(webdav_sync_now(&state, false)).unwrap();
 
     let lists = crate::shelf_lists::request(state.rss_db.lock().conn(), &serde_json::json!({})).unwrap();
     let values = &lists["values"];

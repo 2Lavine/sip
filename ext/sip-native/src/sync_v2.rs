@@ -1,6 +1,6 @@
 /**
  * [INPUT]: RssDb 按书号读取划线。书籍授权覆盖 book_lists。微信记录和关联仅存本机。depends on sip_sync_core, webdav_client::SyncTransport, book_webdav::{WebDavConfig, load_config, get_password, build_transport, mime_for_format, choose_local_book_path}, app_sync::{AppSyncReport, AppSyncScopes, SYNCED_SETTINGS_ALLOWLIST}, state::SipState, subcast_core::{db, vocab, model, ops}
- * [OUTPUT]: 按用户授权交换设备副本。提供 reset_marks、SyncV2Report、run_sync_v2、download_book_streaming_nfc、 webdav_keys_preview, webdav_keys_save, webdav_keys_list, webdav_keys_restore
+ * [OUTPUT]: 设备副本通过清单校验后才保存接收进度。按用户授权交换设备副本。提供 reset_marks、SyncV2Report、run_sync_v2、download_book_streaming_nfc、 webdav_keys_preview, webdav_keys_save, webdav_keys_list, webdav_keys_restore
  * [POS]: Desktop adapter for the unified sip-sync-v2 multi-device protocol (per-device conflict-free directories + content-addressed blobs + lossless 2-level folders + dual-track transcripts + encrypted API key migration)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -185,6 +185,19 @@ async fn ensure_v2_dirs(client: &SyncTransport, device_id: &str) -> Result<()> {
     Ok(())
 }
 
+async fn fetch_snapshot<T: DeserializeOwned>(
+    client: &SyncTransport,
+    pid: &str,
+    manifest: &DeviceManifest,
+    domain: &str,
+) -> Result<T> {
+    let expected = manifest.domain_hashes.get(domain)
+        .ok_or_else(|| anyhow!("设备清单缺少同步文件摘要"))?;
+    let path = device_domain_path(pid, domain);
+    let bytes = client.get_bytes(&path).await?.map(|(data, _)| data);
+    decode_snapshot(bytes.as_deref(), expected)
+}
+
 async fn fetch_gz_domain<T: DeserializeOwned>(
     client: &SyncTransport,
     rel_path: &str,
@@ -307,7 +320,7 @@ pub async fn run_sync_v2(
     }
 
     // Discover remote devices under `_sip/v2/devices/`.
-    let device_entries = client.propfind(V2_DEVICES_DIR, "1").await.unwrap_or_default();
+    let device_entries = client.propfind(V2_DEVICES_DIR, "1").await?;
     let mut peer_manifests: Vec<(String, DeviceManifest, Option<String>)> = Vec::new();
     for entry in device_entries {
         if !entry.is_dir {
@@ -334,9 +347,8 @@ pub async fn run_sync_v2(
         let Some((bytes, etag)) = client.get_bytes(&mpath).await? else {
             continue;
         };
-        let Ok(manifest) = serde_json::from_slice::<DeviceManifest>(&bytes) else {
-            continue;
-        };
+        let manifest = serde_json::from_slice::<DeviceManifest>(&bytes)
+            .map_err(|_| anyhow!("无法读取设备清单，请稍后重试"))?;
         if manifest.protocol_version != PROTOCOL_VERSION {
             continue;
         }
@@ -381,12 +393,7 @@ pub async fn run_sync_v2(
         let mut incoming = Vec::new();
         for (pid, manifest, _) in &peer_manifests {
             if domain_changed_on_peer(pid, manifest, DOMAIN, &peer_marks, force_scan) {
-                let path = device_domain_path(pid, DOMAIN);
-                incoming.push(
-                    fetch_gz_domain::<Records>(client, &path)
-                        .await?
-                        .ok_or_else(|| anyhow!("书单尚未完整同步，请重试"))?,
-                );
+                incoming.push(fetch_snapshot::<Records>(client, pid, manifest, DOMAIN).await?);
             }
         }
         let snapshot = exchange(state.rss_db.lock().conn(), incoming)?;
