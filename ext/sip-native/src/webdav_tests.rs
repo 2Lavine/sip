@@ -2588,3 +2588,170 @@ fn rich_social_post_exports_article_with_media_blobs_and_reading_fallback() {
         .iter()
         .any(|(id, _, _)| id == "social:x:1234567890"));
 }
+
+#[test]
+fn webdav_client_preserves_raw_gzip_bytes_and_sync_v2_breaks_deadlock() {
+    let _serial = TEST_SYNC_LOCK.lock();
+    let local = tempfile::tempdir().unwrap();
+    let state = make_test_state(local.path());
+
+    // Part 1: WebDavClient must NOT auto-decompress `.json.gz` even if server returns `Content-Encoding: gzip`
+    let gz_payload = sip_sync_core::encode_json_gz(&json!({"hello": "nutstore"})).unwrap();
+    let expected_sha = sip_sync_core::sha256_hex(&gz_payload);
+    let base_url = state.rt.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body = gz_payload.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let data = body.clone();
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut buf = [0u8; 1024];
+                    let _ = sock.read(&mut buf).await;
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/gzip\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        data.len()
+                    );
+                    let _ = sock.write_all(hdr.as_bytes()).await;
+                    let _ = sock.write_all(&data).await;
+                });
+            }
+        });
+        format!("http://{addr}")
+    });
+    let dav = WebDavClient::new(&base_url, "/", "", "").unwrap();
+    let (fetched, _) = state
+        .rt
+        .block_on(dav.get_bytes("test.json.gz"))
+        .unwrap()
+        .expect("should fetch gzip payload");
+    assert_eq!(sip_sync_core::sha256_hex(&fetched), expected_sha);
+    assert_eq!(fetched, gz_payload);
+
+    // Part 2: When a peer has a mismatched domain file vs manifest, Desktop rejects the bad peer,
+    // does NOT advance peer_marks for it, STILL commits Desktop's own valid manifest + feed_items,
+    // and reports the mismatch error.
+    let cloud = tempfile::tempdir().unwrap();
+    webdav_save_config(
+        &state,
+        &json!({
+            "enabled": true,
+            "mode": "folder",
+            "localFolder": cloud.path().to_string_lossy(),
+            "autoSync": true,
+        }),
+    )
+    .unwrap();
+    {
+        use crate::rss_db::{PersonalFeed, RssArticle};
+        let mut db = state.rss_db.lock();
+        db.upsert_personal_feed(&PersonalFeed {
+            id: "social:x-local".into(),
+            title: "本地订阅".into(),
+            url: "https://x.com/local".into(),
+            feed_kind: "social".into(),
+            platform: "x".into(),
+            updated_at: 1000,
+            created_at: 1000,
+            ..Default::default()
+        })
+        .unwrap();
+        db.upsert_articles(&[RssArticle {
+            id: "social:x:local1".into(),
+            source_id: "social:x-local".into(),
+            source_name: "本地订阅".into(),
+            origin: "social".into(),
+            title: "桌面本地帖子".into(),
+            link: "https://x.com/local/status/1".into(),
+            published_ts: 1_700_000_000_000,
+            content_html: Some("<p>正文</p>".into()),
+            ..Default::default()
+        }])
+        .unwrap();
+    }
+
+    use sip_sync_core::*;
+    let peer_id = "cccccccccccccccccccccccccccccccc";
+    let cfg = load_config(&state.book_db.lock());
+    let client = build_transport(&cfg, "").unwrap();
+    let mut bad_subs = SubscriptionsDomain {
+        version: PROTOCOL_VERSION,
+        updated_hlc: Hlc::new(2000, 0, peer_id),
+        ..Default::default()
+    };
+    bad_subs.feeds.insert(
+        canonical_feed_key("https://example.org/should-not-apply.xml"),
+        SyncedFeed {
+            key: canonical_feed_key("https://example.org/should-not-apply.xml"),
+            id: "rss:bad".into(),
+            url: "https://example.org/should-not-apply.xml".into(),
+            title: "Bad Peer Feed".into(),
+            kind: "rss".into(),
+            updated_hlc: Hlc::new(2000, 0, peer_id),
+            ..Default::default()
+        },
+    );
+    state.rt.block_on(async {
+        client.ensure_dir(&device_dir(peer_id)).await.unwrap();
+        let gz = encode_json_gz(&bad_subs).unwrap();
+        let stale_hash = "0000000000000000000000000000000000000000000000000000000000000000";
+        let mut hashes = BTreeMap::new();
+        hashes.insert(DOMAIN_SUBSCRIPTIONS.into(), stale_hash.to_string());
+        client
+            .put_bytes(
+                &device_domain_path(peer_id, DOMAIN_SUBSCRIPTIONS),
+                gz,
+                "application/gzip",
+            )
+            .await
+            .unwrap();
+        let manifest = DeviceManifest {
+            protocol_version: PROTOCOL_VERSION,
+            device_id: peer_id.into(),
+            device_name: "Broken Peer".into(),
+            platform: "ios".into(),
+            updated_hlc: Hlc::new(2000, 0, peer_id),
+            domain_hashes: hashes,
+            ..Default::default()
+        };
+        client
+            .put_bytes(
+                &device_manifest_path(peer_id),
+                serde_json::to_vec(&manifest).unwrap(),
+                "application/json",
+            )
+            .await
+            .unwrap();
+    });
+
+    let err = state.rt.block_on(webdav_sync_now(&state, true)).unwrap_err();
+    assert!(err.to_string().contains("同步文件与设备清单不一致"), "got: {err}");
+
+    // Bad peer feed must NOT be applied, and peer_marks must NOT be advanced for bad peer
+    let feeds = state.rss_db.lock().list_personal_feeds().unwrap();
+    assert!(!feeds.iter().any(|f| f.url.contains("should-not-apply")));
+    let marks_raw = state
+        .rss_db
+        .lock()
+        .get_kv("sync_v2_peer_marks")
+        .unwrap_or_else(|| "{}".into());
+    assert!(!marks_raw.contains(peer_id));
+
+    // Desktop MUST STILL have committed its own consistent manifest + feed_items
+    let dev_id = state.rss_db.lock().get_kv("sync_v2_device_id").unwrap();
+    let own_manifest: DeviceManifest = serde_json::from_slice(
+        &std::fs::read(cloud.path().join(device_manifest_path(&dev_id))).unwrap(),
+    )
+    .unwrap();
+    let items_gz = std::fs::read(cloud.path().join(device_domain_path(&dev_id, DOMAIN_FEED_ITEMS))).unwrap();
+    assert_eq!(
+        sha256_hex(&items_gz),
+        own_manifest.domain_hashes[DOMAIN_FEED_ITEMS]
+    );
+    let items: FeedItemsDomain = decode_json_gz(&items_gz, MAX_DECOMPRESSED_BYTES).unwrap();
+    assert!(items.items.contains_key("social:x:local1"));
+}

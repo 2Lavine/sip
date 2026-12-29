@@ -636,6 +636,8 @@ impl WebDavClient {
             .user_agent("Sip-WebDAV/1.0 (macOS)")
             .redirect(reqwest::redirect::Policy::none())
             .http1_only()
+            .no_gzip()
+            .no_brotli()
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(180))
             .timeout(Duration::from_secs(900))

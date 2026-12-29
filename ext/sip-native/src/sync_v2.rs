@@ -191,17 +191,116 @@ async fn ensure_v2_dirs(client: &SyncTransport, device_id: &str) -> Result<()> {
     Ok(())
 }
 
-async fn fetch_snapshot<T: DeserializeOwned>(
+async fn fetch_snapshot_or_skip<T: DeserializeOwned>(
     client: &SyncTransport,
     pid: &str,
     manifest: &DeviceManifest,
     domain: &str,
-) -> Result<T> {
-    let expected = manifest.domain_hashes.get(domain)
-        .ok_or_else(|| anyhow!("设备清单缺少同步文件摘要"))?;
+    peer_mismatch: &mut BTreeMap<String, String>,
+) -> Result<Option<T>> {
+    if peer_mismatch.contains_key(pid) {
+        return Ok(None);
+    }
+    let Some(expected) = manifest.domain_hashes.get(domain) else {
+        return Err(anyhow!("设备清单缺少同步文件摘要"));
+    };
     let path = device_domain_path(pid, domain);
     let bytes = client.get_bytes(&path).await?.map(|(data, _)| data);
-    decode_snapshot(bytes.as_deref(), expected)
+    let first_err = match decode_snapshot(bytes.as_deref(), expected) {
+        Ok(val) => return Ok(Some(val)),
+        Err(e) => e,
+    };
+    if !is_snapshot_mismatch_err(&first_err) {
+        return Err(first_err);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    if let Ok(Some((mbytes, _))) = client.get_bytes(&device_manifest_path(pid)).await {
+        if let Ok(refreshed) = serde_json::from_slice::<DeviceManifest>(&mbytes) {
+            if let Some(new_expected) = refreshed.domain_hashes.get(domain) {
+                if bytes
+                    .as_deref()
+                    .is_some_and(|b| sha256_hex(b) == *new_expected)
+                {
+                    if let Ok(val) = decode_snapshot(bytes.as_deref(), new_expected) {
+                        return Ok(Some(val));
+                    }
+                }
+                if new_expected != expected {
+                    if let Ok(retry_bytes) = client.get_bytes(&path).await {
+                        let rb = retry_bytes.map(|(data, _)| data);
+                        if let Ok(val) = decode_snapshot(rb.as_deref(), new_expected) {
+                            return Ok(Some(val));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let msg = first_err.to_string();
+    eprintln!("[sip-sync-v2] peer={pid} domain={domain} mismatch/missing: {msg}");
+    peer_mismatch.insert(pid.to_string(), msg);
+    Ok(None)
+}
+
+async fn fetch_book_notes_or_skip(
+    client: &SyncTransport,
+    pid: &str,
+    book_hash: &str,
+    expected: &str,
+    peer_mismatch: &mut BTreeMap<String, String>,
+) -> Result<Option<BookNotesDomain>> {
+    if peer_mismatch.contains_key(pid) {
+        return Ok(None);
+    }
+    let npath = device_book_notes_path(pid, book_hash);
+    let bytes = client.get_bytes(&npath).await?.map(|(data, _)| data);
+    let first_err = match decode_snapshot(bytes.as_deref(), expected) {
+        Ok(val) => return Ok(Some(val)),
+        Err(e) => e,
+    };
+    if !is_snapshot_mismatch_err(&first_err) {
+        return Err(first_err);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    if let Ok(Some((mbytes, _))) = client.get_bytes(&device_manifest_path(pid)).await {
+        if let Ok(refreshed) = serde_json::from_slice::<DeviceManifest>(&mbytes) {
+            if let Some(new_expected) = refreshed.book_note_hashes.get(book_hash) {
+                if bytes
+                    .as_deref()
+                    .is_some_and(|b| sha256_hex(b) == *new_expected)
+                {
+                    if let Ok(val) = decode_snapshot(bytes.as_deref(), new_expected) {
+                        return Ok(Some(val));
+                    }
+                }
+                if new_expected != expected {
+                    if let Ok(retry_bytes) = client.get_bytes(&npath).await {
+                        let rb = retry_bytes.map(|(data, _)| data);
+                        if let Ok(val) = decode_snapshot(rb.as_deref(), new_expected) {
+                            return Ok(Some(val));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let msg = first_err.to_string();
+    eprintln!("[sip-sync-v2] peer={pid} book_note={book_hash} mismatch/missing: {msg}");
+    peer_mismatch.insert(pid.to_string(), msg);
+    Ok(None)
+}
+
+fn is_snapshot_mismatch_err(err: &anyhow::Error) -> bool {
+    let s = err.to_string();
+    s.contains("同步文件与设备清单不一致") || s.contains("同步文件尚未到达")
+}
+
+pub(super) struct PendingUpload {
+    pub rel_path: String,
+    pub cache_key: String,
+    pub payload_marker: Option<(String, String)>,
+    pub gz: Vec<u8>,
+    pub hash: String,
 }
 
 async fn fetch_gz_domain<T: DeserializeOwned>(
@@ -217,33 +316,38 @@ async fn fetch_gz_domain<T: DeserializeOwned>(
     Ok(decode_json_gz::<T>(&bytes, MAX_DECOMPRESSED_BYTES).ok())
 }
 
-async fn put_gz_if_changed<T: Serialize>(
-    client: &SyncTransport,
+fn stage_gz_if_changed<T: Serialize>(
     rel_path: &str,
     payload: &T,
     cache_key: &str,
     own_hashes: &mut BTreeMap<String, String>,
     manifest_hashes: &mut BTreeMap<String, String>,
+    pending: &mut Vec<PendingUpload>,
 ) -> Result<bool> {
     // 设备时钟前进不算正文变化。避免两端反复上传同一份索引。
     let mut content = serde_json::to_value(payload)?;
-    if let Some(fields) = content.as_object_mut() { fields.remove("updatedHlc"); }
+    if let Some(fields) = content.as_object_mut() {
+        fields.remove("updatedHlc");
+    }
     let marker = format!("payload:{cache_key}");
     let signature = sha256_hex(&serde_json::to_vec(&content)?);
     if own_hashes.get(&marker) == Some(&signature) && own_hashes.contains_key(cache_key) {
         return Ok(false);
     }
-    own_hashes.insert(marker, signature);
     let gz = encode_json_gz(payload)?;
     let hash = sha256_hex(&gz);
     manifest_hashes.insert(cache_key.to_string(), hash.clone());
     if own_hashes.get(cache_key).map(String::as_str) == Some(hash.as_str()) {
+        own_hashes.insert(marker, signature);
         return Ok(false);
     }
-    client
-        .put_bytes(rel_path, gz, "application/gzip")
-        .await?;
-    own_hashes.insert(cache_key.to_string(), hash);
+    pending.push(PendingUpload {
+        rel_path: rel_path.to_string(),
+        cache_key: cache_key.to_string(),
+        payload_marker: Some((marker, signature)),
+        gz,
+        hash,
+    });
     Ok(true)
 }
 
@@ -323,6 +427,10 @@ pub async fn run_sync_v2(
     // Ensure v2 root layout exists before listing/writing.
     if !own_hashes.contains_key("__manifest_written__") {
         ensure_v2_dirs(client, &device_id).await?;
+        own_hashes.insert("__media_dir_v1__".to_string(), "1".to_string());
+    } else if !own_hashes.contains_key("__media_dir_v1__") {
+        client.ensure_dir(V2_MEDIA_DIR).await?;
+        own_hashes.insert("__media_dir_v1__".to_string(), "1".to_string());
     }
 
     // Discover remote devices under `_sip/v2/devices/`.
@@ -374,6 +482,8 @@ pub async fn run_sync_v2(
         book_note_hashes: BTreeMap::new(),
     };
     let mut any_pushed = false;
+    let mut pending: Vec<PendingUpload> = Vec::new();
+    let mut peer_mismatch: BTreeMap<String, String> = BTreeMap::new();
 
     // 1. Books Catalog + Covers + Streaming Binary Upload + Per-Book Notes
     if scopes.books {
@@ -386,6 +496,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             cfg.on_demand_download,
             ts,
             force_scan,
@@ -400,20 +512,23 @@ pub async fn run_sync_v2(
         let mut incoming = Vec::new();
         for (pid, manifest, _) in &peer_manifests {
             if domain_changed_on_peer(pid, manifest, DOMAIN, &peer_marks, force_scan) {
-                incoming.push(fetch_snapshot::<Records>(client, pid, manifest, DOMAIN).await?);
+                if let Some(rec) =
+                    fetch_snapshot_or_skip::<Records>(client, pid, manifest, DOMAIN, &mut peer_mismatch).await?
+                {
+                    incoming.push(rec);
+                }
             }
         }
         let snapshot = exchange(state.rss_db.lock().conn(), incoming)?;
         if !snapshot.is_empty() {
-            any_pushed |= put_gz_if_changed(
-                client,
+            any_pushed |= stage_gz_if_changed(
                 &device_domain_path(&device_id, DOMAIN),
                 &snapshot,
                 DOMAIN,
                 &mut own_hashes,
                 &mut own_manifest.domain_hashes,
-            )
-            .await?;
+                &mut pending,
+            )?;
         }
     }
 
@@ -429,6 +544,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             ts,
             force_scan,
             &mut report,
@@ -444,6 +561,7 @@ pub async fn run_sync_v2(
             &mut clock,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
         )
         .await?;
         any_pushed |= pushed_items;
@@ -461,6 +579,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             ts,
             force_scan,
             &mut report,
@@ -480,6 +600,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             ts,
             force_scan,
             &mut report,
@@ -499,6 +621,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             ts,
             force_scan,
             &mut report,
@@ -518,6 +642,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             ts,
             force_scan,
             &mut report,
@@ -537,6 +663,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             ts,
             force_scan,
             &mut report,
@@ -556,6 +684,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             ts,
             force_scan,
             &mut report,
@@ -575,6 +705,8 @@ pub async fn run_sync_v2(
             &peer_marks,
             &mut own_hashes,
             &mut own_manifest,
+            &mut pending,
+            &mut peer_mismatch,
             scopes.settings,
             scopes.ai_config,
             scopes.api_keys,
@@ -586,8 +718,25 @@ pub async fn run_sync_v2(
         any_pushed |= pushed;
     }
 
-    // Always write our manifest if any domain pushed OR manifest wasn't pushed yet.
-    let need_manifest = any_pushed || !own_hashes.contains_key("__manifest_written__");
+    // Commit phase: flush all domain `.json.gz` snapshots back-to-back right before `manifest.json`
+    // so slow blob transfers never create a mismatch window between domain files and manifest.
+    let need_manifest = any_pushed
+        || !pending.is_empty()
+        || !own_hashes.contains_key("__manifest_written__")
+        || own_hashes.contains_key("__manifest_dirty__");
+    if !pending.is_empty() {
+        own_hashes.insert("__manifest_dirty__".to_string(), "1".to_string());
+        save_own_hashes(state, &own_hashes);
+        for u in pending {
+            client
+                .put_bytes(&u.rel_path, u.gz, "application/gzip")
+                .await?;
+            own_hashes.insert(u.cache_key, u.hash);
+            if let Some((mk, mv)) = u.payload_marker {
+                own_hashes.insert(mk, mv);
+            }
+        }
+    }
     if need_manifest {
         own_manifest.updated_hlc = clock.tick(ts);
         let bytes = serde_json::to_vec(&own_manifest)?;
@@ -598,15 +747,19 @@ pub async fn run_sync_v2(
                 "application/json; charset=utf-8",
             )
             .await?;
+        own_hashes.remove("__manifest_dirty__");
         own_hashes.insert("__manifest_written__".to_string(), "1".to_string());
         report.pushed = true;
     }
 
-    // Advance peer marks after successful application.
+    // Advance peer marks ONLY for peers without snapshot mismatches.
     let mut saw_mobile = false;
     for (pid, manifest, etag) in peer_manifests {
         if matches!(manifest.platform.as_str(), "ios" | "android") {
             saw_mobile = true;
+        }
+        if peer_mismatch.contains_key(&pid) {
+            continue;
         }
         peer_marks.insert(
             pid,
@@ -624,6 +777,9 @@ pub async fn run_sync_v2(
     save_clock(state, &clock);
     save_peer_marks(state, &peer_marks);
     save_own_hashes(state, &own_hashes);
+    if let Some((_, msg)) = peer_mismatch.iter().next() {
+        return Err(anyhow!("{msg}"));
+    }
     Ok(report)
 }
 

@@ -219,6 +219,8 @@ pub(super) async fn sync_v2_subscriptions(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -230,7 +232,17 @@ pub(super) async fn sync_v2_subscriptions(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_SUBSCRIPTIONS, peer_marks, force_scan) {
             continue;
         }
-        let remote: SubscriptionsDomain = fetch_snapshot(client, pid, manifest, DOMAIN_SUBSCRIPTIONS).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<SubscriptionsDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_SUBSCRIPTIONS,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         merged = merge_subscriptions(&merged, &remote);
         got_remote = true;
     }
@@ -492,13 +504,12 @@ pub(super) async fn sync_v2_subscriptions(
         out_payload.media_show_names.clear();
         out_payload.media_show_groups.clear();
     }
-    put_gz_if_changed(
-        client,
+    stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_SUBSCRIPTIONS),
         &out_payload,
         DOMAIN_SUBSCRIPTIONS,
         own_hashes,
         &mut own_manifest.domain_hashes,
+        pending,
     )
-    .await
 }
