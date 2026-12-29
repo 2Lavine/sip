@@ -386,3 +386,36 @@ test("AI 改写朗读在 TextView 中真实渲染当前句背景高亮，并可�
   await app.press("id:read-stop");
   await app.waitUntil(() => !app.shows("id:read-mini-player"));
 });
+
+test("默认读中文时：翻译中点击朗读自动等译文开读，无译文时双语临时改读原文不改偏好", async () => {
+  using app = await open("./Bilingual.tsx", { locale: "zh-CN", platform: "macos" });
+  await app.waitFor("id:prefer-zh");
+  await app.press("id:prefer-zh");
+  await app.waitFor("text:偏好 zh");
+
+  // 翻译进行中点朗读：按钮进入等译文态，不弹出悬浮条；译文就绪后自动开读中文
+  await app.press("id:delayed");
+  await app.waitFor("text:请求 long/48,long/48,long/1,delayed/48 完毕");
+  await app.press("id:article-read-aloud");
+  await app.waitFor("text:等译文…");
+  expect(app.shows("id:read-mini-player")).toBe(false);
+
+  await app.press("id:finish");
+  await app.waitFor("id:read-mini-player");
+  await app.waitFor("text:待播 河流篇第 1 章");
+  await app.press("id:read-next");
+  await app.waitFor("text:待播 河流篇第 2 章");
+  await app.press("id:read-stop");
+  await app.waitUntil(() => !app.shows("id:read-mini-player"));
+
+  // 无译文（翻译失败）：双语下直接临时改读原文，且不覆盖全局「读中文」偏好
+  await app.press("id:no-zh");
+  await app.waitFor("id:bilingual-error-retry-btn");
+  await app.press("id:article-read-aloud");
+  await app.waitFor("id:read-mini-player");
+  await app.press("id:read-next");
+  await app.waitFor("text:待播 Calm software respects the reader.");
+  expect(app.shows("text:偏好 zh")).toBe(true);
+  await app.press("id:read-stop");
+  await app.waitUntil(() => !app.shows("id:read-mini-player"));
+});

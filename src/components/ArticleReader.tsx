@@ -958,6 +958,8 @@ export function ArticleReader(props: {
   });
 
   function stopTts() {
+    pendingZhRead.set(null);
+    tempOrigFallback.set(false);
     const owner = articleTtsOwner();
     if (owner) sipTts.stop(owner);
   }
@@ -1028,6 +1030,8 @@ export function ArticleReader(props: {
     }
     bilingualMap.set(art?.id ? (getPrefetchedBilingual(art.id) ?? {}) : {});
     bilingualError.set(null);
+    pendingZhRead.set(null);
+    tempOrigFallback.set(false);
     quotedZhMap.set({});
     expandedLinkUrl.set(null);
     expandedLinkHtml.set("");
@@ -1162,10 +1166,32 @@ export function ArticleReader(props: {
     speechSide(sipSettings().bilingualOrder === "zh-first") === "zh");
   let readingBlocks: number[] = [];
   const readingSide = signal<boolean | undefined>(undefined);
-  function swapReadSide(zh:boolean) {
-    if (zh === readSide()) return;
-    if (zh && !Object.keys(bilingualMap()).length) return notify(t("speech.wait"));
-    void saveSpeechOption({sipSpeechSide:zh ? "zh":"orig"}).catch(() => notify(t("speech.failed"),"error"));
+  const tempOrigFallback = signal(false);
+  const pendingZhRead = signal<{
+    articleId: string;
+    fromPosition?: number;
+    fromStart?: boolean;
+  } | null>(null);
+  const ttsWaitingZh = computed(
+    () => Boolean(pendingZhRead() && pendingZhRead()!.articleId === activeArticle()?.id)
+  );
+  function swapReadSide(zh: boolean) {
+    const currentSide = readingSide() ?? readSide();
+    if (zh === currentSide) return;
+    if (zh && !Object.keys(bilingualMap()).length) {
+      return notify(bilingualBusy() ? "翻译中，稍后再切" : "暂无译文");
+    }
+    if (zh === readSide() && tempOrigFallback()) {
+      tempOrigFallback.set(false);
+      const state = sipTts.state();
+      const block = state === "ended" ? -1 : readingBlocks[sipTts.index()];
+      if (block != null) {
+        startArticleReadAloud({ block, paused: state === "paused" || state === "ended", forceSide: true });
+      }
+      return;
+    }
+    tempOrigFallback.set(false);
+    void saveSpeechOption({ sipSpeechSide: zh ? "zh" : "orig" }).catch(() => notify(t("speech.failed"), "error"));
   }
   function buildArticleTtsActions(): TtsSessionActions {
     return {
@@ -1193,9 +1219,10 @@ export function ArticleReader(props: {
     };
   }
 
-  function startArticleReadAloud(opts: { block?:number; paused?:boolean; selectionText?: string; fromStart?: boolean; fromPosition?:number } = {}) {
+  function startArticleReadAloud(opts: { block?:number; paused?:boolean; selectionText?: string; fromStart?: boolean; fromPosition?:number; forceSide?: boolean } = {}) {
     const art = activeArticle();
     if (!art) return;
+    pendingZhRead.set(null);
     const ownerId = `article:${art.id}`;
     const prof = resolveActiveTtsProfile();
     let sentences: string[];
@@ -1211,14 +1238,37 @@ export function ArticleReader(props: {
       sentences = splitSpeechSentences(opts.selectionText.trim(), { maxLength, clauses });
       selectionOnly = true;
     } else if (articleVersion() === "translation" && !art.translationMd?.trim()) {
-      return notify(t("speech.wait"));
+      return notify("暂无译文，可切原文朗读");
     } else if (isForeignBody()) {
-      side = readSide();
+      side = opts.forceSide !== undefined ? opts.forceSide : readSide();
       const source = extractTranslatableBlocks(rawOriginalHtml(),rawBodyFormat()).blocks;
-      const {rows,missing} = articleSpeechBlocks(source,bilingualMap(),side,prof.engine);
+      let {rows,missing} = articleSpeechBlocks(source,bilingualMap(),side,prof.engine);
       if (!rows.length) {
-        if (opts.block != null) stopTts();
-        return notify(t("speech.wait"));
+        if (side && opts.block == null && opts.forceSide === undefined) {
+          if (bilingualBusy()) {
+            pendingZhRead.set({ articleId: art.id, fromPosition: opts.fromPosition, fromStart: opts.fromStart });
+            return;
+          }
+          if (bilingualMode() === "bilingual") {
+            const fallback = articleSpeechBlocks(source, bilingualMap(), false, prof.engine);
+            if (fallback.rows.length > 0) {
+              side = false;
+              rows = fallback.rows;
+              missing = 0;
+              tempOrigFallback.set(true);
+              notify("暂无译文，改读原文");
+            } else {
+              return notify("暂无译文");
+            }
+          } else {
+            return notify("暂无译文，可切原文朗读");
+          }
+        } else {
+          if (opts.block != null) stopTts();
+          return notify(bilingualBusy() ? "翻译中，稍后再切" : "暂无译文");
+        }
+      } else if (opts.forceSide !== false) {
+        tempOrigFallback.set(false);
       }
       if (missing) notify(t("speech.partial"));
       sentences = rows.map(row => row.text);
@@ -1319,11 +1369,16 @@ export function ArticleReader(props: {
     sipTts.attachCallbacks(owner, undefined, buildArticleTtsActions());
   });
 
+  let prevReadSide = readSide();
   effect(() => {
     const zh = readSide();
+    const sideChanged = zh !== prevReadSide;
+    prevReadSide = zh;
     if (!articleTtsMatchesView()) return;
+    if (tempOrigFallback() && !sideChanged) return;
     untracked(() => {
       if (readingSide() != null && isForeignBody() && zh !== readingSide()) {
+        tempOrigFallback.set(false);
         const state = sipTts.state();
         // 读完后索引已越过末句。换语言只准备首句，等用户播放。
         const block = state === "ended" ? -1 : readingBlocks[sipTts.index()];
@@ -1333,7 +1388,38 @@ export function ArticleReader(props: {
     });
   });
 
+  // 翻译进行中点朗读时自动等待；首批译文就绪自动开读中文，失败则双语下临时改读原文。
+  effect(() => {
+    const req = pendingZhRead();
+    const artId = activeArticle()?.id;
+    if (!req || req.articleId !== artId) return;
+    const mode = bilingualMode();
+    const busy = bilingualBusy();
+    const hasZh = Object.keys(bilingualMap()).length > 0;
+    if (mode === "orig" || hasZh) {
+      pendingZhRead.set(null);
+      untracked(() => startArticleReadAloud({ fromPosition: req.fromPosition, fromStart: req.fromStart }));
+      return;
+    }
+    if (!busy) {
+      pendingZhRead.set(null);
+      if (mode === "bilingual") {
+        untracked(() => {
+          tempOrigFallback.set(true);
+          notify("暂无译文，改读原文");
+          startArticleReadAloud({ fromPosition: req.fromPosition, fromStart: req.fromStart, forceSide: false });
+        });
+      } else {
+        notify("暂无译文，可切原文朗读");
+      }
+    }
+  });
+
   function toggleReadAloud() {
+    if (ttsWaitingZh()) {
+      pendingZhRead.set(null);
+      return;
+    }
     if (articleTtsMatchesView()) {
       stopTts();
       return;
@@ -3179,20 +3265,20 @@ export function ArticleReader(props: {
               {/* Control 0: One-Click Article Read-Aloud (TTS with live waveform) */}
               <View
                 testID="article-read-aloud"
-                accessibilityLabel={ttsLoading() ? t("reader.synthesizing") : ttsPlaying() ? t("reader.stopReadAloud") : t("reader.readAloud")}
+                accessibilityLabel={ttsWaitingZh() ? "等译文…" : ttsLoading() ? t("reader.synthesizing") : ttsPlaying() ? t("reader.stopReadAloud") : t("reader.readAloud")}
                 onPress={() => void toggleReadAloud()}
                 role="button"
-                tooltip={<SipTooltip label={() => (ttsPlaying() ? t("reader.stopReadAloud") : t("reader.readAloudTooltip"))} shortcut="R" />}
+                tooltip={<SipTooltip label={() => (ttsWaitingZh() ? "取消等待译文" : ttsPlaying() ? t("reader.stopReadAloud") : t("reader.readAloudTooltip"))} shortcut="R" />}
                 activeStyle={sipPressStyle(false, 0.96)}
                 style={{ cursor: "pointer", height: SIP_LAYOUT.TOOLBAR_BTN_H, minWidth: narrow() ? 32 : 74, ...sipButtonTransition() }}
                 class={
-                  ttsPlaying() || ttsLoading()
+                  ttsPlaying() || ttsLoading() || ttsWaitingZh()
                     ? "flex-row items-center justify-center gap-1.5 rounded-md bg-sip-dot/10 border border-sip-dot/30 px-2.5"
                     : "flex-row items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 hover:bg-accent"
                 }
               >
                 <If
-                  when={ttsLoading()}
+                  when={ttsLoading() || ttsWaitingZh()}
                   else={
                     <If
                       when={ttsPlaying()}
@@ -3213,12 +3299,12 @@ export function ArticleReader(props: {
                 <If when={!narrow()}>
                   <Text
                     class={
-                      ttsPlaying() || ttsLoading()
+                      ttsPlaying() || ttsLoading() || ttsWaitingZh()
                         ? "text-[11.5px] font-medium text-sip-accent"
                         : "text-[11.5px] text-muted-foreground"
                     }
                   >
-                    {ttsLoading() ? t("reader.synthesizing") : ttsPlaying() ? t("reader.stopReadAloud") : t("reader.readAloud")}
+                    {ttsWaitingZh() ? "等译文…" : ttsLoading() ? t("reader.synthesizing") : ttsPlaying() ? t("reader.stopReadAloud") : t("reader.readAloud")}
                   </Text>
                 </If>
               </View>

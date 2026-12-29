@@ -28,6 +28,21 @@ function article(id: string, size: number): RssArticle {
 const long = article("long", 97);
 const short = article("short", 1);
 const delayed = article("delayed", 68);
+const noZh: RssArticle = {
+  id: "no-zh",
+  title: "Untranslated English fixture",
+  origin: "personal",
+  sourceId: "fixture",
+  sourceName: "试读",
+  contentHtml: "<p>Calm software respects the reader.</p>",
+  link: "https://example.org/no-zh",
+  summary: "",
+  publishedTs: 0,
+  isRead: true,
+  isBookmarked: false,
+  hasRewrite: false,
+  hasTranslation: false,
+};
 const partial: RssArticle = {
   id: "partial",
   title: "Partial translation fixture",
@@ -98,7 +113,7 @@ sipApi.translateBilingualParagraphs = async (batch) => {
   const id = activeArticle()?.id;
   requests.update((prev) => [...prev, id + "/" + batch.length]);
   if (id === "delayed") await new Promise<void>((resolve) => { finish = resolve; });
-  if (id === "partial") {
+  if (id === "partial" || id === "no-zh") {
     return { translations: batch.map(() => null), engine: "mock" };
   }
   const translations = batch.map((text) => {
@@ -123,6 +138,11 @@ mount(() => (
           <View testID="long" onPress={() => activeArticle.set(long)}><Text>长文</Text></View>
           <View testID="short" onPress={() => activeArticle.set(short)}><Text>短文</Text></View>
           <View testID="delayed" onPress={() => activeArticle.set(delayed)}><Text>慢响应</Text></View>
+          <View testID="no-zh" onPress={() => activeArticle.set(noZh)}><Text>无译文</Text></View>
+          <View testID="prefer-zh" onPress={() => {
+            const cur = unifiedSettings()!;
+            unifiedSettings.set({ ...cur, subcast: { ...cur.subcast, sipSpeechSide: "zh" } });
+          }}><Text>偏好中文</Text></View>
           <View testID="partial" onPress={() => activeArticle.set(partial)}><Text>部分</Text></View>
           <View testID="finish" onPress={() => finish?.()}><Text>完成</Text></View>
           <View testID="finish-reading" onPress={() => {
@@ -132,6 +152,7 @@ mount(() => (
           <Text>{"请求 " + requests().join(",") + " 完毕"}</Text>
         </View>
         <Text>{"朗读状态 " + sipTts.state()}</Text>
+        <Text>{"偏好 " + (unifiedSettings()?.subcast.sipSpeechSide ?? "")}</Text>
         <Text>{"待播 " + (sipTts.items()[sipTts.index()]?.text ?? "")}</Text>
       </If>
       <ArticleReader />
