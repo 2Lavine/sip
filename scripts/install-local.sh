@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# [INPUT]: sip_work.py 独占主干构建。SIP_M5_KIT 可指向 assets/m5 以启用五音色。release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码和可选的 --verify-symbol 参数。用 macos_sign.py 签名。
-# [OUTPUT]: --check-only 在签名验证后退出。核对两个目录中最新 runner，编译 CLI 启动器后签名。复验两个程序的摘要与麦克风权限，再启动已安装的 Sip。
+# [INPUT]: sip_work.py 独占主干构建。SIP_M5_KIT 可指向 assets/m5 以启用五音色。release-macos.sh 核对 NSH 版本并选择 Cargo 和 LLVM。check-build-cache.py 统一图标与宿主依赖。读取 nsh.json、Rust 源码、可选的 --verify-symbol 与 --force-native 参数。用 macos_sign.py 签名。
+# [OUTPUT]: --check-only 在签名验证后退出。原生指纹未变且无 --force-native / --verify-symbol 时复用已有 runner 仅重打 JS 包；否则全量清理重编。核对两个目录中最新 runner，编译 CLI 启动器后签名，复验摘要与麦克风权限并启动 Sip。
 # [POS]: 默认临时签名。SIP_LOCAL_SIGN_IDENTITY 可沿用已装应用的签名身份。公证与发布由 release.sh 负责。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 set -euo pipefail
@@ -16,11 +16,16 @@ if [[ "${1:-}" != -h && "${1:-}" != --help ]]; then
   python3 -B scripts/sip_work.py held
 fi
 CHECK_ONLY=0
+FORCE_NATIVE=0
 VERIFY_SYMBOLS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check-only)
       CHECK_ONLY=1
+      shift
+      ;;
+    --force-native)
+      FORCE_NATIVE=1
       shift
       ;;
     --verify-symbol)
@@ -32,7 +37,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     -h|--help)
-      echo "用法: ./scripts/install-local.sh [--check-only] [--verify-symbol <symbol>]..."
+      echo "用法: ./scripts/install-local.sh [--check-only] [--force-native] [--verify-symbol <symbol>]..."
       exit 0
       ;;
     *)
@@ -46,10 +51,48 @@ source "$ROOT_DIR/scripts/release-macos.sh"
 sip_use_macos_rust
 sip_check_nsh_version
 python3 -B scripts/check-build-cache.py seed
-echo "▶ 清理可能陈旧的本地 runner 缓存与旧产物..."
-rm -f target/runner/nsh-app-*-macos-app
-rm -f .nsh/rust-describe/.built/*macos-app*profile-runner*.json
-rm -rf .nsh/out/Sip.app
+NATIVE_FP="$(python3 -B - <<'PY'
+import hashlib, json, subprocess
+from pathlib import Path
+
+config = json.loads(Path("nsh.json").read_text(encoding="utf-8"))
+config.pop("build", None)
+tree = subprocess.check_output([
+    "git", "ls-tree", "-r", "HEAD", "--",
+    "ext/sip-native", "ext/subcast-core", "ext/sip-sync-core", "ext/sip-cli",
+    "nsh.lock", "rust-toolchain.toml", ".cargo",
+    "scripts/pack-hackerbooks.py", "scripts/sample-books.json",
+])
+digest = hashlib.sha256(tree)
+digest.update(json.dumps(config, sort_keys=True).encode())
+digest.update(subprocess.check_output(["rustc", "-vV"]))
+digest.update(subprocess.check_output(["nsh", "--version"]))
+hb = Path("ext/sip-native/assets/hackerbooks.bin")
+if hb.is_file():
+    digest.update(hashlib.sha256(hb.read_bytes()).digest())
+print(digest.hexdigest())
+PY
+)"
+NATIVE_FP_FILE="$ROOT_DIR/.nsh/.sip-local-native-fp"
+EXISTING_RUNNER=0
+shopt -s nullglob
+for _r in "$ROOT_DIR"/target/runner/nsh-app-*-macos-app "$ROOT_DIR"/.nsh/rust-describe/target/runner/nsh-app-*-macos-app; do
+  if [[ -f "$_r" ]]; then
+    EXISTING_RUNNER=1
+    break
+  fi
+done
+shopt -u nullglob
+
+if [[ "$FORCE_NATIVE" == 0 && ${#VERIFY_SYMBOLS[@]} -eq 0 && "$EXISTING_RUNNER" == 1 && -f "$NATIVE_FP_FILE" && "$(cat "$NATIVE_FP_FILE")" == "$NATIVE_FP" ]]; then
+  echo "▶ 原生代码指纹未变，复用现有 runner（可用 --force-native 强制重编）..."
+  rm -rf .nsh/out/Sip.app
+else
+  echo "▶ 清理可能陈旧的本地 runner 缓存与旧产物..."
+  rm -f target/runner/nsh-app-*-macos-app
+  rm -f .nsh/rust-describe/.built/*macos-app*profile-runner*.json
+  rm -rf .nsh/out/Sip.app
+fi
 
 echo "▶ 执行 Release 打包（nsh package --target macos）..."
 nsh package --target macos
@@ -89,6 +132,8 @@ if [[ "$RUNNER_SHA" != "$PACKAGED_SHA" ]]; then
   exit 1
 fi
 echo "✓ 打包二进制 SHA-256 与最新 runner 一致：$PACKAGED_SHA"
+mkdir -p "$(dirname "$NATIVE_FP_FILE")"
+printf '%s\n' "$NATIVE_FP" > "$NATIVE_FP_FILE"
 
 if [[ ${#VERIFY_SYMBOLS[@]} -gt 0 ]]; then
   echo "▶ 校验新增原生符号是否已编入产物..."

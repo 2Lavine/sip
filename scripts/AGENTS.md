@@ -5,8 +5,9 @@ test-neutts.py - 用合成归档核验运行库位置和离线包边界。
 neutts.py: 固定官方版本和摘要，生成授权包并为桌面提取原生库。
 sync-sip-sync-core.sh: 按显式路径复制协议源码。核对两仓清单与 Rust 文件。
 
-sip_work.py - 以进程锁限制两仓并发。隔离测试目录。打包与安装前检查 Git 主干。
-test-sip-work.py - 临时 Git 仓库和命令替身核对排队、选测和过期构建拦截。
+sip_work.py - 以进程锁限制两仓并发，按本机核数动态分配 Cargo/测试并发度（支持 SIP_BUILD_JOBS / SIP_CARGO_JOBS / SIP_TEST_JOBS 覆盖）。隔离测试目录。打包与安装前检查 Git 主干。
+test-sip-work.py - 临时 Git 仓库和命令替身核对排队、默认与覆盖并发度、选测和过期构建拦截。
+new-worktree.sh - 从最新 origin/main 创建独立 worktree，并用 APFS cp -cR 写时复制克隆 .nsh、target 与 hackerbooks.bin 避免冷编译。
 verify-gutenberg.py: 用官方 RDF 归档检查五百个书号、标题、语种、许可标记和 EPUB 元数据。
 pack-book-search.py: 校验 Unicode 17.0 Unihan.zip 并重建简繁拼音表。
 perf-baseline.sh: 用合成数据复核查询计划，按需写入基准报告。
@@ -20,7 +21,7 @@ sip_m5.mm: 模型内部按发音文本切段。独立进程核对权重，从标
 M5Install.inc: 固定 0718f4d8 文件清单。安装时断点续传、自动换源并逐文件核对。
 M5Model.inc: 按语种选择标记。截断后只重试一次。与移动版共用分词、音色提示和三张推理图。
 M5-NOTICE.txt: ONNX Runtime 与 M5 模型许可，随本机五音色安装包放入 Resources。
-install-local.sh: 编译与安装独占队列。退出前复验主干。SIP_M5_KIT 指向 assets/m5 时编入五音色。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。本机安装先清理旧缓存。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
+install-local.sh: 编译与安装独占队列。退出前复验主干。原生代码指纹未变且无 `--force-native` / `--verify-symbol` 时复用已有 runner。SIP_M5_KIT 指向 assets/m5 时编入五音色。与发布共用 macOS 工具链。--check-only 在签名检查后停止。保留现用应用和扩展。构建前对齐 NSH 依赖。打包后核对两个目录中最新 runner 的摘要和 `--verify-symbol`。嵌入 CLI 启动器后调用 macos_sign.py。默认临时签名，可用 SIP_LOCAL_SIGN_IDENTITY 沿用原签名身份。安装前后复验签名、麦克风权限和程序摘要。刷新 `~/.local/bin/sip` 与启动服务。
 agent-startup-probe.rs: Windows CI 使用隔离程序记录助手是否被启动。只记动作类别和控制台状态。
 check-mcp.py: 从应用清单核对 MCP 初始化返回的版本。用隔离资料目录验证 480 次本机 MCP POST。覆盖长短连接、分段、分块、读写令牌和未鉴权请求。
 prepare-linux-appimage.sh: AppImage 封装前补入 NeuTTS 库与许可。 核对固定打包工具与运行时的公开摘要。为 NSH 提供工具包装器。

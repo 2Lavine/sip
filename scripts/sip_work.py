@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""[INPUT]: Git 工作树、origin/main、NSH、Cargo 和本机用户目录。
-[OUTPUT]: 隔离增量测试和回归。只从已核对的主干启动打包。
+"""[INPUT]: Git 工作树、origin/main、NSH、Cargo 和本机用户目录。可选环境变量 SIP_BUILD_JOBS / SIP_CARGO_JOBS / SIP_TEST_JOBS 覆盖默认并发度。
+[OUTPUT]: 隔离增量测试和回归，按本机核数动态分配并发度。只从已核对的主干启动打包。
 [POS]: Sip 两仓共享同一组文件锁。脚本保留在各仓，支持独立检出。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -84,6 +84,20 @@ def inherited():
     return None
 
 
+def build_cargo_jobs():
+    return os.environ.get("SIP_BUILD_JOBS") or str(min(12, max(6, (os.cpu_count() or 8) - 3)))
+
+
+def verify_cargo_jobs(full):
+    return os.environ.get("SIP_CARGO_JOBS") or (
+        str(min(10, max(6, (os.cpu_count() or 8) - 4))) if full else "6"
+    )
+
+
+def verify_test_jobs(full):
+    return os.environ.get("SIP_TEST_JOBS") or ("6" if full else "3")
+
+
 @contextmanager
 def build():
     fd = inherited()
@@ -94,7 +108,7 @@ def build():
     with reserve() as fd:
         sha = check_main()
         os.environ.update(SIP_WORK_FD=str(fd), SIP_WORK_SHA=sha,
-                          CARGO_BUILD_JOBS="6", PYTHONDONTWRITEBYTECODE="1")
+                          CARGO_BUILD_JOBS=build_cargo_jobs(), PYTHONDONTWRITEBYTECODE="1")
         print("构建主干", sha, flush=True)
         yield fd
         if git("rev-parse", "HEAD") != sha:
@@ -111,7 +125,7 @@ def verify(mode, args):
         agents = Path(tmp) / "agents"
         agents.mkdir()
         env = dict(os.environ, SIP_DATA_DIR=tmp+"/sip", SUBCAST_DATA_DIR=tmp+"/subcast",
-                   SUBCAST_TEST_AGENT_DIR=str(agents), CARGO_BUILD_JOBS="4",
+                   SUBCAST_TEST_AGENT_DIR=str(agents), CARGO_BUILD_JOBS=verify_cargo_jobs(full),
                    RUST_TEST_THREADS="1", PYTHONDONTWRITEBYTECODE="1")
 
         def run(*command):
@@ -128,7 +142,7 @@ def verify(mode, args):
             args = ["--only-failed"]
         elif mode == "quick" and not args:
             args = ["--changed=" + git("merge-base", "HEAD", "origin/main")]
-        run("nsh", "test", "--jobs", "4" if full else "2", *args)
+        run("nsh", "test", "--jobs", verify_test_jobs(full), *args)
 
 
 def main():

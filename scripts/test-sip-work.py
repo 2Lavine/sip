@@ -76,11 +76,18 @@ echo "$SIP_WORK_SHA"
         fake.write_text('#!/bin/sh\necho "$*|$SIP_DATA_DIR|$SUBCAST_DATA_DIR|$CARGO_BUILD_JOBS"\n')
         fake.chmod(0o700)
         out = self.run_mode("quick")
-        self.assertIn("test --jobs 2 --changed=" + self.sha, out)
-        self.assertIn("/subcast|4", out)
+        self.assertIn("test --jobs 3 --changed=" + self.sha, out)
+        self.assertIn("/subcast|6", out)
         self.assertIn("/sip|", out)
-        self.assertIn("test --jobs 2 --only-failed", self.run_mode("retry"))
-        self.assertIn("test --jobs 4", self.run_mode("full"))
+        self.assertIn("test --jobs 3 --only-failed", self.run_mode("retry"))
+        self.assertIn("test --jobs 6", self.run_mode("full"))
+        self.env["SIP_CARGO_JOBS"] = "8"
+        self.env["SIP_TEST_JOBS"] = "4"
+        override_out = self.run_mode("quick")
+        self.assertIn("test --jobs 4 --changed=" + self.sha, override_out)
+        self.assertIn("/subcast|8", override_out)
+        self.env.pop("SIP_CARGO_JOBS")
+        self.env.pop("SIP_TEST_JOBS")
         fake.write_text("#!/bin/sh\nexit 23\n")
         self.run_mode("quick", ok=False)
 
