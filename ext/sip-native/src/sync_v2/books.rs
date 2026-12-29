@@ -223,7 +223,7 @@ pub(super) async fn sync_v2_books(
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
     pending: &mut Vec<PendingUpload>,
-    peer_mismatch: &mut BTreeMap<String, String>,
+    peer_mismatch: &mut PeerSyncHealth,
     on_demand_download: bool,
     ts: u64,
     force_scan: bool,

@@ -21,7 +21,7 @@ pub(super) async fn sync_v2_transcripts(
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
     pending: &mut Vec<PendingUpload>,
-    peer_mismatch: &mut BTreeMap<String, String>,
+    peer_mismatch: &mut PeerSyncHealth,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -276,7 +276,7 @@ pub(super) async fn sync_v2_clips(
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
     pending: &mut Vec<PendingUpload>,
-    peer_mismatch: &mut BTreeMap<String, String>,
+    peer_mismatch: &mut PeerSyncHealth,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -448,7 +448,7 @@ pub(super) async fn sync_v2_clips(
 
 // ── 11. Desktop-Fetched Feed Items (for Mobile / iPad reading) ──────────────
 
-const MEDIA_MAX_DOWNLOADS_PER_SYNC: usize = 120;
+const MEDIA_MAX_DOWNLOADS_PER_SYNC: usize = 50;
 const MEDIA_MAX_RAW_BYTES: usize = 12 * 1024 * 1024;
 const MEDIA_TARGET_JPEG_BYTES: usize = 240 * 1024;
 const MEDIA_MAX_DIM: u32 = 1280;
@@ -724,6 +724,7 @@ async fn populate_media_blobs(
     }
 
     let mut uploaded_any = false;
+    let mut rate_limited = false;
     if !to_fetch.is_empty() {
         let sem = Arc::new(Semaphore::new(MEDIA_CONCURRENCY));
         let mut set = JoinSet::new();
@@ -743,10 +744,29 @@ async fn populate_media_blobs(
                     let bkey = media_blob_cache_key(&sha256);
                     let need_upload = !own_hashes.contains_key(&bkey);
                     let ok = if need_upload {
-                        client
-                            .put_bytes(&media_blob_path(&sha256), jpeg, "image/jpeg")
-                            .await
-                            .is_ok()
+                        if rate_limited {
+                            false
+                        } else {
+                            match client
+                                .put_bytes(&media_blob_path(&sha256), jpeg, "image/jpeg")
+                                .await
+                            {
+                                Ok(_) => true,
+                                Err(e) => {
+                                    let msg = e.to_string();
+                                    if msg.contains("429")
+                                        || msg.contains("过于频繁")
+                                        || msg.contains("503")
+                                    {
+                                        eprintln!(
+                                            "[sip-sync-v2] media blob upload rate-limited; stopping batch cleanly"
+                                        );
+                                        rate_limited = true;
+                                    }
+                                    false
+                                }
+                            }
+                        }
                     } else {
                         true
                     };

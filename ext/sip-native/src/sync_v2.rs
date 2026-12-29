@@ -191,27 +191,42 @@ async fn ensure_v2_dirs(client: &SyncTransport, device_id: &str) -> Result<()> {
     Ok(())
 }
 
+#[derive(Default)]
+pub(super) struct PeerSyncHealth {
+    pub unverified: HashSet<String>,
+    pub corrupt: BTreeMap<String, String>,
+}
+
+impl PeerSyncHealth {
+    pub fn should_skip_mark(&self, pid: &str) -> bool {
+        self.unverified.contains(pid) || self.corrupt.contains_key(pid)
+    }
+}
+
 async fn fetch_snapshot_or_skip<T: DeserializeOwned>(
     client: &SyncTransport,
     pid: &str,
     manifest: &DeviceManifest,
     domain: &str,
-    peer_mismatch: &mut BTreeMap<String, String>,
+    peer_health: &mut PeerSyncHealth,
 ) -> Result<Option<T>> {
-    if peer_mismatch.contains_key(pid) {
+    if peer_health.corrupt.contains_key(pid) {
         return Ok(None);
     }
     let Some(expected) = manifest.domain_hashes.get(domain) else {
         return Err(anyhow!("设备清单缺少同步文件摘要"));
     };
     let path = device_domain_path(pid, domain);
-    let bytes = client.get_bytes(&path).await?.map(|(data, _)| data);
+    let mut bytes = client.get_bytes(&path).await?.map(|(data, _)| data);
     let first_err = match decode_snapshot(bytes.as_deref(), expected) {
         Ok(val) => return Ok(Some(val)),
         Err(e) => e,
     };
     if !is_snapshot_mismatch_err(&first_err) {
-        return Err(first_err);
+        let msg = first_err.to_string();
+        eprintln!("[sip-sync-v2] peer={pid} domain={domain} corrupt: {msg}");
+        peer_health.corrupt.insert(pid.to_string(), msg);
+        return Ok(None);
     }
     tokio::time::sleep(std::time::Duration::from_millis(700)).await;
     if let Ok(Some((mbytes, _))) = client.get_bytes(&device_manifest_path(pid)).await {
@@ -231,15 +246,34 @@ async fn fetch_snapshot_or_skip<T: DeserializeOwned>(
                         if let Ok(val) = decode_snapshot(rb.as_deref(), new_expected) {
                             return Ok(Some(val));
                         }
+                        if rb.is_some() {
+                            bytes = rb;
+                        }
                     }
                 }
             }
         }
     }
-    let msg = first_err.to_string();
-    eprintln!("[sip-sync-v2] peer={pid} domain={domain} mismatch/missing: {msg}");
-    peer_mismatch.insert(pid.to_string(), msg);
-    Ok(None)
+    let Some(raw) = bytes else {
+        eprintln!("[sip-sync-v2] peer={pid} domain={domain} not ready (missing); deferring mark");
+        peer_health.unverified.insert(pid.to_string());
+        return Ok(None);
+    };
+    match decode_json_gz::<T>(&raw, MAX_DECOMPRESSED_BYTES) {
+        Ok(val) => {
+            eprintln!(
+                "[sip-sync-v2] peer={pid} domain={domain} hash unverified but gzip/JSON valid; merging CRDT and deferring mark"
+            );
+            peer_health.unverified.insert(pid.to_string());
+            Ok(Some(val))
+        }
+        Err(_) => {
+            let msg = "无法读取同步文件，请在原设备重新同步".to_string();
+            eprintln!("[sip-sync-v2] peer={pid} domain={domain} corrupt payload");
+            peer_health.corrupt.insert(pid.to_string(), msg);
+            Ok(None)
+        }
+    }
 }
 
 async fn fetch_book_notes_or_skip(
@@ -247,19 +281,22 @@ async fn fetch_book_notes_or_skip(
     pid: &str,
     book_hash: &str,
     expected: &str,
-    peer_mismatch: &mut BTreeMap<String, String>,
+    peer_health: &mut PeerSyncHealth,
 ) -> Result<Option<BookNotesDomain>> {
-    if peer_mismatch.contains_key(pid) {
+    if peer_health.corrupt.contains_key(pid) {
         return Ok(None);
     }
     let npath = device_book_notes_path(pid, book_hash);
-    let bytes = client.get_bytes(&npath).await?.map(|(data, _)| data);
+    let mut bytes = client.get_bytes(&npath).await?.map(|(data, _)| data);
     let first_err = match decode_snapshot(bytes.as_deref(), expected) {
         Ok(val) => return Ok(Some(val)),
         Err(e) => e,
     };
     if !is_snapshot_mismatch_err(&first_err) {
-        return Err(first_err);
+        let msg = first_err.to_string();
+        eprintln!("[sip-sync-v2] peer={pid} book_note={book_hash} corrupt: {msg}");
+        peer_health.corrupt.insert(pid.to_string(), msg);
+        return Ok(None);
     }
     tokio::time::sleep(std::time::Duration::from_millis(700)).await;
     if let Ok(Some((mbytes, _))) = client.get_bytes(&device_manifest_path(pid)).await {
@@ -279,15 +316,36 @@ async fn fetch_book_notes_or_skip(
                         if let Ok(val) = decode_snapshot(rb.as_deref(), new_expected) {
                             return Ok(Some(val));
                         }
+                        if rb.is_some() {
+                            bytes = rb;
+                        }
                     }
                 }
             }
         }
     }
-    let msg = first_err.to_string();
-    eprintln!("[sip-sync-v2] peer={pid} book_note={book_hash} mismatch/missing: {msg}");
-    peer_mismatch.insert(pid.to_string(), msg);
-    Ok(None)
+    let Some(raw) = bytes else {
+        eprintln!(
+            "[sip-sync-v2] peer={pid} book_note={book_hash} not ready (missing); deferring mark"
+        );
+        peer_health.unverified.insert(pid.to_string());
+        return Ok(None);
+    };
+    match decode_json_gz::<BookNotesDomain>(&raw, MAX_DECOMPRESSED_BYTES) {
+        Ok(val) => {
+            eprintln!(
+                "[sip-sync-v2] peer={pid} book_note={book_hash} hash unverified but gzip/JSON valid; merging CRDT and deferring mark"
+            );
+            peer_health.unverified.insert(pid.to_string());
+            Ok(Some(val))
+        }
+        Err(_) => {
+            let msg = "无法读取同步文件，请在原设备重新同步".to_string();
+            eprintln!("[sip-sync-v2] peer={pid} book_note={book_hash} corrupt payload");
+            peer_health.corrupt.insert(pid.to_string(), msg);
+            Ok(None)
+        }
+    }
 }
 
 fn is_snapshot_mismatch_err(err: &anyhow::Error) -> bool {
@@ -483,7 +541,7 @@ pub async fn run_sync_v2(
     };
     let mut any_pushed = false;
     let mut pending: Vec<PendingUpload> = Vec::new();
-    let mut peer_mismatch: BTreeMap<String, String> = BTreeMap::new();
+    let mut peer_mismatch = PeerSyncHealth::default();
 
     // 1. Books Catalog + Covers + Streaming Binary Upload + Per-Book Notes
     if scopes.books {
@@ -752,13 +810,13 @@ pub async fn run_sync_v2(
         report.pushed = true;
     }
 
-    // Advance peer marks ONLY for peers without snapshot mismatches.
+    // Advance peer marks ONLY for peers whose manifests fully matched every fetched snapshot.
     let mut saw_mobile = false;
     for (pid, manifest, etag) in peer_manifests {
         if matches!(manifest.platform.as_str(), "ios" | "android") {
             saw_mobile = true;
         }
-        if peer_mismatch.contains_key(&pid) {
+        if peer_mismatch.should_skip_mark(&pid) {
             continue;
         }
         peer_marks.insert(
@@ -777,7 +835,7 @@ pub async fn run_sync_v2(
     save_clock(state, &clock);
     save_peer_marks(state, &peer_marks);
     save_own_hashes(state, &own_hashes);
-    if let Some((_, msg)) = peer_mismatch.iter().next() {
+    if let Some((_, msg)) = peer_mismatch.corrupt.iter().next() {
         return Err(anyhow!("{msg}"));
     }
     Ok(report)
