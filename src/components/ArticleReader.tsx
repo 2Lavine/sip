@@ -10,6 +10,7 @@ import { formatGlobalShortcutLabel, resolveReadingFocusShortcut } from "../utils
 import { desktopPlatform } from "../utils/desktopPlatform";
 import { createReadingPosition, ReadingProgress } from "./ReadingProgress";
 import { articleWheel, readingProgressMode } from "../store/readingProgress";
+import { reportArticleVisitProgress } from "../store/historyStore";
 import { ReadingReview } from "./ReadingReview";
 import { articlePlace } from "../store/articlePlace";
 import { ArticleHeading, ArticleEnd } from "./ArticleFlow";
@@ -413,6 +414,9 @@ export function ArticleReader(props: {
   });
   function savePosition(exact?:number){
     const a=activeArticle();
+    if (a && readerMounted && !articleLoading() && lastArticleScrollMaxY > 0) {
+      reportArticleVisitProgress(a.id, currentArticleScrollY / Math.max(1, lastArticleScrollMaxY));
+    }
     if(!a || !a.link || !readerMounted || articleLoading() || articleVersion()!=="original" || bilingualMode()!=="orig" || pendingPassage() || pendingArticleScrollRestore())return;
     const raw=plainReading();
     if(!raw || (!lastArticleScrollMaxY && exact===undefined))return;

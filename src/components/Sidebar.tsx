@@ -79,7 +79,8 @@ import {
   runningActivityCount,
 } from "../store/activity";
 import { SipSpinner } from "./SipArt";
-import { Ico } from "./Icons";
+import { History, Ico } from "./Icons";
+import { openHistoryHub } from "../store/historyStore";
 import type { BrowseDirection } from "../store/navigation";
 import { SidebarHeader } from "./SidebarHeader";
 import { t } from "../utils/i18n";
@@ -320,6 +321,14 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                 shortcut="Mod+K"
                 active={() => commandOpen()}
                 onPress={() => commandOpen.set(true)}
+              />
+              <RailIconBtn
+                testID="sidebar-collapsed-history-btn"
+                icon={History}
+                label={t("nav.visitHistory")}
+                shortcut="Mod+Y"
+                active={() => activeChannel().mode === "history"}
+                onPress={() => void openHistoryHub()}
               />
             </View>
           </View>

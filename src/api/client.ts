@@ -9,6 +9,8 @@ import type { VideoSource } from "../utils/videoSource";
 import { SipEngine } from "sip-native";
 import type {
   ActivityHistoryRecord,
+  VisitHistoryKind,
+  VisitHistoryListResponse,
   PdfFonts,
   AgentCatalogItem,
   AgentCliUpdateInfo,
@@ -271,6 +273,29 @@ export const sipApi = {
       "/activity/history",
       { limit }
     ),
+
+  listVisitHistory: (params?: {
+    kind?: "all" | VisitHistoryKind;
+    query?: string;
+    unfinishedOnly?: boolean;
+    limit?: number;
+    offset?: number;
+  }) =>
+    rpc<VisitHistoryListResponse>("/history/list", params ?? {}),
+
+  removeVisitHistory: (itemKey: string) =>
+    rpc<{ ok: boolean; removed: boolean }>("/history/remove", { itemKey }),
+
+  clearVisitHistory: (kind?: "all" | VisitHistoryKind) =>
+    rpc<{ ok: boolean; cleared: number }>("/history/clear", kind ? { kind } : {}),
+
+  recordVisitHistory: (params: {
+    kind: VisitHistoryKind;
+    itemId: string;
+    progress?: number;
+    completed?: boolean;
+  }) =>
+    rpc<{ ok: boolean }>("/history/record", params),
 
   upsertActivityHistory: (record: ActivityHistoryRecord) =>
     rpc<{ ok: boolean }>(

@@ -16,6 +16,7 @@ mod rss_scale_tests;
 #[cfg(any(target_os = "macos", feature = "cli"))]
 mod cli;
 mod activity_history;
+mod visit_history;
 mod app_icons;
 mod safari_extension;
 mod ai_card_state;

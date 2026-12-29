@@ -258,4 +258,5 @@ BookSourceReaderControls.tsx: 由 Labs 口令开关门控。阅读器顶栏锚�
 
 ReadingReview.tsx - 回看上文、划线、问题与关联文章。从原句朗读或整理摘录。
 ReadingShelf.tsx - 返回目录时使用会话快照。按可用时间筛选短文。从本机断点打开文章与书。
+ReadingHistoryPane.tsx - 三栏「最近浏览」视图（`mode === "history"`，侧栏 `Mod+Y` 进入）：按今天/昨天/近 7 天/更早分组，支持搜索、全部/文章/播客/视频/书筛选、未读完开关、进度条、单条移出与清空确认；保持列表顺序稳定在右侧打开原文或音视频。
 [PROTOCOL]: Update this header on change, then check AGENTS.md

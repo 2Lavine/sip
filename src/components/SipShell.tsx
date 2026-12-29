@@ -124,6 +124,10 @@ import { LearningAssistantView } from "./LearningAssistantView";
 import { watchXiaowai } from "../store/xiaowai";
 import { loadAssistantState, startAssistantHeartbeatLoop } from "../store/assistant";
 import { KnowledgeHub } from "./KnowledgeHub";
+import { openHistoryHub, selectedHistoryKey } from "../store/historyStore";
+import { ReadingHistoryPane } from "./ReadingHistoryPane";
+import { SipEmptyState } from "./SipEmptyState";
+import { t } from "../utils/i18n";
 import { MediaLightbox } from "./MediaLightbox";
 import { MediaWorkspace } from "./MediaWorkspace";
 import { OnboardingOverlay } from "./OnboardingOverlay";
@@ -549,12 +553,12 @@ export function SipShell(props: PosterOptions = {}) {
     isForYouReading();
   // 专注阅读仍可用 J/K 浏览同一列表。
   const isStreamNavigableView = () =>
-    !isStudioMode() && (!isEffectiveMediaView() || activeChannel().mode === "clips");
+    !isStudioMode() && activeChannel().mode !== "history" && (!isEffectiveMediaView() || activeChannel().mode === "clips");
   const focusChannel = signal<ReturnType<typeof activeChannel> | null>(null);
   let focusHidInspector = false;
-  const readingFocus = computed(() => focusChannel() === activeChannel() && isStreamNavigableView());
+  const readingFocus = computed(() => focusChannel() === activeChannel() && (isStreamNavigableView() || (activeChannel().mode === "history" && !isEffectiveMediaView())));
   const hideColumns = () => readingFocus() || mediaFocused();
-  const canFocus = () => isStreamNavigableView() && Boolean(activeArticle());
+  const canFocus = () => (isStreamNavigableView() || (activeChannel().mode === "history" && !isEffectiveMediaView())) && Boolean(activeArticle());
   const exitReadingFocus = () => {
     focusChannel.set(null);
     if (focusHidInspector) {
@@ -587,6 +591,7 @@ export function SipShell(props: PosterOptions = {}) {
   let settingsFinder: SettingsFinder | null = null;
   let shelfFinder: ShelfFinder | null = null;
   let discoverFinder: DiscoverFinder | null = null;
+  let historyFinder: { focus: () => void } | null = null;
   const drawerOpen = signal(false);
   const columns = computed(() => fitWorkspace({
     width: windowSize().width || 1380,
@@ -720,6 +725,7 @@ export function SipShell(props: PosterOptions = {}) {
     if (activeChannel().mode === "settings") settingsFinder?.focus();
     else if (activeChannel().mode === "discover") discoverFinder?.focus();
     else if (activeChannel().mode === "books") shelfFinder?.focus();
+    else if (activeChannel().mode === "history") historyFinder?.focus();
     else if (isStreamNavigableView() || searchOpen()) revealSearch();
     else if (!pane()) media("find");
   }, { when: "notEditing" });
@@ -773,6 +779,13 @@ export function SipShell(props: PosterOptions = {}) {
     }
     commandOpen.update((v) => !v);
   }, { when: "always" });
+  keymap.bind("mod+y", ({ keystroke }) => {
+    if (isRecordingShortcut()) {
+      feedRecordedKeystroke(keystroke);
+      return;
+    }
+    if (!overlayBlocked()) void openHistoryHub();
+  }, { when: "notEditing" });
   keymap.bind("mod+shift+a", ({ keystroke }) => {
     if (isRecordingShortcut()) {
       feedRecordedKeystroke(keystroke);
@@ -1187,7 +1200,15 @@ export function SipShell(props: PosterOptions = {}) {
         else={
           <View class="flex-1 min-w-0 flex-row overflow-hidden">
             <If when={!mediaFullscreen()}>
-              <StreamList width={columns().stream} sidebarInline={columns().inline} hidden={hideColumns()} />
+              <If when={activeChannel().mode === "history" && !hideColumns()}>
+                <ReadingHistoryPane
+                  width={columns().stream}
+                  registerFinder={(f) => { historyFinder = f; }}
+                />
+              </If>
+              <If when={activeChannel().mode !== "history"}>
+                <StreamList width={columns().stream} sidebarInline={columns().inline} hidden={hideColumns()} />
+              </If>
               <If when={!hideColumns()}>
                 <Splitter
                   testID="splitter-stream"
@@ -1201,16 +1222,25 @@ export function SipShell(props: PosterOptions = {}) {
                 />
               </If>
             </If>
-            <If
-              when={isEffectiveMediaView()}
-              else={<ArticleReader registerKeys={registerKeys}
+            <If when={activeChannel().mode === "history" && !selectedHistoryKey()}>
+              <View class="flex-1 min-w-0 h-full items-center justify-center bg-background">
+                <SipEmptyState
+                  kind="read"
+                  title={t("history.pickPromptTitle")}
+                  hint={t("history.pickPromptHint")}
+                />
+              </View>
+            </If>
+            <If when={!(activeChannel().mode === "history" && !selectedHistoryKey()) && isEffectiveMediaView()}>
+              <MediaWorkspace onToggleNavigation={toggleNavigation} sidebarInline={columns().inline} />
+            </If>
+            <If when={!(activeChannel().mode === "history" && !selectedHistoryKey()) && !isEffectiveMediaView()}>
+              <ArticleReader registerKeys={registerKeys}
                 onToggleNavigation={toggleNavigation}
                 sidebarInline={columns().inline && !readingFocus()}
                 focused={readingFocus()}
                 onToggleFocus={toggleFocus}
-              />}
-            >
-              <MediaWorkspace onToggleNavigation={toggleNavigation} sidebarInline={columns().inline} />
+              />
             </If>
           </View>
         }

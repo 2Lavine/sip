@@ -2584,9 +2584,49 @@ export type ClipsMixedItem =
   | { kind: "article"; key: string; sortTs: number; article: RssArticle }
   | { kind: "episode"; key: string; sortTs: number; episode: MediaEpisode };
 
+export type VisitHistoryKind = "article" | "podcast" | "video" | "book";
+
+export interface VisitHistoryCounts {
+  all: number;
+  article: number;
+  podcast: number;
+  video: number;
+  book: number;
+  unfinished: number;
+}
+
+export interface VisitHistoryItem {
+  itemKey: string;
+  kind: VisitHistoryKind;
+  itemId: string;
+  title: string;
+  sourceName: string;
+  sourceId: string;
+  coverUrl: string;
+  link: string;
+  origin: string;
+  visitedAt: number;
+  progress: number;
+  positionSec: number;
+  durationSec: number;
+  page: number;
+  totalPages: number;
+  chapter: string;
+  completed: boolean;
+  isBookmarked: boolean;
+}
+
+export interface VisitHistoryListResponse {
+  items: VisitHistoryItem[];
+  total: number;
+  hasMore: boolean;
+  counts: VisitHistoryCounts;
+}
+
 export type ChannelSelection =
   | { mode: "all"; label: string }
   | { mode: "clips"; label: string }
+  | { mode: "history"; label: string }
   | { mode: "discover"; tab?: string; label: string }
   | { mode: "walk"; label: string }
   | { mode: "recommend"; label: string }

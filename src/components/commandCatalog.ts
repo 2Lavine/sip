@@ -6,6 +6,7 @@
  */
 import { formatGlobalShortcutLabel } from "../utils/globalShortcuts";
 import { isNetBookSourcesEnabled, isQiaomuEbookEnabled } from "../utils/labs";
+import { openHistoryHub } from "../store/historyStore";
 import { Clipboard } from "nsh";
 import { sipApi } from "../api/client";
 import {
@@ -72,6 +73,7 @@ import {
   MessageCircle,
   Minimize2,
   Monitor,
+  History,
   Palette,
   PanelLeftClose,
   PanelRightOpen,
@@ -395,6 +397,15 @@ export function buildCommandCatalog(workspace: WorkspaceCommands): CommandAction
           },
         ]
       : []),
+    {
+      id: "nav-history",
+      label: t("nav.visitHistory"),
+      group: t("command.groupNav"),
+      keywords: "history recent 历史 最近浏览 浏览记录",
+      shortcut: formatGlobalShortcutLabel("mod+y"),
+      icon: History,
+      run: () => void openHistoryHub(),
+    },
     {
       id: "nav-bookmarks",
       label: t("command.savedItems"),

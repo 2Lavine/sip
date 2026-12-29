@@ -842,6 +842,7 @@ pub fn get_episode_detail(state: &SipState, episode_id: &str) -> Result<Value> {
             study["audioPath"] = json!(saved.path);
         }
     }
+    let _ = crate::visit_history::record_episode_visit(state, &episode.id);
     Ok(json!({
         "episode": episode,
         "show": show,
@@ -2734,7 +2735,10 @@ pub fn set_episode_progress(
     if completed {
         db::set_watched(&conn, &episode_id, Some("done"))?;
     }
-    query_episode_watch_summary(&conn, &episode_id)
+    let summary = query_episode_watch_summary(&conn, &episode_id)?;
+    drop(conn);
+    let _ = crate::visit_history::update_episode_progress(state, &episode_id, seconds, duration, completed);
+    Ok(summary)
 }
 
 pub fn set_episode_watched(
@@ -2745,7 +2749,10 @@ pub fn set_episode_watched(
     let episode_id = resolve_episode_id(state, episode_id)?;
     let conn = state.subcast.db.lock();
     db::set_watched(&conn, &episode_id, watched)?;
-    query_episode_watch_summary(&conn, &episode_id)
+    let summary = query_episode_watch_summary(&conn, &episode_id)?;
+    drop(conn);
+    let _ = crate::visit_history::update_episode_watched(state, &episode_id, watched);
+    Ok(summary)
 }
 
 pub fn mark_show_watched(state: &SipState, show_id: &str) -> Result<Value> {

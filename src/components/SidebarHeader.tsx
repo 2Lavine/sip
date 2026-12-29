@@ -9,7 +9,8 @@ import { activeChannel, commandOpen, previewSession, readerReturnStack, settings
 import { backTarget, forwardTarget, type BrowseDirection } from "../store/navigation";
 import { resolveFontFamily } from "../utils/fonts";
 import { resolvedUiLocale, t } from "../utils/i18n";
-import { ChevronLeft, ChevronRight, Ico, PanelLeftClose, Search } from "./Icons";
+import { openHistoryHub } from "../store/historyStore";
+import { ChevronLeft, ChevronRight, History, Ico, PanelLeftClose, Search } from "./Icons";
 import { SipIconButton } from "./SipChrome";
 import { isMacPlatform, SipTooltip } from "./SipTooltip";
 import { XiaowaiLogo } from "./XiaowaiLogo";
@@ -61,6 +62,11 @@ export function SidebarHeader(props: {
           <SipIconButton testID="sidebar-forward" icon={ChevronRight} iconSize={17}
             tooltip={() => next() ? t("nav.forwardTo", { label: next()! }) : t("nav.forward")}
             tooltipShortcut="Mod+]" disabled={() => !next()} onPress={() => props.navigate("forward")} />
+          <SipIconButton testID="sidebar-history" icon={History} iconSize={15.5}
+            active={() => activeChannel().mode === "history"}
+            tooltip={() => t("nav.visitHistory")}
+            tooltipShortcut="Mod+Y"
+            onPress={() => void openHistoryHub()} />
           <SipIconButton testID="sidebar-collapse-btn" icon={PanelLeftClose} iconSize={15}
             tooltip={() => t("common.collapseSidebar")} tooltipShortcut="[" onPress={props.collapse} />
         </View>

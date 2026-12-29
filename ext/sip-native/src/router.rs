@@ -25,6 +25,9 @@ fn apply_media_show_names(db: &RssDb, shows: &mut [subcast_core::model::Show]) {
 }
 
 pub fn dispatch(route: &str, body: &str) -> Result<String> {
+    if route.starts_with("/history/") {
+        return crate::visit_history::dispatch_json(route, body);
+    }
     let state = SipState::global()?;
     let payload: Value = if body.trim().is_empty() {
         json!({})
@@ -320,128 +323,8 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 json!({ "articles": articles, "hasMore": has_more })
             }
         }
-        "/rss/article" => {
-            let id = payload
-                .get("id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| anyhow!("缺少文章 id"))?;
-            let mark_read = payload.get("markRead").and_then(Value::as_bool).unwrap_or(true);
-            let mut cached = state.rss_read().get_article(id)?;
-            if cached.is_none() {
-                if let Some(preview_art) = state.get_preview_article(id) {
-                    let mut preview_art = if crate::x_client::needs_x_article_hydration(&preview_art) {
-                        match state
-                            .rt
-                            .block_on(crate::x_client::hydrate_x_article(&state, &preview_art, false))
-                        {
-                            Ok(h) => {
-                                state.cache_preview_article(h.clone());
-                                h
-                            }
-                            Err(_) => preview_art,
-                        }
-                    } else {
-                        preview_art
-                    };
-                    preview_art.is_bookmarked = state.rss_read().article_is_bookmarked(id)?;
-                    let chat = state.rss_read().get_article_chat(id);
-                    return Ok(serde_json::to_string(&json!({
-                        "article": preview_art,
-                        "chat": chat,
-                    }))?);
-                }
-            }
-            // 在等待网络前登记本次打开。慢响应不能覆盖用户随后点的“标为未读”。
-            let opened_directly = cached.is_none();
-            if mark_read {
-                if let Some(article) = cached.as_mut() {
-                    state.rss_db.lock().set_read(id, true)?;
-                    article.is_read = true;
-                }
-            }
-            let needs_remote = match &cached {
-                Some(a) if a.origin == "qiaomu" => {
-                    a.content_html.is_none() || (!a.has_rewrite && !a.has_translation)
-                }
-                None => {
-                    !id.starts_with("local:")
-                        && !id.starts_with("social:")
-                        && !id.starts_with("clip:")
-                        && !id.starts_with("preview:")
-                        && !id.starts_with("hn:")
-                }
-                _ => false,
-            };
-            let needs_xhs_hydration = match &cached {
-                Some(a) => {
-                    a.origin == "social"
-                        && a.content_html.is_none()
-                        && crate::xiaohongshu::is_xiaohongshu_note_url(&a.link)
-                        && crate::social::get_secret(&state, crate::social::KEY_XHS_COOKIE).is_some()
-                }
-                None => false,
-            };
-            let needs_weibo_hydration = cached
-                .as_ref()
-                .is_some_and(crate::weibo::needs_weibo_longtext_hydration);
-            let needs_x_article_hydration = cached
-                .as_ref()
-                .is_some_and(crate::x_client::needs_x_article_hydration);
-            let mut article = if needs_remote {
-                match state
-                    .rt
-                    .block_on(rss_api::fetch_qiaomu_article_detail(&state, id))
-                {
-                    Ok(a) => a,
-                    Err(e) => cached.ok_or(e)?,
-                }
-            } else if needs_xhs_hydration {
-                let existing = cached.unwrap();
-                match state
-                    .rt
-                    .block_on(crate::xiaohongshu::hydrate_xiaohongshu_article(&state, &existing))
-                {
-                    Ok(h) => h,
-                    Err(_) => existing,
-                }
-            } else if needs_weibo_hydration {
-                let existing = cached.unwrap();
-                match state
-                    .rt
-                    .block_on(crate::weibo::hydrate_weibo_article(&state, &existing, false))
-                {
-                    Ok((h, _)) => h,
-                    Err(_) => existing,
-                }
-            } else if needs_x_article_hydration {
-                let existing = cached.unwrap();
-                match state
-                    .rt
-                    .block_on(crate::x_client::hydrate_x_article(&state, &existing, true))
-                {
-                    Ok(h) => h,
-                    Err(_) => existing,
-                }
-            } else {
-                cached.ok_or_else(|| anyhow!("文章不存在：{id}"))?
-            };
-            if mark_read && opened_directly {
-                state.rss_db.lock().set_read(id, true)?;
-                article.is_read = true;
-            }
-            let chat = state.rss_read().get_article_chat(id);
-            json!({ "article": article, "chat": chat })
-        }
-        "/rss/read" => {
-            let id = payload
-                .get("id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| anyhow!("缺少 id"))?;
-            let read = payload.get("read").and_then(Value::as_bool).unwrap_or(true);
-            state.rss_db.lock().set_read(id, read)?;
-            let _ = obsidian_source::writeback_article_to_obsidian(&state, id);
-            json!({ "ok": true })
-        }
+        "/rss/article" => handle_rss_article(&state, &payload)?,
+        "/rss/read" => handle_rss_read(&state, &payload)?,
         "/rss/bookmark" => {
             let id = payload
                 .get("id")
@@ -2485,57 +2368,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 }
             })
         }
-        "/books/detail" => {
-            let id = payload
-                .get("id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| anyhow!("缺少 book id"))?;
-            let mut book = state
-                .book_db
-                .lock()
-                .get_book(id)?
-                .ok_or_else(|| anyhow!("书籍不存在：{id}"))?;
-            let is_legado = book.format == "legado";
-            if !is_legado
-                && (book.sync_status == "cloud_only"
-                    || (!book.remote_path.is_empty()
-                        && (book.file_path.trim().is_empty()
-                            || !std::path::Path::new(&book.file_path).is_file())))
-            {
-                book = state
-                    .rt
-                    .block_on(book_webdav::ensure_book_downloaded(&state, &book.id))?;
-            }
-            if is_legado {
-                book.serial_meta =
-                    crate::book_source::db::get_serial_meta(&state.book_db.lock(), &book.id);
-            }
-            let effective_id = book.id.clone();
-            let bookmarks = state.book_db.lock().list_bookmarks(&effective_id)?;
-            let chats = state.book_db.lock().list_chats(&effective_id)?;
-            let draft = state.book_db.lock().get_draft(&effective_id);
-            let prompts = state.book_db.lock().get_quick_prompts();
-            let appearance = state.book_db.lock().get_appearance();
-            let audio_state = book_read_along::get_book_audio_state(&state, &book.id)
-                .unwrap_or_else(|_| json!({ "attached": false, "cues": [] }));
-            let book_url = if is_legado {
-                state.book_server.legado_manifest_url(&book.id)
-            } else {
-                state.book_server.book_url(&book.id)
-            };
-            json!({
-                "book": book,
-                "bookUrl": book_url,
-                "engineUrl": state.book_server.engine_url(),
-                "coverUrl": state.book_server.cover_url(&book.id),
-                "audioState": audio_state,
-                "bookmarks": bookmarks,
-                "chats": chats,
-                "draft": draft,
-                "prompts": prompts,
-                "appearance": appearance,
-            })
-        }
+        "/books/detail" => handle_book_detail(&state, &payload)?,
         "/books/import-base64" => book_tools::import_book_base64(&state, &payload)?,
         "/books/import-path" => {
             let path = payload
@@ -2559,47 +2392,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .unwrap_or("");
             book_tools::save_book_cover_data_url(&state, id, data_url)?
         }
-        "/books/progress" => {
-            let id = payload
-                .get("id")
-                .and_then(Value::as_str)
-                .ok_or_else(|| anyhow!("缺少 book id"))?;
-            let cfi = payload.get("cfi").and_then(Value::as_str).unwrap_or("");
-            let fraction = payload.get("fraction").and_then(Value::as_f64).unwrap_or(0.0);
-            let page = payload.get("page").and_then(Value::as_i64).unwrap_or(1);
-            let total_pages = payload.get("totalPages").and_then(Value::as_i64).unwrap_or(0);
-            let chapter = payload.get("chapter").and_then(Value::as_str).unwrap_or("");
-            let add_seconds = payload.get("addSeconds").and_then(Value::as_i64).unwrap_or(0);
-            state.book_db.lock().update_book_progress(
-                id,
-                cfi,
-                fraction,
-                page,
-                total_pages,
-                chapter,
-                add_seconds,
-            )?;
-            {
-                let parsed_idx = cfi
-                    .split_once("/6/")
-                    .and_then(|(_, rest)| rest.split('!').next())
-                    .and_then(|n| n.parse::<i64>().ok())
-                    .and_then(|n| if n >= 2 && n % 2 == 0 { Some(n / 2 - 1) } else { None });
-                let db_g = state.book_db.lock();
-                if let Some(idx) = parsed_idx {
-                    let _ = db_g.conn().execute(
-                        "UPDATE legado_books SET current_chapter_idx = ?2, unread_new_chapters = 0 WHERE book_id = ?1",
-                        rusqlite::params![id, idx],
-                    );
-                } else {
-                    let _ = db_g.conn().execute(
-                        "UPDATE legado_books SET unread_new_chapters = 0 WHERE book_id = ?1",
-                        rusqlite::params![id],
-                    );
-                }
-            }
-            json!({ "ok": true })
-        }
+        "/books/progress" => handle_book_progress(&state, &payload)?,
         "/books/meta" => {
             let id = payload
                 .get("id")
@@ -4077,6 +3870,240 @@ fn truncate_chat_turns(state: &SipState, payload: &Value) -> Result<Value> {
         }
         _ => Err(anyhow!("不支持的聊天目标类型：{scope}")),
     }
+}
+
+#[inline(never)]
+fn handle_rss_article(state: &std::sync::Arc<SipState>, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("缺少文章 id"))?;
+    let mark_read = payload.get("markRead").and_then(Value::as_bool).unwrap_or(true);
+    let mut cached = state.rss_read().get_article(id)?;
+    if cached.is_none() {
+        if let Some(preview_art) = state.get_preview_article(id) {
+            let mut preview_art = if crate::x_client::needs_x_article_hydration(&preview_art) {
+                match state
+                    .rt
+                    .block_on(crate::x_client::hydrate_x_article(state, &preview_art, false))
+                {
+                    Ok(h) => {
+                        state.cache_preview_article(h.clone());
+                        h
+                    }
+                    Err(_) => preview_art,
+                }
+            } else {
+                preview_art
+            };
+            preview_art.is_bookmarked = state.rss_read().article_is_bookmarked(id)?;
+            let chat = state.rss_read().get_article_chat(id);
+            return Ok(json!({
+                "article": preview_art,
+                "chat": chat,
+            }));
+        }
+    }
+    let opened_directly = cached.is_none();
+    if mark_read {
+        if let Some(article) = cached.as_mut() {
+            state.rss_db.lock().set_read(id, true)?;
+            article.is_read = true;
+        }
+    }
+    let needs_remote = match &cached {
+        Some(a) if a.origin == "qiaomu" => {
+            a.content_html.is_none() || (!a.has_rewrite && !a.has_translation)
+        }
+        None => {
+            !id.starts_with("local:")
+                && !id.starts_with("social:")
+                && !id.starts_with("clip:")
+                && !id.starts_with("preview:")
+                && !id.starts_with("hn:")
+        }
+        _ => false,
+    };
+    let needs_xhs_hydration = match &cached {
+        Some(a) => {
+            a.origin == "social"
+                && a.content_html.is_none()
+                && crate::xiaohongshu::is_xiaohongshu_note_url(&a.link)
+                && crate::social::get_secret(state, crate::social::KEY_XHS_COOKIE).is_some()
+        }
+        None => false,
+    };
+    let needs_weibo_hydration = cached
+        .as_ref()
+        .is_some_and(crate::weibo::needs_weibo_longtext_hydration);
+    let needs_x_article_hydration = cached
+        .as_ref()
+        .is_some_and(crate::x_client::needs_x_article_hydration);
+    let mut article = if needs_remote {
+        match state
+            .rt
+            .block_on(rss_api::fetch_qiaomu_article_detail(state, id))
+        {
+            Ok(a) => a,
+            Err(e) => cached.ok_or(e)?,
+        }
+    } else if needs_xhs_hydration {
+        let existing = cached.unwrap();
+        match state
+            .rt
+            .block_on(crate::xiaohongshu::hydrate_xiaohongshu_article(state, &existing))
+        {
+            Ok(h) => h,
+            Err(_) => existing,
+        }
+    } else if needs_weibo_hydration {
+        let existing = cached.unwrap();
+        match state
+            .rt
+            .block_on(crate::weibo::hydrate_weibo_article(state, &existing, false))
+        {
+            Ok((h, _)) => h,
+            Err(_) => existing,
+        }
+    } else if needs_x_article_hydration {
+        let existing = cached.unwrap();
+        match state
+            .rt
+            .block_on(crate::x_client::hydrate_x_article(state, &existing, true))
+        {
+            Ok(h) => h,
+            Err(_) => existing,
+        }
+    } else {
+        cached.ok_or_else(|| anyhow!("文章不存在：{id}"))?
+    };
+    if mark_read && opened_directly {
+        state.rss_db.lock().set_read(id, true)?;
+        article.is_read = true;
+    }
+    if mark_read {
+        let _ = crate::visit_history::record_article_visit(state, &article, None, None);
+    }
+    let chat = state.rss_read().get_article_chat(id);
+    Ok(json!({ "article": article, "chat": chat }))
+}
+
+#[inline(never)]
+fn handle_rss_read(state: &std::sync::Arc<SipState>, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("缺少 id"))?;
+    let read = payload.get("read").and_then(Value::as_bool).unwrap_or(true);
+    state.rss_db.lock().set_read(id, read)?;
+    let _ = crate::visit_history::mark_article_completed(state, id, read);
+    let _ = obsidian_source::writeback_article_to_obsidian(state, id);
+    Ok(json!({ "ok": true }))
+}
+
+#[inline(never)]
+fn handle_book_detail(state: &std::sync::Arc<SipState>, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("缺少 book id"))?;
+    let mut book = state
+        .book_db
+        .lock()
+        .get_book(id)?
+        .ok_or_else(|| anyhow!("书籍不存在：{id}"))?;
+    let is_legado = book.format == "legado";
+    if !is_legado
+        && (book.sync_status == "cloud_only"
+            || (!book.remote_path.is_empty()
+                && (book.file_path.trim().is_empty()
+                    || !std::path::Path::new(&book.file_path).is_file())))
+    {
+        book = state
+            .rt
+            .block_on(book_webdav::ensure_book_downloaded(state, &book.id))?;
+    }
+    if is_legado {
+        book.serial_meta =
+            crate::book_source::db::get_serial_meta(&state.book_db.lock(), &book.id);
+    }
+    let effective_id = book.id.clone();
+    let bookmarks = state.book_db.lock().list_bookmarks(&effective_id)?;
+    let chats = state.book_db.lock().list_chats(&effective_id)?;
+    let draft = state.book_db.lock().get_draft(&effective_id);
+    let prompts = state.book_db.lock().get_quick_prompts();
+    let appearance = state.book_db.lock().get_appearance();
+    let audio_state = book_read_along::get_book_audio_state(state, &book.id)
+        .unwrap_or_else(|_| json!({ "attached": false, "cues": [] }));
+    let book_url = if is_legado {
+        state.book_server.legado_manifest_url(&book.id)
+    } else {
+        state.book_server.book_url(&book.id)
+    };
+    let _ = crate::visit_history::record_book_visit(state, &book);
+    Ok(json!({
+        "book": book,
+        "bookUrl": book_url,
+        "engineUrl": state.book_server.engine_url(),
+        "coverUrl": state.book_server.cover_url(&book.id),
+        "audioState": audio_state,
+        "bookmarks": bookmarks,
+        "chats": chats,
+        "draft": draft,
+        "prompts": prompts,
+        "appearance": appearance,
+    }))
+}
+
+#[inline(never)]
+fn handle_book_progress(state: &std::sync::Arc<SipState>, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| anyhow!("缺少 book id"))?;
+    let cfi = payload.get("cfi").and_then(Value::as_str).unwrap_or("");
+    let fraction = payload.get("fraction").and_then(Value::as_f64).unwrap_or(0.0);
+    let page = payload.get("page").and_then(Value::as_i64).unwrap_or(1);
+    let total_pages = payload.get("totalPages").and_then(Value::as_i64).unwrap_or(0);
+    let chapter = payload.get("chapter").and_then(Value::as_str).unwrap_or("");
+    let add_seconds = payload.get("addSeconds").and_then(Value::as_i64).unwrap_or(0);
+    state.book_db.lock().update_book_progress(
+        id,
+        cfi,
+        fraction,
+        page,
+        total_pages,
+        chapter,
+        add_seconds,
+    )?;
+    {
+        let parsed_idx = cfi
+            .split_once("/6/")
+            .and_then(|(_, rest)| rest.split('!').next())
+            .and_then(|n| n.parse::<i64>().ok())
+            .and_then(|n| if n >= 2 && n % 2 == 0 { Some(n / 2 - 1) } else { None });
+        let db_g = state.book_db.lock();
+        if let Some(idx) = parsed_idx {
+            let _ = db_g.conn().execute(
+                "UPDATE legado_books SET current_chapter_idx = ?2, unread_new_chapters = 0 WHERE book_id = ?1",
+                rusqlite::params![id, idx],
+            );
+        } else {
+            let _ = db_g.conn().execute(
+                "UPDATE legado_books SET unread_new_chapters = 0 WHERE book_id = ?1",
+                rusqlite::params![id],
+            );
+        }
+    }
+    let _ = crate::visit_history::update_book_progress(
+        state,
+        id,
+        fraction,
+        page,
+        total_pages,
+        chapter,
+    );
+    Ok(json!({ "ok": true }))
 }
 
 #[cfg(test)]

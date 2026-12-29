@@ -7,6 +7,7 @@
 import { highlights, refreshHighlights, refreshVocabulary, highlightsForSource } from "./knowledge";
 export { highlights, highlightsLoading, vocabBook, vocabLoading } from "./knowledge";
 import type { DiscoverResultMode } from "../components/DiscoverContentResults";
+import { historyDetailKind, loadVisitHistory, resetHistorySelection } from "./historyStore";
 import type { DiscoverSearchScope } from "../components/DiscoverScopeBar";
 import type { AiSelectableTurn } from "../utils/aiChatNotes";
 import {
@@ -1461,6 +1462,7 @@ export const isEffectiveMediaView = computed(() => {
   const ch = activeChannel();
   if (ch.mode === "media") return true;
   if (ch.mode === "clips") return clipsActiveDetailKind() === "episode";
+  if (ch.mode === "history") return historyDetailKind() === "episode";
   return isUnifiedStreamChannel(ch) && streamModality() === "media";
 });
 export const socialPlatformFilter = signal<string>("all");
@@ -3468,6 +3470,12 @@ export async function selectChannel(
     streamLoading.set(false);
     activeForYouReadingTarget.set(restore.briefing);
     await openArticle(restore.articleId, { keepReturnStack: true });
+    return;
+  }
+  if (next.mode === "history") {
+    streamLoading.set(false);
+    if (!restore) resetHistorySelection();
+    void loadVisitHistory(true);
     return;
   }
   if (next.mode === "highlights") {
