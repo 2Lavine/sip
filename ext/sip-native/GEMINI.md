@@ -265,7 +265,7 @@ src/download_font.rs: 根据行序绘制单语或双语预览。校验内置字�
 src/download_pairs.rs: 清理字幕换行标记。匹配同段双语标点。仅在逐词校验通过时使用词头时间。未翻译的段落保留原文。
 src/download_captions.rs: 预览与导出共用逐句校时。取当前句、邻句、长句、首尾和四分点。按下载行序输出可开关字幕或烧录字幕。
 src/media_save_tests.rs: 验证文件地址解码、原图复制与无损下载。Windows 用合成短片回读双语轨和烧录画面。验证播放时间选句、缺译统计和字幕回读。覆盖错误页拒收、进度、取消与同名文件保护。
-src/library_transfer.rs: 识别稍后读导出格式并导入书库。
+src/library_transfer.rs: 识别稍后读导出格式并导入书库。完整备份含全部正文与划线，可导回。
 src/briefing_audio_export.rs: 按栏目插入停顿。合并旁白并导出早报音频。
 
 src/page_points.rs - 按已合并的副本摘要确认阅读位置。书页按文档摘要合并。每台设备只发送自己的原句与位置。
