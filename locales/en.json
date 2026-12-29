@@ -168,9 +168,11 @@
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
   "release0511": {
-    "audio": "Sip plays audio first when podcasts such as Lex Fridman and All-In offer both audio and video.",
-    "preview": "Episode previews and subscriptions now show the listening action and headphone icon for audio playback.",
-    "retry": "If a podcast preview fails to load, retry it in Sip."
+    "assistant": "Learning Assistant adds guided Teach-Me-Deeply lessons, tool calling, and confirmation cards for destructive actions.",
+    "audio": "Article, ebook, and deep-read narration now use the global floating player for continuous playback, with unified desktop subtitles and highlight toggles.",
+    "backup": "Adds automatic local backup with one-click restore, plus click/wheel ebook page turns and smoother trackpad scrolling.",
+    "sync": "Hardens cross-device WebDAV sync, adds rich social post syncing and direct WeChat image links, and fixes podcast cover and show sync.",
+    "media": "Curated podcasts play audio first inside Sip with in-app preview retry and synced subscription list states."
   },
   "release0510": {
     "folder": "Find existing Sip folders on Nutstore and choose the one your other devices use.",
