@@ -1,10 +1,15 @@
 /**
  * [INPUT]: `AssistantToolCall` items emitted by built-in tools or external MCP servers.
- * [OUTPUT]: `humanizeToolLabel`, `cleanToolSummary`, `summarizeToolCallsHeader`.
- * [POS]: Pure presentation helpers keeping chat tool-call disclosures calm, human-readable, and JSON-free across all built-in and future external MCP tools.
+ * [OUTPUT]: `AnnotatedToolCall`, `annotateToolCalls`, `humanizeToolLabel`, `cleanToolSummary`, `summarizeToolCallsHeader`.
+ * [POS]: Pure presentation helpers keeping chat tool-call disclosures calm, human-readable, JSON-free, and self-recovery aware across all built-in and future external MCP tools.
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { AssistantToolCall } from "../types";
+
+export interface AnnotatedToolCall extends AssistantToolCall {
+  /** True when a later call to the same tool succeeded, indicating a harmless self-recovered retry. */
+  recovered: boolean;
+}
 
 const EXACT_MCP_ACTIONS: Record<string, string> = {
   list_models: "查询可用模型",
@@ -88,7 +93,10 @@ export function cleanToolSummary(summary?: string, ok = true): string {
   let s = summary.replace(/[\r\n]+/g, " ").trim();
   if (!s) return "";
   if (s.startsWith("{") || s.startsWith("[")) {
-    return ok ? "" : "调用返回异常";
+    return ok ? "" : "已跳过";
+  }
+  if (!ok && s === "调用返回异常") {
+    return "已跳过";
   }
   // Strip trailing embedded JSON payloads (e.g. `1/1 finished. #1047392 ... {"text":"1/...`)
   const jsonStart = s.search(/\s+(?:\{"|\[\{"|\{\s*"|\[\s*\{)/);
@@ -102,35 +110,54 @@ export function cleanToolSummary(summary?: string, ok = true): string {
   return s;
 }
 
+export function annotateToolCalls(calls: AssistantToolCall[]): AnnotatedToolCall[] {
+  return calls.map((call, idx) => {
+    if (call.ok) return { ...call, recovered: false };
+    const recovered = calls.slice(idx + 1).some((later) => later.tool === call.tool && later.ok);
+    return { ...call, recovered };
+  });
+}
+
 export function summarizeToolCallsHeader(calls: AssistantToolCall[]): {
   text: string;
   failedCount: number;
+  recoveredCount: number;
   total: number;
 } {
   const total = calls.length;
-  const failedCount = calls.filter((c) => !c.ok).length;
   if (total === 0) {
-    return { text: "", failedCount: 0, total: 0 };
+    return { text: "", failedCount: 0, recoveredCount: 0, total: 0 };
   }
-  if (failedCount > 0) {
+  const annotated = annotateToolCalls(calls);
+  const okCalls = annotated.filter((c) => c.ok);
+  const unrecoveredFailed = annotated.filter((c) => !c.ok && !c.recovered).length;
+  const recoveredCount = annotated.filter((c) => !c.ok && c.recovered).length;
+
+  if (unrecoveredFailed > 0) {
+    const text =
+      okCalls.length > 0
+        ? `已完成 ${okCalls.length} 项操作，${unrecoveredFailed} 项已跳过`
+        : `${unrecoveredFailed} 项操作未能完成`;
     return {
-      text: `已完成 ${total - failedCount}/${total} 项操作，${failedCount} 项未成功`,
-      failedCount,
+      text,
+      failedCount: unrecoveredFailed,
+      recoveredCount,
       total,
     };
   }
-  if (total === 1) {
-    const tc = calls[0]!;
+  if (okCalls.length === 1) {
+    const tc = okCalls[0]!;
     const isExternal = tc.tool.startsWith("mcp__") || tc.label.includes(" · ");
     const humanized = humanizeToolLabel(tc.tool, tc.label);
     return {
       text: isExternal ? `已通过 ${humanized}` : `已完成 ${humanized}`,
       failedCount: 0,
-      total: 1,
+      recoveredCount,
+      total,
     };
   }
   const sources: string[] = [];
-  for (const tc of calls) {
+  for (const tc of okCalls) {
     const { server } = splitServerAndAction(tc.tool, tc.label);
     const source = server || tc.label.trim();
     if (source && !sources.includes(source)) {
@@ -140,8 +167,9 @@ export function summarizeToolCallsHeader(calls: AssistantToolCall[]): {
   }
   const suffix = sources.length > 0 ? `（${sources.join("、")}）` : "";
   return {
-    text: `已完成 ${total} 项操作${suffix}`,
+    text: `已完成 ${okCalls.length} 项操作${suffix}`,
     failedCount: 0,
+    recoveredCount,
     total,
   };
 }

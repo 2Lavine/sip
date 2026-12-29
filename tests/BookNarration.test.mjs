@@ -31,6 +31,7 @@ function reader(location, navigate) {
   })
   controller.mode = 'foliate'
   controller.foliateView = view
+  controller.getActiveFoliateContents = () => view.renderer.getContents()
   controller.extractSectionSentencesWithCfi = (_, index) => [index]
   return async scope => {
     await controller.extractTtsItems(scope)

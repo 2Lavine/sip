@@ -37,6 +37,76 @@ pub(super) fn extract_tool_calls(raw: &str) -> Vec<(String, Value)> {
     out
 }
 
+pub(super) fn humanize_tool_error(raw: &str) -> String {
+    let trimmed = raw.replace(['\r', '\n'], " ");
+    let mut s = trimmed.trim().to_string();
+    if s.is_empty() {
+        return "已跳过".to_string();
+    }
+    if s.starts_with('{') || s.starts_with('[') {
+        if let Ok(val) = serde_json::from_str::<Value>(&s) {
+            let extracted = val
+                .get("error")
+                .or_else(|| val.get("message"))
+                .or_else(|| val.get("detail"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|m| !m.is_empty());
+            match extracted {
+                Some(m) => s = m.to_string(),
+                None => return "已跳过".to_string(),
+            }
+        } else {
+            return "已跳过".to_string();
+        }
+    }
+    if let Some(idx) = s.find("{\"").or_else(|| s.find("[{")) {
+        s = s[..idx].trim().to_string();
+    }
+    if s.is_empty() {
+        return "已跳过".to_string();
+    }
+    let lower = s.to_lowercase();
+    if lower.contains("missing query")
+        || lower.contains("invalid param")
+        || lower.contains("required")
+        || lower.contains("missing")
+        || lower.contains("query")
+        || s.contains("缺少")
+        || s.contains("参数")
+    {
+        return "参数不完整，已跳过".to_string();
+    }
+    if lower.contains("timeout")
+        || lower.contains("timed out")
+        || lower.contains("dns")
+        || lower.contains("connect")
+        || lower.contains("network")
+        || lower.contains("429")
+        || lower.contains("502")
+        || lower.contains("503")
+    {
+        return "网络暂时未连通".to_string();
+    }
+    if lower.contains("401")
+        || lower.contains("403")
+        || lower.contains("cookie")
+        || lower.contains("api key")
+        || s.contains("未登录")
+        || s.contains("未配置")
+    {
+        return "尚未配置或登录".to_string();
+    }
+    if lower.contains("404")
+        || lower.contains("not found")
+        || s.contains("不存在")
+        || s.contains("未找到")
+    {
+        return "未找到匹配记录".to_string();
+    }
+    truncate_chars(&s, 48)
+}
+
 pub(super) fn tool_display_label(tool: &str) -> String {
     match tool {
         "sip_get_settings" => "读取 Sip 设置".to_string(),
@@ -1298,7 +1368,7 @@ pub(super) fn execute_assistant_tool(
                 },
                 Err(e) => ToolExecOutcome {
                     ok: false,
-                    summary: format!("更新档案失败：{e}"),
+                    summary: humanize_tool_error(&e.to_string()),
                     output: json!({ "error": e.to_string() }),
                     settings_patch: None,
                     refresh_subscriptions: false,
@@ -1338,7 +1408,7 @@ pub(super) fn execute_assistant_tool(
             }
             Err(e) => ToolExecOutcome {
                 ok: false,
-                summary: truncate_chars(&e.to_string(), 80),
+                summary: humanize_tool_error(&e.to_string()),
                 output: json!({ "error": e.to_string() }),
                 settings_patch: None,
                 refresh_subscriptions: false,

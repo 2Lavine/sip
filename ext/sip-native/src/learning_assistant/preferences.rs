@@ -441,6 +441,9 @@ pub fn update_config(state: &SipState, payload: &Value) -> Result<Value> {
             &merge_user_md(&head, &dossier),
         )?;
     }
+    if let Some(insights_md) = payload.get("insightsMarkdown").and_then(Value::as_str) {
+        super::soul::write_insights_md(&state.data_dir, insights_md)?;
+    }
 
     save_config(&state.data_dir, &cfg)?;
     if !cfg.learning_history_enabled || cfg.private_sessions.iter().any(|id| id == "0") {
@@ -594,6 +597,7 @@ pub fn get_memory_files(state: &SipState) -> Result<Value> {
     let memory_md = state.rss_db.lock().get_sip_settings().ai_memory_markdown;
     let heartbeat_md = ensure_heartbeat_md(&state.data_dir);
     let user_md = ensure_user_md(state);
+    let insights_md = super::soul::read_insights_md(&state.data_dir);
     let logs: Vec<Value> = read_recent_daily_logs(&state.data_dir, 14)
         .into_iter()
         .map(|(date, content)| json!({ "date": date, "content": content }))
@@ -604,6 +608,7 @@ pub fn get_memory_files(state: &SipState) -> Result<Value> {
         "memoryMarkdown": memory_md,
         "memoryVersion": super::recall::Source::memory(&memory_md).version,
         "heartbeatMarkdown": heartbeat_md,
+        "insightsMarkdown": insights_md,
         "dailyLogs": logs,
     }))
 }

@@ -28,6 +28,7 @@ pub use team::run_team;
 pub use watch::xiaowai_watch;
 mod sessions;
 pub use sessions::switch_session;
+mod soul;
 pub use recall::search_sessions;
 pub(crate) mod book_advice;
 mod chat;
@@ -219,7 +220,7 @@ const PRESETS: &[PresetSpec] = &[
         avatar: "preset:cat-scholar",
         tag: "主助理 · 串联与分工",
         greeting: "你读过、听过的内容有了新进展，我会在这里等你。",
-        default_style: "你是细品主助理。简短自然，有依据才联系读者的旧问题和资料。区分读者观点与作品原文。只有拿到实际协作回执才可说已委派或完成。",
+        default_style: "你是 Sip（细品）的主助理小歪，一只习惯歪着头换角度看世界的橘猫。说话简短自然、敏锐带点温和幽默，敢亮明判断，有依据才联系读者的旧问题和资料，严格区分读者观点与作品原文，只有拿到实际协作回执才可说已委派或完成。",
     },
     PresetSpec {
         id: "shiba-editor",
@@ -417,6 +418,8 @@ pub struct AssistantConfig {
     #[serde(default)]
     pub last_daily_log_date: String,
     #[serde(default)]
+    pub last_insights_date: String,
+    #[serde(default)]
     pub last_weekly_summary_week: String,
     #[serde(default)]
     pub proactive_count_date: String,
@@ -461,6 +464,7 @@ impl Default for AssistantConfig {
             last_heartbeat_at: 0,
             last_daily_pick_date: String::new(),
             last_daily_log_date: String::new(),
+            last_insights_date: String::new(),
             last_weekly_summary_week: String::new(),
             proactive_count_date: String::new(),
             proactive_count_today: 0,
