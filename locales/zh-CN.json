@@ -408,6 +408,9 @@
     "story_blocks": "七块拼齐，夜色里的 S 亮了。"
   },
   "offlineVoice": {
+    "installed": "已下载的模型",
+    "manage": "管理",
+    "done": "完成",
     "remove": "删除",
     "confirmRemove": "删除本机的「%{label}」？以后可以重新下载。",
     "removeFailed": "删除失败，请稍后重试。",

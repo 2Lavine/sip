@@ -408,6 +408,9 @@
     "story_blocks": "Seven pieces light up the S at night."
   },
   "offlineVoice": {
+    "installed": "Downloaded models",
+    "manage": "Manage",
+    "done": "Done",
     "remove": "Delete",
     "confirmRemove": "Delete %{label} from this device? You can download it again.",
     "removeFailed": "Could not delete the model. Please try again.",

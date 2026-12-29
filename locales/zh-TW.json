@@ -408,6 +408,9 @@
     "story_blocks": "七塊拼齊，夜色裡的 S 亮了。"
   },
   "offlineVoice": {
+    "installed": "已下載的模型",
+    "manage": "管理",
+    "done": "完成",
     "remove": "刪除",
     "confirmRemove": "刪除此裝置上的「%{label}」？日後可以重新下載。",
     "removeFailed": "刪除失敗，請稍後再試。",

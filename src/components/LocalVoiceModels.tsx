@@ -1,5 +1,5 @@
 // [INPUT]: 统一设置给出本机模型。任务列表提供扩展和桌面共用的下载进度。
-// [OUTPUT]: 默认展示两个轻量模型、已安装项与当前选择。下载不切换音色。逐项确认删除本机副本。
+// [OUTPUT]: 默认展示两个轻量模型、已安装项与当前选择。下载不切换音色。在管理列表逐项确认删除本机副本。
 // [POS]: SettingsTtsSection 负责试听、导入和保存。这里管理本机模型。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { computed, signal, Text, View } from "nsh";
@@ -16,29 +16,40 @@ export function LocalVoiceModels(props: {
 }) {
   const expanded = signal(false);
   const busy = signal(false);
-  const pending = signal<{ id: string; label: string } | null>(null);
+  const managing = signal(false);
+  const pending = signal("");
   const models = computed(localModels);
   const neu = computed(() => !!unifiedSettings()?.ttsPresets?.some(p => p.id === "neutts"));
   const task = computed(() => activeTasks().find(task => task.id.startsWith("local-tts:") && !task.done));
+  const installed = computed(() => {
+    const list = models().filter(m => m.installed && task()?.id !== "local-tts:" + m.id);
+    if (unifiedSettings()?.neuttsInstalled) {
+      list.unshift({ id: "neutts", label: "NeuTTS Mini 1", bytes: 94_998_216, installed: true });
+    }
+    return list;
+  });
+  const showManager = computed(() => managing() && installed().length > 0);
   const visible = computed(() => models().filter(m =>
     expanded() || m.id === "pokka" || m.id === "mili" || m.installed || props.current() === m.id || task()?.id === "local-tts:" + m.id
   ));
   const canExpand = computed(() => models().some(m => !m.installed && m.id !== "pokka" && m.id !== "mili" && props.current() !== m.id));
+
   async function remove() {
     const target = pending();
     if (!target || busy()) return;
     busy.set(true);
     try {
-      const settings = await sipApi.deleteLocalVoice(target.id);
+      const settings = await sipApi.deleteLocalVoice(target);
       const current = unifiedSettings();
       if (current) unifiedSettings.set({
         ...current, localTts: settings.localTts, ttsPresets: settings.ttsPresets,
         neuttsInstalled: settings.neuttsInstalled,
       });
-      if (target.id !== "neutts" || !settings.ttsPresets.some(p => p.id === "neutts")) {
-        props.removed(target.id);
+      if (target !== "neutts" || !settings.ttsPresets.some(p => p.id === "neutts")) {
+        props.removed(target);
       }
-      pending.set(null);
+      pending.set("");
+      if (!installed().length) managing.set(false);
     } catch {
       notify(t("offlineVoice.removeFailed"), "error");
     } finally { busy.set(false); }
@@ -58,56 +69,61 @@ export function LocalVoiceModels(props: {
   return (
     <View class="gap-2 rounded-xl bg-sidebar p-3">
       <View class="flex-row items-center gap-2">
-        <Text class="flex-1 text-xs font-medium text-foreground">{t("offlineVoice.hint")}</Text>
-        <If when={canExpand()}>
+        <Text class="flex-1 text-xs font-medium text-foreground">{showManager() ? t("offlineVoice.installed") : t("offlineVoice.hint")}</Text>
+        <If when={installed().length > 0}>
+          <SipButton testID="tts-local-manage" variant="secondary" size="xs" disabled={busy}
+            label={() => managing() ? t("offlineVoice.done") : t("offlineVoice.manage")}
+            onPress={() => { pending.set(""); managing.set(!managing()); }} />
+        </If>
+        <If when={canExpand() && !showManager()}>
           <SipButton testID="tts-local-more" variant="secondary" size="xs"
             label={() => expanded() ? t("offlineVoice.less") : t("offlineVoice.more")}
             onPress={() => expanded.set(!expanded())} />
         </If>
       </View>
-      <View class="flex-row flex-wrap items-center gap-2">
-        <If when={neu()}>
-          <View class="flex-row items-center gap-1">
+      <If when={showManager()} else={
+        <View class="flex-row flex-wrap items-center gap-2">
+          <If when={neu()}>
             <SipButton testID="tts-engine-neutts" size="sm" variant={() => props.current() === "neutts" ? "primary" : "secondary"}
               label="NeuTTS Mini 1" onPress={() => props.select("neutts")} />
-            <If when={!!unifiedSettings()?.neuttsInstalled}>
-              <SipButton testID="tts-remove-neutts" size="xs" variant="ghost" disabled={busy}
-                label={t("offlineVoice.remove")} onPress={() => pending.set({ id: "neutts", label: "NeuTTS Mini 1" })} />
-            </If>
-          </View>
-        </If>
-        <Each of={visible()}>
-          {(item) => {
-            const running = () => task()?.id === "local-tts:" + item().id;
-            const label = () => {
-              const m = item();
-              if (m.installed) return m.label;
-              if (running()) return m.label + " · " + Math.floor((task()?.progress ?? 0) * 100) + "% · " + t("offlineVoice.cancel");
-              return t("offlineVoice.download") + " " + m.label + " · " + Math.ceil(m.bytes / 1e6) + " MB";
-            };
-            return (
-              <View class="flex-row items-center gap-1">
+          </If>
+          <Each of={visible()}>
+            {(item) => {
+              const running = () => task()?.id === "local-tts:" + item().id;
+              const label = () => {
+                const m = item();
+                if (m.installed) return m.label;
+                if (running()) return m.label + " · " + Math.floor((task()?.progress ?? 0) * 100) + "% · " + t("offlineVoice.cancel");
+                return t("offlineVoice.download") + " " + m.label + " · " + Math.ceil(m.bytes / 1e6) + " MB";
+              };
+              return (
                 <SipButton testID={`tts-local-${item().id}`} size="sm" label={label}
                   disabled={() => !item().installed && (busy() || (!!task() && !running()))}
                   variant={() => props.current() === item().id && item().installed ? "primary" : "secondary"}
                   onPress={() => item().installed ? props.select(item().id) : void download(item().id, running())} />
-                <If when={item().installed && !running()}>
-                  <SipButton testID={`tts-remove-${item().id}`} size="xs" variant="ghost" disabled={busy}
-                    label={t("offlineVoice.remove")} onPress={() => pending.set(item())} />
-                </If>
-              </View>
-            );
-          }}
-        </Each>
-      </View>
-      <If when={!!pending()}>
-        <View class="flex-row flex-wrap items-center gap-2">
-          <Text class="flex-1 text-xs text-foreground">{t("offlineVoice.confirmRemove", { label: pending()?.label ?? "" })}</Text>
-          <SipButton testID="tts-remove-cancel" size="xs" variant="secondary" disabled={busy}
-            label={t("offlineVoice.cancel")} onPress={() => pending.set(null)} />
-          <SipButton testID="tts-remove-confirm" size="xs" variant="danger" disabled={busy}
-            label={t("offlineVoice.remove")} onPress={() => void remove()} />
+              );
+            }}
+          </Each>
         </View>
+      }>
+        <Each of={installed()}>
+          {(item) => (
+            <View class="flex-row items-center gap-2">
+              <Text class="flex-1 text-xs text-foreground">{pending() === item().id
+                ? t("offlineVoice.confirmRemove", { label: item().label })
+                : item().label + " · " + Math.ceil(item().bytes / 1e6) + " MB"}</Text>
+              <If when={pending() === item().id} else={
+                <SipButton testID={`tts-remove-${item().id}`} size="xs" variant="secondary" disabled={busy}
+                  label={t("offlineVoice.remove")} onPress={() => pending.set(item().id)} />
+              }>
+                <SipButton testID="tts-remove-cancel" size="xs" variant="secondary" disabled={busy}
+                  label={t("offlineVoice.cancel")} onPress={() => pending.set("")} />
+                <SipButton testID="tts-remove-confirm" size="xs" variant="danger" disabled={busy}
+                  label={t("offlineVoice.remove")} onPress={() => void remove()} />
+              </If>
+            </View>
+          )}
+        </Each>
       </If>
     </View>
   );

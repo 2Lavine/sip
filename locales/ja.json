@@ -408,6 +408,9 @@
     "story_blocks": "7 ピースが揃い、夜の S が光りました。"
   },
   "offlineVoice": {
+    "installed": "ダウンロード済みのモデル",
+    "manage": "管理",
+    "done": "完了",
     "remove": "削除",
     "confirmRemove": "この端末から「%{label}」を削除しますか？あとで再ダウンロードできます。",
     "removeFailed": "削除できませんでした。後でもう一度お試しください。",
