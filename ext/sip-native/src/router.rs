@@ -774,6 +774,12 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         }
         "/mcp/clients/oauth/cancel" => mcp_client::cancel_oauth_payload(),
         "/mcp/clients/oauth/disconnect" => mcp_client::disconnect_oauth_payload(&state, &payload)?,
+        "/mcp/clients/call-tool" => {
+            state.rt.block_on(mcp_client::call_tool_proxy_payload(&state, &payload))?
+        }
+        "/mcp/clients/read-resource" => {
+            state.rt.block_on(mcp_client::read_resource_proxy_payload(&state, &payload))?
+        }
         "/diagnostics/run" => serde_json::to_value(crate::diagnostics::run_diagnostics(&state))?,
         "/diagnostics/rearview" => {
             let limit = payload
@@ -1521,7 +1527,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .unwrap_or("image");
-            if matches!(kind, "video" | "audio") {
+            if matches!(kind, "video" | "audio" | "file") {
                 crate::media_save::start_asset_download(&state, &payload)?
             } else {
                 state

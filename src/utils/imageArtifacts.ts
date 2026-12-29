@@ -143,6 +143,7 @@ export interface AiImageArtifactData {
   style?: ImageStylePresetId;
   provider?: string;
   model?: string;
+  sourceType?: "builtin" | "mcp";
   elapsedMs?: number;
 }
 
@@ -338,6 +339,7 @@ export function parseImageArtifactBlock(rawCode: string): AiImageArtifactData | 
       style,
       provider: typeof parsed.provider === "string" ? parsed.provider : undefined,
       model: typeof parsed.model === "string" ? parsed.model : undefined,
+      sourceType: parsed.sourceType === "mcp" ? "mcp" : parsed.sourceType === "builtin" ? "builtin" : undefined,
       elapsedMs: typeof parsed.elapsedMs === "number" ? parsed.elapsedMs : undefined,
     };
   } catch {

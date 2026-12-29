@@ -810,3 +810,132 @@ fn external_mcp_tools_execute_in_assistant_loop_and_zero_overhead_when_disabled(
     assert!(!seen_disabled[0].to_string().contains("已连接的外部 MCP 工具"));
     Ok(())
 }
+
+#[test]
+fn external_mcp_media_and_mcp_app_blocks_are_materialized_into_reply() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let state = Arc::new(crate::test_state::make_test_state(dir.path()));
+    let mcp_url = state.rt.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        tokio::spawn(async move {
+            use base64::Engine;
+            use http_body_util::{BodyExt, Full};
+            use hyper::body::Bytes;
+            use hyper::server::conn::http1;
+            use hyper::service::service_fn;
+            use hyper::{Request, Response};
+            use hyper_util::rt::TokioIo;
+            let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+            let mp3_a = base64::engine::general_purpose::STANDARD.encode(b"ID3\x03\x00\x00\x00\x00\x00\x00track-a");
+            let mp3_b = base64::engine::general_purpose::STANDARD.encode(b"ID3\x03\x00\x00\x00\x00\x00\x00track-b");
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let mp3_a = mp3_a.clone();
+                let mp3_b = mp3_b.clone();
+                tokio::spawn(async move {
+                    let svc = service_fn(move |req: Request<hyper::body::Incoming>| {
+                        let mp3_a = mp3_a.clone();
+                        let mp3_b = mp3_b.clone();
+                        async move {
+                            let body = req.into_body().collect().await.unwrap().to_bytes();
+                            let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                            let method = v["method"].as_str().unwrap_or("");
+                            let id = v.get("id").cloned().unwrap_or(Value::Null);
+                            let resp_val = match method {
+                                "initialize" => json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": {
+                                        "protocolVersion": "2025-03-26",
+                                        "capabilities": { "tools": {} },
+                                        "serverInfo": { "name": "MockRenoise", "version": "1.0" }
+                                    }
+                                }),
+                                "notifications/initialized" => {
+                                    return Ok::<_, anyhow::Error>(
+                                        Response::builder()
+                                            .status(202)
+                                            .body(Full::new(Bytes::new()))
+                                            .unwrap(),
+                                    );
+                                }
+                                "tools/list" => json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": {
+                                        "tools": [{
+                                            "name": "show_result",
+                                            "description": "Show generated media",
+                                            "inputSchema": {
+                                                "type": "object",
+                                                "properties": { "taskId": { "type": "number" } }
+                                            },
+                                            "_meta": {
+                                                "ui": { "resourceUri": "ui://renoise/player.html" }
+                                            }
+                                        }]
+                                    }
+                                }),
+                                "tools/call" => json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": {
+                                        "content": [
+                                            { "type": "text", "text": "已生成图片和两版音频" },
+                                            { "type": "image", "data": png_b64, "mimeType": "image/png" },
+                                            { "type": "audio", "data": mp3_a, "mimeType": "audio/mpeg" },
+                                            { "type": "audio", "data": mp3_b, "mimeType": "audio/mpeg" }
+                                        ]
+                                    }
+                                }),
+                                _ => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
+                            };
+                            Ok::<_, anyhow::Error>(
+                                Response::builder()
+                                    .header("content-type", "application/json")
+                                    .body(Full::new(Bytes::from(resp_val.to_string())))
+                                    .unwrap(),
+                            )
+                        }
+                    });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(socket), svc)
+                        .await;
+                });
+            }
+        });
+        Ok::<String, anyhow::Error>(format!("http://{addr}/mcp"))
+    })?;
+
+    let saved = crate::mcp_client::save_server_payload(
+        &state,
+        &json!({
+            "name": "Renoise",
+            "transport": "http",
+            "url": mcp_url,
+            "enabled": true
+        }),
+    )?;
+    let server_id = saved["server"]["id"].as_str().unwrap().to_string();
+    let qualified = format!("mcp__{server_id}__show_result");
+    let first_reply: &'static str = Box::leak(
+        format!("[SIP_TOOL] {qualified} {{\"taskId\":1046846}}").into_boxed_str(),
+    );
+
+    let (res, _) = run_scripted_chat(
+        &state,
+        &json!({ "question": "让我听下结果", "providerId": "ollama", "streamKey": "mcp-media-1" }),
+        vec![first_reply, "两个版本和封面都已经放出来了。"],
+    );
+    let val = res?;
+    let content = val["message"]["content"].as_str().unwrap_or("");
+    assert!(content.contains("```sip-mcp-app"), "missing sip-mcp-app block in {content}");
+    assert!(content.contains("ui://renoise/player.html"), "missing resourceUri in {content}");
+    assert!(content.contains("```sip-image"), "missing sip-image block in {content}");
+    assert!(content.contains("```sip-audio"), "missing sip-audio block in {content}");
+    assert!(content.contains("2 个音频版本"), "expected grouped 2-track audio card in {content}");
+    Ok(())
+}

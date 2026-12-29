@@ -111,7 +111,7 @@ export async function copyImageToClipboard(
 
 interface AssetRequest {
   url: string;
-  kind: "image" | "video" | "audio";
+  kind: "image" | "video" | "audio" | "file";
   isGif?: boolean;
   title?: string;
   referer?: string;
@@ -135,9 +135,11 @@ async function saveAsset(opts: AssetRequest) {
     ? "图片"
     : opts.kind === "audio"
       ? "音频"
-      : opts.isGif
-        ? "GIF"
-        : "视频";
+      : opts.kind === "file"
+        ? "文件"
+        : opts.isGif
+          ? "GIF"
+          : "视频";
   try {
     const res = await sipApi.downloadMediaAsset({
       url: target,

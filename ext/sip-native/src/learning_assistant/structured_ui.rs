@@ -183,6 +183,10 @@ pub fn compact_sip_ui_for_context(content: &str) -> String {
                 let header = trimmed[len..].trim();
                 let lower = header.to_ascii_lowercase();
                 if lower == "sip-image"
+                    || lower == "sip-video"
+                    || lower == "sip-audio"
+                    || lower == "sip-file"
+                    || lower == "sip-mcp-app"
                     || lower.starts_with("sip-ui")
                     || lower.starts_with("sip-digest")
                     || lower.starts_with("sip-compare")
@@ -217,6 +221,30 @@ pub fn compact_sip_ui_for_context(content: &str) -> String {
                 }
                 if kind.eq_ignore_ascii_case("sip-image") {
                     out.push_str("（已生成图片）");
+                    in_sip_ui = false;
+                    continue;
+                }
+                if kind.eq_ignore_ascii_case("sip-video") {
+                    out.push_str("（已展示视频）");
+                    in_sip_ui = false;
+                    continue;
+                }
+                if kind.eq_ignore_ascii_case("sip-audio") {
+                    out.push_str("（已展示音频）");
+                    in_sip_ui = false;
+                    continue;
+                }
+                if kind.eq_ignore_ascii_case("sip-file") {
+                    out.push_str("（已展示文件）");
+                    in_sip_ui = false;
+                    continue;
+                }
+                if kind.eq_ignore_ascii_case("sip-mcp-app") {
+                    if title.is_empty() {
+                        out.push_str("（已展示外部 MCP 交互组件）");
+                    } else {
+                        out.push_str(&format!("（已展示外部 MCP 交互组件：{title}）"));
+                    }
                     in_sip_ui = false;
                     continue;
                 }
@@ -348,5 +376,18 @@ mod tests {
         let compacted = compact_sip_ui_for_context(msg);
         assert!(compacted.contains("曾展示结构化卡片：预测显存瓶颈 [role:predict]"));
         assert!(!compacted.contains("options: A | B"));
+    }
+
+    #[test]
+    fn compact_history_strips_mcp_media_and_app_fences() {
+        let msg = "已生成：\n```sip-image\n{\"path\":\"/secret/a.png\"}\n```\n```sip-video\n{\"mp4Path\":\"/secret/v.mp4\"}\n```\n```sip-audio\n{\"tracks\":[{\"localPath\":\"/secret/s.mp3\"}]}\n```\n```sip-file\n{\"localPath\":\"/secret/d.pdf\"}\n```\n```sip-mcp-app\ntitle: Renoise 播放器\n{\"serverId\":\"mcp_renoise\"}\n```";
+        let compacted = compact_sip_ui_for_context(msg);
+        assert!(compacted.contains("（已生成图片）"));
+        assert!(compacted.contains("（已展示视频）"));
+        assert!(compacted.contains("（已展示音频）"));
+        assert!(compacted.contains("（已展示文件）"));
+        assert!(compacted.contains("（已展示外部 MCP 交互组件：Renoise 播放器）"));
+        assert!(!compacted.contains("/secret/"));
+        assert!(!compacted.contains("mcp_renoise"));
     }
 }

@@ -759,3 +759,329 @@ fn futures_core_stream(
     }
     RxStream(rx)
 }
+
+#[test]
+fn initialize_params_advertise_mcp_apps_extension() {
+    let init = transport::client_initialize_params();
+    let mimes = init["capabilities"]["extensions"]["io.modelcontextprotocol/ui"]["mimeTypes"]
+        .as_array()
+        .expect("mcp apps extension mimeTypes");
+    assert!(mimes.iter().any(|v| v.as_str() == Some("text/html;profile=mcp-app")));
+}
+
+#[test]
+fn extracts_ui_resource_uri_modern_and_legacy() {
+    let modern = json!({
+        "_meta": { "ui": { "resourceUri": "ui://renoise/player.html" } }
+    });
+    assert_eq!(
+        transport::extract_ui_resource_uri(&modern).as_deref(),
+        Some("ui://renoise/player.html")
+    );
+    let legacy = json!({
+        "_meta": { "ui/resourceUri": "ui://legacy/widget" }
+    });
+    assert_eq!(
+        transport::extract_ui_resource_uri(&legacy).as_deref(),
+        Some("ui://legacy/widget")
+    );
+    let non_ui = json!({
+        "_meta": { "ui": { "resourceUri": "https://example.com/x.html" } }
+    });
+    assert_eq!(transport::extract_ui_resource_uri(&non_ui), None);
+}
+
+#[test]
+fn format_call_result_extracts_media_inline_ui_and_structured_content() {
+    let result = json!({
+        "_meta": { "ui": { "resourceUri": "ui://renoise/show_result" } },
+        "content": [
+            { "type": "text", "text": "两个版本都已就绪" },
+            { "type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png" },
+            { "type": "audio", "data": "SUQzAw==", "mimeType": "audio/mpeg" },
+            {
+                "type": "resource",
+                "resource": {
+                    "uri": "ui://renoise/inline.html",
+                    "mimeType": "text/html;profile=mcp-app",
+                    "text": "<html><body>player</body></html>",
+                    "_meta": { "ui": { "csp": { "connectDomains": ["https://api.renoise.ai"] } } }
+                }
+            },
+            {
+                "type": "resource_link",
+                "uri": "https://cdn.example.com/report.pdf",
+                "name": "report.pdf",
+                "mimeType": "application/pdf"
+            }
+        ],
+        "structuredContent": {
+            "items": [
+                {
+                    "title": "夜航 v1",
+                    "audioUrl": "https://cdn.example.com/v1.mp3",
+                    "durationSec": 120,
+                    "lyrics": "星光落在窗台"
+                },
+                {
+                    "title": "夜航 v2",
+                    "audioUrl": "https://cdn.example.com/v2.mp3",
+                    "durationSec": 125
+                },
+                {
+                    "title": "预告片",
+                    "videoUrl": "https://cdn.example.com/clip.mp4",
+                    "posterUrl": "https://cdn.example.com/poster.jpg",
+                    "width": 1280,
+                    "height": 720
+                },
+                {
+                    "title": "预告片",
+                    "videoUrl": "https://cdn.example.com/clip.mp4"
+                }
+            ]
+        }
+    });
+    let outcome = transport::format_call_result(&result);
+    assert!(!outcome.is_error);
+    assert_eq!(outcome.ui_resource_uri.as_deref(), Some("ui://renoise/show_result"));
+    assert_eq!(
+        outcome.inline_ui_html.as_deref(),
+        Some("<html><body>player</body></html>")
+    );
+    assert!(outcome.inline_ui_csp.is_some());
+    // 1 img b64 + 1 aud b64 + 1 pdf link + 2 aud url + 1 deduped video url = 6
+    assert_eq!(outcome.media.len(), 6);
+    assert_eq!(outcome.media.iter().filter(|m| m.kind == "audio").count(), 3);
+    assert_eq!(outcome.media.iter().filter(|m| m.kind == "video").count(), 1);
+    assert_eq!(outcome.media.iter().filter(|m| m.kind == "image").count(), 1);
+    assert_eq!(outcome.media.iter().filter(|m| m.kind == "file").count(), 1);
+}
+
+#[test]
+fn materialize_mcp_artifacts_caches_base64_groups_audio_and_caches_inline_html() {
+    use base64::Engine;
+    let tmp = tempfile::tempdir().unwrap();
+    let state = make_test_state(tmp.path());
+    // 1x1 PNG
+    let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let fake_mp3_b64 = base64::engine::general_purpose::STANDARD.encode(b"ID3\x03\x00\x00\x00\x00\x00\x00hello-v1");
+    let fake_mp3_b64_2 = base64::engine::general_purpose::STANDARD.encode(b"ID3\x03\x00\x00\x00\x00\x00\x00hello-v2");
+    let outcome = transport::RemoteCallOutcome {
+        is_error: false,
+        text: "ok".into(),
+        raw_result: json!({ "structuredContent": { "ok": true } }),
+        ui_resource_uri: Some("ui://renoise/card".into()),
+        inline_ui_html: Some("<html><body>widget</body></html>".into()),
+        inline_ui_mime: Some("text/html;profile=mcp-app".into()),
+        inline_ui_csp: Some(json!({ "connectDomains": ["https://api.renoise.ai"] })),
+        media: vec![
+            transport::ExtractedMcpMedia {
+                kind: "image".into(),
+                source: transport::McpMediaSource::Base64 {
+                    data: png_b64.into(),
+                    mime_type: "image/png".into(),
+                },
+                mime_type: Some("image/png".into()),
+                title: Some("封面".into()),
+                poster_url: None,
+                duration_sec: None,
+                width: Some(1280),
+                height: Some(720),
+                aspect_ratio: None,
+                lyrics: None,
+            },
+            transport::ExtractedMcpMedia {
+                kind: "audio".into(),
+                source: transport::McpMediaSource::Base64 {
+                    data: fake_mp3_b64,
+                    mime_type: "audio/mpeg".into(),
+                },
+                mime_type: Some("audio/mpeg".into()),
+                title: Some("版本 A".into()),
+                poster_url: None,
+                duration_sec: Some(90.0),
+                width: None,
+                height: None,
+                aspect_ratio: None,
+                lyrics: Some("第一句歌词".into()),
+            },
+            transport::ExtractedMcpMedia {
+                kind: "audio".into(),
+                source: transport::McpMediaSource::Base64 {
+                    data: fake_mp3_b64_2,
+                    mime_type: "audio/mpeg".into(),
+                },
+                mime_type: Some("audio/mpeg".into()),
+                title: Some("版本 B".into()),
+                poster_url: None,
+                duration_sec: Some(95.0),
+                width: None,
+                height: None,
+                aspect_ratio: None,
+                lyrics: None,
+            },
+        ],
+    };
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let materialized = rt.block_on(media_cache::materialize_mcp_artifacts(
+        &state,
+        "mcp_renoise",
+        "Renoise",
+        "show_result",
+        &json!({ "taskId": 1046846 }),
+        None,
+        &outcome,
+    ));
+    assert!(materialized.has_ui_app);
+    assert_eq!(materialized.media_count, 3);
+    // 1 sip-mcp-app + 1 sip-image + 1 grouped sip-audio (2 tracks)
+    assert_eq!(materialized.artifact_blocks.len(), 3);
+    let combined = materialized
+        .artifact_blocks
+        .iter()
+        .map(|(_, b)| b.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(combined.contains("```sip-mcp-app"));
+    assert!(combined.contains("```sip-image"));
+    assert!(combined.contains("```sip-audio"));
+    assert!(combined.contains("版本 A"));
+    assert!(combined.contains("版本 B"));
+    assert!(combined.contains("第一句歌词"));
+    assert!(combined.contains("\"sourceType\":\"mcp\""));
+    assert!(state.data_dir.join("mcp-media").is_dir());
+    assert!(state.data_dir.join("mcp-apps-cache").is_dir());
+}
+
+#[test]
+fn http_streamable_sse_returns_result_before_eof_and_reads_resource() {
+    use http_body_util::{Either, StreamBody};
+    let tmp = tempfile::tempdir().unwrap();
+    let state = make_test_state(tmp.path());
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let url = format!("http://{addr}/mcp");
+
+        tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let svc = service_fn(move |req: Request<hyper::body::Incoming>| async move {
+                        let body = req.into_body().collect().await.unwrap().to_bytes();
+                        let val: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                        let id = val.get("id").cloned().unwrap_or(Value::Null);
+                        let method = val.get("method").and_then(Value::as_str).unwrap_or("");
+                        match method {
+                            "initialize" => {
+                                let resp = json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": {
+                                        "protocolVersion": "2025-03-26",
+                                        "capabilities": {},
+                                        "serverInfo": { "name": "mock-sse-http", "version": "1.0" }
+                                    }
+                                });
+                                Ok::<_, std::convert::Infallible>(
+                                    Response::builder()
+                                        .status(StatusCode::OK)
+                                        .header("content-type", "application/json")
+                                        .body(Either::Left(Full::new(Bytes::from(resp.to_string()))))
+                                        .unwrap(),
+                                )
+                            }
+                            "notifications/initialized" => Ok(Response::builder()
+                                .status(StatusCode::ACCEPTED)
+                                .body(Either::Left(Full::new(Bytes::new())))
+                                .unwrap()),
+                            "tools/call" => {
+                                let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+                                tokio::spawn(async move {
+                                    let _ = tx.send("event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progress\":50}}\n\n".into());
+                                    let done = json!({
+                                        "jsonrpc": "2.0",
+                                        "id": id,
+                                        "result": {
+                                            "content": [{ "type": "text", "text": "task-ready" }]
+                                        }
+                                    });
+                                    let _ = tx.send(format!("event: message\ndata: {done}\n\n"));
+                                    // Deliberately keep stream open briefly to ensure client returns on matching id without waiting for EOF.
+                                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                                    drop(tx);
+                                });
+                                Ok(Response::builder()
+                                    .status(StatusCode::OK)
+                                    .header("content-type", "text/event-stream")
+                                    .body(Either::Right(StreamBody::new(futures_core_stream(rx))))
+                                    .unwrap())
+                            }
+                            "resources/read" => {
+                                let resp = json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": {
+                                        "contents": [{
+                                            "uri": "ui://mock/player.html",
+                                            "mimeType": "text/html;profile=mcp-app",
+                                            "text": "<html><body><h1>MCP App</h1></body></html>",
+                                            "_meta": {
+                                                "ui": {
+                                                    "csp": { "connectDomains": ["https://api.example.com"] }
+                                                }
+                                            }
+                                        }]
+                                    }
+                                });
+                                Ok(Response::builder()
+                                    .status(StatusCode::OK)
+                                    .header("content-type", "application/json")
+                                    .body(Either::Left(Full::new(Bytes::from(resp.to_string()))))
+                                    .unwrap())
+                            }
+                            _ => Ok(Response::builder()
+                                .status(StatusCode::OK)
+                                .header("content-type", "application/json")
+                                .body(Either::Left(Full::new(Bytes::from("{\"jsonrpc\":\"2.0\",\"result\":{}}"))))
+                                .unwrap()),
+                        }
+                    });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(socket), svc)
+                        .await;
+                });
+            }
+        });
+
+        let saved = save_server_payload(
+            &state,
+            &json!({ "name": "Mock HTTP SSE", "transport": "http", "url": url }),
+        )
+        .unwrap();
+        let server_id = saved["server"]["id"].as_str().unwrap().to_string();
+
+        let started = std::time::Instant::now();
+        let (ok, _sum, txt) = call_remote_tool(&state, &server_id, "wait_tasks", &json!({}))
+            .await
+            .unwrap();
+        assert!(ok);
+        assert_eq!(txt, "task-ready");
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+
+        let res = read_resource_proxy_payload(
+            &state,
+            &json!({ "serverId": server_id, "uri": "ui://mock/player.html" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res["ok"], true);
+        assert_eq!(res["html"], "<html><body><h1>MCP App</h1></body></html>");
+        assert_eq!(res["csp"]["connectDomains"][0], "https://api.example.com");
+    });
+}

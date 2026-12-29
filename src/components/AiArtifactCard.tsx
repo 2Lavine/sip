@@ -28,6 +28,9 @@ import { AiStreamCaret } from "./AiChatEmptyIntro";
 import { splitThinkingAndBody } from "./AiChatPrimitives";
 import { AiImageArtifactCard } from "./AiImageArtifactCard";
 import { AiVideoArtifactCard } from "./AiVideoArtifactCard";
+import { AiAudioArtifactCard } from "./AiAudioArtifactCard";
+import { AiFileArtifactCard } from "./AiFileArtifactCard";
+import { McpAppArtifactCard } from "./McpAppArtifactCard";
 import { ChatMarkdownTable } from "./ChatMarkdownTable";
 import { SipUiCard, type SipUiCardScope } from "./SipUiCard";
 import type { AiImageArtifactData } from "../utils/imageArtifacts";
@@ -130,6 +133,27 @@ export function AiArtifactCard(props: AiArtifactCardProps) {
         onImagePress={props.onImagePress}
         onOpenRedrawDialog={props.onOpenImageRedraw}
         onTurnIntoVideo={props.onImageToVideo}
+      />
+    );
+  }
+  if (props.artifact().kind === "audio" && props.artifact().audio) {
+    return <AiAudioArtifactCard audio={() => props.artifact().audio!} />;
+  }
+  if (props.artifact().kind === "file" && props.artifact().file) {
+    return <AiFileArtifactCard file={() => props.artifact().file!} />;
+  }
+  if (props.artifact().kind === "mcp-app" && props.artifact().mcpApp) {
+    const art = props.artifact();
+    return (
+      <McpAppArtifactCard
+        mcpApp={() => props.artifact().mcpApp!}
+        displayMode="inline"
+        onOpenFullscreen={() =>
+          openAiArtifactModal(art, props.onSeekSeconds, props.onDiscussItem)
+        }
+        onDiscussItem={
+          props.onDiscussItem ? (p) => props.onDiscussItem?.(p) : undefined
+        }
       />
     );
   }

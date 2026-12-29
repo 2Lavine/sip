@@ -374,15 +374,17 @@ export function closeImageLightbox() {
 export interface AiArtifactModalState {
   artifact: AiArtifact;
   onSeekSeconds?: (seconds: number) => void;
+  onDiscussItem?: (prompt: string) => void;
 }
 
 export const aiArtifactModal = signal<AiArtifactModalState | null>(null);
 
 export function openAiArtifactModal(
   artifact: AiArtifact,
-  onSeekSeconds?: (seconds: number) => void
+  onSeekSeconds?: (seconds: number) => void,
+  onDiscussItem?: (prompt: string) => void
 ) {
-  aiArtifactModal.set({ artifact, onSeekSeconds });
+  aiArtifactModal.set({ artifact, onSeekSeconds, onDiscussItem });
 }
 
 export function closeAiArtifactModal() {

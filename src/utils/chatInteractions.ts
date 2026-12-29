@@ -220,7 +220,7 @@ export function formatCleanCopyText(raw: string): string {
   let out = raw;
   out = out.replace(/<think>[\s\S]*?<\/think>/gi, "");
   out = out.replace(/<think>[\s\S]*$/gi, "");
-  out = out.replace(/```(?:sip-image|sip-video)[^\n]*\n[\s\S]*?```/gi, "");
+  out = out.replace(/```(?:sip-image|sip-video|sip-audio|sip-file|sip-mcp-app)[^\n]*\n[\s\S]*?```/gi, "");
   out = out.replace(/\n*\s*---\s*\n\*已手动停止生成\*\s*$/g, "");
   out = out.replace(/\n*\s*---\s*\n\*已停止\*\s*$/g, "");
   out = out.replace(/（已停止生成）/g, "");

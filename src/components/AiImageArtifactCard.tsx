@@ -18,6 +18,7 @@ import {
 } from "../utils/imageArtifacts";
 import { SIP_ACCENT } from "../utils/tokens";
 import {
+  Check,
   Download,
   Clapperboard,
   Copy,
@@ -48,7 +49,23 @@ function ratioToNumeric(ratio: ImageAspectRatio): number {
 export function AiImageArtifactCard(props: AiImageArtifactCardProps) {
   const boxWidth = signal(340);
   const aspect = signal(ratioToNumeric(props.image().aspectRatio));
+  const dlState = signal<"idle" | "loading" | "done">("idle");
   const src = () => props.image().fileUrl;
+  const isMcpImage = () => props.image().sourceType === "mcp";
+
+  async function handleDownload() {
+    if (dlState() === "loading") return;
+    dlState.set("loading");
+    try {
+      await downloadMediaAsset({ url: src(), kind: "image", title: props.image().title });
+      dlState.set("done");
+      setTimeout(() => {
+        if (dlState() === "done") dlState.set("idle");
+      }, 2000);
+    } catch {
+      dlState.set("idle");
+    }
+  }
 
   const imgHeight = () => {
     const w = Math.max(160, boxWidth());
@@ -139,10 +156,22 @@ export function AiImageArtifactCard(props: AiImageArtifactCardProps) {
             <Ico icon={Maximize2} size={14} class="text-muted-foreground" />
           </View>
           <View role="button" testID="image-card-download" accessibilityLabel={t("imageAction.download")}
-            tooltip={<SipTooltip label={t("imageAction.download")} />}
-            onPress={() => void downloadMediaAsset({ url: src(), kind: "image", title: props.image().title })}
-            class="w-7 h-7 items-center justify-center rounded-md hover:bg-accent active:opacity-75" style={{ cursor: "pointer" }}>
-            <Ico icon={Download} size={14} class="text-muted-foreground" />
+            tooltip={<SipTooltip label={dlState() === "loading" ? "下载中…" : dlState() === "done" ? "已保存" : t("imageAction.download")} />}
+            onPress={() => void handleDownload()}
+            class="w-7 h-7 items-center justify-center rounded-md hover:bg-accent active:opacity-75"
+            style={{ cursor: dlState() === "loading" ? "default" : "pointer" }}>
+            <If
+              when={dlState() === "loading"}
+              else={
+                <Ico
+                  icon={dlState() === "done" ? Check : Download}
+                  size={14}
+                  class={dlState() === "done" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}
+                />
+              }
+            >
+              <SipSpinner size={12} />
+            </If>
           </View>
           <View role="button" testID="image-card-copy" accessibilityLabel={t("imageAction.copy")}
             tooltip={<SipTooltip label={t("imageAction.copy")} />} onPress={() => void copyImageToClipboard(src())}
@@ -158,7 +187,7 @@ export function AiImageArtifactCard(props: AiImageArtifactCardProps) {
           </If>
         </View>
         <View class="flex-row flex-wrap items-center gap-1.5">
-          <If when={Boolean(props.onOpenRedrawDialog)}>
+          <If when={Boolean(props.onOpenRedrawDialog) && !isMcpImage()}>
             <View
               role="button"
               testID="image-card-redraw-btn"
@@ -172,7 +201,7 @@ export function AiImageArtifactCard(props: AiImageArtifactCardProps) {
             </View>
           </If>
 
-          <If when={Boolean(props.onTurnIntoVideo)}>
+          <If when={Boolean(props.onTurnIntoVideo) && !isMcpImage()}>
             <View
               role="button"
               style={{ cursor: "pointer" }}

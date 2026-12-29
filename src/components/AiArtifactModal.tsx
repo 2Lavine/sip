@@ -45,6 +45,7 @@ import {
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
 import { SipTooltip } from "./SipTooltip";
+import { McpAppArtifactCard } from "./McpAppArtifactCard";
 
 export function AiArtifactModal() {
   let webViewRef: WebViewRef | null = null;
@@ -213,6 +214,7 @@ export function AiArtifactModal() {
     if (k === "mermaid") return "Mermaid 图表";
     if (k === "infographic") return "矢量信息图";
     if (k === "svg") return "矢量图解";
+    if (k === "mcp-app") return artifact()?.mcpApp?.serverName || "外部 MCP 组件";
     return "交互图解";
   };
 
@@ -238,7 +240,7 @@ export function AiArtifactModal() {
       bodyClass="flex-1 min-h-0 flex-col"
       footerLeft={
         <View class="flex-row items-center gap-1.5">
-          <If when={artifact()?.kind !== "html"}>
+          <If when={artifact()?.kind !== "html" && artifact()?.kind !== "mcp-app"}>
             <View
               role="button"
               onPress={() => sendCmd({ type: "zoomOut" })}
@@ -303,9 +305,28 @@ export function AiArtifactModal() {
               </Text>
             </View>
           </If>
+          <If when={artifact()?.kind === "mcp-app"}>
+            <View class="flex-row items-center gap-1.5">
+              <Ico icon={Layers} size={13} class="text-muted-foreground" />
+              <Text class="text-[11.5px] text-muted-foreground">
+                {`外部 MCP 交互组件 · ${artifact()?.mcpApp?.serverName || ""}`}
+              </Text>
+            </View>
+          </If>
         </View>
       }
       footerRight={
+        <If
+          when={artifact()?.kind !== "mcp-app"}
+          else={
+            <SipButton
+              label="关闭"
+              size="sm"
+              variant="secondary"
+              onPress={closeAiArtifactModal}
+            />
+          }
+        >
         <View class="flex-row items-center gap-2">
           <SipButton
             label={
@@ -356,18 +377,30 @@ export function AiArtifactModal() {
             onPress={() => void exportHtmlFile(true)}
           />
         </View>
+        </If>
       }
     >
       <View class="flex-1 min-h-0 bg-background">
-        <If when={Boolean(canvasHtml())}>
-          <WebView
-            testID="ai-artifact-webview"
-            ref={(r) => {
-              webViewRef = r;
-            }}
-            html={canvasHtml()}
-            onMessage={(e) => void handleWebMessage(e.data)}
-            class="w-full h-full"
+        <If
+          when={artifact()?.kind === "mcp-app" && Boolean(artifact()?.mcpApp)}
+          else={
+            <If when={Boolean(canvasHtml())}>
+              <WebView
+                testID="ai-artifact-webview"
+                ref={(r) => {
+                  webViewRef = r;
+                }}
+                html={canvasHtml()}
+                onMessage={(e) => void handleWebMessage(e.data)}
+                class="w-full h-full"
+              />
+            </If>
+          }
+        >
+          <McpAppArtifactCard
+            mcpApp={() => artifact()!.mcpApp!}
+            displayMode="fullscreen"
+            onDiscussItem={state()?.onDiscussItem}
           />
         </If>
       </View>

@@ -7,6 +7,9 @@
 import type { SipThemePalette } from "./tokens";
 import { parseVideoArtifactBlock, type AiVideoArtifactData } from "./videoArtifacts";
 import { parseImageArtifactBlock, type AiImageArtifactData } from "./imageArtifacts";
+import { parseAudioArtifactBlock, type AiAudioArtifactData } from "./audioArtifacts";
+import { parseFileArtifactBlock, type AiFileArtifactData } from "./fileArtifacts";
+import { parseMcpAppArtifactBlock, type McpAppArtifactData } from "./mcpAppBridge";
 import {
   normalizeSipUiKind,
   parseSipUiBlock,
@@ -23,6 +26,9 @@ export type AiArtifactKind =
   | "html"
   | "video"
   | "image"
+  | "audio"
+  | "file"
+  | "mcp-app"
   | "sip-ui";
 
 export interface AiArtifactCanvasOptions {
@@ -51,6 +57,9 @@ export interface AiArtifact {
   };
   video?: AiVideoArtifactData;
   image?: AiImageArtifactData;
+  audio?: AiAudioArtifactData;
+  file?: AiFileArtifactData;
+  mcpApp?: McpAppArtifactData;
   mermaid?: {
     svg: string | null;
     diagramType?: string;
@@ -361,6 +370,39 @@ function buildArtifact(
       image: parsed ?? undefined,
     };
   }
+  if (kind === "audio") {
+    const parsed = parseAudioArtifactBlock(code);
+    return {
+      id: parsed?.id || `artifact-aud-${index}`,
+      kind: "audio",
+      title: parsed?.title || "生成音频",
+      code: code.trim(),
+      streaming,
+      audio: parsed ?? undefined,
+    };
+  }
+  if (kind === "file") {
+    const parsed = parseFileArtifactBlock(code);
+    return {
+      id: parsed?.id || `artifact-file-${index}`,
+      kind: "file",
+      title: parsed?.name || "附件文件",
+      code: code.trim(),
+      streaming,
+      file: parsed ?? undefined,
+    };
+  }
+  if (kind === "mcp-app") {
+    const parsed = parseMcpAppArtifactBlock(code);
+    return {
+      id: parsed?.id || `artifact-mcp-${index}`,
+      kind: "mcp-app",
+      title: parsed?.title || "外部 MCP 组件",
+      code: code.trim(),
+      streaming,
+      mcpApp: parsed ?? undefined,
+    };
+  }
   return {
     id: `artifact-${kind}-${index}`,
     kind,
@@ -448,7 +490,7 @@ export function splitAiArtifactSegments(
         trimmedTail === "~" ||
         trimmedTail === "~~" ||
         trimmedTail === "~~~" ||
-        /^(`{3,}|~{3,})(?:s|si|sip|sip-|sip-u|sip-ui|m|mi|min|mind|mer|merm|in|inf|sv|ar|art|ht|htm)/i.test(
+        /^(`{3,}|~{3,})(?:s|si|sip|sip-|sip-u|sip-ui|sip-a|sip-f|sip-i|sip-m|sip-v|m|mi|min|mind|mer|merm|in|inf|sv|ar|art|ht|htm)/i.test(
           trimmedTail
         )
       ) {
@@ -504,6 +546,15 @@ export function splitAiArtifactSegments(
       explicitArtifact = true;
     } else if (rawLang === "sip-image") {
       kind = "image";
+      explicitArtifact = true;
+    } else if (rawLang === "sip-audio") {
+      kind = "audio";
+      explicitArtifact = true;
+    } else if (rawLang === "sip-file") {
+      kind = "file";
+      explicitArtifact = true;
+    } else if (rawLang === "sip-mcp-app") {
+      kind = "mcp-app";
       explicitArtifact = true;
     } else if (rawLang === "mermaid") {
       kind = "mermaid";
@@ -573,7 +624,19 @@ export function splitAiArtifactSegments(
             ? !isStreaming || closed
               ? Boolean(parseImageArtifactBlock(code))
               : true
-            : kind === "mindmap" || kind === "mermaid" || kind === "infographic"
+            : kind === "audio"
+              ? !isStreaming || closed
+                ? Boolean(parseAudioArtifactBlock(code))
+                : true
+              : kind === "file"
+                ? !isStreaming || closed
+                  ? Boolean(parseFileArtifactBlock(code))
+                  : true
+                : kind === "mcp-app"
+                  ? !isStreaming || closed
+                    ? Boolean(parseMcpAppArtifactBlock(code))
+                    : true
+                  : kind === "mindmap" || kind === "mermaid" || kind === "infographic"
               ? true
               : kind === "svg"
                 ? isStreaming && !closed

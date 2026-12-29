@@ -793,7 +793,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         .filter(|s| !s.is_empty())
         .unwrap_or("assistant");
     let mut seen_tool_calls: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut generated_image_blocks: Vec<(String, String)> = Vec::new();
+    let mut generated_artifact_blocks: Vec<(String, String)> = Vec::new();
 
     for round in 0..MAX_TOOL_ROUNDS {
         request.require_active()?;
@@ -904,24 +904,30 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                 let call_res = tokio::select! {
                     biased;
                     _ = request.cancelled() => return Err(anyhow!("这次助理请求已取消")),
-                    res = crate::mcp_client::call_remote_tool(
+                    res = crate::mcp_client::call_remote_tool_rich(
                         state,
                         &resolved_tool.server_id,
+                        &resolved_tool.server_name,
                         &resolved_tool.raw_tool_name,
                         &tool_args,
+                        resolved_tool.ui_resource_uri.as_deref(),
                     ) => res,
                 };
                 request.require_active()?;
                 match call_res {
-                    Ok((ok, summary, formatted)) => {
+                    Ok(rich) => {
+                        if !rich.artifact_blocks.is_empty() {
+                            generated_artifact_blocks.extend(rich.artifact_blocks);
+                        }
                         executed_tools.push(AssistantToolCall {
                             tool: tool_name.clone(),
                             label: remote_label,
-                            ok,
-                            summary,
+                            ok: rich.ok,
+                            summary: rich.summary,
                         });
                         tool_results_text.push(format!(
-                            "【工具 {tool_name} 返回结果】\n{formatted}"
+                            "【工具 {tool_name} 返回结果】\n{}",
+                            rich.formatted
                         ));
                     }
                     Err(e) => {
@@ -1055,7 +1061,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                                 "```sip-image\n{}\n```",
                                 serde_json::to_string(&block_json).unwrap_or_default()
                             );
-                            generated_image_blocks.push((file_url.clone(), fenced));
+                            generated_artifact_blocks.push((file_url.clone(), fenced));
                         }
                         let summary = if model.is_empty() {
                             provider.clone()
@@ -1313,14 +1319,14 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
     let stripped_final = strip_tool_lines(&raw_final);
     let (mut clean_answer, mem_append, hb_append, user_append) =
         extract_memory_update(&stripped_final);
-    if !allow_actions && clean_answer.is_empty() && generated_image_blocks.is_empty() {
+    if !allow_actions && clean_answer.is_empty() && generated_artifact_blocks.is_empty() {
         return Err(anyhow!(if studying {
             "本次导读没有返回内容"
         } else {
             "本次助理没有返回正文"
         }));
     }
-    if clean_answer.is_empty() && !executed_tools.is_empty() && generated_image_blocks.is_empty() {
+    if clean_answer.is_empty() && !executed_tools.is_empty() && generated_artifact_blocks.is_empty() {
         if executed_tools.iter().all(|t| is_write_tool(&t.tool)) {
             let summaries: Vec<String> = executed_tools
                 .iter()
@@ -1340,9 +1346,9 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
     }
 
     clean_answer = normalize_assistant_markdown_links(&clean_answer);
-    if !generated_image_blocks.is_empty() {
-        for (file_url, block) in &generated_image_blocks {
-            if !clean_answer.contains(file_url) {
+    if !generated_artifact_blocks.is_empty() {
+        for (dedup_key, block) in &generated_artifact_blocks {
+            if !clean_answer.contains(dedup_key) {
                 if clean_answer.trim().is_empty() {
                     clean_answer = block.clone();
                 } else {

@@ -82,8 +82,13 @@ fn pairs(messages: &[AssistantMessage]) -> impl Iterator<Item = Turn> + '_ {
 }
 
 pub(in super::super) fn pair(ask: &AssistantMessage, reply: &AssistantMessage) -> Option<Turn> {
+    let trimmed_reply = reply.content.trim_start();
     if reply.memory_diff.is_some()
-        || reply.content.trim_start().starts_with("```sip-image")
+        || trimmed_reply.starts_with("```sip-image")
+        || trimmed_reply.starts_with("```sip-video")
+        || trimmed_reply.starts_with("```sip-audio")
+        || trimmed_reply.starts_with("```sip-file")
+        || trimmed_reply.starts_with("```sip-mcp-app")
         || ask.role != "user"
         || reply.role != "assistant"
         || ask.id.starts_with("u-study")

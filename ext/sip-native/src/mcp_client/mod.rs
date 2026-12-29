@@ -2,6 +2,7 @@
 //! [OUTPUT]: RPC handlers for `/mcp/clients/*`, plus `has_enabled_servers`, `prepare_assistant_mcp_context`, and `call_remote_tool` for Learning Assistant.
 //! [POS]: Unified remote MCP client hub (`http` Streamable HTTP + `sse` HTTP+SSE + OAuth 2.1), zero prompt overhead when unused.
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+pub mod media_cache;
 pub mod oauth;
 pub mod store;
 pub mod transport;
@@ -427,6 +428,7 @@ pub struct ResolvedRemoteTool {
     pub description: String,
     pub input_schema: Value,
     pub read_only_hint: bool,
+    pub ui_resource_uri: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -626,6 +628,7 @@ pub async fn prepare_assistant_mcp_context(state: &Arc<SipState>) -> ExternalMcp
                     description: desc,
                     input_schema: tool.input_schema,
                     read_only_hint: tool.read_only_hint,
+                    ui_resource_uri: tool.ui_resource_uri,
                 },
             );
         }
@@ -635,6 +638,79 @@ pub async fn prepare_assistant_mcp_context(state: &Arc<SipState>) -> ExternalMcp
         catalog.prompt_guide = prompt;
     }
     catalog
+}
+
+pub struct RichRemoteCallResult {
+    pub ok: bool,
+    pub summary: String,
+    pub formatted: String,
+    pub artifact_blocks: Vec<(String, String)>,
+    pub media_count: usize,
+    pub has_ui_app: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn call_remote_tool_rich(
+    state: &SipState,
+    server_id: &str,
+    server_name: &str,
+    raw_tool_name: &str,
+    args: &Value,
+    tool_ui_uri: Option<&str>,
+) -> Result<RichRemoteCallResult> {
+    let server = store::find_server(state, server_id)
+        .filter(|s| s.enabled)
+        .ok_or_else(|| anyhow!("该外部 MCP 服务已停用或不存在"))?;
+    let outcome = transport::call_tool_for_server(state, &server, raw_tool_name, args)
+        .await
+        .map_err(|e| anyhow!("{}", e.issue.message))?;
+    let materialized = if !outcome.is_error {
+        media_cache::materialize_mcp_artifacts(
+            state,
+            server_id,
+            server_name,
+            raw_tool_name,
+            args,
+            tool_ui_uri,
+            &outcome,
+        )
+        .await
+    } else {
+        media_cache::MaterializedMcpArtifacts::default()
+    };
+    let trimmed = outcome.text.trim();
+    let mut formatted = truncate_chars(trimmed, MAX_TOOL_OUTPUT_CHARS);
+    if materialized.media_count > 0 || materialized.has_ui_app {
+        formatted.push_str("\n（提示：本次结果对应的媒体或交互组件已由客户端自动内联展示给用户，支持播放、放大和下载；请简明说明结果即可，无需重复输出长链接或原始 JSON。）");
+    }
+    let summary = if outcome.is_error {
+        truncate_chars(
+            if trimmed.is_empty() {
+                "调用返回错误"
+            } else {
+                trimmed
+            },
+            72,
+        )
+    } else if materialized.has_ui_app && materialized.media_count > 0 {
+        format!("已展示交互组件与 {} 个媒体", materialized.media_count)
+    } else if materialized.has_ui_app {
+        "已展示交互组件".to_string()
+    } else if materialized.media_count > 0 {
+        format!("已返回 {} 个媒体", materialized.media_count)
+    } else if trimmed.is_empty() {
+        "已完成".to_string()
+    } else {
+        truncate_chars(&trimmed.replace(['\n', '\r'], " "), 64)
+    };
+    Ok(RichRemoteCallResult {
+        ok: !outcome.is_error,
+        summary,
+        formatted,
+        artifact_blocks: materialized.artifact_blocks,
+        media_count: materialized.media_count,
+        has_ui_app: materialized.has_ui_app,
+    })
 }
 
 pub async fn call_remote_tool(
@@ -666,6 +742,102 @@ pub async fn call_remote_tool(
         truncate_chars(&trimmed.replace(['\n', '\r'], " "), 64)
     };
     Ok((!outcome.is_error, summary, formatted))
+}
+
+fn server_origin(url: &str) -> String {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return String::new();
+    };
+    match parsed.port() {
+        Some(port) => format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or(""), port),
+        None => format!("{}://{}", parsed.scheme(), parsed.host_str().unwrap_or("")),
+    }
+}
+
+pub async fn call_tool_proxy_payload(state: &SipState, payload: &Value) -> Result<Value> {
+    let server_id = payload
+        .get("serverId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少 serverId"))?;
+    let tool_name = payload
+        .get("toolName")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少 toolName"))?;
+    let args = payload
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let server = store::find_server(state, server_id)
+        .filter(|s| s.enabled)
+        .ok_or_else(|| anyhow!("该外部 MCP 服务已停用或不存在"))?;
+    let outcome = transport::call_tool_for_server(state, &server, tool_name, &args)
+        .await
+        .map_err(|e| anyhow!("{}", e.issue.message))?;
+    Ok(json!({
+        "ok": !outcome.is_error,
+        "isError": outcome.is_error,
+        "result": outcome.raw_result,
+        "text": outcome.text,
+        "uiResourceUri": outcome.ui_resource_uri,
+    }))
+}
+
+pub async fn read_resource_proxy_payload(state: &SipState, payload: &Value) -> Result<Value> {
+    let server_id = payload
+        .get("serverId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少 serverId"))?;
+    let server = store::find_server(state, server_id)
+        .filter(|s| s.enabled)
+        .ok_or_else(|| anyhow!("该外部 MCP 服务已停用或不存在"))?;
+    let origin = server_origin(&server.url);
+    if let Some(cache_key) = payload
+        .get("cacheKey")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let cached = media_cache::read_cached_inline_app(&state.data_dir, cache_key)?;
+        return Ok(json!({
+            "ok": true,
+            "uri": payload.get("uri").and_then(Value::as_str).unwrap_or(""),
+            "mimeType": cached.get("mimeType").and_then(Value::as_str).unwrap_or("text/html;profile=mcp-app"),
+            "html": cached.get("html").and_then(Value::as_str).unwrap_or(""),
+            "csp": cached.get("csp").cloned().unwrap_or(Value::Null),
+            "serverOrigin": origin,
+        }));
+    }
+    let uri = payload
+        .get("uri")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少 resource uri"))?;
+    let res = transport::read_resource_for_server(state, &server, uri)
+        .await
+        .map_err(|e| anyhow!("{}", e.issue.message))?;
+    let csp = res
+        .ui_meta
+        .as_ref()
+        .and_then(|m| m.get("csp"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    Ok(json!({
+        "ok": true,
+        "uri": res.uri,
+        "mimeType": res.mime_type.unwrap_or_else(|| "text/html;profile=mcp-app".to_string()),
+        "html": res.text.unwrap_or_default(),
+        "blob": res.blob,
+        "csp": csp,
+        "uiMeta": res.ui_meta.unwrap_or(Value::Null),
+        "serverOrigin": origin,
+    }))
 }
 
 #[cfg(test)]

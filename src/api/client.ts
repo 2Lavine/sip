@@ -744,7 +744,7 @@ export const sipApi = {
 
   downloadMediaAsset: (params: {
     url: string;
-    kind: "image" | "video" | "audio";
+    kind: "image" | "video" | "audio" | "file";
     title?: string;
     referer?: string;
     originUrl?: string;
@@ -2555,6 +2555,35 @@ export const sipApi = {
       "/mcp/clients/oauth/disconnect",
       { id },
     ),
+
+  callExternalMcpTool: (payload: {
+    serverId: string;
+    toolName: string;
+    arguments?: Record<string, unknown>;
+  }) =>
+    rpc<{
+      ok: boolean;
+      isError: boolean;
+      result: Record<string, unknown>;
+      text: string;
+      uiResourceUri?: string | null;
+    }>("/mcp/clients/call-tool", payload),
+
+  readExternalMcpResource: (payload: {
+    serverId: string;
+    uri?: string;
+    cacheKey?: string;
+  }) =>
+    rpc<{
+      ok: boolean;
+      uri: string;
+      mimeType: string;
+      html: string;
+      blob?: string | null;
+      csp?: Record<string, unknown> | null;
+      uiMeta?: Record<string, unknown> | null;
+      serverOrigin?: string;
+    }>("/mcp/clients/read-resource", payload),
 
   runDiagnostics: () => rpc<DiagnosticsReport>("/diagnostics/run"),
   getRearview: (limit = 20) =>
