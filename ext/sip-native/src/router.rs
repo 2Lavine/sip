@@ -7,7 +7,8 @@
 use crate::{
     ambient_brain, book_ai, book_db, book_discovery, book_kindle_smtp, book_meta, book_plugins,
     book_read_along, book_tools, book_webdav, briefing_audio_export, briefing_video, cards,
-    daily_briefing, discovery, hn, hn_discussion, kindle_sync, knowledge, mcp_server, media,
+    daily_briefing, discovery, hn, hn_discussion, kindle_sync, knowledge, mcp_client, mcp_server,
+    media,
     obsidian_source, recommender, rss_api, rss_db::RssDb, social, state::SipState, stats,
     stream_ranker, system_fonts, web_archive, weread_sync, weread_upload, x_bookmarks,
     x_sync_sources,
@@ -763,6 +764,16 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         }
         "/mcp/status" => mcp_server::get_mcp_status_payload(&state),
         "/mcp/self-test" => mcp_server::self_test(&state)?,
+        "/mcp/clients/list" => mcp_client::list_servers_payload(&state),
+        "/mcp/clients/save" => mcp_client::save_server_payload(&state, &payload)?,
+        "/mcp/clients/toggle" => mcp_client::toggle_server_payload(&state, &payload)?,
+        "/mcp/clients/delete" => mcp_client::delete_server_payload(&state, &payload)?,
+        "/mcp/clients/test" => state.rt.block_on(mcp_client::test_server_payload(&state, &payload))?,
+        "/mcp/clients/oauth/start" => {
+            state.rt.block_on(mcp_client::start_oauth_payload(&state, &payload))?
+        }
+        "/mcp/clients/oauth/cancel" => mcp_client::cancel_oauth_payload(),
+        "/mcp/clients/oauth/disconnect" => mcp_client::disconnect_oauth_payload(&state, &payload)?,
         "/diagnostics/run" => serde_json::to_value(crate::diagnostics::run_diagnostics(&state))?,
         "/diagnostics/rearview" => {
             let limit = payload

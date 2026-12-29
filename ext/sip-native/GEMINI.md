@@ -12,6 +12,7 @@ src/shelf_lists.rs: 以逐条版本保存书单和想读。仅同步可共享字
 src/shelf_folders.rs: 枚举可导入文件。略过隐藏项和符号链接。
 src/ai_card_state.rs: 保存学习卡片状态和与原文的绑定。按内容版本批量读取。
 src/origin_guard.rs: 本机回环 HTTP 统一 Host / Origin / Sec-Fetch-Site 守卫（配套 `origin_guard_cases.json` 共享用例），防 DNS 重绑定、跨端口 CORS 与扩展越权访问 `/mcp`。
+src/mcp_client/: 远程 MCP 客户端（Streamable HTTP + SSE + 标准 OAuth 2.1 RFC 9728/8414/7591/PKCE），配置与密钥隔离存储于 `mcp-clients.json` 与 `keys.local.json`，供学习助理按需自动调用并支持停用零开销。
 src/rearview.rs: 封闭词表、分钟级 UTC、单调降级回执（`✓`/`!`/`?`）与零上传通道的本地匿名足迹账本（接入 Sip Doctor 与 `/diagnostics/rearview*`）。
 src/perf_baseline.rs: 仅测试构建加载的 SQLite `EXPLAIN QUERY PLAN` 索引护栏与 p50/p95 合成延迟基线。
 src/book_kindle_smtp.rs: 原生 TLS/STARTTLS Kindle 邮箱推送与 EPUB 章节/UTF-8 发前体检（防 Amazon E999 退信）。

@@ -87,6 +87,9 @@ import type {
   LocalAgentInfo,
   LocalAsrModel,
   MacOsVoiceItem,
+  ExternalMcpSavePayload,
+  ExternalMcpServerView,
+  ExternalMcpTestResult,
   McpStatusPayload,
   MediaEpisode,
   MediaPreviewResult,
@@ -2513,6 +2516,45 @@ export const sipApi = {
 
   selfTestMcp: () =>
     rpc<{ ok: boolean; toolsCount: number; status: McpStatusPayload }>("/mcp/self-test"),
+
+  listMcpClients: () =>
+    rpc<{ servers: ExternalMcpServerView[] }>("/mcp/clients/list"),
+
+  saveMcpClient: (payload: ExternalMcpSavePayload) =>
+    rpc<{ server: ExternalMcpServerView; servers: ExternalMcpServerView[] }>(
+      "/mcp/clients/save",
+      { ...payload },
+    ),
+
+  toggleMcpClient: (id: string, enabled: boolean) =>
+    rpc<{ server: ExternalMcpServerView; servers: ExternalMcpServerView[] }>(
+      "/mcp/clients/toggle",
+      { id, enabled },
+    ),
+
+  deleteMcpClient: (id: string) =>
+    rpc<{ ok: boolean; servers: ExternalMcpServerView[] }>("/mcp/clients/delete", { id }),
+
+  testMcpClient: (payload: Partial<ExternalMcpSavePayload> & { id?: string }) =>
+    rpc<ExternalMcpTestResult>("/mcp/clients/test", payload),
+
+  startMcpClientOAuth: (id: string) =>
+    rpc<{
+      ok: boolean;
+      toolsCount: number;
+      issue?: ExternalMcpTestResult["issue"];
+      server: ExternalMcpServerView;
+      servers: ExternalMcpServerView[];
+    }>("/mcp/clients/oauth/start", { id }),
+
+  cancelMcpClientOAuth: () =>
+    rpc<{ ok: boolean }>("/mcp/clients/oauth/cancel"),
+
+  disconnectMcpClientOAuth: (id: string) =>
+    rpc<{ ok: boolean; servers: ExternalMcpServerView[] }>(
+      "/mcp/clients/oauth/disconnect",
+      { id },
+    ),
 
   runDiagnostics: () => rpc<DiagnosticsReport>("/diagnostics/run"),
   getRearview: (limit = 20) =>

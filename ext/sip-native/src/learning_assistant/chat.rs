@@ -248,6 +248,7 @@ pub(super) struct ModelTurn {
     pub ledger: refs::RefLedger,
     pub allow_actions: bool,
     pub teach_active: bool,
+    pub external_mcp: crate::mcp_client::ExternalMcpSessionCatalog,
 }
 
 // -- 交谈只读已有自述。实时账号和订阅快照由设置查询与档案刷新提供。 --
@@ -550,6 +551,7 @@ fn conversation(
         messages: llm_msgs,
         max_picks,
         ledger,
+        external_mcp: crate::mcp_client::ExternalMcpSessionCatalog::default(),
     })
 }
 
@@ -742,6 +744,7 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         mut ledger,
         allow_actions,
         teach_active,
+        mut external_mcp,
     } = match study {
         Some(turn) => turn,
         None => conversation(
@@ -753,13 +756,28 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         )?,
     };
 
+    if allow_actions && !studying && crate::mcp_client::has_enabled_servers(state) {
+        let fetched = tokio::select! {
+            biased;
+            _ = request.cancelled() => return Err(anyhow!("这次助理请求已取消")),
+            cat = crate::mcp_client::prepare_assistant_mcp_context(state) => cat,
+        };
+        if !fetched.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(&fetched.prompt_guide);
+            external_mcp = fetched;
+        }
+    }
+
     let predict = !teach_active && prediction::prepare(&mut system, payload);
     let mut next = None;
     let mut executed_tools: Vec<AssistantToolCall> = Vec::new();
     let mut pending_actions: Vec<PendingToolAction> = Vec::new();
     let mut tool_picks: Vec<super::AssistantPickCard> = Vec::new();
     let mut active_native_tools = if allow_actions && !studying {
-        core_tool_definitions()
+        let mut defs = core_tool_definitions();
+        defs.extend(external_mcp.tool_definitions());
+        defs
     } else {
         Vec::new()
     };
@@ -857,6 +875,71 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
                 serde_json::to_string(&tool_args).unwrap_or_else(|_| "{}".to_string())
             ));
             let label = tool_display_label(&tool_name);
+            if tool_name.starts_with("mcp__") {
+                let Some(resolved_tool) = external_mcp.lookup(&tool_name).cloned() else {
+                    executed_tools.push(AssistantToolCall {
+                        tool: tool_name.clone(),
+                        label: tool_name.clone(),
+                        ok: false,
+                        summary: "外部工具未启用或不存在".to_string(),
+                    });
+                    tool_results_text.push(format!(
+                        "【工具 {tool_name} 返回结果】\n{{\"error\":\"该外部 MCP 工具未启用或不存在\"}}"
+                    ));
+                    continue;
+                };
+                let remote_label = format!(
+                    "{} · {}",
+                    resolved_tool.server_name, resolved_tool.raw_tool_name
+                );
+                if let Some(k) = stream_key {
+                    let done_count = executed_tools.len();
+                    let status = if done_count > 0 {
+                        format!("已完成 {done_count} 项 · 正在执行：{remote_label}…")
+                    } else {
+                        format!("正在执行：{remote_label}…")
+                    };
+                    state.stream_statuses.lock().insert(k.to_string(), status);
+                }
+                let call_res = tokio::select! {
+                    biased;
+                    _ = request.cancelled() => return Err(anyhow!("这次助理请求已取消")),
+                    res = crate::mcp_client::call_remote_tool(
+                        state,
+                        &resolved_tool.server_id,
+                        &resolved_tool.raw_tool_name,
+                        &tool_args,
+                    ) => res,
+                };
+                request.require_active()?;
+                match call_res {
+                    Ok((ok, summary, formatted)) => {
+                        executed_tools.push(AssistantToolCall {
+                            tool: tool_name.clone(),
+                            label: remote_label,
+                            ok,
+                            summary,
+                        });
+                        tool_results_text.push(format!(
+                            "【工具 {tool_name} 返回结果】\n{formatted}"
+                        ));
+                    }
+                    Err(e) => {
+                        let err_msg = truncate_chars(&e.to_string(), 80);
+                        executed_tools.push(AssistantToolCall {
+                            tool: tool_name.clone(),
+                            label: remote_label,
+                            ok: false,
+                            summary: err_msg.clone(),
+                        });
+                        tool_results_text.push(format!(
+                            "【工具 {tool_name} 返回结果】\n{}",
+                            json!({ "error": e.to_string() })
+                        ));
+                    }
+                }
+                continue;
+            }
             if let Some(confirm_summary) =
                 destructive_confirmation_summary(state, &tool_name, &tool_args)
             {

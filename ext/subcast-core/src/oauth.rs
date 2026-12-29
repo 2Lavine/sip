@@ -240,7 +240,15 @@ pub fn build_authorization_url(
     }
 }
 
-fn open_system_browser(url: &str) -> Result<()> {
+pub fn random_base64url(num_bytes: usize) -> Result<String> {
+    let mut buf = vec![0u8; num_bytes];
+    SystemRandom::new()
+        .fill(&mut buf)
+        .map_err(|_| anyhow!("系统随机数生成器不可用"))?;
+    Ok(URL_SAFE_NO_PAD.encode(buf))
+}
+
+pub fn open_system_browser(url: &str) -> Result<()> {
     #[cfg(target_os = "macos")]
     let status = std::process::Command::new("/usr/bin/open")
         .arg(url)

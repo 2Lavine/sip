@@ -699,3 +699,114 @@ fn destructive_unsubscribe_waits_for_confirmation_then_executes() -> Result<()> 
         .any(|f| f.id == feed.id));
     Ok(())
 }
+
+#[test]
+fn external_mcp_tools_execute_in_assistant_loop_and_zero_overhead_when_disabled() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let state = Arc::new(make_test_state(dir.path()));
+
+    // Spawn a minimal Streamable HTTP mock MCP server.
+    let mcp_url = state.rt.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let addr = listener.local_addr()?;
+        tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let svc = service_fn(|req: Request<Incoming>| async move {
+                        let bytes = req.into_body().collect().await?.to_bytes();
+                        let val: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+                        let method = val.get("method").and_then(Value::as_str).unwrap_or("");
+                        let id = val.get("id").cloned().unwrap_or(Value::Null);
+                        let resp_val = match method {
+                            "initialize" => json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "result": { "protocolVersion": "2025-03-26", "capabilities": {} }
+                            }),
+                            "tools/list" => json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "result": {
+                                    "tools": [{
+                                        "name": "search_pages",
+                                        "description": "Search Notion pages",
+                                        "inputSchema": {
+                                            "type": "object",
+                                            "properties": { "q": { "type": "string" } },
+                                            "required": ["q"]
+                                        }
+                                    }]
+                                }
+                            }),
+                            "tools/call" => {
+                                let q = val["params"]["arguments"]["q"].as_str().unwrap_or("");
+                                json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": {
+                                        "content": [{ "type": "text", "text": format!("Notion命中:{q}") }]
+                                    }
+                                })
+                            }
+                            _ => json!({ "jsonrpc": "2.0" }),
+                        };
+                        Ok::<_, anyhow::Error>(
+                            Response::builder()
+                                .header("content-type", "application/json")
+                                .body(Full::new(Bytes::from(resp_val.to_string())))
+                                .unwrap(),
+                        )
+                    });
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(socket), svc)
+                        .await;
+                });
+            }
+        });
+        Ok::<String, anyhow::Error>(format!("http://{addr}/mcp"))
+    })?;
+
+    let saved = crate::mcp_client::save_server_payload(
+        &state,
+        &json!({
+            "name": "Notion",
+            "transport": "http",
+            "url": mcp_url,
+            "enabled": true
+        }),
+    )?;
+    let server_id = saved["server"]["id"].as_str().unwrap().to_string();
+    let qualified = format!("mcp__{server_id}__search_pages");
+    let first_reply: &'static str = Box::leak(
+        format!("[SIP_TOOL] {qualified} {{\"q\":\"阅读笔记\"}}").into_boxed_str(),
+    );
+
+    let (res, seen_enabled) = run_scripted_chat(
+        &state,
+        &json!({ "question": "帮我在 Notion 搜阅读笔记", "providerId": "ollama", "streamKey": "mcp-ext-1" }),
+        vec![first_reply, "在 Notion 里找到了关于阅读笔记的结果：Notion命中:阅读笔记。"],
+    );
+    let val = res?;
+    assert!(seen_enabled[0].to_string().contains(&qualified));
+    let tool_calls = val["message"]["toolCalls"].as_array().unwrap();
+    assert_eq!(tool_calls.len(), 1);
+    assert_eq!(tool_calls[0]["ok"], true);
+    assert_eq!(tool_calls[0]["label"], "Notion · search_pages");
+
+    // Disable server -> zero external MCP text in system prompt.
+    let _ = crate::mcp_client::toggle_server_payload(
+        &state,
+        &json!({ "id": server_id, "enabled": false }),
+    )?;
+    let (res2, seen_disabled) = run_scripted_chat(
+        &state,
+        &json!({ "question": "你好", "providerId": "ollama", "streamKey": "mcp-ext-2" }),
+        vec!["你好！"],
+    );
+    assert!(res2.is_ok());
+    assert!(!seen_disabled[0].to_string().contains("已连接的外部 MCP 工具"));
+    Ok(())
+}

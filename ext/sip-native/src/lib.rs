@@ -104,6 +104,7 @@ pub mod knowledge;
 pub mod learning_assistant;
 mod library_transfer;
 mod local_media;
+pub mod mcp_client;
 mod mcp_handlers;
 mod mcp_omni;
 pub mod mcp_server;

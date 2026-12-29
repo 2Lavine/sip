@@ -176,6 +176,7 @@ export function SettingsSecretField(props: {
           <View class="flex-row items-center gap-2">
             <View class="flex-1 rounded-lg border border-border bg-card px-3 py-2">
               <Input
+                testID={props.testID ? `${props.testID}-input` : undefined}
                 value={props.value()}
                 masked
                 placeholder={props.placeholder()}

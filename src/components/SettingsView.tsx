@@ -373,6 +373,13 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
   },
   {
     section: "integrations",
+    target: "mcp-clients",
+    title: "外部 MCP 服务",
+    desc: "接入 Notion、GitHub、Composio、Renoise 或自定义远程 MCP",
+    keywords: "mcp notion github composio renoise gmail oauth sse http 外部 工具 助理 学习助手",
+  },
+  {
+    section: "integrations",
     target: "mcp",
     title: "连接 AI 助手（MCP）",
     desc: "一键复制本机 Streamable HTTP MCP 安装说明与提问示例",

@@ -418,6 +418,7 @@ pub(super) fn prepare(
         }],
         max_picks,
         ledger: super::refs::RefLedger::default(),
+        external_mcp: Default::default(),
     }))
 }
 

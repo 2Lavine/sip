@@ -370,6 +370,7 @@ pub(super) fn reflect(
         allow_actions: false,
         teach_active: false,
         ledger: Default::default(),
+        external_mcp: Default::default(),
     }
 }
 

@@ -838,6 +838,60 @@ export interface McpStatusPayload {
   };
 }
 
+export type ExternalMcpTransport = "http" | "sse";
+
+export type ExternalMcpOAuthState = "available" | "connected" | "needs_relogin";
+
+export interface ExternalMcpIssue {
+  category: "oauth" | "unauthorized" | "server" | "network" | string;
+  httpStatus?: number;
+  message: string;
+}
+
+export interface ExternalMcpToolSummary {
+  name: string;
+  description: string;
+}
+
+export interface ExternalMcpServerView {
+  id: string;
+  name: string;
+  transport: ExternalMcpTransport;
+  url: string;
+  enabled: boolean;
+  hasToken: boolean;
+  headerNames: string[];
+  oauthClientId?: string;
+  oauthState?: ExternalMcpOAuthState;
+  toolsCount: number;
+  tools: ExternalMcpToolSummary[];
+  connected: boolean;
+  issue?: ExternalMcpIssue;
+  updatedAt: number;
+}
+
+export interface ExternalMcpSavePayload {
+  id?: string;
+  name: string;
+  transport: ExternalMcpTransport;
+  url: string;
+  enabled?: boolean;
+  token?: string;
+  clearToken?: boolean;
+  headers?: Record<string, string>;
+  clearHeaders?: boolean;
+  oauthClientId?: string;
+}
+
+export interface ExternalMcpTestResult {
+  ok: boolean;
+  toolsCount: number;
+  tools: ExternalMcpToolSummary[];
+  oauthAvailable: boolean;
+  issue?: ExternalMcpIssue;
+  servers: ExternalMcpServerView[];
+}
+
 export interface DiagnosticCheck {
   id: string;
   label: string;

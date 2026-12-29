@@ -4,6 +4,7 @@
 ShelfFolders.tsx: 预览一级目录。按原有导入模式逐项建单并重试失败项。
 AssistantBookCard.tsx: 复用书架想读。按书号区分版本与待核对书名。展开原句并回跳。
 SettingsIconShelf.tsx: 展示六款图标。锁定项展示来源、五色色盘、分集计时或七日拼片。
+SettingsMcpClientsCard.tsx: 克制的外部远程 MCP 客户端卡片（HTTP/SSE + 标准 OAuth 2.1 + Notion/GitHub/Composio/Renoise/自定义预设 + 启停开关）。
 IconReward.tsx: 原生时间线驱动图标回弹和纸屑。提供选用、稍后与重试。
 SocialEveryInfraTab.tsx: 在社交源设置中填写密钥、测试连接和查询余额。
 WeReadSendModal.tsx: 原生微信读书网页扫码登录（含验证码与过期续传）及流式三阶段传书弹窗。
