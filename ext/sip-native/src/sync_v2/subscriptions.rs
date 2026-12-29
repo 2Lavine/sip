@@ -1,5 +1,5 @@
 //! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
-//! [OUTPUT]: 订阅、分组和节目。
+//! [OUTPUT]: 订阅、分组和节目（导出前解包本机回环代理封面图）。
 //! [POS]: 按用户授权拆分订阅与媒体。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -31,7 +31,11 @@ fn collect_local_subscriptions_domain(
                         kind: s.kind,
                         title: s.title,
                         author: s.author.unwrap_or_default(),
-                        cover: s.cover.unwrap_or_default(),
+                        cover: s
+                            .cover
+                            .as_deref()
+                            .map(content::unwrap_local_proxy_image)
+                            .unwrap_or_default(),
                         link: s.link.unwrap_or_default(),
                         alias: String::new(),
                         group_name: String::new(),
