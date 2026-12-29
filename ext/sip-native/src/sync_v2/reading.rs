@@ -102,6 +102,8 @@ pub(super) async fn sync_v2_reading_state(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -113,7 +115,17 @@ pub(super) async fn sync_v2_reading_state(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_READING_STATE, peer_marks, force_scan) {
             continue;
         }
-        let remote: ReadingStateDomain = fetch_snapshot(client, pid, manifest, DOMAIN_READING_STATE).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<ReadingStateDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_READING_STATE,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         merged = merge_reading_state(&merged, &remote);
         got_remote = true;
     }
@@ -176,15 +188,14 @@ pub(super) async fn sync_v2_reading_state(
         }
         report.reading_state_synced = applied;
     }
-    put_gz_if_changed(
-        client,
+    stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_READING_STATE),
         &merged,
         DOMAIN_READING_STATE,
         own_hashes,
         &mut own_manifest.domain_hashes,
+        pending,
     )
-    .await
 }
 
 // ── 4. Highlights ────────────────────────────────────────────────────────────
@@ -290,6 +301,8 @@ pub(super) async fn sync_v2_highlights(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -327,7 +340,17 @@ pub(super) async fn sync_v2_highlights(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_HIGHLIGHTS, peer_marks, force_scan) {
             continue;
         }
-        let remote: HighlightsDomain = fetch_snapshot(client, pid, manifest, DOMAIN_HIGHLIGHTS).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<HighlightsDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_HIGHLIGHTS,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         merged = merge_highlights(&merged, &remote);
         got_remote = true;
     }
@@ -348,15 +371,14 @@ pub(super) async fn sync_v2_highlights(
         }
         report.highlights_synced = applied;
     }
-    put_gz_if_changed(
-        client,
+    stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_HIGHLIGHTS),
         &merged,
         DOMAIN_HIGHLIGHTS,
         own_hashes,
         &mut own_manifest.domain_hashes,
+        pending,
     )
-    .await
 }
 
 // ── 5. Vocabulary ────────────────────────────────────────────────────────────
@@ -371,6 +393,8 @@ pub(super) async fn sync_v2_vocab(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -425,7 +449,17 @@ pub(super) async fn sync_v2_vocab(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_VOCAB, peer_marks, force_scan) {
             continue;
         }
-        let remote: VocabDomain = fetch_snapshot(client, pid, manifest, DOMAIN_VOCAB).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<VocabDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_VOCAB,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         merged = merge_vocab(&merged, &remote);
         got_remote = true;
     }
@@ -468,13 +502,12 @@ pub(super) async fn sync_v2_vocab(
         }
         report.vocab_synced = applied;
     }
-    put_gz_if_changed(
-        client,
+    stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_VOCAB),
         &merged,
         DOMAIN_VOCAB,
         own_hashes,
         &mut own_manifest.domain_hashes,
+        pending,
     )
-    .await
 }

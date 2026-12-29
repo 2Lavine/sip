@@ -20,6 +20,8 @@ pub(super) async fn sync_v2_transcripts(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -160,7 +162,17 @@ pub(super) async fn sync_v2_transcripts(
         {
             continue;
         }
-        let remote: TranscriptsIndexDomain = fetch_snapshot(client, pid, manifest, DOMAIN_TRANSCRIPTS_INDEX).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<TranscriptsIndexDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_TRANSCRIPTS_INDEX,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         for r in remote.entries.values() {
             remote_candidates.push(r.clone());
         }
@@ -240,15 +252,14 @@ pub(super) async fn sync_v2_transcripts(
         }
     }
 
-    let pushed_idx = put_gz_if_changed(
-        client,
+    let pushed_idx = stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_TRANSCRIPTS_INDEX),
         &merged_index,
         DOMAIN_TRANSCRIPTS_INDEX,
         own_hashes,
         &mut own_manifest.domain_hashes,
-    )
-    .await?;
+        pending,
+    )?;
     Ok(uploaded_blob || pushed_idx)
 }
 
@@ -264,6 +275,8 @@ pub(super) async fn sync_v2_clips(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -345,7 +358,17 @@ pub(super) async fn sync_v2_clips(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_CLIPS_INDEX, peer_marks, force_scan) {
             continue;
         }
-        let remote: ClipsIndexDomain = fetch_snapshot(client, pid, manifest, DOMAIN_CLIPS_INDEX).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<ClipsIndexDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_CLIPS_INDEX,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         for r in remote.entries.values() {
             if !r.deleted_hlc.is_zero() && r.deleted_hlc >= r.updated_hlc {
                 continue;
@@ -412,15 +435,14 @@ pub(super) async fn sync_v2_clips(
     }
     report.clips_synced = pulled;
 
-    let pushed_idx = put_gz_if_changed(
-        client,
+    let pushed_idx = stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_CLIPS_INDEX),
         &merged_index,
         DOMAIN_CLIPS_INDEX,
         own_hashes,
         &mut own_manifest.domain_hashes,
-    )
-    .await?;
+        pending,
+    )?;
     Ok(uploaded_blob || pushed_idx)
 }
 
@@ -798,6 +820,7 @@ pub(super) async fn sync_v2_feed_items(
     clock: &mut HlcClock,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
 ) -> Result<bool> {
     const MAX_FIELD_BYTES: usize = 64 * 1024;
     let mut domain = FeedItemsDomain {
@@ -1016,14 +1039,13 @@ pub(super) async fn sync_v2_feed_items(
     }
 
     let uploaded_media = populate_media_blobs(client, &mut domain.items, own_hashes).await;
-    let pushed_idx = put_gz_if_changed(
-        client,
+    let pushed_idx = stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_FEED_ITEMS),
         &domain,
         DOMAIN_FEED_ITEMS,
         own_hashes,
         &mut own_manifest.domain_hashes,
-    )
-    .await?;
+        pending,
+    )?;
     Ok(uploaded_media || pushed_idx)
 }

@@ -222,6 +222,8 @@ pub(super) async fn sync_v2_books(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     on_demand_download: bool,
     ts: u64,
     force_scan: bool,
@@ -235,7 +237,17 @@ pub(super) async fn sync_v2_books(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_BOOKS, peer_marks, force_scan) {
             continue;
         }
-        let mut remote: BooksCatalogDomain = fetch_snapshot(client, pid, manifest, DOMAIN_BOOKS).await?;
+        let Some(mut remote) = fetch_snapshot_or_skip::<BooksCatalogDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_BOOKS,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         // 外部书目中的哈希与后缀会进入本机文件名，先限定范围。
         remote.books.retain(|hash, book| {
             is_valid_sha256(hash) && book.file_hash == *hash
@@ -485,9 +497,17 @@ pub(super) async fn sync_v2_books(
             if !force_scan && prev.map(String::as_str) == Some(rh.as_str()) {
                 continue;
             }
-            let npath = device_book_notes_path(pid, &book.file_hash);
-            let bytes = client.get_bytes(&npath).await?.map(|(data, _)| data);
-            let rnotes: BookNotesDomain = decode_snapshot(bytes.as_deref(), rh)?;
+            let Some(rnotes) = fetch_book_notes_or_skip(
+                client,
+                pid,
+                &book.file_hash,
+                rh,
+                peer_mismatch,
+            )
+            .await?
+            else {
+                continue;
+            };
             notes = merge_book_notes(&notes, &rnotes);
         }
         // 版本时间不影响内容，对方没有新内容时不写库，也不计入更新。
@@ -509,29 +529,27 @@ pub(super) async fn sync_v2_books(
                 .insert(book.file_hash.clone(), hash.clone());
             let cache_key = format!("book_note:{}", book.file_hash);
             if own_hashes.get(&cache_key).map(String::as_str) != Some(hash.as_str()) {
-                client
-                    .put_bytes(
-                        &device_book_notes_path(device_id, &book.file_hash),
-                        gz,
-                        "application/gzip",
-                    )
-                    .await?;
-                own_hashes.insert(cache_key, hash);
+                pending.push(PendingUpload {
+                    rel_path: device_book_notes_path(device_id, &book.file_hash),
+                    cache_key,
+                    payload_marker: None,
+                    gz,
+                    hash,
+                });
                 uploaded_any = true;
             }
         }
     }
 
     let final_local = collect_local_books_domain(state, clock)?;
-    let pushed = put_gz_if_changed(
-        client,
+    let pushed = stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_BOOKS),
         &final_local,
         DOMAIN_BOOKS,
         own_hashes,
         &mut own_manifest.domain_hashes,
-    )
-    .await?;
+        pending,
+    )?;
     Ok(uploaded_any || pushed)
 }
 

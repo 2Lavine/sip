@@ -16,6 +16,8 @@ pub(super) async fn sync_v2_memory(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     _ts: u64,
     force_scan: bool,
     report: &mut SyncV2Report,
@@ -40,7 +42,17 @@ pub(super) async fn sync_v2_memory(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_MEMORY, peer_marks, force_scan) {
             continue;
         }
-        let remote: MemoryDomain = fetch_snapshot(client, pid, manifest, DOMAIN_MEMORY).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<MemoryDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_MEMORY,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         merged = merge_memory(&merged, &remote);
         got_remote = true;
     }
@@ -52,15 +64,14 @@ pub(super) async fn sync_v2_memory(
         let _ = db.set_kv("ai_memory_updated_at", &merged.memory_md.hlc.as_ms().to_string());
         report.memory_synced = true;
     }
-    put_gz_if_changed(
-        client,
+    stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_MEMORY),
         &merged,
         DOMAIN_MEMORY,
         own_hashes,
         &mut own_manifest.domain_hashes,
+        pending,
     )
-    .await
 }
 
 // ── 9. Settings, Non-Local AI Config & API Keys ──────────────────────────────
@@ -107,6 +118,8 @@ pub(super) async fn sync_v2_settings(
     peer_marks: &BTreeMap<String, PeerMark>,
     own_hashes: &mut BTreeMap<String, String>,
     own_manifest: &mut DeviceManifest,
+    pending: &mut Vec<PendingUpload>,
+    peer_mismatch: &mut BTreeMap<String, String>,
     sync_app_settings: bool,
     sync_ai_cfg: bool,
     sync_api_keys: bool,
@@ -218,7 +231,17 @@ pub(super) async fn sync_v2_settings(
         if !domain_changed_on_peer(pid, manifest, DOMAIN_SETTINGS, peer_marks, force_scan) {
             continue;
         }
-        let remote: SettingsDomain = fetch_snapshot(client, pid, manifest, DOMAIN_SETTINGS).await?;
+        let Some(remote) = fetch_snapshot_or_skip::<SettingsDomain>(
+            client,
+            pid,
+            manifest,
+            DOMAIN_SETTINGS,
+            peer_mismatch,
+        )
+        .await?
+        else {
+            continue;
+        };
         merged = merge_settings(&merged, &remote);
         got_remote = true;
     }
@@ -335,13 +358,12 @@ pub(super) async fn sync_v2_settings(
         save_api_key_state(state, &key_state);
     }
 
-    put_gz_if_changed(
-        client,
+    stage_gz_if_changed(
         &device_domain_path(device_id, DOMAIN_SETTINGS),
         &merged,
         DOMAIN_SETTINGS,
         own_hashes,
         &mut own_manifest.domain_hashes,
+        pending,
     )
-    .await
 }
