@@ -1,5 +1,5 @@
 //! [INPUT]: 只合并摘要匹配的设备副本。上层提供本机数据库与同步传输层。协议来自 sip-sync-core。
-//! [OUTPUT]: 双语字幕、剪藏正文、富媒体桌面条目快照（feed_items）与离线 JPEG 媒体 blob。
+//! [OUTPUT]: 双语字幕、剪藏正文、富媒体桌面条目快照（feed_items）与离线 JPEG 媒体 blob；提取 HTML 图址时解码 &amp; / &#38; / &#x26; 并在拉取时解包 wechat2rss /img-proxy 到直连微信 HTTPS 图床。
 //! [POS]: 索引只引用对应目录的内容；personal_feeds 始终导出为 kind="article"。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::*;
@@ -485,11 +485,69 @@ fn is_syncable_image_url(raw: &str) -> bool {
     true
 }
 
+fn decode_html_amp(raw: &str) -> String {
+    let s = raw.trim();
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    s.replace("&amp;", "&")
+        .replace("&AMP;", "&")
+        .replace("&#38;", "&")
+        .replace("&#x26;", "&")
+        .replace("&#X26;", "&")
+}
+
+fn is_wechat_image_host(host: &str) -> bool {
+    let h = host.trim_end_matches('.').to_ascii_lowercase();
+    h == "res.wx.qq.com" || h.ends_with(".qpic.cn") || h.ends_with(".qlogo.cn")
+}
+
+fn upgrade_wechat_https(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() > 7
+        && trimmed[..7].eq_ignore_ascii_case("http://")
+        && let Ok(parsed) = reqwest::Url::parse(trimmed)
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.host_str().is_some_and(is_wechat_image_host)
+    {
+        return format!("https://{}", &trimmed[7..]);
+    }
+    trimmed.to_string()
+}
+
+pub(crate) fn unwrap_wechat_img_proxy(raw: &str) -> String {
+    let cleaned = decode_html_amp(raw);
+    let Ok(parsed) = reqwest::Url::parse(&cleaned) else {
+        return cleaned;
+    };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return cleaned;
+    }
+    if parsed.path().trim_end_matches('/').ends_with("/img-proxy") {
+        for (k, v) in parsed.query_pairs() {
+            if !matches!(k.as_ref(), "u" | "url") {
+                continue;
+            }
+            let inner = upgrade_wechat_https(&v);
+            if let Ok(inner_url) = reqwest::Url::parse(&inner)
+                && inner_url.scheme() == "https"
+                && inner_url.username().is_empty()
+                && inner_url.password().is_none()
+                && inner_url.host_str().is_some_and(is_wechat_image_host)
+            {
+                return inner;
+            }
+        }
+    }
+    upgrade_wechat_https(&cleaned)
+}
+
 fn push_unique_image(out: &mut Vec<String>, raw: &str, limit: usize) {
     if out.len() >= limit {
         return;
     }
-    let clean = raw.trim().replace("&amp;", "&");
+    let clean = decode_html_amp(raw);
     if !is_syncable_image_url(&clean) {
         return;
     }
@@ -613,15 +671,16 @@ enum MediaFetchOutcome {
 }
 
 async fn fetch_and_compress_image(url: String) -> MediaFetchOutcome {
+    let fetch_url = unwrap_wechat_img_proxy(&url);
     let client = crate::http_client::client();
     let mut req = client
-        .get(&url)
+        .get(&fetch_url)
         .timeout(Duration::from_secs(MEDIA_TIMEOUT_SECS))
         .header(
             reqwest::header::USER_AGENT,
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
         );
-    if let Some(referer) = crate::book_server::allowed_proxy_referer(&url) {
+    if let Some(referer) = crate::book_server::allowed_proxy_referer(&fetch_url) {
         req = req.header(reqwest::header::REFERER, referer);
     }
     let resp = match req.send().await {
@@ -943,9 +1002,8 @@ pub(super) async fn sync_v2_feed_items(
             let cover_url = art
                 .image
                 .as_deref()
-                .map(str::trim)
+                .map(decode_html_amp)
                 .filter(|s| is_syncable_image_url(s))
-                .map(str::to_string)
                 .or_else(|| images.first().cloned())
                 .or_else(|| {
                     embedded_video
@@ -1068,4 +1126,51 @@ pub(super) async fn sync_v2_feed_items(
         pending,
     )?;
     Ok(uploaded_media || pushed_idx)
+}
+
+#[cfg(test)]
+mod wechat_image_tests {
+    use super::*;
+
+    #[test]
+    fn extract_html_images_decodes_amp_entities_for_wechat_and_proxy() {
+        let html = r#"
+            <img src="https://mmbiz.qpic.cn/mmbiz_png/abc/640?wx_fmt=png&amp;from=appmsg#imgIndex=0">
+            <img src="https://wechat2rss.bestblogs.dev/img-proxy/?k=7401fd5c&amp;u=https%3A%2F%2Fmmbiz.qpic.cn%2Fsz_mmbiz_jpg%2Fxyz%2F640%3Fwx_fmt%3Djpeg%26from%3Dappmsg">
+            <img data-src="https://mmbiz.qpic.cn/mmbiz_jpg/lazy/0?wx_fmt=jpeg&#38;from=appmsg" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+            <img src="https://mmbiz.qpic.cn/mmbiz_jpg/hex/0?wx_fmt=jpeg&#x26;from=appmsg">
+        "#;
+        let urls = extract_html_images(html, 10);
+        assert_eq!(
+            urls,
+            vec![
+                "https://mmbiz.qpic.cn/mmbiz_png/abc/640?wx_fmt=png&from=appmsg#imgIndex=0",
+                "https://wechat2rss.bestblogs.dev/img-proxy/?k=7401fd5c&u=https%3A%2F%2Fmmbiz.qpic.cn%2Fsz_mmbiz_jpg%2Fxyz%2F640%3Fwx_fmt%3Djpeg%26from%3Dappmsg",
+                "https://mmbiz.qpic.cn/mmbiz_jpg/lazy/0?wx_fmt=jpeg&from=appmsg",
+                "https://mmbiz.qpic.cn/mmbiz_jpg/hex/0?wx_fmt=jpeg&from=appmsg",
+            ]
+        );
+    }
+
+    #[test]
+    fn unwrap_wechat_img_proxy_unwraps_only_verified_wechat_hosts() {
+        let proxied = "https://wechat2rss.bestblogs.dev/img-proxy/?k=7401fd5c&amp;u=https%3A%2F%2Fmmbiz.qpic.cn%2Fsz_mmbiz_jpg%2Fxyz%2F640%3Fwx_fmt%3Djpeg%26from%3Dappmsg";
+        assert_eq!(
+            unwrap_wechat_img_proxy(proxied),
+            "https://mmbiz.qpic.cn/sz_mmbiz_jpg/xyz/640?wx_fmt=jpeg&from=appmsg"
+        );
+        let http_inner = "https://wechat2rss.xlab.app/img-proxy?k=abc&u=http%3A%2F%2Fwx.qlogo.cn%2Fmmhead%2F1%2F0";
+        assert_eq!(
+            unwrap_wechat_img_proxy(http_inner),
+            "https://wx.qlogo.cn/mmhead/1/0"
+        );
+        assert_eq!(
+            unwrap_wechat_img_proxy("http://mmbiz.qpic.cn/mmbiz_png/a/0?wx_fmt=png"),
+            "https://mmbiz.qpic.cn/mmbiz_png/a/0?wx_fmt=png"
+        );
+        let non_wechat = "https://wechat2rss.bestblogs.dev/img-proxy/?k=abc&u=https%3A%2F%2F127.0.0.1%2Fsecret.png";
+        assert_eq!(unwrap_wechat_img_proxy(non_wechat), non_wechat);
+        let other_host = "https://wechat2rss.bestblogs.dev/img-proxy/?k=abc&u=https%3A%2F%2Fexample.org%2Fa.jpg";
+        assert_eq!(unwrap_wechat_img_proxy(other_host), other_host);
+    }
 }
