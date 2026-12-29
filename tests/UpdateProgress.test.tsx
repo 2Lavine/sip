@@ -6,7 +6,7 @@
  */
 import { expect, open, test } from "nsh/test";
 
-for (const [platform, width] of [["macos", 680], ["windows", 490]] as const) {
+for (const [platform, width] of [["macos", 680], ["windows", 490], ["windows", 680]] as const) {
   test(`更新进度与速度变化时按钮不跳动，准备安装后隐藏取消 · ${platform} ${width}`, async () => {
     using app = await open("./UpdateProgress.tsx", { platform, locale: "zh-CN", width, height: 850 });
     const id = "id:about-apply-update-btn";

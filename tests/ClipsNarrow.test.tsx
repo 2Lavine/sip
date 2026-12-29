@@ -65,7 +65,7 @@ test("Windows clips 250 · 窄栏三项导入可用，拖宽后再缩回不裁�
   await app.waitFor("id:media-link-import-dialog");
 }, 30000);
 
-for (const locale of ["zh-CN", "en"]) {
+for (const locale of ["zh-CN", "zh-TW", "en", "ja"]) {
   test("剪藏窄栏放大到 115% 并从顶栏导入 · " + locale, async () => {
     using app = await open("./ClipsNarrow.tsx", {
       platform: locale === "zh-CN" ? "macos" : "windows", locale, fontScale: 1.15, width: 820, height: 640,

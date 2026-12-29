@@ -320,7 +320,7 @@ test("Windows 启动与进入设置都不检查 CLI 更新，用户操作只在�
   expect(app.storage()["fixture.checked"]).toBe("2");
 });
 
-for (const platform of ["macos"] as const) {
+for (const platform of ["macos", "windows"] as const) {
   test(platform + " 图标图鉴 · 锁定项只展示进度，刷新后可切换，重新进入保留选择", async () => {
     using app = await open("./SettingsRedesign.tsx", { platform, locale:"zh-CN", width:1180, height:800 });
     await app.keyboard.press("mod+,");
