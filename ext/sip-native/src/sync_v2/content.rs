@@ -419,3 +419,158 @@ pub(super) async fn sync_v2_clips(
     .await?;
     Ok(uploaded_blob || pushed_idx)
 }
+
+// ── 11. Desktop-Fetched Feed Items (for Mobile / iPad reading) ──────────────
+
+fn truncate_utf8(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn sync_v2_feed_items(
+    state: &SipState,
+    scopes: &AppSyncScopes,
+    client: &SyncTransport,
+    device_id: &str,
+    clock: &mut HlcClock,
+    own_hashes: &mut BTreeMap<String, String>,
+    own_manifest: &mut DeviceManifest,
+) -> Result<bool> {
+    const MAX_FIELD_BYTES: usize = 64 * 1024;
+    let mut domain = FeedItemsDomain {
+        version: PROTOCOL_VERSION,
+        updated_hlc: clock.last(),
+        items: BTreeMap::new(),
+    };
+
+    if scopes.subscriptions {
+        let rows = state
+            .rss_db
+            .lock()
+            .list_recent_articles_for_mobile_sync(20, 240)
+            .unwrap_or_default();
+        for (art, source_url) in rows {
+            let source_key = canonical_feed_key(&source_url);
+            if source_key.is_empty() || art.id.trim().is_empty() {
+                continue;
+            }
+            let hlc = Hlc::from_legacy_ms(art.published_ts.max(1));
+            let kind = if art.video_url.as_deref().is_some_and(|v| !v.is_empty()) {
+                "video"
+            } else if art.audio_url.as_deref().is_some_and(|v| !v.is_empty()) {
+                "podcast"
+            } else {
+                "article"
+            };
+            let media_url = art
+                .video_url
+                .clone()
+                .filter(|v| !v.is_empty())
+                .or_else(|| art.audio_url.clone().filter(|v| !v.is_empty()))
+                .unwrap_or_default();
+            domain.items.insert(
+                art.id.clone(),
+                SyncedFeedItem {
+                    id: art.id,
+                    source_key,
+                    source_id: art.source_id,
+                    source_name: art.source_name,
+                    kind: kind.to_string(),
+                    title: art.title,
+                    title_zh: art.title_zh.unwrap_or_default(),
+                    summary: truncate_utf8(&art.summary, 4096),
+                    link: art.link,
+                    cover_url: art.image.unwrap_or_default(),
+                    media_url,
+                    duration_sec: 0.0,
+                    published_at: art.published_ts,
+                    content_html: art
+                        .content_html
+                        .map(|s| truncate_utf8(&s, MAX_FIELD_BYTES))
+                        .unwrap_or_default(),
+                    rewrite_md: art
+                        .rewrite_body
+                        .map(|s| truncate_utf8(&s, MAX_FIELD_BYTES))
+                        .unwrap_or_default(),
+                    translation_md: art
+                        .translation_md
+                        .map(|s| truncate_utf8(&s, MAX_FIELD_BYTES))
+                        .unwrap_or_default(),
+                    updated_hlc: hlc,
+                },
+            );
+        }
+    }
+
+    if scopes.media_shows {
+        let conn = state.subcast.db.lock();
+        if let Ok(shows) = media_db::list_shows(&conn) {
+            let mut media_count = 0usize;
+            for show in shows {
+                if media_count >= 80 {
+                    break;
+                }
+                if show.id == media_model::SINGLE_SHOW_ID || show.feed_url.trim().is_empty() {
+                    continue;
+                }
+                if !matches!(show.kind.as_str(), "bilibili" | "qiaomu" | "xiaoyuzhou") {
+                    continue;
+                }
+                let source_key = canonical_feed_key(&show.feed_url);
+                let eps = media_db::list_episodes(&conn, Some(&show.id), 15).unwrap_or_default();
+                let item_kind = if show.kind == "bilibili" {
+                    "video"
+                } else {
+                    "podcast"
+                };
+                for ep in eps {
+                    if media_count >= 80 {
+                        break;
+                    }
+                    let pub_ms = ep.published.unwrap_or(0);
+                    let hlc = Hlc::from_legacy_ms(pub_ms.max(1));
+                    domain.items.insert(
+                        ep.id.clone(),
+                        SyncedFeedItem {
+                            id: ep.id,
+                            source_key: source_key.clone(),
+                            source_id: show.id.clone(),
+                            source_name: show.title.clone(),
+                            kind: item_kind.to_string(),
+                            title: ep.title,
+                            title_zh: String::new(),
+                            summary: truncate_utf8(&ep.notes.unwrap_or_default(), 4096),
+                            link: ep.link.unwrap_or_default(),
+                            cover_url: ep.cover.or_else(|| show.cover.clone()).unwrap_or_default(),
+                            media_url: ep.audio_url.unwrap_or_default(),
+                            duration_sec: ep.duration.unwrap_or(0.0),
+                            published_at: pub_ms,
+                            content_html: String::new(),
+                            rewrite_md: String::new(),
+                            translation_md: String::new(),
+                            updated_hlc: hlc,
+                        },
+                    );
+                    media_count += 1;
+                }
+            }
+        }
+    }
+
+    put_gz_if_changed(
+        client,
+        &device_domain_path(device_id, DOMAIN_FEED_ITEMS),
+        &domain,
+        DOMAIN_FEED_ITEMS,
+        own_hashes,
+        &mut own_manifest.domain_hashes,
+    )
+    .await
+}

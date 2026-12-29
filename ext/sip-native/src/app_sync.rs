@@ -429,16 +429,41 @@ fn norm_url(url: &str) -> String {
     url.trim().to_ascii_lowercase()
 }
 
+fn collect_media_show_keys(state: &SipState) -> std::collections::BTreeSet<String> {
+    let conn = state.subcast.db.lock();
+    subcast_core::db::list_shows(&conn)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| s.id != subcast_core::model::SINGLE_SHOW_ID && !s.feed_url.trim().is_empty())
+        .map(|s| sip_sync_core::canonical_feed_key(&s.feed_url))
+        .filter(|k| !k.is_empty())
+        .collect()
+}
+
 fn collect_local_subscriptions(state: &SipState) -> Result<SubscriptionsPayload> {
+    let media_keys = collect_media_show_keys(state);
     let db = state.rss_db.lock();
     let feeds = db.list_personal_feeds()?;
     let mut feed_map = BTreeMap::new();
     for mut f in feeds {
+        if sip_sync_core::is_polluted_media_feed(&f.id, &f.feed_kind, &f.url, &media_keys) {
+            continue;
+        }
         // Strip volatile per-device counters/errors from sync signature
         f.unread_count = 0;
         f.article_count = 0;
         f.latest_published_ts = 0;
         f.last_error = None;
+        f.feed_kind = sip_sync_core::normalize_desktop_feed_kind(
+            &f.id,
+            &f.feed_kind,
+            &f.platform,
+            &f.url,
+        )
+        .to_string();
+        if f.feed_kind == "social" && f.platform.trim().is_empty() {
+            f.platform = sip_sync_core::infer_social_platform(&f.url).to_string();
+        }
         feed_map.insert(norm_url(&f.url), f);
     }
     let active_ids: HashSet<String> = feed_map.values().map(|f| f.id.clone()).collect();
@@ -527,7 +552,7 @@ async fn sync_subscriptions(
     }
 
     let remote_opt = client.get_bytes(PATH_SUBSCRIPTIONS).await?;
-    let (remote, remote_etag) = match remote_opt {
+    let (mut remote, remote_etag) = match remote_opt {
         Some((bytes, etag)) if !bytes.is_empty() => (
             serde_json::from_slice::<SubscriptionsPayload>(&bytes).unwrap_or_default(),
             etag.unwrap_or_default(),
@@ -535,7 +560,24 @@ async fn sync_subscriptions(
         Some((_, etag)) => (SubscriptionsPayload::default(), etag.unwrap_or_default()),
         None => (SubscriptionsPayload::default(), String::new()),
     };
+    // Compute raw signature BEFORE sanitizing so polluted remote v1 snapshots get overwritten.
     let remote_sig = json_sig(&remote);
+    let media_keys = collect_media_show_keys(state);
+    remote.personal_feeds.retain(|_, f| {
+        !sip_sync_core::is_polluted_media_feed(&f.id, &f.feed_kind, &f.url, &media_keys)
+    });
+    for f in remote.personal_feeds.values_mut() {
+        f.feed_kind = sip_sync_core::normalize_desktop_feed_kind(
+            &f.id,
+            &f.feed_kind,
+            &f.platform,
+            &f.url,
+        )
+        .to_string();
+        if f.feed_kind == "social" && f.platform.trim().is_empty() {
+            f.platform = sip_sync_core::infer_social_platform(&f.url).to_string();
+        }
+    }
 
     // Merge tombstones
     let mut del_ids = local.deleted_feeds.clone();
@@ -604,6 +646,7 @@ async fn sync_subscriptions(
             Some(lf) => {
                 lf.title != winner.title
                     || lf.group_name != winner.group_name
+                    || lf.feed_kind != winner.feed_kind
                     || lf.platform != winner.platform
                     || lf.handle != winner.handle
             }

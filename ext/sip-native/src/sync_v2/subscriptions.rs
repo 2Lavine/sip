@@ -10,6 +10,60 @@ fn collect_local_subscriptions_domain(
     state: &SipState,
     clock: &HlcClock,
 ) -> Result<SubscriptionsDomain> {
+    // SubCast media shows collected first so polluted mirror rows can be filtered out of `feeds`.
+    let mut media_shows = BTreeMap::new();
+    let mut local_media_keys = std::collections::BTreeSet::new();
+    {
+        let conn = state.subcast.db.lock();
+        if let Ok(shows) = media_db::list_shows(&conn) {
+            for s in shows {
+                if s.id == media_model::SINGLE_SHOW_ID || s.feed_url.trim().is_empty() {
+                    continue;
+                }
+                let key = canonical_feed_key(&s.feed_url);
+                local_media_keys.insert(key.clone());
+                media_shows.insert(
+                    key.clone(),
+                    SyncedMediaShow {
+                        key,
+                        id: s.id,
+                        feed_url: s.feed_url,
+                        kind: s.kind,
+                        title: s.title,
+                        author: s.author.unwrap_or_default(),
+                        cover: s.cover.unwrap_or_default(),
+                        link: s.link.unwrap_or_default(),
+                        alias: String::new(),
+                        group_name: String::new(),
+                        updated_hlc: Hlc::from_legacy_ms(s.updated_at),
+                        deleted_hlc: Hlc::zero(),
+                    },
+                );
+            }
+        }
+        if let Ok(subs) = media_db::list_sync_subs(&conn) {
+            for sub in subs {
+                if let Some(del_ts) = sub.deleted_at {
+                    let key = canonical_feed_key(&sub.feed_url);
+                    let dh = Hlc::from_legacy_ms(del_ts);
+                    media_shows
+                        .entry(key.clone())
+                        .and_modify(|s| {
+                            if dh > s.updated_hlc && dh > s.deleted_hlc {
+                                s.deleted_hlc = dh.clone();
+                            }
+                        })
+                        .or_insert_with(|| SyncedMediaShow {
+                            key,
+                            feed_url: sub.feed_url,
+                            deleted_hlc: dh,
+                            ..Default::default()
+                        });
+                }
+            }
+        }
+    }
+
     let db = state.rss_db.lock();
     let org_ts = db
         .get_kv("subscriptions_org_updated_at")
@@ -19,8 +73,19 @@ fn collect_local_subscriptions_domain(
 
     let mut feeds = BTreeMap::new();
     for f in db.list_personal_feeds()? {
+        if is_polluted_media_feed(&f.id, &f.feed_kind, &f.url, &local_media_keys) {
+            continue;
+        }
         let key = canonical_feed_key(&f.url);
         let f_hlc = Hlc::from_legacy_ms(f.updated_at.max(f.created_at));
+        let kind = normalize_desktop_feed_kind(&f.id, &f.feed_kind, &f.platform, &f.url);
+        let platform = if !f.platform.trim().is_empty() {
+            f.platform
+        } else if kind == "social" {
+            infer_social_platform(&f.url).to_string()
+        } else {
+            String::new()
+        };
         feeds.insert(
             key.clone(),
             SyncedFeed {
@@ -30,7 +95,9 @@ fn collect_local_subscriptions_domain(
                 title: f.title,
                 site_url: f.site_url.unwrap_or_default(),
                 icon_url: f.avatar_url.unwrap_or_default(),
-                kind: f.feed_kind,
+                kind: kind.to_string(),
+                platform,
+                handle: f.handle,
                 folder: f.group_name,
                 fetch_mode: String::new(),
                 auto_translate: false,
@@ -123,58 +190,6 @@ fn collect_local_subscriptions_domain(
         .collect();
     drop(db);
 
-    // SubCast media shows
-    let mut media_shows = BTreeMap::new();
-    {
-        let conn = state.subcast.db.lock();
-        if let Ok(shows) = media_db::list_shows(&conn) {
-            for s in shows {
-                if s.id == media_model::SINGLE_SHOW_ID || s.feed_url.trim().is_empty() {
-                    continue;
-                }
-                let key = canonical_feed_key(&s.feed_url);
-                media_shows.insert(
-                    key.clone(),
-                    SyncedMediaShow {
-                        key,
-                        id: s.id,
-                        feed_url: s.feed_url,
-                        kind: s.kind,
-                        title: s.title,
-                        author: s.author.unwrap_or_default(),
-                        cover: s.cover.unwrap_or_default(),
-                        link: s.link.unwrap_or_default(),
-                        alias: String::new(),
-                        group_name: String::new(),
-                        updated_hlc: Hlc::from_legacy_ms(s.updated_at),
-                        deleted_hlc: Hlc::zero(),
-                    },
-                );
-            }
-        }
-        if let Ok(subs) = media_db::list_sync_subs(&conn) {
-            for sub in subs {
-                if let Some(del_ts) = sub.deleted_at {
-                    let key = canonical_feed_key(&sub.feed_url);
-                    let dh = Hlc::from_legacy_ms(del_ts);
-                    media_shows
-                        .entry(key.clone())
-                        .and_modify(|s| {
-                            if dh > s.updated_hlc && dh > s.deleted_hlc {
-                                s.deleted_hlc = dh.clone();
-                            }
-                        })
-                        .or_insert_with(|| SyncedMediaShow {
-                            key,
-                            feed_url: sub.feed_url,
-                            deleted_hlc: dh,
-                            ..Default::default()
-                        });
-                }
-            }
-        }
-    }
-
     Ok(SubscriptionsDomain {
         version: PROTOCOL_VERSION,
         updated_hlc: clock.last(),
@@ -218,23 +233,53 @@ pub(super) async fn sync_v2_subscriptions(
     if got_remote {
         let mut applied = 0usize;
         if scopes.subscriptions {
+            let media_keys: std::collections::BTreeSet<String> = local
+                .media_shows
+                .keys()
+                .chain(merged.media_shows.keys())
+                .cloned()
+                .collect();
             let db = state.rss_db.lock();
             for f in merged.feeds.values() {
                 if !f.deleted_hlc.is_zero() && f.deleted_hlc >= f.updated_hlc {
                     let _ = db.record_sync_tombstone("feed_url", &f.url, f.deleted_hlc.as_ms());
                     continue;
                 }
-                if f.url.trim().is_empty() {
+                if f.url.trim().is_empty()
+                    || is_polluted_media_feed(&f.id, &f.kind, &f.url, &media_keys)
+                {
                     continue;
                 }
                 let local_existing = local.feeds.get(&f.key);
                 if local_existing != Some(f) {
+                    let preferred_id = local_existing
+                        .filter(|l| !l.id.trim().is_empty() && !l.id.starts_with("rss:"))
+                        .map(|l| l.id.clone())
+                        .unwrap_or_else(|| {
+                            if f.id.is_empty() {
+                                format!("pf-{}", &sha256_hex(f.key.as_bytes())[..12])
+                            } else {
+                                f.id.clone()
+                            }
+                        });
+                    let normalized_kind =
+                        normalize_desktop_feed_kind(&preferred_id, &f.kind, &f.platform, &f.url);
+                    let platform = if !f.platform.trim().is_empty() {
+                        f.platform.clone()
+                    } else if let Some(l) = local_existing {
+                        l.platform.clone()
+                    } else if normalized_kind == "social" {
+                        infer_social_platform(&f.url).to_string()
+                    } else {
+                        String::new()
+                    };
+                    let handle = if !f.handle.trim().is_empty() {
+                        f.handle.clone()
+                    } else {
+                        local_existing.map(|l| l.handle.clone()).unwrap_or_default()
+                    };
                     let pf = PersonalFeed {
-                        id: if f.id.is_empty() {
-                            format!("pf-{}", &sha256_hex(f.key.as_bytes())[..12])
-                        } else {
-                            f.id.clone()
-                        },
+                        id: preferred_id,
                         title: if f.title.is_empty() {
                             f.url.clone()
                         } else {
@@ -252,13 +297,9 @@ pub(super) async fn sync_v2_subscriptions(
                         unread_count: 0,
                         article_count: 0,
                         latest_published_ts: 0,
-                        feed_kind: if f.kind.is_empty() {
-                            "rss".to_string()
-                        } else {
-                            f.kind.clone()
-                        },
-                        platform: String::new(),
-                        handle: String::new(),
+                        feed_kind: normalized_kind.to_string(),
+                        platform,
+                        handle,
                         avatar_url: if f.icon_url.is_empty() {
                             None
                         } else {

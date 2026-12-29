@@ -26,6 +26,7 @@ pub const DOMAIN_HIGHLIGHTS: &str = "highlights";
 pub const DOMAIN_VOCAB: &str = "vocab";
 pub const DOMAIN_TRANSCRIPTS_INDEX: &str = "transcripts_index";
 pub const DOMAIN_CLIPS_INDEX: &str = "clips_index";
+pub const DOMAIN_FEED_ITEMS: &str = "feed_items";
 pub const DOMAIN_MEMORY: &str = "memory";
 pub const DOMAIN_SETTINGS: &str = "settings";
 

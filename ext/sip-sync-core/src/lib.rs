@@ -319,4 +319,218 @@ mod tests {
         assert!(!merged.api_keys.contains_key("webdav_password"));
         assert!(!merged.api_keys.contains_key("sync.webdav"));
     }
+
+    #[test]
+    fn merge_subscriptions_strips_polluted_media_feeds_and_preserves_social_kind() {
+        let dev_mac = "11111111111111111111111111111111";
+        let dev_ios = "22222222222222222222222222222222";
+
+        let jike_url = "https://web.okjike.com/u/8FB3DB5E-4971-4B31-8FC6-B18B8C847D3F";
+        let jike_key = canonical_feed_key(jike_url);
+        let wechat_url = "wechat-mp://MzkxNjY0MzM1MA==";
+        let wechat_key = canonical_feed_key(wechat_url);
+        let bili_url = "https://space.bilibili.com/508452265";
+        let bili_key = canonical_feed_key(bili_url);
+        let xyz_url = "https://www.xiaoyuzhoufm.com/podcast/611719d3cb0b82e1df0ad29e";
+        let xyz_key = canonical_feed_key(xyz_url);
+        let qm_url = "https://latetalk.qiaomu.ai/";
+        let qm_key = canonical_feed_key(qm_url);
+        let yt_url = "https://www.youtube.com/feeds/videos.xml?playlist_id=UULF33VP";
+        let yt_key = canonical_feed_key(yt_url);
+        let blog_url = "https://example.org/rss.xml";
+        let blog_key = canonical_feed_key(blog_url);
+
+        let mut mac = SubscriptionsDomain::default();
+        mac.feeds.insert(
+            jike_key.clone(),
+            SyncedFeed {
+                key: jike_key.clone(),
+                id: "social:d3dfeee62f9585fd".into(),
+                url: jike_url.into(),
+                title: "张小珺".into(),
+                kind: "social".into(),
+                platform: "jike".into(),
+                handle: "jike:8FB3DB5E".into(),
+                updated_hlc: Hlc::new(100, 0, dev_mac),
+                ..Default::default()
+            },
+        );
+        mac.feeds.insert(
+            wechat_key.clone(),
+            SyncedFeed {
+                key: wechat_key.clone(),
+                id: "feed:e67dc4aabd32f51b".into(),
+                url: wechat_url.into(),
+                title: "甲木未来派".into(),
+                kind: "rss".into(),
+                updated_hlc: Hlc::new(100, 0, dev_mac),
+                ..Default::default()
+            },
+        );
+        mac.media_shows.insert(
+            bili_key.clone(),
+            SyncedMediaShow {
+                key: bili_key.clone(),
+                id: "17cf83140a180349".into(),
+                feed_url: bili_url.into(),
+                kind: "bilibili".into(),
+                title: "硅谷101".into(),
+                updated_hlc: Hlc::new(100, 0, dev_mac),
+                ..Default::default()
+            },
+        );
+        mac.media_shows.insert(
+            xyz_key.clone(),
+            SyncedMediaShow {
+                key: xyz_key.clone(),
+                id: "bd14d5f50ce24c61".into(),
+                feed_url: xyz_url.into(),
+                kind: "xiaoyuzhou".into(),
+                title: "无人知晓".into(),
+                updated_hlc: Hlc::new(100, 0, dev_mac),
+                ..Default::default()
+            },
+        );
+
+        // Simulate an older mobile client echoing media shows back inside `feeds` and downgrading kinds to "article"
+        let mut old_ios = SubscriptionsDomain::default();
+        old_ios.feeds.insert(
+            jike_key.clone(),
+            SyncedFeed {
+                key: jike_key.clone(),
+                id: "rss:mobilehash".into(),
+                url: jike_url.into(),
+                title: "张小珺".into(),
+                kind: "article".into(),
+                updated_hlc: Hlc::new(200, 0, dev_ios),
+                ..Default::default()
+            },
+        );
+        old_ios.feeds.insert(
+            wechat_key.clone(),
+            SyncedFeed {
+                key: wechat_key.clone(),
+                id: "rss:wxhash".into(),
+                url: wechat_url.into(),
+                title: "甲木未来派".into(),
+                kind: "article".into(),
+                updated_hlc: Hlc::new(200, 0, dev_ios),
+                ..Default::default()
+            },
+        );
+        for (k, id, url, kind, title) in [
+            (&bili_key, "rss:bili", bili_url, "podcast", "硅谷101"),
+            (&xyz_key, "rss:xyz", xyz_url, "podcast", "无人知晓"),
+            (&qm_key, "rss:qm", qm_url, "podcast", "晚点聊"),
+            (&yt_key, "rss:yt", yt_url, "video", "罗永浩"),
+        ] {
+            old_ios.feeds.insert(
+                k.clone(),
+                SyncedFeed {
+                    key: k.clone(),
+                    id: id.into(),
+                    url: url.into(),
+                    title: title.into(),
+                    kind: kind.into(),
+                    updated_hlc: Hlc::new(200, 0, dev_ios),
+                    ..Default::default()
+                },
+            );
+        }
+        old_ios.feeds.insert(
+            blog_key.clone(),
+            SyncedFeed {
+                key: blog_key.clone(),
+                id: "rss:blog".into(),
+                url: blog_url.into(),
+                title: "Blog".into(),
+                kind: "article".into(),
+                updated_hlc: Hlc::new(200, 0, dev_ios),
+                ..Default::default()
+            },
+        );
+
+        let ab = merge_subscriptions(&mac, &old_ios);
+        let ba = merge_subscriptions(&old_ios, &mac);
+        assert_eq!(ab, ba);
+
+        assert!(!ab.feeds.contains_key(&bili_key));
+        assert!(!ab.feeds.contains_key(&xyz_key));
+        assert!(!ab.feeds.contains_key(&qm_key));
+        assert!(!ab.feeds.contains_key(&yt_key));
+
+        let jike = &ab.feeds[&jike_key];
+        assert_eq!(jike.kind, "social");
+        assert_eq!(jike.id, "social:d3dfeee62f9585fd");
+        assert_eq!(jike.platform, "jike");
+        assert_eq!(jike.handle, "jike:8FB3DB5E");
+
+        let wechat = &ab.feeds[&wechat_key];
+        assert_eq!(wechat.kind, "rss");
+        assert_eq!(wechat.id, "feed:e67dc4aabd32f51b");
+
+        let blog = &ab.feeds[&blog_key];
+        assert_eq!(blog.kind, "rss");
+    }
+
+    #[test]
+    fn merge_subscriptions_promotes_old_mobile_new_podcast_to_media_shows() {
+        let dev_ios = "22222222222222222222222222222222";
+        let pod_url = "https://feeds.example.org/new-podcast.xml";
+        let pod_key = canonical_feed_key(pod_url);
+
+        let mac = SubscriptionsDomain::default();
+        let mut ios = SubscriptionsDomain::default();
+        ios.feeds.insert(
+            pod_key.clone(),
+            SyncedFeed {
+                key: pod_key.clone(),
+                id: "rss:newpod".into(),
+                url: pod_url.into(),
+                title: "New Pod".into(),
+                kind: "podcast".into(),
+                updated_hlc: Hlc::new(300, 0, dev_ios),
+                ..Default::default()
+            },
+        );
+
+        let ab = merge_subscriptions(&mac, &ios);
+        let ba = merge_subscriptions(&ios, &mac);
+        assert_eq!(ab, ba);
+        assert!(!ab.feeds.contains_key(&pod_key));
+        assert_eq!(ab.media_shows[&pod_key].kind, "podcast");
+        assert_eq!(ab.media_shows[&pod_key].title, "New Pod");
+    }
+
+    #[test]
+    fn merge_feed_items_is_commutative() {
+        let mut a = FeedItemsDomain::default();
+        a.items.insert(
+            "item:1".into(),
+            SyncedFeedItem {
+                id: "item:1".into(),
+                title: "Title".into(),
+                content_html: "<p>short</p>".into(),
+                updated_hlc: Hlc::new(100, 0, "a"),
+                ..Default::default()
+            },
+        );
+        let mut b = FeedItemsDomain::default();
+        b.items.insert(
+            "item:1".into(),
+            SyncedFeedItem {
+                id: "item:1".into(),
+                title: "Title".into(),
+                content_html: "<p>much longer body</p>".into(),
+                rewrite_md: "## Summary".into(),
+                updated_hlc: Hlc::new(100, 0, "a"),
+                ..Default::default()
+            },
+        );
+        let ab = merge_feed_items(&a, &b);
+        let ba = merge_feed_items(&b, &a);
+        assert_eq!(ab, ba);
+        assert_eq!(ab.items["item:1"].content_html, "<p>much longer body</p>");
+        assert_eq!(ab.items["item:1"].rewrite_md, "## Summary");
+    }
 }

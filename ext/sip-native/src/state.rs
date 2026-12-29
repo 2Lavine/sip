@@ -354,6 +354,29 @@ impl SipState {
                     }
                 }
                 crate::transcript_history::install(&subcast.db.lock())?;
+                if !cfg!(test) {
+                    let media_show_urls: std::collections::HashSet<String> = {
+                        let conn = subcast.db.lock();
+                        subcast_core::db::list_shows(&conn)
+                            .unwrap_or_default()
+                            .into_iter()
+                            .filter(|s| {
+                                s.id != subcast_core::model::SINGLE_SHOW_ID
+                                    && !s.feed_url.trim().is_empty()
+                            })
+                            .map(|s| s.feed_url)
+                            .collect()
+                    };
+                    if let Ok((removed, repaired)) =
+                        rss_db.repair_sync_polluted_feeds(&media_show_urls)
+                    {
+                        if removed > 0 || repaired > 0 {
+                            eprintln!(
+                                "sip: repaired sync-polluted feeds (removed {removed} media mirrors, restored {repaired} feed kinds)"
+                            );
+                        }
+                    }
+                }
                 let arc = Arc::new(SipState {
                     rt,
                     rss_db: Mutex::new(rss_db),

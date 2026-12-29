@@ -1780,11 +1780,12 @@ impl RssDb {
             if feed.id.trim().is_empty() || feed.url.trim().is_empty() {
                 continue;
             }
-            let kind = if feed.feed_kind.trim().is_empty() {
-                "rss"
-            } else {
-                feed.feed_kind.as_str()
-            };
+            let kind = sip_sync_core::normalize_desktop_feed_kind(
+                &feed.id,
+                &feed.feed_kind,
+                &feed.platform,
+                &feed.url,
+            );
             let created_at = if feed.created_at > 0 { feed.created_at } else { now };
             tx.execute(
                 "INSERT INTO personal_feeds(id, title, url, group_name, site_url, updated_at, last_error, feed_kind, platform, handle, avatar_url, created_at)
@@ -1793,7 +1794,12 @@ impl RssDb {
                    title = excluded.title,
                    group_name = excluded.group_name,
                    site_url = COALESCE(excluded.site_url, personal_feeds.site_url),
-                   feed_kind = CASE WHEN excluded.feed_kind != '' THEN excluded.feed_kind ELSE personal_feeds.feed_kind END,
+                   feed_kind = CASE
+                     WHEN personal_feeds.feed_kind = 'social' OR excluded.feed_kind = 'social' THEN 'social'
+                     WHEN excluded.feed_kind IN ('rss', 'social') THEN excluded.feed_kind
+                     WHEN personal_feeds.feed_kind != '' THEN personal_feeds.feed_kind
+                     ELSE 'rss'
+                   END,
                    platform = CASE WHEN excluded.platform != '' THEN excluded.platform ELSE personal_feeds.platform END,
                    handle = CASE WHEN excluded.handle != '' THEN excluded.handle ELSE personal_feeds.handle END,
                    avatar_url = COALESCE(excluded.avatar_url, personal_feeds.avatar_url),
@@ -1838,7 +1844,12 @@ impl RssDb {
     }
 
     pub fn upsert_personal_feed(&self, feed: &PersonalFeed) -> Result<()> {
-        let kind = if feed.feed_kind.trim().is_empty() { "rss" } else { feed.feed_kind.as_str() };
+        let kind = sip_sync_core::normalize_desktop_feed_kind(
+            &feed.id,
+            &feed.feed_kind,
+            &feed.platform,
+            &feed.url,
+        );
         let created_at = if feed.created_at > 0 {
             feed.created_at
         } else {
@@ -1853,7 +1864,12 @@ impl RssDb {
                site_url = COALESCE(excluded.site_url, personal_feeds.site_url),
                updated_at = excluded.updated_at,
                last_error = excluded.last_error,
-               feed_kind = CASE WHEN excluded.feed_kind != '' THEN excluded.feed_kind ELSE personal_feeds.feed_kind END,
+               feed_kind = CASE
+                 WHEN personal_feeds.feed_kind = 'social' OR excluded.feed_kind = 'social' THEN 'social'
+                 WHEN excluded.feed_kind IN ('rss', 'social') THEN excluded.feed_kind
+                 WHEN personal_feeds.feed_kind != '' THEN personal_feeds.feed_kind
+                 ELSE 'rss'
+               END,
                platform = CASE WHEN excluded.platform != '' THEN excluded.platform ELSE personal_feeds.platform END,
                handle = CASE WHEN excluded.handle != '' THEN excluded.handle ELSE personal_feeds.handle END,
                avatar_url = COALESCE(excluded.avatar_url, personal_feeds.avatar_url),
@@ -4547,11 +4563,12 @@ impl RssDb {
     }
 
     pub fn upsert_personal_feed_raw(&self, f: &PersonalFeed) -> Result<()> {
-        let kind = if f.feed_kind.trim().is_empty() {
-            "rss"
-        } else {
-            f.feed_kind.as_str()
-        };
+        let kind = sip_sync_core::normalize_desktop_feed_kind(
+            &f.id,
+            &f.feed_kind,
+            &f.platform,
+            &f.url,
+        );
         self.conn.execute(
             "INSERT INTO personal_feeds(id, title, url, group_name, site_url, updated_at, last_error, feed_kind, platform, handle, avatar_url, created_at)
              VALUES(?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10, ?11)
@@ -4560,7 +4577,12 @@ impl RssDb {
                group_name = excluded.group_name,
                site_url = COALESCE(excluded.site_url, personal_feeds.site_url),
                updated_at = MAX(personal_feeds.updated_at, excluded.updated_at),
-               feed_kind = CASE WHEN excluded.feed_kind != '' THEN excluded.feed_kind ELSE personal_feeds.feed_kind END,
+               feed_kind = CASE
+                 WHEN personal_feeds.feed_kind = 'social' OR excluded.feed_kind = 'social' THEN 'social'
+                 WHEN excluded.feed_kind IN ('rss', 'social') THEN excluded.feed_kind
+                 WHEN personal_feeds.feed_kind != '' THEN personal_feeds.feed_kind
+                 ELSE 'rss'
+               END,
                platform = CASE WHEN excluded.platform != '' THEN excluded.platform ELSE personal_feeds.platform END,
                handle = CASE WHEN excluded.handle != '' THEN excluded.handle ELSE personal_feeds.handle END,
                avatar_url = COALESCE(excluded.avatar_url, personal_feeds.avatar_url),
@@ -4580,6 +4602,182 @@ impl RssDb {
             ],
         )?;
         Ok(())
+    }
+
+    /// Idempotent self-heal for databases polluted by older mobile `sip-sync-v2` echoes:
+    /// 1) removes `rss:*` / media-typed mirror rows from `personal_feeds` (without writing
+    ///    sync tombstones and while preserving any bookmarked/highlighted/annotated articles),
+    /// 2) restores downgraded `social:*` feeds back to `feed_kind = 'social'` and clears errors,
+    /// 3) normalizes stray `feed_kind = 'article'` back to `'rss'`.
+    pub fn repair_sync_polluted_feeds(
+        &self,
+        media_show_urls: &std::collections::HashSet<String>,
+    ) -> Result<(usize, usize)> {
+        let media_keys: std::collections::BTreeSet<String> = media_show_urls
+            .iter()
+            .map(|u| sip_sync_core::canonical_feed_key(u))
+            .filter(|k| !k.is_empty())
+            .collect();
+        let rows: Vec<(String, String, String, String)> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, url, COALESCE(feed_kind, ''), COALESCE(platform, '') FROM personal_feeds",
+            )?;
+            stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })?
+            .filter_map(Result::ok)
+            .collect()
+        };
+
+        let mut to_remove = Vec::new();
+        let mut to_social = Vec::new();
+        let mut to_rss = Vec::new();
+        for (id, url, feed_kind, platform) in rows {
+            if sip_sync_core::is_polluted_media_feed(&id, &feed_kind, &url, &media_keys) {
+                to_remove.push(id);
+            } else if sip_sync_core::is_social_feed_identity(&id, &feed_kind, &platform, &url)
+                && feed_kind != "social"
+            {
+                let inferred = if platform.trim().is_empty() {
+                    sip_sync_core::infer_social_platform(&url).to_string()
+                } else {
+                    platform
+                };
+                to_social.push((id, inferred));
+            } else if feed_kind.eq_ignore_ascii_case("article") {
+                to_rss.push(id);
+            }
+        }
+        if to_remove.is_empty() && to_social.is_empty() && to_rss.is_empty() {
+            return Ok((0, 0));
+        }
+
+        let tx = self.conn.unchecked_transaction()?;
+        let mut removed = 0usize;
+        let mut repaired = 0usize;
+        for id in &to_remove {
+            tx.execute(
+                "DELETE FROM articles WHERE source_id = ?1 AND origin IN ('personal', 'social')
+                 AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE article_id = articles.id)
+                 AND NOT EXISTS (SELECT 1 FROM highlights WHERE source_id = articles.id AND deleted_at IS NULL)
+                 AND NOT EXISTS (SELECT 1 FROM article_meta WHERE article_id = articles.id
+                                 AND (TRIM(doc_note) != '' OR labels_json != '[]' OR triage_status != ''))
+                 AND NOT EXISTS (SELECT 1 FROM kv_settings WHERE key = 'article_chat:' || articles.id AND value != '[]')",
+                params![id],
+            )?;
+            removed += tx.execute("DELETE FROM personal_feeds WHERE id = ?1", params![id])?;
+        }
+        for (id, platform) in &to_social {
+            repaired += tx.execute(
+                "UPDATE personal_feeds
+                 SET feed_kind = 'social',
+                     last_error = NULL,
+                     platform = CASE WHEN COALESCE(platform, '') = '' THEN ?2 ELSE platform END
+                 WHERE id = ?1",
+                params![id, platform],
+            )?;
+        }
+        for id in &to_rss {
+            repaired += tx.execute(
+                "UPDATE personal_feeds SET feed_kind = 'rss' WHERE id = ?1",
+                params![id],
+            )?;
+        }
+        tx.commit()?;
+        Ok((removed, repaired))
+    }
+
+    /// Lists recent articles from `personal_feeds` for mobile `sync_v2` delivery.
+    /// Prioritizes desktop-only feeds (`social` and `wechat-mp://`) before ordinary public RSS feeds.
+    pub fn list_recent_articles_for_mobile_sync(
+        &self,
+        per_source_limit: usize,
+        total_limit: usize,
+    ) -> Result<Vec<(RssArticle, String)>> {
+        if per_source_limit == 0 || total_limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut sources: Vec<(String, String, String, String)> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, url, COALESCE(feed_kind, 'rss'), COALESCE(platform, '')
+                 FROM personal_feeds
+                 WHERE TRIM(url) != ''
+                 ORDER BY
+                   CASE
+                     WHEN COALESCE(feed_kind, '') = 'social' THEN 0
+                     WHEN LOWER(url) LIKE 'wechat-mp://%' THEN 1
+                     ELSE 2
+                   END,
+                   updated_at DESC",
+            )?;
+            stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })?
+            .filter_map(Result::ok)
+            .collect()
+        };
+        sources.retain(|(id, url, kind, plat)| {
+            !sip_sync_core::is_media_feed_kind(kind)
+                && (kind == "social"
+                    || !plat.is_empty()
+                    || !sip_sync_core::is_media_show_url(url)
+                    || !id.starts_with("rss:"))
+        });
+
+        let mut stmt = self.conn.prepare(
+            "SELECT id, source_id, source_name, origin, title, title_zh, summary, link, image,
+                    audio_url, video_url, published, published_ts, content_html,
+                    rewrite_title, rewrite_body, translation_md, social_meta_json
+             FROM articles
+             WHERE source_id = ?1 AND origin IN ('personal', 'social')
+             ORDER BY published_ts DESC
+             LIMIT ?2",
+        )?;
+        let mut out = Vec::new();
+        for (source_id, source_url, _, _) in sources {
+            if out.len() >= total_limit {
+                break;
+            }
+            let remaining = total_limit - out.len();
+            let take = remaining.min(per_source_limit) as i64;
+            let rows = stmt.query_map(params![source_id, take], |r| {
+                Ok(RssArticle {
+                    id: r.get(0)?,
+                    source_id: r.get(1)?,
+                    source_name: r.get(2)?,
+                    origin: r.get(3)?,
+                    title: r.get(4)?,
+                    title_zh: r.get(5)?,
+                    summary: r.get::<_, Option<String>>(6)?.unwrap_or_default(),
+                    link: r.get::<_, Option<String>>(7)?.unwrap_or_default(),
+                    image: r.get(8)?,
+                    audio_url: r.get(9)?,
+                    video_url: r.get(10)?,
+                    published: r.get(11)?,
+                    published_ts: r.get::<_, Option<i64>>(12)?.unwrap_or(0),
+                    content_html: r.get(13)?,
+                    rewrite_title: r.get(14)?,
+                    rewrite_body: r.get(15)?,
+                    translation_md: r.get(16)?,
+                    social_meta_json: r.get(17)?,
+                    ..Default::default()
+                })
+            })?;
+            for row in rows.filter_map(Result::ok) {
+                out.push((row, source_url.clone()));
+            }
+        }
+        Ok(out)
     }
 
     pub fn list_all_read_state_recent(&self, min_ts: i64, limit: usize) -> Result<Vec<(String, i64)>> {
@@ -6165,5 +6363,135 @@ fn update_highlight_color_normalizes_preserves_note_and_rejects_missing_id() -> 
     assert_eq!(final_row.note, "Keep this thought untouched");
 
     assert!(db.update_highlight_color("hl-missing", "sky").is_err());
+    Ok(())
+}
+
+#[test]
+fn upsert_personal_feed_raw_never_downgrades_social_to_article_or_rss() -> Result<()> {
+    let db = RssDb::open(Path::new(":memory:"))?;
+    let jike_url = "https://web.okjike.com/u/8FB3DB5E-4971-4B31-8FC6-B18B8C847D3F";
+    db.upsert_personal_feed_raw(&PersonalFeed {
+        id: "social:jike1".into(),
+        title: "张小珺".into(),
+        url: jike_url.into(),
+        feed_kind: "social".into(),
+        platform: "jike".into(),
+        handle: "jike:8FB3".into(),
+        updated_at: 100,
+        ..Default::default()
+    })?;
+    db.upsert_personal_feed_raw(&PersonalFeed {
+        id: "rss:mobile".into(),
+        title: "张小珺".into(),
+        url: jike_url.into(),
+        feed_kind: "article".into(),
+        updated_at: 200,
+        ..Default::default()
+    })?;
+    let feeds = db.list_personal_feeds()?;
+    assert_eq!(feeds.len(), 1);
+    assert_eq!(feeds[0].feed_kind, "social");
+    assert_eq!(feeds[0].platform, "jike");
+    assert_eq!(feeds[0].handle, "jike:8FB3");
+    assert_eq!(feeds[0].id, "social:jike1");
+    Ok(())
+}
+
+#[test]
+fn repair_sync_polluted_feeds_heals_social_kinds_and_removes_media_mirrors_preserving_annotations() -> Result<()> {
+    let mut db = RssDb::open(Path::new(":memory:"))?;
+    db.conn().execute(
+        "INSERT INTO personal_feeds(id, title, url, feed_kind, platform, last_error)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            "rss:bili1",
+            "硅谷101",
+            "https://space.bilibili.com/508452265",
+            "podcast",
+            "",
+            "RSS/Atom XML 解析失败"
+        ],
+    )?;
+    db.conn().execute(
+        "INSERT INTO personal_feeds(id, title, url, feed_kind, platform, last_error)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            "rss:yt1",
+            "罗永浩的十字路口",
+            "https://www.youtube.com/feeds/videos.xml?playlist_id=UULF33VP",
+            "video",
+            "",
+            None::<String>
+        ],
+    )?;
+    db.conn().execute(
+        "INSERT INTO personal_feeds(id, title, url, feed_kind, platform, last_error)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            "social:jike1",
+            "张小珺",
+            "https://web.okjike.com/u/8FB3DB5E",
+            "article",
+            "",
+            "RSS/Atom XML 解析失败"
+        ],
+    )?;
+    db.conn().execute(
+        "INSERT INTO personal_feeds(id, title, url, feed_kind, platform, last_error)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            "feed:wx1",
+            "甲木未来派",
+            "wechat-mp://MzkxNjY0MzM1MA==",
+            "article",
+            "",
+            None::<String>
+        ],
+    )?;
+    db.upsert_articles(&[
+        RssArticle {
+            id: "yt-cache".into(),
+            source_id: "rss:yt1".into(),
+            origin: "personal".into(),
+            title: "cached".into(),
+            ..Default::default()
+        },
+        RssArticle {
+            id: "yt-saved".into(),
+            source_id: "rss:yt1".into(),
+            origin: "personal".into(),
+            title: "saved".into(),
+            ..Default::default()
+        },
+    ])?;
+    db.set_bookmark("yt-saved", true)?;
+
+    let media_urls: std::collections::HashSet<String> = [
+        "https://space.bilibili.com/508452265".to_string(),
+        "https://www.youtube.com/feeds/videos.xml?playlist_id=UULF33VP".to_string(),
+    ]
+    .into_iter()
+    .collect();
+    let (removed, repaired) = db.repair_sync_polluted_feeds(&media_urls)?;
+    assert_eq!(removed, 2);
+    assert_eq!(repaired, 2);
+
+    // Tombstones must NOT be written when cleaning mirrors
+    assert!(db.list_sync_tombstones("feed_url").is_empty());
+    // Unannotated mirror article removed; bookmarked article kept
+    assert!(db.get_article("yt-cache")?.is_none());
+    assert!(db.get_article("yt-saved")?.is_some());
+
+    let feeds = db.list_personal_feeds()?;
+    assert_eq!(feeds.len(), 2);
+    let jike = feeds.iter().find(|f| f.id == "social:jike1").unwrap();
+    assert_eq!(jike.feed_kind, "social");
+    assert_eq!(jike.platform, "jike");
+    assert!(jike.last_error.is_none());
+    let wx = feeds.iter().find(|f| f.id == "feed:wx1").unwrap();
+    assert_eq!(wx.feed_kind, "rss");
+
+    // Second pass is a no-op
+    assert_eq!(db.repair_sync_polluted_feeds(&media_urls)?, (0, 0));
     Ok(())
 }

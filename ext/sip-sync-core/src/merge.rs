@@ -4,9 +4,10 @@
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 use crate::hlc::{merge_lww, Hlc};
+use crate::paths::canonical_feed_key;
 use crate::schema::*;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 fn max_hlc(a: &Hlc, b: &Hlc) -> Hlc {
     if b > a {
@@ -271,36 +272,239 @@ pub fn sanitize_folders(folders: &mut BTreeMap<String, SyncedFolder>) {
     }
 }
 
+pub fn is_media_feed_kind(kind: &str) -> bool {
+    matches!(
+        kind.trim().to_ascii_lowercase().as_str(),
+        "podcast" | "video" | "youtube" | "bilibili" | "xiaoyuzhou" | "ted" | "qiaomu"
+    )
+}
+
+pub fn is_media_show_url(url: &str) -> bool {
+    let low = url.trim().to_ascii_lowercase();
+    if low.is_empty() {
+        return false;
+    }
+    const PATTERNS: &[&str] = &[
+        "space.bilibili.com/",
+        "xiaoyuzhoufm.com/podcast/",
+        "ted.com/talks",
+        "youtube.com/feeds/videos.xml",
+        "podcasts.apple.com/",
+        "rss.qiaomu.ai/sources/",
+        "lex.qiaomu.ai",
+        "nopriors.qiaomu.ai",
+        "latetalk.qiaomu.ai",
+        "allin.qiaomu.ai",
+        "cogrev.qiaomu.ai",
+        "trainingdata.qiaomu.ai",
+        "unsupervised.qiaomu.ai",
+        "42zhangjing.qiaomu.ai",
+        "crossing.qiaomu.ai",
+        "aialchemy.qiaomu.ai",
+        "zhangxiaojun.qiaomu.ai",
+        "35huan.qiaomu.ai",
+        "zhixing.qiaomu.ai",
+        "mianji.qiaomu.ai",
+    ];
+    PATTERNS.iter().any(|p| low.contains(p))
+}
+
+pub fn infer_media_show_kind(kind_hint: &str, url: &str) -> String {
+    let low = url.trim().to_ascii_lowercase();
+    if low.contains("space.bilibili.com/") {
+        return "bilibili".to_string();
+    }
+    if low.contains("xiaoyuzhoufm.com/podcast/") {
+        return "xiaoyuzhou".to_string();
+    }
+    if low.contains("ted.com/talks") {
+        return "ted".to_string();
+    }
+    if low.contains("youtube.com/feeds/videos.xml") {
+        return "youtube".to_string();
+    }
+    if low.contains("rss.qiaomu.ai/sources/")
+        || [
+            "lex.qiaomu.ai",
+            "nopriors.qiaomu.ai",
+            "latetalk.qiaomu.ai",
+            "allin.qiaomu.ai",
+            "cogrev.qiaomu.ai",
+            "trainingdata.qiaomu.ai",
+            "unsupervised.qiaomu.ai",
+            "42zhangjing.qiaomu.ai",
+            "crossing.qiaomu.ai",
+            "aialchemy.qiaomu.ai",
+            "zhangxiaojun.qiaomu.ai",
+            "35huan.qiaomu.ai",
+            "zhixing.qiaomu.ai",
+            "mianji.qiaomu.ai",
+        ]
+        .iter()
+        .any(|p| low.contains(p))
+    {
+        return "qiaomu".to_string();
+    }
+    match kind_hint.trim().to_ascii_lowercase().as_str() {
+        "bilibili" | "xiaoyuzhou" | "ted" | "youtube" | "qiaomu" | "podcast" => {
+            kind_hint.trim().to_ascii_lowercase()
+        }
+        _ => "podcast".to_string(),
+    }
+}
+
+pub fn infer_social_platform(url: &str) -> &'static str {
+    let low = url.trim().to_ascii_lowercase();
+    if low.contains("x.com/") || low.contains("twitter.com/") {
+        "x"
+    } else if low.contains("web.okjike.com/u/") || low.contains("okjike.com/u/") {
+        "jike"
+    } else if low.contains("weibo.com/u/") {
+        "weibo"
+    } else if low.contains("zhihu.com/people/") {
+        "zhihu"
+    } else if low.contains("xiaohongshu.com/user/") {
+        "xiaohongshu"
+    } else if low.contains("reddit.com/r/") {
+        "reddit"
+    } else if low.contains("news.ycombinator.com/") {
+        "hn"
+    } else {
+        ""
+    }
+}
+
+pub fn is_social_feed_identity(id: &str, kind: &str, platform: &str, url: &str) -> bool {
+    if kind.trim().eq_ignore_ascii_case("social") || id.starts_with("social:") {
+        return true;
+    }
+    let plat = platform.trim().to_ascii_lowercase();
+    if matches!(
+        plat.as_str(),
+        "x" | "twitter"
+            | "jike"
+            | "weibo"
+            | "zhihu"
+            | "reddit"
+            | "xiaohongshu"
+            | "hn"
+            | "bluesky"
+            | "telegram"
+            | "threads"
+            | "pinterest"
+    ) {
+        return true;
+    }
+    !infer_social_platform(url).is_empty()
+}
+
+pub fn normalize_desktop_feed_kind(id: &str, kind: &str, platform: &str, url: &str) -> &'static str {
+    if is_social_feed_identity(id, kind, platform, url) {
+        "social"
+    } else {
+        "rss"
+    }
+}
+
+pub fn is_desktop_only_feed(id: &str, kind: &str, platform: &str, url: &str) -> bool {
+    if is_social_feed_identity(id, kind, platform, url) {
+        return true;
+    }
+    let trimmed = url.trim().to_ascii_lowercase();
+    !trimmed.is_empty() && !trimmed.starts_with("http://") && !trimmed.starts_with("https://")
+}
+
+pub fn is_polluted_media_feed(
+    id: &str,
+    kind: &str,
+    url: &str,
+    known_media_keys: &BTreeSet<String>,
+) -> bool {
+    if is_media_feed_kind(kind) {
+        return true;
+    }
+    let key = canonical_feed_key(url);
+    let in_media = !key.is_empty() && known_media_keys.contains(&key);
+    let is_media_url = is_media_show_url(url);
+    (id.starts_with("rss:") && (in_media || is_media_url)) || (in_media && is_media_url)
+}
+
+fn pick_desktop_preferred_id(a: &SyncedFeed, b: &SyncedFeed) -> String {
+    let rank = |id: &str| -> u8 {
+        let t = id.trim();
+        if t.is_empty() {
+            0
+        } else if t.starts_with("rss:") {
+            1
+        } else if t.starts_with("desk:") {
+            1
+        } else {
+            2
+        }
+    };
+    let ra = rank(&a.id);
+    let rb = rank(&b.id);
+    if ra != rb {
+        if ra > rb {
+            a.id.clone()
+        } else {
+            b.id.clone()
+        }
+    } else if a.updated_hlc != b.updated_hlc {
+        if a.updated_hlc > b.updated_hlc {
+            a.id.clone()
+        } else {
+            b.id.clone()
+        }
+    } else if a.id <= b.id {
+        a.id.clone()
+    } else {
+        b.id.clone()
+    }
+}
+
+fn pick_non_empty_lww(va: &str, ha: &Hlc, vb: &str, hb: &Hlc) -> String {
+    match (va.trim().is_empty(), vb.trim().is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => va.to_string(),
+        (true, false) => vb.to_string(),
+        (false, false) => {
+            if ha > hb {
+                va.to_string()
+            } else if hb > ha {
+                vb.to_string()
+            } else if va <= vb {
+                va.to_string()
+            } else {
+                vb.to_string()
+            }
+        }
+    }
+}
+
 pub fn merge_subscriptions(a: &SubscriptionsDomain, b: &SubscriptionsDomain) -> SubscriptionsDomain {
-    let mut feeds = a.feeds.clone();
-    for (k, incoming) in &b.feeds {
-        feeds
+    let mut media_shows = a.media_shows.clone();
+    for (k, incoming) in &b.media_shows {
+        media_shows
             .entry(k.clone())
             .and_modify(|ex| {
-                let mut merged = if incoming.updated_hlc > ex.updated_hlc {
-                    incoming.clone()
+                let (mut merged, other) = if incoming.updated_hlc > ex.updated_hlc {
+                    (incoming.clone(), &*ex)
+                } else if ex.updated_hlc > incoming.updated_hlc {
+                    (ex.clone(), incoming)
+                } else if incoming.id < ex.id {
+                    (incoming.clone(), &*ex)
                 } else {
-                    ex.clone()
+                    (ex.clone(), incoming)
                 };
-                if incoming.folder_hlc > ex.folder_hlc {
-                    merged.folder = incoming.folder.clone();
-                    merged.folder_hlc = incoming.folder_hlc.clone();
-                } else {
-                    merged.folder = ex.folder.clone();
-                    merged.folder_hlc = ex.folder_hlc.clone();
-                }
-                if merged.url.is_empty() {
-                    merged.url = ex.url.clone();
-                }
-                if merged.id.is_empty() {
-                    merged.id = ex.id.clone();
+                if merged.feed_url.is_empty() {
+                    merged.feed_url = other.feed_url.clone();
                 }
                 if merged.title.is_empty() {
-                    merged.title = if !ex.title.is_empty() {
-                        ex.title.clone()
-                    } else {
-                        incoming.title.clone()
-                    };
+                    merged.title = other.title.clone();
+                }
+                if merged.kind.is_empty() {
+                    merged.kind = other.kind.clone();
                 }
                 merged.updated_hlc = max_hlc(&ex.updated_hlc, &incoming.updated_hlc);
                 merged.deleted_hlc = max_hlc(&ex.deleted_hlc, &incoming.deleted_hlc);
@@ -309,15 +513,88 @@ pub fn merge_subscriptions(a: &SubscriptionsDomain, b: &SubscriptionsDomain) -> 
             .or_insert_with(|| incoming.clone());
     }
 
-    let mut media_shows = a.media_shows.clone();
-    for (k, incoming) in &b.media_shows {
-        media_shows
+    let mut feeds = a.feeds.clone();
+    for (k, incoming) in &b.feeds {
+        feeds
             .entry(k.clone())
             .and_modify(|ex| {
-                let mut merged = if incoming.updated_hlc > ex.updated_hlc {
-                    incoming.clone()
+                let (mut merged, other) = if incoming.updated_hlc > ex.updated_hlc {
+                    (incoming.clone(), &*ex)
+                } else if ex.updated_hlc > incoming.updated_hlc {
+                    (ex.clone(), incoming)
+                } else if incoming.id < ex.id {
+                    (incoming.clone(), &*ex)
                 } else {
-                    ex.clone()
+                    (ex.clone(), incoming)
+                };
+                if incoming.folder_hlc > ex.folder_hlc {
+                    merged.folder = incoming.folder.clone();
+                    merged.folder_hlc = incoming.folder_hlc.clone();
+                } else if ex.folder_hlc > incoming.folder_hlc {
+                    merged.folder = ex.folder.clone();
+                    merged.folder_hlc = ex.folder_hlc.clone();
+                } else {
+                    merged.folder = pick_non_empty_lww(
+                        &ex.folder,
+                        &ex.folder_hlc,
+                        &incoming.folder,
+                        &incoming.folder_hlc,
+                    );
+                    merged.folder_hlc = ex.folder_hlc.clone();
+                }
+                if merged.url.is_empty() {
+                    merged.url = other.url.clone();
+                }
+                merged.id = pick_desktop_preferred_id(ex, incoming);
+                if merged.title.is_empty() {
+                    merged.title = other.title.clone();
+                }
+                if merged.site_url.is_empty() {
+                    merged.site_url = other.site_url.clone();
+                }
+                if merged.icon_url.is_empty() {
+                    merged.icon_url = other.icon_url.clone();
+                }
+                merged.platform = pick_non_empty_lww(
+                    &ex.platform,
+                    &ex.updated_hlc,
+                    &incoming.platform,
+                    &incoming.updated_hlc,
+                );
+                merged.handle = pick_non_empty_lww(
+                    &ex.handle,
+                    &ex.updated_hlc,
+                    &incoming.handle,
+                    &incoming.updated_hlc,
+                );
+                let ex_social =
+                    is_social_feed_identity(&ex.id, &ex.kind, &ex.platform, &ex.url);
+                let in_social = is_social_feed_identity(
+                    &incoming.id,
+                    &incoming.kind,
+                    &incoming.platform,
+                    &incoming.url,
+                );
+                if ex_social || in_social {
+                    merged.kind = "social".to_string();
+                } else if is_media_feed_kind(&ex.kind) || is_media_feed_kind(&incoming.kind) {
+                    let chosen = if is_media_feed_kind(&merged.kind) {
+                        &merged.kind
+                    } else if is_media_feed_kind(&ex.kind) {
+                        &ex.kind
+                    } else {
+                        &incoming.kind
+                    };
+                    merged.kind = chosen.trim().to_ascii_lowercase();
+                } else if merged.kind.eq_ignore_ascii_case("article")
+                    || ex.kind.eq_ignore_ascii_case("rss")
+                    || incoming.kind.eq_ignore_ascii_case("rss")
+                {
+                    merged.kind = "rss".to_string();
+                }
+                merged.created_at = match (ex.created_at, incoming.created_at) {
+                    (0, v) | (v, 0) => v,
+                    (x, y) => x.min(y),
                 };
                 merged.updated_hlc = max_hlc(&ex.updated_hlc, &incoming.updated_hlc);
                 merged.deleted_hlc = max_hlc(&ex.deleted_hlc, &incoming.deleted_hlc);
@@ -325,6 +602,50 @@ pub fn merge_subscriptions(a: &SubscriptionsDomain, b: &SubscriptionsDomain) -> 
             })
             .or_insert_with(|| incoming.clone());
     }
+
+    // Normalize single-side entries and promote media feeds (e.g. from older mobile clients)
+    // into `media_shows`, then drop polluted media mirrors from `feeds`.
+    for (k, f) in feeds.iter_mut() {
+        let is_alive = f.deleted_hlc.is_zero() || f.updated_hlc > f.deleted_hlc;
+        if is_social_feed_identity(&f.id, &f.kind, &f.platform, &f.url) {
+            f.kind = "social".to_string();
+            if f.platform.trim().is_empty() {
+                let inferred = infer_social_platform(&f.url);
+                if !inferred.is_empty() {
+                    f.platform = inferred.to_string();
+                }
+            }
+        } else if is_media_feed_kind(&f.kind) {
+            f.kind = f.kind.trim().to_ascii_lowercase();
+            if is_alive && !f.url.trim().is_empty() && !media_shows.contains_key(k) {
+                media_shows.insert(
+                    k.clone(),
+                    SyncedMediaShow {
+                        key: k.clone(),
+                        id: f.id.clone(),
+                        feed_url: f.url.clone(),
+                        kind: infer_media_show_kind(&f.kind, &f.url),
+                        title: f.title.clone(),
+                        author: String::new(),
+                        cover: f.icon_url.clone(),
+                        link: f.site_url.clone(),
+                        alias: String::new(),
+                        group_name: f.folder.clone(),
+                        updated_hlc: f.updated_hlc.clone(),
+                        deleted_hlc: f.deleted_hlc.clone(),
+                    },
+                );
+            }
+        } else if f.kind.eq_ignore_ascii_case("article") {
+            f.kind = "rss".to_string();
+        }
+    }
+    let alive_media_keys: BTreeSet<String> = media_shows
+        .iter()
+        .filter(|(_, s)| s.deleted_hlc.is_zero() || s.updated_hlc > s.deleted_hlc)
+        .map(|(k, _)| k.clone())
+        .collect();
+    feeds.retain(|_, f| !is_polluted_media_feed(&f.id, &f.kind, &f.url, &alive_media_keys));
 
     let mut qiaomu_overrides = a.qiaomu_overrides.clone();
     for (k, incoming) in &b.qiaomu_overrides {
@@ -750,5 +1071,70 @@ pub fn merge_settings(a: &SettingsDomain, b: &SettingsDomain) -> SettingsDomain 
         app_settings,
         ai_config,
         api_keys,
+    }
+}
+
+// ── 11. Desktop-Synced Feed Items ────────────────────────────────────────────
+
+fn pick_longer(a: &str, b: &str) -> String {
+    if b.len() > a.len() || (b.len() == a.len() && b < a) {
+        b.to_string()
+    } else {
+        a.to_string()
+    }
+}
+
+pub fn merge_feed_items(a: &FeedItemsDomain, b: &FeedItemsDomain) -> FeedItemsDomain {
+    let mut items = a.items.clone();
+    for (k, incoming) in &b.items {
+        items
+            .entry(k.clone())
+            .and_modify(|ex| {
+                let (mut merged, other) = if incoming.updated_hlc > ex.updated_hlc {
+                    (incoming.clone(), &*ex)
+                } else if ex.updated_hlc > incoming.updated_hlc {
+                    (ex.clone(), incoming)
+                } else if incoming.id < ex.id {
+                    (incoming.clone(), &*ex)
+                } else {
+                    (ex.clone(), incoming)
+                };
+                if merged.updated_hlc == other.updated_hlc {
+                    merged.content_html = pick_longer(&merged.content_html, &other.content_html);
+                    merged.rewrite_md = pick_longer(&merged.rewrite_md, &other.rewrite_md);
+                    merged.translation_md =
+                        pick_longer(&merged.translation_md, &other.translation_md);
+                } else {
+                    if merged.content_html.is_empty() {
+                        merged.content_html = other.content_html.clone();
+                    }
+                    if merged.rewrite_md.is_empty() {
+                        merged.rewrite_md = other.rewrite_md.clone();
+                    }
+                    if merged.translation_md.is_empty() {
+                        merged.translation_md = other.translation_md.clone();
+                    }
+                }
+                if merged.summary.is_empty() {
+                    merged.summary = other.summary.clone();
+                }
+                if merged.title_zh.is_empty() {
+                    merged.title_zh = other.title_zh.clone();
+                }
+                if merged.cover_url.is_empty() {
+                    merged.cover_url = other.cover_url.clone();
+                }
+                if merged.media_url.is_empty() {
+                    merged.media_url = other.media_url.clone();
+                }
+                merged.updated_hlc = max_hlc(&ex.updated_hlc, &incoming.updated_hlc);
+                *ex = merged;
+            })
+            .or_insert_with(|| incoming.clone());
+    }
+    FeedItemsDomain {
+        version: a.version.max(b.version),
+        updated_hlc: max_hlc(&a.updated_hlc, &b.updated_hlc),
+        items,
     }
 }
