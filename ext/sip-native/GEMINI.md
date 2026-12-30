@@ -46,7 +46,7 @@ src/generic_media.rs: 通用 yt-dlp 长尾站点视听策略（SSRF/参数注入
 src/ted.rs: 从媒体资料目录解析 FFmpeg。Windows 以 WebView2 同步片单。原生 TED 视听与双语字幕引擎（`ted.com/talks` 最新演讲订阅与登录后一次性自动同步、`ted.com/talks/<slug>` 与 `/topics` 解析、明文 GraphQL `viewer` 真实登录态复核、独立原生 OAuth 窗口配合 Google/Apple/邮箱登录、主题浏览与关键词搜索、离屏 WKWebView 我的片单 JSON.stringify 只读导入、HLS/MP4 代理播放流、官方英中双语时间轴对齐直取与本地音频提取）。
 src/youtube.rs: 原生 YouTube 账号与搜索扩展（复用 WebKit Cookie 会话与离屏兜底实现「我的 YouTube 订阅频道」一键导入，以及频道/单条视频双模式搜索直达 MediaWorkspace）。RSS 不可用时用频道页 / InnerTube 兜底未订阅频道预览（`preview_channel_fallback`），并解析新版 `lockupViewModel` 视频卡片。
 src/system_fonts.rs: 使用 `cosmic_text::fontdb` 扫描本机已安装字体，解析中/英家族名、按用户自装与 CJK 支持度分级缓存，并提供受白名单约束的本地路径查询供 WKWebView 安全加载。
-src/http_client.rs: 5 秒 TTL 动态系统代理感知 HTTP 客户端中心（对接 `subcast_core::net::effective_proxy`，`socks5`→`socks5h` 远端 DNS、`NoProxy` 与失效缓存刷新），供 RSS、社交、WebDAV、书籍刮削与卡片绘制共用。
+src/http_client.rs: 5 秒 TTL 动态系统代理感知 HTTP 客户端中心（对接 `subcast_core::net::effective_proxy`，`socks5`→`socks5h` 远端 DNS、`NoProxy`、直连回退 `direct_client()`、代理/重试/中文错误分类工具与失效缓存刷新），供 RSS、社交、WebDAV、书籍刮削与卡片绘制共用。
 src/voice_rpc.rs: 首次授权后等待稳定前台。超时和取消不开麦。桌面专用 /voice/ 按令牌隔离录音与取消。自定义地址变化后换用新的服务标识。先关麦再识别。只将非静音送入指定引擎，结果只返回文字。
 src/macos_embedding.m: 串行读取系统句向量。没有模型时返回零。
 src/macos_microphone.m: 向调用方区分首次弹窗和已有权限。首次请求麦克风授权。在主队列观察前台与焦点状态，录音线程只读状态。

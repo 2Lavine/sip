@@ -1077,16 +1077,102 @@ fn discover_feed_url_from_html(base_url: &str, html: &str) -> Option<String> {
 
 const FEED_ACCEPT: &str =
     "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, */*;q=0.8";
+const FEED_LANG: &str = "zh-CN,zh;q=0.9,en;q=0.8";
+
+pub(crate) fn is_bestblogs_wechat_feed_url(url: &str) -> bool {
+    reqwest::Url::parse(url.trim())
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()))
+        .is_some_and(|host| {
+            matches!(
+                host.trim_end_matches('.'),
+                "wechat2rss.bestblogs.dev" | "wechat2rss.xlab.app"
+            )
+        })
+}
+
+fn normalize_wechat_group(url: &str, group_name: Option<&str>) -> String {
+    let trimmed = group_name.unwrap_or("").trim();
+    if is_bestblogs_wechat_feed_url(url)
+        && (trimmed.is_empty()
+            || matches!(
+                trimmed,
+                "BestBlogs 精选公众号" | "精选公众号 · BestBlogs" | "BestBlogs 公开 RSS"
+            ))
+    {
+        "微信公众号".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn feed_status_error(status: reqwest::StatusCode) -> anyhow::Error {
+    let code = status.as_u16();
+    match code {
+        403 | 429 => anyhow!("订阅源暂时拒绝访问（{code}），请稍后再试"),
+        404 | 410 => anyhow!("订阅源地址已失效（{code}）"),
+        500..=599 => anyhow!("订阅源服务暂时不可用（{code}），请稍后再试"),
+        _ => anyhow!("无法读取订阅源（HTTP {code}），请稍后再试"),
+    }
+}
+
+async fn send_feed_get(
+    state: &SipState,
+    url: &str,
+    etag: Option<&str>,
+    last_modified: Option<&str>,
+) -> Result<reqwest::Response> {
+    let build_req = |client: reqwest::Client| {
+        let mut req = client
+            .get(url)
+            .header("Accept", FEED_ACCEPT)
+            .header("Accept-Language", FEED_LANG);
+        if let Some(tag) = etag.filter(|s| !s.is_empty()) {
+            req = req.header("If-None-Match", tag);
+        }
+        if let Some(lm) = last_modified.filter(|s| !s.is_empty()) {
+            req = req.header("If-Modified-Since", lm);
+        }
+        req
+    };
+    let mut last_err = anyhow!("无法读取订阅源，请稍后再试");
+    for attempt in 0..2 {
+        let res = match build_req(state.http()).send().await {
+            Ok(r) => Ok(r),
+            Err(e) if crate::http_client::is_proxy_refused(&e) => {
+                crate::http_client::invalidate();
+                build_req(crate::http_client::direct_client()).send().await
+            }
+            Err(e) => Err(e),
+        };
+        match res {
+            Ok(resp) => {
+                let code = resp.status().as_u16();
+                if attempt == 0 && matches!(code, 408 | 429 | 500..=599) {
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    continue;
+                }
+                return Ok(resp);
+            }
+            Err(e) => {
+                let retryable = attempt == 0 && crate::http_client::is_retryable_error(&e);
+                last_err = anyhow!("{}", crate::http_client::classify_feed_error(&e));
+                if retryable {
+                    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+    Err(last_err)
+}
 
 pub(crate) async fn fetch_feed_text(state: &SipState, url: &str) -> Result<String> {
-    let resp = state
-        .http()
-        .get(url)
-        .header("Accept", FEED_ACCEPT)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(reqwest::Error::without_url)?;
+    let resp = send_feed_get(state, url, None, None).await?;
+    if !resp.status().is_success() {
+        return Err(feed_status_error(resp.status()));
+    }
     read_feed_response(resp).await
 }
 
@@ -1100,20 +1186,19 @@ enum FeedFetch {
 
 /// 已知内容未变时跳过下载或解析。没有校验头的服务器按正文摘要判断。
 async fn fetch_feed_if_changed(state: &SipState, url: &str, known: Option<&FeedHttpCache>) -> Result<FeedFetch> {
-    let mut req = state.http().get(url).header("Accept", FEED_ACCEPT);
-    if let Some(known) = known {
-        if !known.etag.is_empty() {
-            req = req.header("If-None-Match", &known.etag);
-        }
-        if !known.last_modified.is_empty() {
-            req = req.header("If-Modified-Since", &known.last_modified);
-        }
-    }
-    let resp = req.send().await.map_err(reqwest::Error::without_url)?;
+    let resp = send_feed_get(
+        state,
+        url,
+        known.map(|k| k.etag.as_str()),
+        known.map(|k| k.last_modified.as_str()),
+    )
+    .await?;
     if let Some(known) = known.filter(|_| resp.status() == reqwest::StatusCode::NOT_MODIFIED) {
         return Ok(FeedFetch::Unchanged(known.item_count));
     }
-    let resp = resp.error_for_status().map_err(reqwest::Error::without_url)?;
+    if !resp.status().is_success() {
+        return Err(feed_status_error(resp.status()));
+    }
     let header = |name: &str| {
         resp.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
     };
@@ -1200,18 +1285,23 @@ pub async fn subscribe_personal_feed(
         .filter(|s| !s.is_empty())
         .map(String::from)
         .unwrap_or(parsed_title);
+    let is_wechat_rss = is_bestblogs_wechat_feed_url(&feed_url);
     let now = chrono::Utc::now().timestamp_millis();
     let feed = PersonalFeed {
         id: feed_id.clone(),
         title: final_title,
+        group_name: normalize_wechat_group(&feed_url, group_name),
         url: feed_url,
-        group_name: group_name.unwrap_or("").trim().to_string(),
         site_url,
         updated_at: now,
         last_error: None,
         unread_count: articles.len() as i64,
         feed_kind: "rss".to_string(),
-        platform: String::new(),
+        platform: if is_wechat_rss {
+            "wechat".to_string()
+        } else {
+            String::new()
+        },
         handle: String::new(),
         avatar_url: None,
         created_at: now,
@@ -2145,6 +2235,49 @@ Convenience food rarely invites a second look once it leaves the freezer aisle.<
         assert!(exported.contains("https://example.com/one.xml"));
         assert!(exported.contains("https://example.org/feed.json"));
         assert!(!exported.contains("wechat-mp://"));
+        Ok(())
+    }
+
+    #[test]
+    fn recognizes_bestblogs_wechat_feeds_and_normalizes_group() {
+        let bb = "https://wechat2rss.bestblogs.dev/feed/21762bfa023b817580db467d80c446ec0dd752fe.xml";
+        let xlab = "https://wechat2rss.xlab.app/feed/667c03c3823e7c2c9da0c197b7b40f5b3ee94f8e.xml";
+        assert!(is_bestblogs_wechat_feed_url(bb));
+        assert!(is_bestblogs_wechat_feed_url(xlab));
+        assert!(!is_bestblogs_wechat_feed_url("https://blog.qiaomu.ai/feed.xml"));
+
+        assert_eq!(normalize_wechat_group(bb, None), "微信公众号");
+        assert_eq!(normalize_wechat_group(bb, Some("BestBlogs 精选公众号")), "微信公众号");
+        assert_eq!(normalize_wechat_group(bb, Some("精选公众号 · BestBlogs")), "微信公众号");
+        assert_eq!(normalize_wechat_group(bb, Some("BestBlogs 公开 RSS")), "微信公众号");
+        assert_eq!(normalize_wechat_group(bb, Some("财经评论")), "财经评论");
+        assert_eq!(
+            normalize_wechat_group("https://blog.qiaomu.ai/feed.xml", Some("BestBlogs 精选公众号")),
+            "BestBlogs 精选公众号"
+        );
+    }
+
+    #[test]
+    fn parses_bestblogs_wechat_rss_fixture() -> Result<()> {
+        let feed_url = "https://wechat2rss.bestblogs.dev/feed/21762bfa023b817580db467d80c446ec0dd752fe.xml";
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+          <channel>
+            <title>猫笔刀</title>
+            <link>https://wechat2rss.bestblogs.dev/feed/21762bfa023b817580db467d80c446ec0dd752fe.xml</link>
+            <description>记录与分享！</description>
+            <item>
+              <title>悬念留到了最后</title>
+              <link>https://mp.weixin.qq.com/s?__biz=MzE5ODk2NjUwOA==&amp;mid=2247499289&amp;idx=1&amp;sn=50c3cea945580e6e699fa45bf3349cf6</link>
+              <description></description>
+              <content:encoded><![CDATA[<p>正文内容。</p>]]></content:encoded>
+              <pubDate>Tue, 29 Dec 2026 22:26:00 +0800</pubDate>
+            </item>
+          </channel>
+        </rss>"#;
+        let (title, _, articles) = parse_feed_xml("feed:demo", feed_url, "猫笔刀", xml)?;
+        assert_eq!(title, "猫笔刀");
+        assert_eq!(articles.len(), 1);
+        assert!(articles[0].content_html.as_deref().unwrap_or("").contains("正文内容"));
         Ok(())
     }
 }

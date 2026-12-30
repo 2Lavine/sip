@@ -1206,7 +1206,12 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
         busy={busy}
         onPreview={openPreview}
         onSubscribe={() =>
-          void handleQuickSubscribe(props.item.url, "rss", props.item.name, props.item.subtitle)
+          void handleQuickSubscribe(
+            props.item.url,
+            "rss",
+            props.item.name,
+            props.item.collection === "wechat" ? "微信公众号" : props.item.subtitle,
+          )
         }
         onOpenSubscribed={() => {
           const feed = feedsByUrl().get(normUrl(props.item.url));
