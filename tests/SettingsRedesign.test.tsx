@@ -511,3 +511,17 @@ test("浏览器扩展 · 搜索定位到各自商店，复制本机连接码，�
   await app.waitFor("id:sip-chrome-open-store");
   expect(app.shows("id:clipper-open-store")).toBe(false);
 });
+
+test("设置 › 插件独立入口并能从真实 SipShell 打开全宽社区插件市场", async () => {
+  using app = await open("./SettingsRedesign.tsx", { locale: "zh-CN", width: 1280, height: 820 });
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-plugins");
+  await app.press("id:settings-nav-plugins");
+  await app.waitFor("id:settings-plugins-panel");
+  await app.waitFor("id:settings-installed-plugins");
+  await app.waitFor("id:settings-open-plugins-btn");
+  await app.press("id:settings-open-plugins-btn");
+  await app.waitFor("id:plugin-marketplace-view");
+  expect(app.shows("text:暂无内容")).toBe(false);
+  expect(app.shows("text:选一篇文章开始阅读")).toBe(false);
+});

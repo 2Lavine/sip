@@ -1501,6 +1501,7 @@ export type SettingsPrimarySectionId =
   | "ai"
   | "voice"
   | "integrations"
+  | "plugins"
   | "general"
   | "shortcuts"
   | "about";

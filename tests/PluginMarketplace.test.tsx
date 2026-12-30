@@ -41,17 +41,32 @@ test("桌面插件市场完整流程：安全模式闸门、分类筛选、权�
   await app.waitFor("text:权限与安全核对");
   await app.press("text:关闭");
 
-  // 5. Install Obsidian exporter and verify declarative settings modal opens with Picker-First folder button.
+  // 5. Install Obsidian exporter and verify declarative settings modal opens with auto-detected vault chips + Picker-First folder button.
   await app.press("id:plugin-install-obsidian-exporter");
   await app.waitFor("id:plugin-settings-dialog");
   await app.waitFor("id:plugin-pick-dir-vaultDir");
+  await app.waitFor("id:plugin-vault-chip-0");
+  await app.waitFor("text:我的知识库");
+  // Required validation catches empty vaultDir before choosing a vault.
+  await app.press("id:plugin-save-btn");
+  await app.waitFor("id:plugin-validation-error");
+  // Clicking auto-detected vault chip selects it, test stays open with proximity result.
+  await app.press("id:plugin-vault-chip-0");
   await app.press("id:plugin-test-btn");
   await app.waitFor("id:plugin-test-result");
-  await app.press("text:关闭");
+  // Clicking Save & Done saves and automatically closes the settings dialog.
+  await app.press("id:plugin-save-btn");
+  for (let i = 0; i < 20 && app.shows("id:plugin-settings-dialog"); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  expect(app.shows("id:plugin-settings-dialog")).toBe(false);
 
-  // 6. Verify Installed tab shows installed plugin.
+  // 6. Verify Installed tab shows installed plugin with vault path & one-click highlight sync.
   await app.press("id:plugins-tab-installed");
   await app.waitFor("id:installed-plugin-obsidian-exporter");
+  await app.waitFor("text:目标目录：/Users/test/Obsidian/MyVault / Sip Clips");
+  await app.waitFor("id:installed-sync-obsidian-exporter");
+  await app.press("id:installed-sync-obsidian-exporter");
 
   // 7. Verify AI Agent Studio tab updates prompt dynamically for scenario + custom idea.
   await app.press("id:plugins-tab-build");
@@ -97,10 +112,11 @@ test("sip:// 深链解析与一键安装弹窗流程正常工作", async () => {
       "sip://install-plugin?pluginId=obsidian-exporter&manifest=https%3A%2F%2Fexample.com%2Fmanifest.json&sha256=8f7af0177fc083318cee680aa58f0e96ac4e3b081a74f5f0d654ebea57589d1d",
   });
   await app.setViewport(1240, 820);
-  await app.waitFor("id:plugin-marketplace-view");
   await app.waitFor("id:plugin-deeplink-dialog");
   await app.waitFor("text:权限与安全核对");
   await app.press("id:plugin-deeplink-confirm-btn");
+  await app.waitFor("id:plugin-marketplace-view");
   await app.waitFor("id:plugin-settings-dialog");
   await app.waitFor("id:plugin-pick-dir-vaultDir");
+  await app.waitFor("id:plugin-vault-chip-0");
 });

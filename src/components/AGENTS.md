@@ -5,9 +5,9 @@ ShelfFolders.tsx: 预览一级目录。按原有导入模式逐项建单并重�
 AssistantBookCard.tsx: 复用书架想读。按书号区分版本与待核对书名。展开原句并回跳。
 SettingsIconShelf.tsx: 展示六款图标。锁定项展示来源、五色色盘、分集计时或七日拼片。
 SettingsMcpClientsCard.tsx: 克制的外部远程 MCP 客户端卡片（HTTP/SSE + 标准 OAuth 2.1 + Notion/GitHub/Composio/Renoise/自定义预设 + 启停开关）。
-SettingsPluginsCard.tsx: 设置 › 外部连接中的社区插件市场入口卡片（已安装数量、打开市场、AI 写插件）。
-PluginMarketplaceView.tsx: 桌面端 4 标签社区插件市场（发现市场 + Obsidian 式安全模式闸门 + 浏览量/安装量、已安装、AI 写插件向导、去中心化插件源）。
-PluginSettingsModal.tsx: sip-plugin/v2 声明式设置弹窗（Picker-First 本地目录选择器、脱敏密钥框、测试连接就近反馈）。
+SettingsPluginsPanel.tsx: 设置 › 插件独立管理页（安全模式开关、打开市场/AI 写插件/本地导入/链接安装、已安装插件管理含一键同步划线与插件源）。
+PluginMarketplaceView.tsx: 桌面端 4 标签社区插件市场（发现市场 + Obsidian 式安全模式闸门 + 浏览量/安装量 + 快捷导入、已安装含一键同步划线、AI 写插件向导、去中心化插件源）。
+PluginSettingsModal.tsx: sip-plugin/v2 声明式设置弹窗（Obsidian 本机仓库自动识别芯片、Picker-First 目录选择、必填校验、使用指引、保存并完成自动关窗与测试连接就近反馈）。
 PluginCatalogBrowserModal.tsx: 通用目录/网盘/OPDS 浏览器弹窗（面包屑导航、搜索、一键导入书架）。
 IconReward.tsx: 原生时间线驱动图标回弹和纸屑。提供选用、稍后与重试。
 SocialEveryInfraTab.tsx: 在社交源设置中填写密钥、测试连接和查询余额。

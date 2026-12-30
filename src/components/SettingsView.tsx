@@ -28,6 +28,7 @@ import {
   Ico,
   Info,
   Keyboard,
+  Layers,
   Link2,
   MessageCircle,
   Mic,
@@ -46,6 +47,7 @@ import { SettingsBooksSection } from "./SettingsBooksPanel";
 import { SettingsFeedsSection } from "./SettingsFeedsPanel";
 import { SettingsIntegrationsPanel } from "./SettingsIntegrationsPanel";
 import { SettingsObsidianSection } from "./SettingsObsidianPanel";
+import { SettingsPluginsPanel } from "./SettingsPluginsPanel";
 import { SettingsReadingSection } from "./SettingsReadingPanel";
 import { SettingsShortcutsPanel } from "./SettingsShortcutsPanel";
 import { SettingsSocialPanel } from "./SettingsSocialPanel";
@@ -69,6 +71,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "ai", label: () => t("settings.nav.ai"), icon: Cpu, groupTitle: () => t("settings.group.aiConnections") },
   { id: "voice", label: () => t("settings.nav.voice"), icon: Mic },
   { id: "integrations", label: () => t("settings.nav.integrations"), icon: Link2 },
+  { id: "plugins", label: () => t("settings.nav.plugins"), icon: Layers },
   { id: "general", label: () => t("settings.nav.general"), icon: Globe, groupTitle: () => t("settings.group.system") },
   { id: "shortcuts", label: () => t("settings.nav.shortcuts"), icon: Keyboard },
   { id: "about", label: () => t("settings.nav.about"), icon: Info },
@@ -372,11 +375,11 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
     keywords: "everyinfra 万有引擎 api key 全网搜索 新闻 学术 telegram threads medium google news 兜底",
   },
   {
-    section: "integrations",
+    section: "plugins",
     target: "plugins",
-    title: "社区插件市场",
-    desc: "安装和管理沙箱插件（Notion / Obsidian / OpenList / OPDS），或用 AI Agent 一句话开发",
-    keywords: "plugin marketplace notion obsidian openlist alist opds agent export 插件 市场 导出 网盘 书库",
+    title: "插件与社区插件市场",
+    desc: "管理已安装插件、开启安全模式、本地导入或打开社区插件市场（Notion / Obsidian / OpenList / OPDS）",
+    keywords: "plugin marketplace notion obsidian openlist alist opds agent export 插件 市场 导出 网盘 书库 安全模式",
   },
   {
     section: "integrations",
@@ -750,6 +753,9 @@ export function SettingsView(props: {
             </If>
             <If when={settingsSection() === "integrations"}>
               <SettingsIntegrationsPanel />
+            </If>
+            <If when={settingsSection() === "plugins"}>
+              <SettingsPluginsPanel />
             </If>
             <If when={settingsSection() === "general"}>
               <SettingsGeneralSection />

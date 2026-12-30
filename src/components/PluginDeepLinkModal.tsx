@@ -6,9 +6,10 @@
  */
 import { effect, signal, Text, View } from "nsh";
 import { sipApi } from "../api/client";
-import { notify } from "../store/appStore";
+import { notify, selectChannel } from "../store/appStore";
 import {
   loadPluginMarketplace,
+  marketplaceTab,
   openPluginSettings,
   pendingPluginDeepLink,
   upsertInstalledLocal,
@@ -85,6 +86,12 @@ export function PluginDeepLinkModal() {
       upsertInstalledLocal(inst);
       await loadPluginMarketplace();
       pendingPluginDeepLink.set(null);
+      marketplaceTab.set("installed");
+      void selectChannel({
+        mode: "plugins",
+        tab: "installed",
+        label: t("plugins.title"),
+      });
       notify(`已安装：${inst.manifest.name}`);
       if (inst.manifest.settingsSchema.length > 0) {
         openPluginSettings(inst);

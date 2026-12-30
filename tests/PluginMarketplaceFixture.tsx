@@ -249,6 +249,20 @@ sipApi.testCommunityPlugin = async () => ({
   elapsedMs: 12,
 });
 
+sipApi.discoverObsidianVaults = async () => ({
+  vaults: [
+    { name: "我的知识库", path: "/Users/test/Obsidian/MyVault", suggestedFolders: [] },
+    { name: "Work Vault", path: "/Users/test/Obsidian/WorkVault", suggestedFolders: [] },
+  ],
+});
+
+sipApi.runPluginExport = async () => ({
+  ok: true,
+  data: { ok: true, message: "已同步 3 条划线到 Obsidian" },
+  logs: [],
+  elapsedMs: 18,
+});
+
 sipApi.uninstallCommunityPlugin = async (id) => {
   installed = installed.filter((p) => p.manifest.id !== id);
   return { ok: true, id };

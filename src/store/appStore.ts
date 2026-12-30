@@ -3529,7 +3529,8 @@ export async function selectChannel(
     next.mode === "stats" ||
     next.mode === "assistant" ||
     next.mode === "books" ||
-    next.mode === "book-reader"
+    next.mode === "book-reader" ||
+    next.mode === "plugins"
   ) {
     streamLoading.set(false);
     return;
@@ -3724,7 +3725,7 @@ export async function loadCurrentStream(remoteRefresh: boolean, preserveArticleI
     return;
   }
   const ch = activeChannel();
-  if (ch.mode === "discover" || ch.mode === "walk") {
+  if (ch.mode === "discover" || ch.mode === "walk" || ch.mode === "plugins") {
     return;
   }
   if (ch.mode === "highlights") {

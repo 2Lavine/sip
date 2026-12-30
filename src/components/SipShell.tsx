@@ -552,6 +552,7 @@ export function SipShell(props: PosterOptions = {}) {
       m === "recommend" ||
       m === "assistant" ||
       m === "books" ||
+      m === "plugins" ||
       m === "settings"
     );
   };

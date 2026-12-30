@@ -98,12 +98,6 @@ export function handleSipPluginDeepLink(rawUrl: string): boolean {
     return true;
   }
   if (parsed.action === "install") {
-    marketplaceTab.set("browse");
-    void selectChannel({
-      mode: "plugins",
-      tab: "browse",
-      label: t("plugins.title"),
-    });
     pendingPluginDeepLink.set({
       kind: "install",
       pluginId: parsed.pluginId,
@@ -232,6 +226,42 @@ export function formatMetricCount(n: number): string {
   if (n >= 10000) return `${(n / 10000).toFixed(1)}w`;
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
   return String(n ?? 0);
+}
+
+export function pluginUsageHint(capabilities: string[], exportTargets?: string[]): string {
+  if (capabilities.includes("exporter")) {
+    const targets = exportTargets ?? [];
+    if (targets.length > 0 && !targets.includes("article") && !targets.includes("book_notes")) {
+      return t("plugins.usageExporterHighlights");
+    }
+    return t("plugins.usageExporter");
+  }
+  if (capabilities.includes("catalog")) {
+    return t("plugins.usageCatalog");
+  }
+  return t("plugins.usageDefault");
+}
+
+export function canBatchSyncHighlights(plugin: InstalledPluginV2): boolean {
+  if (!plugin.manifest.capabilities.includes("exporter")) return false;
+  const targets = plugin.manifest.exportTargets ?? [];
+  return targets.length === 0 || targets.includes("highlights_batch");
+}
+
+export function pluginConfiguredSummary(plugin: InstalledPluginV2): string | null {
+  for (const field of plugin.manifest.settingsSchema) {
+    if (field.kind === "directory") {
+      const val = plugin.settings[field.key];
+      if (typeof val === "string" && val.trim()) {
+        const sub = plugin.settings["subfolder"];
+        if (typeof sub === "string" && sub.trim()) {
+          return `${val.trim()} / ${sub.trim()}`;
+        }
+        return val.trim();
+      }
+    }
+  }
+  return null;
 }
 
 export function pluginMarketplaceTitle(): string {
