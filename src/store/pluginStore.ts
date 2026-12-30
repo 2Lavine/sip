@@ -147,6 +147,8 @@ export function enabledExportersFor(
   });
 }
 
+let backgroundRemoteSynced = false;
+
 export async function loadPluginMarketplace(opts?: {
   query?: string;
   category?: string;
@@ -164,6 +166,27 @@ export async function loadPluginMarketplace(opts?: {
     marketplaceEntries.set(res.entries);
     installedPlugins.set(res.installed);
     pluginsLoaded.set(true);
+    if (!backgroundRemoteSynced && typeof sipApi.refreshPluginRegistries === "function") {
+      backgroundRemoteSynced = true;
+      void sipApi
+        .refreshPluginRegistries()
+        .then(() =>
+          sipApi.browsePluginMarketplace({
+            query: marketplaceQuery(),
+            category: marketplaceCategory(),
+            sort: marketplaceSort(),
+          }),
+        )
+        .then((fresh) => {
+          pluginSafeMode.set(fresh.safeMode);
+          pluginRegistries.set(fresh.registries);
+          marketplaceEntries.set(fresh.entries);
+          installedPlugins.set(fresh.installed);
+        })
+        .catch(() => {
+          // Offline or unreachable registry keeps built-in plugins ready.
+        });
+    }
   } catch (err) {
     pluginsLoadError.set(err instanceof Error ? err.message : String(err));
   } finally {

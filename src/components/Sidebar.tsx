@@ -79,7 +79,7 @@ import {
   runningActivityCount,
 } from "../store/activity";
 import { SipSpinner } from "./SipArt";
-import { History, Ico } from "./Icons";
+import { History, Ico, Layers } from "./Icons";
 import { openHistoryHub } from "../store/historyStore";
 import type { BrowseDirection } from "../store/navigation";
 import { SidebarHeader } from "./SidebarHeader";
@@ -1217,6 +1217,21 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                 }
                 accentBadge
                 onPress={() => openSettingsPage(availableUpdate() ? "about" : settingsSection())}
+              />
+            </View>
+            <View
+              testID="sidebar-plugins-btn"
+              onPress={() => void selectChannel({ mode: "plugins", tab: "browse", label: t("plugins.title") })}
+              tooltip={<SipTooltip label={() => t("plugins.title")} placement="top" align="end" />}
+              role="button"
+              accessibilityLabel={t("plugins.title")}
+              style={{ width: 28, height: 28, cursor: "pointer", flexShrink: 0 }}
+              class="rounded-lg border border-transparent hover:bg-accent active:opacity-75 items-center justify-center"
+            >
+              <Ico
+                icon={Layers}
+                size={14.5}
+                class={activeChannel().mode === "plugins" ? SIP_ACCENT.icon : "text-muted-foreground"}
               />
             </View>
             <View
