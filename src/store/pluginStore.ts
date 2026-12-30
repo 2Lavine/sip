@@ -1,6 +1,6 @@
 /**
  * [INPUT]: sipApi, notify, selectChannel, Plugin types
- * [OUTPUT]: reactive plugin marketplace state, Safe Mode gate, installed plugin lookup helpers (enabledExportersFor, enabledCatalogPlugins), and modal target signals
+ * [OUTPUT]: 解析插件图标偏好，生成带设计指引的改造提示词。reactive plugin marketplace state, Safe Mode gate, installed plugin lookup helpers (enabledExportersFor, enabledCatalogPlugins), and modal target signals
  * [POS]: Central client store for Sip desktop community plugin marketplace (sip-plugin/v2)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -130,6 +130,12 @@ export const marketplaceAuthorFilter = signal<string>("");
 export const marketplaceQuery = signal<string>("");
 export const marketplaceSort = signal<"installs" | "views" | "recent">("installs");
 
+export const PLUGIN_ICON_KEY = "_sipIcon";
+export function pluginIcon(plugin: InstalledPluginV2) {
+  const custom = plugin.settings?.[PLUGIN_ICON_KEY];
+  return typeof custom === "string" && custom ? custom : plugin.manifest.icon;
+}
+
 export const PLUGIN_SIDEBAR_VISIBLE_KEY = "_sidebarVisible";
 export const PLUGIN_SIDEBAR_NAME_KEY = "_sidebarName";
 
@@ -250,6 +256,7 @@ export function buildRemixPrompt(entry: PluginRegistryEntry): string {
     `原插件能力：${caps}`,
     `原插件简介：${entry.tagline || entry.description}`,
     "",
+    t("plugins.iconGuide"),
     "请先运行 `sip plugin skill` 读取最新开发规范，然后：",
     "1. 拉取或参考原插件 manifest.json 与入口脚本，保留已有权限最小化原则；",
     "2. 修改成我需要的新插件 ID、名称与功能逻辑；",
@@ -272,12 +279,14 @@ export function enabledExportersFor(
 }
 
 let backgroundRemoteSynced = false;
+let browseRequest = 0;
 
 export async function loadPluginMarketplace(opts?: {
   query?: string;
   category?: string;
   sort?: "installs" | "views" | "recent";
 }) {
+  const request = ++browseRequest;
   const q = opts?.query ?? marketplaceQuery();
   const cat = opts?.category ?? marketplaceCategory();
   const sort = opts?.sort ?? marketplaceSort();
@@ -285,6 +294,7 @@ export async function loadPluginMarketplace(opts?: {
   pluginsLoadError.set(null);
   try {
     const res = await sipApi.browsePluginMarketplace({ query: q, category: cat, sort });
+    if (request !== browseRequest) return;
     pluginSafeMode.set(res.safeMode);
     pluginRegistries.set(res.registries);
     marketplaceEntries.set(res.entries);
@@ -294,27 +304,15 @@ export async function loadPluginMarketplace(opts?: {
       backgroundRemoteSynced = true;
       void sipApi
         .refreshPluginRegistries()
-        .then(() =>
-          sipApi.browsePluginMarketplace({
-            query: marketplaceQuery(),
-            category: marketplaceCategory(),
-            sort: marketplaceSort(),
-          }),
-        )
-        .then((fresh) => {
-          pluginSafeMode.set(fresh.safeMode);
-          pluginRegistries.set(fresh.registries);
-          marketplaceEntries.set(fresh.entries);
-          installedPlugins.set(fresh.installed);
-        })
+        .then(() => refreshInstalledPluginsQuietly())
         .catch(() => {
           // Offline or unreachable registry keeps built-in plugins ready.
         });
     }
   } catch (err) {
-    pluginsLoadError.set(err instanceof Error ? err.message : String(err));
+    if (request === browseRequest) pluginsLoadError.set(err instanceof Error ? err.message : String(err));
   } finally {
-    pluginsLoading.set(false);
+    if (request === browseRequest) pluginsLoading.set(false);
   }
 }
 
@@ -331,12 +329,14 @@ export async function disableCommunityPlugins() {
 }
 
 export async function refreshInstalledPluginsQuietly() {
+  const request = browseRequest;
   try {
     const res = await sipApi.browsePluginMarketplace({
       query: marketplaceQuery(),
       category: marketplaceCategory(),
       sort: marketplaceSort(),
     });
+    if (request !== browseRequest) return;
     pluginSafeMode.set(res.safeMode);
     pluginRegistries.set(res.registries);
     marketplaceEntries.set(res.entries);

@@ -1,6 +1,9 @@
 # assets/
 > L2 | Parent: ../AGENTS.md
 
+- plugin-observatory.jpg — 论文市场封面和论文首页的天文台。
+- plugin-studio.jpg — 黑猫与打字机。引导打开 AI 写插件。
+- plugin-portraits.jpg — 九格原创图集。每格 192 像素。顺序与 icons.json 中的 sip 项一致。
 - m5/ — Apple Silicon 本机安装可选的五音色。见 [音色清单](m5/AGENTS.md)。
 - AppIcon.icon/ — 图标源包。icon.json 定位鲜橘猫 Assets/Mark.svg。
 - app-icons/ — 经典 S 和四款解锁图标。见 [图标清单](app-icons/AGENTS.md)。

@@ -1,6 +1,7 @@
 # ext/sip-native/src/cli/cmd/
 > L2 | Parent: ../AGENTS.md
 
+plugin.rs: skill 输出图标与风格。init 按能力预选图标。pack 保留清单选择。
 mod.rs: 用 clap 注册子命令。把解析后的参数、状态和输出模式交给各模块。
 do_cmd.rs: 先按中英文命令规则分派。无法确定时请求模型规划。
 export.rs: 导出电子书、字幕、划线、词汇与订阅文件。复用 Kindle 与 Anki 接口。

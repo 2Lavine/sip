@@ -1,5 +1,5 @@
 /**
- * [INPUT]: regex, reqwest::Url, sha2, subcast_core::hlsproxy::is_safe_public_host, std::path
+ * [INPUT]: icons.json 限定内置图标名。regex, reqwest::Url, sha2, subcast_core::hlsproxy::is_safe_public_host, std::path
  * [OUTPUT]: enforces manifest validation, static JS audit, pinned URL checks, domain allowlists, SSRF guard, path-jail against symlink escapes, SHA-256 hashing, and secret scrubbing
  * [POS]: Security & liability enforcement layer for sip-plugin/v2
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -93,6 +93,18 @@ pub fn validate_manifest(
     }
     if !id_regex().is_match(manifest.id.trim()) {
         errors.push("id 格式无效：仅允许小写字母、数字、-、_，长度 2–48 位".to_string());
+    }
+    if let Some(icon) = &manifest.icon {
+        let names: Vec<&str> = serde_json::from_str(include_str!("../../../../plugins-marketplace/icons.json"))
+            .expect("内置插件图标目录必须是字符串数组");
+        let (name, style) = icon.split_once('@').map_or((icon.as_str(), None), |(n, s)| (n, Some(s)));
+        let styles: serde_json::Value = serde_json::from_str(include_str!("../../../../plugins-marketplace/icon-styles.json"))
+            .expect("内置图标风格必须是 JSON 对象");
+        if !names.contains(&name)
+            || style.is_some_and(|key| !name.starts_with("lucide:") || styles.get(key).is_none())
+        {
+            errors.push("icon 请从 sip plugin skill 的内置图标中选择，不能使用图片地址或路径".into());
+        }
     }
     if manifest.name.trim().is_empty() {
         errors.push("name 不能为空".to_string());

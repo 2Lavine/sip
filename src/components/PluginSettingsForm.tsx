@@ -1,9 +1,10 @@
 /**
- * [INPUT]: pluginStore (upsertInstalledLocal, pluginDisplayName, supportsSidebarPin, isPluginShownInSidebar, PLUGIN_SIDEBAR_VISIBLE_KEY, PLUGIN_SIDEBAR_NAME_KEY, canLaunchPluginDirectly, openPluginCatalog), comicStore (openComicBrowser), sipApi (savePluginSettings, testCommunityPlugin, pluginSettingOptions, pickLocalFolder, discoverObsidianVaults, toggleCommunityPlugin, uninstallCommunityPlugin), SipButton, SipChrome (SipSegmentedControl, SipIconButton), SipMotion (SipSwitch), Popup, SipDialog, Icons
- * [OUTPUT]: exports PluginSettingsForm (Apple HIG / Sip inset-grouped settings form usable in both dedicated SettingsView page and initial-setup modal) and pluginCategoryVisual helper
+ * [INPUT]: PluginArtwork 绘制用户所选插件图标。pluginStore (upsertInstalledLocal, pluginDisplayName, supportsSidebarPin, isPluginShownInSidebar, PLUGIN_SIDEBAR_VISIBLE_KEY, PLUGIN_SIDEBAR_NAME_KEY, canLaunchPluginDirectly, openPluginCatalog), comicStore (openComicBrowser), sipApi (savePluginSettings, testCommunityPlugin, pluginSettingOptions, pickLocalFolder, discoverObsidianVaults, toggleCommunityPlugin, uninstallCommunityPlugin), SipButton, SipChrome (SipSegmentedControl, SipIconButton), SipMotion (SipSwitch), Popup, SipDialog, Icons
+ * [OUTPUT]: exports PluginSettingsForm (Apple HIG / Sip inset-grouped settings form usable in both dedicated SettingsView page and initial-setup modal) 与插件图标选择器
  * [POS]: Shared settings renderer powering every installed plugin's dedicated Settings page and PluginSettingsModal
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { PluginPortrait, PluginIconPicker, defaultPluginIcon } from "./PluginArtwork";
 import { effect, openUrl, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
@@ -17,6 +18,8 @@ import {
   PLUGIN_SIDEBAR_NAME_KEY,
   PLUGIN_SIDEBAR_VISIBLE_KEY,
   pluginDisplayName,
+  pluginIcon,
+  PLUGIN_ICON_KEY,
   pluginSafeMode,
   supportsSidebarPin,
   upsertInstalledLocal,
@@ -31,20 +34,14 @@ import { SIP_ACCENT } from "../utils/tokens";
 import {
   AlertCircle,
   ArrowUpRight,
-  BookMarked,
-  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
-  Feather,
   FolderOpen,
   Ico,
-  Inbox,
-  Languages,
   Plus,
   RefreshCw,
-  Rss,
   Trash2,
   X,
 } from "./Icons";
@@ -53,32 +50,6 @@ import { SipButton } from "./SipButton";
 import { SipIconButton, SipSegmentedControl } from "./SipChrome";
 import { SipDialog } from "./SipDialog";
 import { SipSwitch } from "./SipMotion";
-
-export function pluginCategoryVisual(category: string): {
-  icon: string;
-  bg: string;
-  fg: string;
-} {
-  switch (category) {
-    case "catalog":
-      return { icon: BookOpen, bg: "bg-amber-500/12", fg: "text-amber-600 dark:text-amber-400" };
-    case "comic":
-      return { icon: BookMarked, bg: "bg-indigo-500/12", fg: "text-indigo-600 dark:text-indigo-400" };
-    case "feed":
-      return { icon: Rss, bg: "bg-orange-500/12", fg: "text-orange-600 dark:text-orange-400" };
-    case "import":
-      return { icon: Inbox, bg: "bg-emerald-500/12", fg: "text-emerald-600 dark:text-emerald-400" };
-    case "translate":
-      return { icon: Languages, bg: "bg-teal-500/12", fg: "text-teal-600 dark:text-teal-400" };
-    case "assistant":
-      return { icon: Feather, bg: "bg-stone-500/12", fg: "text-stone-600 dark:text-stone-300" };
-    case "automation":
-    case "sync":
-      return { icon: RefreshCw, bg: "bg-zinc-500/12", fg: "text-zinc-600 dark:text-zinc-300" };
-    default:
-      return { icon: ArrowUpRight, bg: "bg-slate-500/12", fg: "text-slate-600 dark:text-slate-300" };
-  }
-}
 
 function isVaultDirectoryField(pluginId: string, field: PluginSettingFieldSpec): boolean {
   if (field.kind !== "directory") return false;
@@ -507,6 +478,9 @@ export function PluginSettingsForm(props: {
 
     return (
       <View class="gap-5">
+        <PluginIconPicker installed={true} fallback={defaultPluginIcon(target.manifest.id, target.manifest.icon)}
+          value={() => String(formValues()[PLUGIN_ICON_KEY] || "")}
+          change={(value) => updateField(PLUGIN_ICON_KEY, value)} />
         {/* Section 1: Sidebar & Display (Inset Grouped Card) */}
         <If when={supportsSidebarPin(target)}>
           <View class="gap-1.5">
@@ -985,19 +959,14 @@ export function PluginSettingsForm(props: {
     <View testID="plugin-settings-page" class="gap-5">
       {(() => {
         const target = () => props.plugin();
-        const vis = () => pluginCategoryVisual(target().manifest.category);
+
         const launchable = () => canLaunchPluginDirectly(target());
         return (
           <View class="gap-5">
             {/* Clean Page Header */}
             <View class="flex-row flex-wrap items-center justify-between gap-4 pb-1">
               <View class="flex-row items-center gap-3.5 flex-1 min-w-[220px]">
-                <View
-                  class={`w-10 h-10 rounded-xl ${vis().bg} items-center justify-center shrink-0`}
-                  style={{ borderCurve: "continuous" }}
-                >
-                  <Ico icon={vis().icon} size={19} class={vis().fg} />
-                </View>
+                <PluginPortrait id={target().manifest.id} icon={pluginIcon(target())} category={target().manifest.category} />
                 <View class="flex-1 min-w-0 gap-0.5">
                   <Text class="text-[17px] font-semibold tracking-tight text-foreground line-clamp-1">
                     {pluginDisplayName(target())}

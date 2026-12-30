@@ -1,9 +1,11 @@
 /**
- * [INPUT]: pluginStore (pluginCatalogSessions, enabledCatalogPlugins, getInstalledPluginById, openPluginCatalog, openPluginSettings, loadPluginMarketplace), bookStore (books, reloadBooks, openBookReader, openBookshelf), appStore (activeChannel, sidebarVisible, notify, selectChannel, takeBrowseStep), pluginCatalogFormat, SipButton, SipChrome (SipIconButton), SipArt (SipSpinner), SipTooltip, Popup, Icons
+ * [INPUT]: PaperLibrary 提供论文首页和短标题。pluginStore (pluginCatalogSessions, enabledCatalogPlugins, getInstalledPluginById, openPluginCatalog, openPluginSettings, loadPluginMarketplace), bookStore (books, reloadBooks, openBookReader, openBookshelf), appStore (activeChannel, sidebarVisible, notify, selectChannel, takeBrowseStep), pluginCatalogFormat, SipButton, SipChrome (SipIconButton), SipArt (SipSpinner), SipTooltip, Popup, Icons
  * [OUTPUT]: exports PluginCatalogView & CatalogFinder — full-canvas Obsidian-grade catalog workspace with clickable breadcrumbs, Back/Forward history, persistent quick-nav collection strip, tag/unimported filtering, list/grid switch, untruncated right detail inspector, and direct Import & Read flow into BookReader
  * [POS]: Full-width Studio view inside SipShell when activeChannel().mode === "plugin-catalog"
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { PaperLibrary, paperTopic } from "./PaperLibrary";
+import { PAPER_CATALOG } from "./PluginArtwork";
 import {
   cleanup,
   Clipboard,
@@ -196,7 +198,9 @@ export function PluginCatalogView(props: {
 
   const canGoBack = computed(() => session().trail.length > 1 || session().searchActive);
   const canGoForward = computed(() => session().forwardStack.length > 0);
-  const isWideForInspector = computed(() => (windowSize().width || 1240) >= 860);
+  const paneWidth = signal(windowSize().width || 1240);
+  const isWideForInspector = computed(() => paneWidth() >= 880);
+  const paper = () => channelPluginId() === PAPER_CATALOG;
 
   const normalizedMap = computed(() => {
     const m: Record<string, ReturnType<typeof normalizeCatalogItem>> = {};
@@ -219,6 +223,9 @@ export function PluginCatalogView(props: {
 
   const allFolders = computed(() => session().items.filter((i) => i.isFolder));
   const allFileItems = computed(() => session().items.filter((i) => !i.isFolder));
+  const paperHome = computed(() => paper() && !session().searchActive &&
+    currentCrumb().path === rootPath() && allFileItems().length === 0 &&
+    allFolders().some(folder => paperTopic(folder).source !== ""));
   const topTags = computed(() => extractTopTags(session().items, 6));
 
   const visibleFileItems = computed(() => {
@@ -670,7 +677,7 @@ export function PluginCatalogView(props: {
             ? "absolute inset-0 bg-background flex-col z-20"
             : "border-l border-border bg-card/45 flex-col shrink-0"
         }
-        style={overlay ? undefined : { width: (windowSize().width || 1240) >= 1400 ? 428 : 392 }}
+        style={overlay ? undefined : { width: paneWidth() >= 1160 ? 428 : 378 }}
       >
         {/* Inspector Top Bar */}
         <View class="px-4 py-2.5 border-b border-border flex-row items-center justify-between gap-2 shrink-0">
@@ -737,9 +744,9 @@ export function PluginCatalogView(props: {
                 </View>
               </If>
               <If when={Boolean(matched())}>
-                <View class="flex-row items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12">
-                  <Ico icon={Check} size={11} class="text-emerald-600 dark:text-emerald-400" />
-                  <Text class="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                <View class="flex-row items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/12">
+                  <Ico icon={Check} size={11} class="text-blue-600 dark:text-blue-400" />
+                  <Text class="text-[11px] font-medium text-blue-700 dark:text-blue-300">
                     {t("plugins.catalog.inShelfBadge")}
                   </Text>
                 </View>
@@ -945,7 +952,7 @@ export function PluginCatalogView(props: {
   }
 
   return (
-    <View testID="plugin-catalog-view" class="flex-1 min-w-0 h-full flex-col bg-background">
+    <View testID="plugin-catalog-view" onLayout={e => paneWidth.set(e.bounds.size.width)} class="flex-1 min-w-0 h-full flex-col bg-background">
       {/* Top Unified Workspace Header */}
       <View
         desktop={{ windowDrag: true }}
@@ -1068,7 +1075,8 @@ export function PluginCatalogView(props: {
           </If>
 
           <If when={Boolean(plugin())}>
-            <View class="flex-row items-center gap-1 rounded-lg border border-border bg-muted/45 px-2.5 h-[30px]" style={{ width: 220 }}>
+            <If when={!paperHome()}>
+            <View class="flex-row items-center gap-1 rounded-lg border border-border bg-muted/45 px-2.5 h-[30px]" style={{ width: paneWidth() < 760 ? 140 : 220 }}>
               <Ico icon={Search} size={13} class="text-muted-foreground shrink-0" />
               <Input
                 ref={(r) => {
@@ -1101,6 +1109,7 @@ export function PluginCatalogView(props: {
               label={t("plugins.catalog.search")}
               onPress={() => void runSearch()}
             />
+            </If>
             <SipIconButton
               testID="catalog-refresh-btn"
               icon={RefreshCw}
@@ -1147,7 +1156,7 @@ export function PluginCatalogView(props: {
 
       <If when={Boolean(plugin())}>
         {/* Persistent Quick-Nav Collection Strip */}
-        <If when={session().rootFolders.length > 0}>
+        <If when={!paperHome() && session().rootFolders.length > 0}>
           <View
             testID="catalog-quick-nav"
             class="border-b border-border bg-background/85 px-5 py-2 shrink-0"
@@ -1208,7 +1217,7 @@ export function PluginCatalogView(props: {
                             active() ? "text-background" : "text-foreground/80"
                           }`}
                         >
-                          {shortFolderLabel(normalizeCatalogItem(folder()).title)}
+                          {paper() ? paperTopic(folder()).title : shortFolderLabel(normalizeCatalogItem(folder()).title)}
                         </Text>
                       </View>
                     );
@@ -1223,7 +1232,7 @@ export function PluginCatalogView(props: {
         <View class="flex-1 min-h-0 flex-row relative overflow-hidden">
           {/* Left / Center Browse Pane */}
           <View class="flex-1 min-w-0 flex-col">
-            {/* Context & Filter Sub-Header */}
+            <If when={!paperHome()}>
             <View class="px-6 pt-4 pb-3 flex-row items-end justify-between gap-4 flex-wrap shrink-0">
               <View class="gap-1 flex-1 min-w-[200px]">
                 <View class="flex-row items-center gap-2 flex-wrap">
@@ -1360,9 +1369,16 @@ export function PluginCatalogView(props: {
               </View>
             </If>
 
+            </If>
             {/* Scrollable Body */}
             <Scroll class="flex-1 min-h-0">
               <View class="px-6 pb-8 gap-5">
+                <If when={paperHome() && !loading()}>
+                  <PaperLibrary folders={allFolders} width={paneWidth} enter={enterFolder}
+                    title={() => rootLabel() === plugin()?.manifest.name ? t("plugins.paperTitle") : rootLabel()}
+                    query={() => session().query} change={query => patchSession(prev => ({ ...prev, query }))}
+                    input={ref => { searchInputRef = ref; }} submit={() => void runSearch()} />
+                </If>
                 {/* Error State */}
                 <If when={error() !== null}>
                   <View class="p-4 rounded-xl bg-destructive/10 gap-3">
@@ -1433,7 +1449,7 @@ export function PluginCatalogView(props: {
                 </If>
 
                 {/* Folders Grid */}
-                <If when={!loading() && allFolders().length > 0}>
+                <If when={!paperHome() && !loading() && allFolders().length > 0}>
                   <View class="gap-2.5">
                     <If when={allFileItems().length > 0}>
                       <Text class="text-[11.5px] font-semibold text-muted-foreground">
@@ -1512,7 +1528,7 @@ export function PluginCatalogView(props: {
                         /* Editorial List Mode */
                         <View class="gap-2">
                           <Each of={visibleFileItems()}>
-                            {(item) => {
+                            {(item, rank) => {
                               const norm = () => normalizedMap()[item().id] ?? normalizeCatalogItem(item());
                               const matched = () => matchedBookMap()[item().id] ?? null;
                               const isSelected = () => session().selectedId === item().id;
@@ -1544,11 +1560,17 @@ export function PluginCatalogView(props: {
                                     <If
                                       when={Boolean(norm().coverUrl)}
                                       else={
+                                        <If when={paper()} else={
                                         <View class="w-[40px] h-[50px] rounded-md bg-muted border border-border/60 items-center justify-center shrink-0 mt-0.5">
                                           <Text class="text-[10px] font-semibold text-muted-foreground">
                                             {norm().formatLabel || "DOC"}
                                           </Text>
-                                        </View>
+                                        </View>}>
+                                          <View class="items-center gap-1 pt-0.5 shrink-0" style={{ width: 32 }}>
+                                            <Text class="text-[18px] font-semibold text-muted-foreground tabular-nums">{String(rank() + 1).padStart(2, "0")}</Text>
+                                            <Text class="text-[10px] font-medium text-muted-foreground">{norm().formatLabel}</Text>
+                                          </View>
+                                        </If>
                                       }
                                     >
                                       <Image
@@ -1560,7 +1582,7 @@ export function PluginCatalogView(props: {
 
                                     <View class="flex-1 min-w-0 gap-1">
                                       <View class="flex-row items-start gap-2">
-                                        <Text class="text-[14px] font-semibold leading-[20px] text-foreground line-clamp-2 flex-1 min-w-0">
+                                        <Text style={{ fontSize: paper() ? 16 : 14, lineHeight: paper() ? 23 : 20 }} class="font-semibold text-foreground line-clamp-2 flex-1 min-w-0">
                                           {norm().title}
                                         </Text>
                                         <If when={Boolean(norm().badge)}>

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: clap, serde_json, crate::plugins::{registry, sandbox, schema, security}, crate::state::SipState
+ * [INPUT]: icons.json 提供脚手架和 Agent 可选图标。clap, serde_json, crate::plugins::{registry, sandbox, schema, security}, crate::state::SipState
  * [OUTPUT]: Agent-First `sip plugin` subcommands (skill, init, validate, test, install, list, remove, pack, publish) with sip-plugin/v2.2 scaffolds & contract checks
  * [POS]: CLI developer loop inside ext/sip-native/src/cli/cmd/plugin.rs
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -126,7 +126,10 @@ pub struct InstallArgs {
 pub fn try_run_instant(cmd: &PluginCommand, out: Out) -> Option<Result<()>> {
     match cmd {
         PluginCommand::Skill => {
-            println!("{PLUGIN_SKILL_MD}");
+            println!("{PLUGIN_SKILL_MD}\n## 内置图标名称（icon）\n{}",
+                include_str!("../../../../../plugins-marketplace/icons.json"));
+            println!("## Lucide 背景（@ 后使用对象键名）\n{}",
+                include_str!("../../../../../plugins-marketplace/icon-styles.json"));
             Some(Ok(()))
         }
         PluginCommand::Init(args) => Some(run_init(args, out)),
@@ -336,6 +339,13 @@ fn run_init(args: &InitArgs, out: Out) -> Result<()> {
         "schemaVersion": 2,
         "id": id,
         "name": format!("{id} 插件"),
+        "icon": match kind.as_str() {
+            "catalog" => "sip:book", "feed" => "lucide:rss",
+            "importer" => "sip:archive", "comic" => "sip:comic",
+            "translator" => "lucide:languages", "assistant_tool" => "lucide:message-square",
+            "hook" => "lucide:zap", "sync" => "lucide:folder-sync",
+            _ => "sip:plane",
+        },
         "tagline": format!("自定义 {kind} 插件（由 sip plugin init 生成）"),
         "description": "请在此补充插件用途与数据来源说明。",
         "version": "1.0.0",
@@ -1110,7 +1120,7 @@ fn build_registry_entry(path: &Path, repo: Option<&str>, tag: &str) -> Result<(V
     });
     if let Ok(raw_json) = serde_json::from_str::<Value>(&manifest_raw) {
         if let (Some(src), Some(dst)) = (raw_json.as_object(), entry.as_object_mut()) {
-            for key in ["protocolVersion", "minSipVersion", "fundingUrl", "hookEvents"] {
+            for key in ["icon", "protocolVersion", "minSipVersion", "fundingUrl", "hookEvents"] {
                 if let Some(v) = src.get(key) {
                     if !v.is_null() {
                         dst.insert(key.to_string(), v.clone());
@@ -1192,5 +1202,30 @@ fn run_publish(args: &PublishArgs, out: Out) -> Result<()> {
             emit(out, &val, &format!("未直接创建 PR（请先登录 `gh auth login` 或手动提交），已输出完整条目：\n{pr_body}"));
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::*;
+
+    #[test]
+    fn plugin_icons_survive_init_and_pack() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = Out { mode: crate::cli::output::Mode::Quiet };
+        let id = "paper-test";
+        run_init(&InitArgs {
+            id: id.into(),
+            kind: "catalog".into(),
+            dir: Some(tmp.path().to_owned()),
+        }, out).unwrap();
+        let dir = tmp.path().join(id);
+        let path = dir.join("manifest.json");
+        let mut manifest: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(manifest["icon"], "sip:book");
+        manifest["icon"] = json!("lucide:book-open@ink");
+        std::fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let (entry, _) = build_registry_entry(&dir, Some("example/paper-test"), "v1.0.0").unwrap();
+        assert_eq!(entry["icon"], manifest["icon"]);
     }
 }

@@ -1,0 +1,10 @@
+[
+  "sip:crystal", "sip:observatory", "sip:cloud", "sip:book", "sip:plane",
+  "sip:comic", "sip:archive", "sip:sunrise", "sip:column",
+  "lucide:book-open", "lucide:book-marked", "lucide:bookmark", "lucide:graduation-cap",
+  "lucide:file-text", "lucide:highlighter", "lucide:pen-line", "lucide:languages",
+  "lucide:rss", "lucide:globe", "lucide:compass", "lucide:search",
+  "lucide:headphones", "lucide:clapperboard", "lucide:image", "lucide:mic",
+  "lucide:cloud", "lucide:folder-sync", "lucide:inbox", "lucide:send",
+  "lucide:code-xml", "lucide:zap", "lucide:cpu", "lucide:message-square"
+]
