@@ -849,6 +849,19 @@ pub(crate) fn normalize_transcribe_event(
             false,
         ));
     }
+    let prev_stage = prev.map(|t| t.stage.to_ascii_lowercase()).unwrap_or_default();
+    let prev_in_asr = matches!(
+        prev_stage.as_str(),
+        "transcribe" | "postprocess" | "aligning" | "saving"
+    );
+    if prev_in_asr
+        && matches!(
+            stage_low.as_str(),
+            "download" | "downloading" | "runtime" | "preparing" | "extract"
+        )
+    {
+        return None;
+    }
     let prev_p = prev.map(|t| t.progress).unwrap_or(0.0).clamp(0.0, 0.99);
     let p = if progress.is_finite() {
         progress.clamp(0.0, 1.0)
@@ -1633,6 +1646,18 @@ mod tests {
         let snap = snapshot_live_transcript(&live, "ep-9", None, true);
         assert_eq!(snap["count"], 1);
         assert_eq!(snap["segments"][0]["text"], "Hello world");
+
+        // Late background download/extract events must not regress stage or progress once transcribing.
+        sink.emit(ProgressEvent::Asr {
+            episode_id: "ep-9".to_string(),
+            stage: "download".to_string(),
+            progress: 0.9,
+            message: Some("正在下载音频 90%".to_string()),
+            segment: None,
+        });
+        let after_dl = tasks.lock().get("transcribe:ep-9").cloned().unwrap();
+        assert_eq!(after_dl.stage, "transcribe");
+        assert!((after_dl.progress - before.progress).abs() < 1e-9);
     }
 
     #[test]

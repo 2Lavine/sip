@@ -1,10 +1,10 @@
-//! [INPUT]: timed_pages 读取有时码的节目发言。CoreCtx 提供媒体库和网络配置。db 提供单集迁移与存储。
-//! [OUTPUT]: llm_chat_with_images 沿用取图阶段的取消标记。转写默认优先检查官方平台字幕，再查共享字幕。浏览器本机识别不读取或上传共享字幕。提供订阅、检索、播放、转写和收藏操作。收藏在写事务内检查单集。
+//! [INPUT]: timed_pages 读取有时码的节目发言。CoreCtx 提供媒体库和网络配置。download 提供并发断点续传与流式解码。db 提供单集迁移与存储。
+//! [OUTPUT]: llm_chat_with_images 沿用取图阶段的取消标记。转写默认优先检查官方平台字幕，再查共享字幕，并支持并发断点续传、豆包国内直链极速转写与边下边转首批字幕。浏览器本机识别不读取或上传共享字幕。提供订阅、检索、播放、转写和收藏操作。收藏在写事务内检查单集。
 //! [POS]: 桌面端与命令行共享业务入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use crate::ctx::{apply_remote_config, apply_runtime_settings, CoreCtx, ProgressEvent, ProgressSink};
 use crate::{
-    agents, align, asr, asr_context, clip, cloud, db, feeds, hlsproxy, import, llm, local_tts,
+    agents, align, asr, asr_context, clip, cloud, db, download, feeds, hlsproxy, import, llm, local_tts,
     model::*, net, offline, qiaomu, shared, speech, transcript, translate, videoclip, wordalign, youtube,
 };
 use anyhow::{anyhow, Context, Result};
@@ -2560,9 +2560,26 @@ async fn run_asr_pipeline(
         .await?
     };
 
+    finalize_asr_transcript(ctx, ep, out.segments, out.language, &asr_ctx, &spec, cloud, sink)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finalize_asr_transcript(
+    ctx: &CoreCtx,
+    ep: &Episode,
+    raw_segments: Vec<Segment>,
+    language: String,
+    asr_ctx: &asr::AsrContext,
+    spec: &asr::Resolved,
+    cloud: Option<&cloud::CloudAsr>,
+    sink: &dyn ProgressSink,
+) -> Result<(Transcript, &'static str, String)> {
     emit_asr(sink, &ep.id, "postprocess", 0.97, Some("正在整理断句与标点…"), None);
     let echo_of = format!("{} {}", asr_ctx.background, asr_ctx.prompt);
-    let heard: Vec<Segment> = out.segments.into_iter().filter(|s| !asr_context::is_echo(&s.text, &echo_of)).collect();
+    let heard: Vec<Segment> = raw_segments
+        .into_iter()
+        .filter(|s| !asr_context::is_echo(&s.text, &echo_of))
+        .collect();
     let segments = transcript::resegment(transcript::clean(heard));
     if segments.is_empty() {
         return Err(anyhow!("没有识别出文字（可能是纯音乐或静音）"));
@@ -2575,7 +2592,10 @@ async fn run_asr_pipeline(
     } else {
         "whisper"
     };
-    let model_name = cloud.as_ref().map(|c| c.model.clone()).unwrap_or_else(|| spec.id.to_string());
+    let model_name = cloud
+        .as_ref()
+        .map(|c| c.model.clone())
+        .unwrap_or_else(|| spec.id.to_string());
     let target_id = {
         let conn = ctx.db.lock();
         db::live_episode_id(&conn, &ep.id)?.unwrap_or_else(|| ep.id.clone())
@@ -2583,7 +2603,7 @@ async fn run_asr_pipeline(
     let t = Transcript {
         episode_id: target_id.clone(),
         source: source_kind.into(),
-        language: out.language,
+        language,
         segments,
     };
     emit_asr(sink, &ep.id, "saving", 0.99, Some("正在写入字幕…"), None);
@@ -2603,6 +2623,12 @@ fn is_direct_audio_url(url: &str) -> bool {
     }
     let lower = trimmed.to_ascii_lowercase();
     !lower.contains("youtube.com") && !lower.contains("youtu.be")
+}
+
+fn staged_download_path(ctx: &CoreCtx, episode_id: &str, url: &str) -> PathBuf {
+    let cache = offline::cache_dir(&ctx.data);
+    download::cleanup_stale_partials(&cache, std::time::Duration::from_secs(24 * 3600));
+    cache.join(format!(".dl-{episode_id}.{}", offline::audio_ext(url)))
 }
 
 /// The file the recogniser can read: `audio` itself when symphonia decodes it, else a 16 kHz WAV made by ffmpeg.
@@ -2626,23 +2652,390 @@ async fn decodable_audio(
     Ok(wav)
 }
 
-async fn download_episode_audio(
+async fn download_episode_audio_staged(
+    ctx: &CoreCtx,
     url: &str,
-    work: &Path,
     cancel: &AtomicBool,
     sink: &dyn ProgressSink,
     episode_id: &str,
+    pre_probe: Option<download::ProbeInfo>,
 ) -> Result<PathBuf> {
     if Path::new(url).is_file() {
         return Ok(PathBuf::from(url));
     }
-    let dest = work.join(format!("audio.{}", offline::audio_ext(url)));
-    asr::download(url, &dest, cancel, |got, total| {
-        let p = total.map(|t| got as f64 / t as f64).unwrap_or(0.0);
-        emit_asr(sink, episode_id, "download", p, None, None);
-    })
+    let dest = staged_download_path(ctx, episode_id, url);
+    let mut tracker = download::SpeedTracker::new();
+    download::download_file_with_watch(
+        url,
+        &dest,
+        cancel,
+        download::DownloadOptions::default(),
+        pre_probe,
+        |got, total| {
+            let p = total
+                .filter(|&t| t > 0)
+                .map(|t| (got as f64 / t as f64).clamp(0.0, 1.0))
+                .unwrap_or(0.0);
+            let speed = tracker.update(got);
+            let msg = download::format_download_status("正在下载音频", got, total, speed);
+            emit_asr(sink, episode_id, "download", p, Some(&msg), None);
+        },
+        None,
+    )
     .await?;
     Ok(dest)
+}
+
+enum StreamingOutcome {
+    Transcribed(Transcript, &'static str, String, PathBuf),
+    DownloadedOnly(PathBuf),
+}
+
+async fn save_podcast_audio_ref(ctx: &CoreCtx, ep_id: &str, audio: &Path) {
+    let src = audio.to_path_buf();
+    if let Ok(Ok((secs, fp))) = tokio::task::spawn_blocking(move || align::fingerprint_file(&src)).await {
+        let bytes = std::fs::metadata(audio).map(|m| m.len()).unwrap_or(0);
+        let r = align::AudioRef {
+            bytes,
+            etag: String::new(),
+            secs,
+            fp: Some(align::encode_fp(&fp)),
+            shared_id: None,
+            has_fp: true,
+        };
+        let conn = ctx.db.lock();
+        if let Ok(Some(target_id)) = db::live_episode_id(&conn, ep_id) {
+            let _ = db::set_blob(&conn, &target_id, "audio-ref", &serde_json::to_string(&r).unwrap_or_default());
+            let _ = db::set_blob(&conn, &target_id, "tmap", &serde_json::to_string(&align::TimeMap::same(bytes)).unwrap_or_default());
+        }
+    }
+}
+
+/// Progressive single-pass download -> decode -> ASR pipeline so first subtitles appear within seconds
+/// while the remaining chunks continue downloading concurrently in the background.
+#[allow(clippy::too_many_arguments)]
+async fn run_streaming_transcribe(
+    ctx: &CoreCtx,
+    ep: &Episode,
+    url: &str,
+    work: &Path,
+    spec: &asr::Resolved,
+    language: &str,
+    cloud: Option<&cloud::CloudAsr>,
+    align_override: Option<bool>,
+    pre_probe: Option<download::ProbeInfo>,
+    cancel: &Arc<AtomicBool>,
+    sink: &Arc<dyn ProgressSink>,
+) -> Result<StreamingOutcome> {
+    let episode_id = ep.id.clone();
+    let ext = offline::audio_ext(url);
+    let staging_dest = staged_download_path(ctx, &episode_id, url);
+    if let Some(parent) = staging_dest.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let (part_path, _meta_path) = download::sidecar_paths(&staging_dest);
+
+    let (crisp_bin, cloud_key) = if let Some(cfg) = cloud {
+        let key = cloud::resolve_api_key(cfg).unwrap_or_default();
+        if cfg.needs_key.unwrap_or(true) && key.is_empty() {
+            return Err(anyhow!("请先在设置里填写这个识别服务的 API Key"));
+        }
+        (None, key)
+    } else {
+        let bin = match asr::find_crispasr(&ctx.data) {
+            Some(p) => p,
+            None => {
+                emit_asr(sink.as_ref(), &episode_id, "download", 0.0, Some("正在准备本机语音识别程序"), None);
+                asr::install_crispasr(&ctx.data, cancel, |got, total| {
+                    emit_asr(
+                        sink.as_ref(),
+                        &episode_id,
+                        "download",
+                        total.map(|t| got as f64 / t.max(1) as f64).unwrap_or(0.0),
+                        Some("正在准备本机语音识别程序"),
+                        None,
+                    );
+                })
+                .await?
+            }
+        };
+        (Some(bin), String::new())
+    };
+
+    let (watch_tx, mut watch_rx) = tokio::sync::watch::channel(download::DownloadProgress::default());
+    let first_asr_started = Arc::new(AtomicBool::new(false));
+
+    let dl_url = url.to_string();
+    let dl_dest = staging_dest.clone();
+    let dl_cancel = cancel.clone();
+    let dl_sink = sink.clone();
+    let dl_ep = episode_id.clone();
+    let dl_started = first_asr_started.clone();
+    let dl_task = tokio::spawn(async move {
+        let mut tracker = download::SpeedTracker::new();
+        download::download_file_with_watch(
+            &dl_url,
+            &dl_dest,
+            &dl_cancel,
+            download::DownloadOptions::default(),
+            pre_probe,
+            |got, total| {
+                if !dl_started.load(Ordering::Relaxed) {
+                    let p = total
+                        .filter(|&t| t > 0)
+                        .map(|t| (got as f64 / t as f64).clamp(0.0, 1.0))
+                        .unwrap_or(0.0);
+                    let speed = tracker.update(got);
+                    let msg = download::format_download_status("正在下载音频", got, total, speed);
+                    emit_asr(dl_sink.as_ref(), &dl_ep, "download", p, Some(&msg), None);
+                }
+            },
+            Some(watch_tx),
+        )
+        .await
+    });
+
+    // Wait for initial contiguous prefix (64 KiB) to check container streamability.
+    let initial_state = loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = dl_task.await;
+            return Err(anyhow!("已取消"));
+        }
+        let st = watch_rx.borrow().clone();
+        if st.error.is_some() || st.done || st.contiguous >= 64 * 1024 {
+            break st;
+        }
+        if watch_rx.changed().await.is_err() {
+            break watch_rx.borrow().clone();
+        }
+    };
+
+    if let Some(err) = initial_state.error {
+        let _ = dl_task.await;
+        return Err(anyhow!("{err}"));
+    }
+
+    if initial_state.done {
+        dl_task.await.map_err(|e| anyhow!("下载任务异常：{e}"))??;
+        return Ok(StreamingOutcome::DownloadedOnly(staging_dest));
+    }
+
+    let head = {
+        use std::io::Read;
+        let mut buf = vec![0u8; (initial_state.contiguous as usize).min(64 * 1024)];
+        if let Ok(mut f) = std::fs::File::open(&part_path) {
+            let n = f.read(&mut buf).unwrap_or(0);
+            buf.truncate(n);
+            buf
+        } else {
+            Vec::new()
+        }
+    };
+    if !download::is_streamable_prefix(&ext, &head) {
+        dl_task.await.map_err(|e| anyhow!("下载任务异常：{e}"))??;
+        return Ok(StreamingOutcome::DownloadedOnly(staging_dest));
+    }
+
+    aligner_ensure(ctx);
+    let mut asr_ctx = build_asr_context(ctx, ep, language);
+    asr_ctx.aligner = aligner_for_override(ctx, align_override);
+    if cloud.is_none() {
+        asr_ctx.vad_model = asr::ensure_silero(&ctx.data).await;
+        if spec.engine != "qwen3" {
+            asr_ctx.aligner = None;
+        }
+    }
+
+    let (batch_secs, max_batch_secs, workers) = if let Some(cfg) = cloud {
+        let target = cfg
+            .chunk_secs
+            .unwrap_or(if cfg.protocol == "doubao" { 180.0 } else { 60.0 })
+            .max(10.0);
+        let max_s = (target * 1.35)
+            .min(if cfg.protocol == "deepseek" { 115.0 } else { 240.0 })
+            .max(target);
+        let w = match cfg.protocol.as_str() {
+            "doubao" => 2,
+            "deepseek" => 4,
+            _ => 4,
+        };
+        (target, max_s, w)
+    } else {
+        (60.0, 90.0, asr::crispasr_parallelism(4))
+    };
+    let crisp_threads = if cloud.is_none() { asr::crispasr_threads(workers) } else { 1 };
+
+    let (batch_tx, mut batch_rx) = tokio::sync::mpsc::channel::<download::DecodedBatch>(4);
+    let rt = tokio::runtime::Handle::current();
+    let dec_part = part_path.clone();
+    let dec_ext = Some(ext);
+    let dec_total = initial_state.total;
+    let dec_cancel = cancel.clone();
+    let dec_handle = tokio::task::spawn_blocking(move || {
+        download::decode_16k_streaming(
+            dec_part,
+            dec_ext,
+            dec_total,
+            watch_rx,
+            dec_cancel,
+            rt,
+            30.0,
+            batch_secs,
+            max_batch_secs,
+            batch_tx,
+        )
+    });
+
+    let sem = Arc::new(tokio::sync::Semaphore::new(workers));
+    let mut asr_tasks = tokio::task::JoinSet::new();
+    let mut batch_count = 0usize;
+    let total_segs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let done_batches = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let done_secs_bits = Arc::new(std::sync::atomic::AtomicU64::new(0.0f64.to_bits()));
+    let est_total_secs = ep.duration.filter(|&d| d > 1.0);
+    let asr_ctx_arc = Arc::new(asr_ctx);
+    let cloud_opt = cloud.cloned();
+    let model_path = spec.path.clone();
+    let engine_name = spec.engine.to_string();
+    let lang_owned = language.to_string();
+    let work_owned = work.to_path_buf();
+
+    while let Some(batch) = batch_rx.recv().await {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        batch_count += 1;
+        if batch.index == 0 {
+            first_asr_started.store(true, Ordering::Relaxed);
+            emit_asr(
+                sink.as_ref(),
+                &episode_id,
+                "transcribe",
+                0.02,
+                Some("边下边转中，正在生成首批字幕…"),
+                None,
+            );
+        }
+
+        let permit = match sem.clone().acquire_owned().await {
+            Ok(p) => p,
+            Err(_) => break,
+        };
+        let b_idx = batch.index;
+        let b_offset = batch.offset_secs;
+        let b_samples = batch.samples;
+        let b_dur = b_samples.len() as f64 / 16_000.0;
+        let c_opt = cloud_opt.clone();
+        let c_key = cloud_key.clone();
+        let c_bin = crisp_bin.clone();
+        let m_path = model_path.clone();
+        let e_name = engine_name.clone();
+        let w_dir = work_owned.clone();
+        let lang_c = lang_owned.clone();
+        let ctx_c = asr_ctx_arc.clone();
+        let cancel_c = cancel.clone();
+        let sink_c = sink.clone();
+        let ep_c = episode_id.clone();
+        let seg_counter = total_segs.clone();
+        let done_b_counter = done_batches.clone();
+        let done_s_bits = done_secs_bits.clone();
+
+        asr_tasks.spawn(async move {
+            let _permit = permit;
+            let segs = if let Some(cfg) = c_opt {
+                cloud::recognize_single_chunk(&cfg, &c_key, &b_samples, b_offset, &lang_c, &ctx_c, cancel_c).await?
+            } else {
+                let bin = c_bin.ok_or_else(|| anyhow!("本机语音识别程序未就绪"))?;
+                asr::transcribe_crispasr_batch(
+                    &bin,
+                    &m_path,
+                    b_idx,
+                    b_offset,
+                    &b_samples,
+                    &w_dir,
+                    &lang_c,
+                    &ctx_c,
+                    &e_name,
+                    crisp_threads,
+                    cancel_c,
+                    |_| {},
+                )
+                .await?
+            };
+
+            let added = segs.len();
+            let cur_total = seg_counter.fetch_add(added, Ordering::Relaxed) + added;
+            let cur_batches = done_b_counter.fetch_add(1, Ordering::Relaxed) + 1;
+            let prev_secs = f64::from_bits(done_s_bits.load(Ordering::Relaxed));
+            let new_secs = prev_secs + b_dur;
+            done_s_bits.store(new_secs.to_bits(), Ordering::Relaxed);
+
+            for seg in &segs {
+                emit_asr(sink_c.as_ref(), &ep_c, "segment", 0.0, None, Some(seg.clone()));
+            }
+            let p = if let Some(total_d) = est_total_secs {
+                (new_secs / total_d).clamp(0.02, 0.95)
+            } else {
+                (0.02 + cur_batches as f64 * 0.08).min(0.90)
+            };
+            let msg = format!("边下边转中（已出 {cur_total} 条字幕）");
+            emit_asr(sink_c.as_ref(), &ep_c, "transcribe", p, Some(&msg), None);
+            Ok::<(usize, Vec<Segment>), anyhow::Error>((b_idx, segs))
+        });
+    }
+
+    let dec_res = dec_handle.await.map_err(|e| anyhow!("流式解码异常：{e}"))?;
+    if dec_res.is_err() && batch_count == 0 && !cancel.load(Ordering::Relaxed) {
+        asr_tasks.abort_all();
+        dl_task.await.map_err(|e| anyhow!("下载任务异常：{e}"))??;
+        return Ok(StreamingOutcome::DownloadedOnly(staging_dest));
+    }
+
+    let mut ordered_parts: Vec<(usize, Vec<Segment>)> = Vec::with_capacity(batch_count);
+    let mut first_asr_err: Option<anyhow::Error> = None;
+    while let Some(joined) = asr_tasks.join_next().await {
+        match joined {
+            Ok(Ok(pair)) => ordered_parts.push(pair),
+            Ok(Err(e)) => {
+                if first_asr_err.is_none() {
+                    first_asr_err = Some(e);
+                }
+            }
+            Err(e) => {
+                if first_asr_err.is_none() {
+                    first_asr_err = Some(anyhow!("识别任务中断：{e}"));
+                }
+            }
+        }
+    }
+
+    let dl_res = dl_task.await.map_err(|e| anyhow!("下载任务异常：{e}"))?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(anyhow!("已取消"));
+    }
+    dec_res?;
+    dl_res?;
+    if let Some(err) = first_asr_err {
+        if ordered_parts.is_empty() {
+            return Err(err);
+        }
+    }
+
+    ordered_parts.sort_by_key(|(idx, _)| *idx);
+    let mut all_segs: Vec<Segment> = ordered_parts.into_iter().flat_map(|(_, s)| s).collect();
+    all_segs.sort_by(|a, b| a.start.total_cmp(&b.start));
+    let detected_lang = detect_transcript_language(&all_segs, language);
+    let (t, engine_label, model_name) = finalize_asr_transcript(
+        ctx,
+        ep,
+        all_segs,
+        detected_lang,
+        asr_ctx_arc.as_ref(),
+        spec,
+        cloud,
+        sink.as_ref(),
+    )?;
+    Ok(StreamingOutcome::Transcribed(t, engine_label, model_name, staging_dest))
 }
 
 /// Whether the listener shares what SubCast makes (Settings, on by default).
@@ -2782,8 +3175,12 @@ async fn transcribe_inner(
             PathBuf::from(cached_vid.path)
         } else if let Some(vid) = &ep.video_id {
             let fast_m4a = work.join("yt-fast.m4a");
-            let fast_ok = crate::fastclip::download_youtube_audio(vid, &fast_m4a, &cancel, |p| {
-                emit_asr(sink.as_ref(), episode_id, "download", p, None, None);
+            let yt_tracker = parking_lot::Mutex::new(download::SpeedTracker::new());
+            let fast_ok = crate::fastclip::download_youtube_audio_with_bytes(vid, &fast_m4a, &cancel, |got, total| {
+                let p = total.filter(|&t| t > 0).map(|t| (got as f64 / t as f64).clamp(0.0, 1.0)).unwrap_or(0.0);
+                let speed = yt_tracker.lock().update(got);
+                let msg = download::format_download_status("正在下载音频", got, total, speed);
+                emit_asr(sink.as_ref(), episode_id, "download", p, Some(&msg), None);
             }).await.is_ok();
             let yt_res = if fast_ok {
                 Ok(fast_m4a)
@@ -2818,7 +3215,7 @@ async fn transcribe_inner(
                 Err(yt_err) => {
                     if let Some(url) = ep.audio_url.as_deref().filter(|u| is_direct_audio_url(u)) {
                         emit_asr(sink.as_ref(), episode_id, "download", 0.0, Some("YouTube 音频受限，改用播客源音频"), None);
-                        match download_episode_audio(url, &work, &cancel, sink.as_ref(), episode_id).await {
+                        match download_episode_audio_staged(ctx, url, &cancel, sink.as_ref(), episode_id, None).await {
                             Ok(dest) => {
                                 used_podcast_audio = true;
                                 dest
@@ -2833,32 +3230,82 @@ async fn transcribe_inner(
             }
         } else {
             let url = ep.audio_url.clone().ok_or_else(|| anyhow!("这集没有音频地址"))?;
-            download_episode_audio(&url, &work, &cancel, sink.as_ref(), episode_id).await?
+            let is_http = url.starts_with("http://") || url.starts_with("https://");
+            let mut pre_probe: Option<download::ProbeInfo> = None;
+
+            // Fast-path: Doubao Flash can fetch direct domestic China podcast URLs directly (zero client traffic).
+            if is_http
+                && cloud.as_ref().is_some_and(|c| c.protocol == "doubao")
+                && download::should_prefer_direct(&url)
+                && ep.duration.is_none_or(|d| d <= 5400.0)
+            {
+                if let Ok(probe) = download::probe_range(&url, &download::DownloadOptions::default(), &cancel).await {
+                    if probe.total.is_some_and(|t| t > 0 && t <= 90 * 1024 * 1024) {
+                        if let Some(cfg) = cloud.as_ref() {
+                            let asr_ctx = build_asr_context(ctx, &ep, language);
+                            emit_asr(sink.as_ref(), episode_id, "transcribe", 0.05, Some("正在使用豆包云端直链极速转写…"), None);
+                            match cloud::try_transcribe_doubao_url(cfg, &probe.final_url, &asr_ctx, cancel.clone()).await {
+                                Ok(segs) if !segs.is_empty() => {
+                                    let detected_lang = detect_transcript_language(&segs, language);
+                                    return finalize_asr_transcript(
+                                        ctx,
+                                        &ep,
+                                        segs,
+                                        detected_lang,
+                                        &asr_ctx,
+                                        &spec,
+                                        Some(cfg),
+                                        sink.as_ref(),
+                                    );
+                                }
+                                Err(e) if cancel.load(Ordering::Relaxed) => return Err(e),
+                                _ => {}
+                            }
+                        }
+                    }
+                    pre_probe = Some(probe);
+                }
+            }
+
+            if is_http && (cloud.is_some() || matches!(spec.engine, "qwen3" | "sensevoice" | "paraformer")) {
+                match run_streaming_transcribe(
+                    ctx,
+                    &ep,
+                    &url,
+                    &work,
+                    &spec,
+                    language,
+                    cloud.as_ref(),
+                    align_override,
+                    pre_probe,
+                    &cancel,
+                    &sink,
+                )
+                .await?
+                {
+                    StreamingOutcome::Transcribed(t, engine_label, model_name, staging_dest) => {
+                        save_podcast_audio_ref(ctx, &ep.id, &staging_dest).await;
+                        let _ = offline::keep_cached(&ctx.data, &ep.id, &staging_dest);
+                        return Ok((t, engine_label, model_name));
+                    }
+                    StreamingOutcome::DownloadedOnly(dest) => dest,
+                }
+            } else {
+                download_episode_audio_staged(ctx, &url, &cancel, sink.as_ref(), episode_id, pre_probe).await?
+            }
         };
         // The recogniser reads `asr_in`; `audio` stays the file that plays, for the fingerprint and the cache.
         let asr_in = decodable_audio(ctx, &audio, &work, &cancel, sink.as_ref(), episode_id).await?;
         let (t, engine_label, model_name) =
             run_asr_pipeline(ctx, &ep, &asr_in, &work, model, language, cloud.as_ref(), align_override, &cancel, sink.as_ref()).await?;
         if used_podcast_audio {
-            let src = audio.clone();
-            if let Ok(Ok((secs, fp))) = tokio::task::spawn_blocking(move || align::fingerprint_file(&src)).await {
-                let bytes = std::fs::metadata(&audio).map(|m| m.len()).unwrap_or(0);
-                let r = align::AudioRef {
-                    bytes,
-                    etag: String::new(),
-                    secs,
-                    fp: Some(align::encode_fp(&fp)),
-                    shared_id: None,
-                    has_fp: true,
-                };
-                let conn = ctx.db.lock();
-                if let Ok(Some(target_id)) = db::live_episode_id(&conn, &ep.id) {
-                    let _ = db::set_blob(&conn, &target_id, "audio-ref", &serde_json::to_string(&r).unwrap_or_default());
-                    let _ = db::set_blob(&conn, &target_id, "tmap", &serde_json::to_string(&align::TimeMap::same(bytes)).unwrap_or_default());
-                }
-            }
+            save_podcast_audio_ref(ctx, &ep.id, &audio).await;
         }
-        if audio.starts_with(&work) {
+        if audio.starts_with(&work)
+            || audio
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(".dl-"))
+        {
             let _ = offline::keep_cached(&ctx.data, &ep.id, &audio);
         }
         Ok((t, engine_label, model_name))
@@ -4408,5 +4855,145 @@ mod library_search_tests {
         println!("bytes=20M -> {} cl={:?} cr={:?}", r2.status(), r2.headers().get("content-length"), r2.headers().get("content-range"));
         assert_eq!(r2.status().as_u16(), 206);
         assert_eq!(r2.bytes().await.unwrap().len(), 1024);
+    }
+
+    #[tokio::test]
+    async fn streaming_transcribe_emits_first_batch_before_download_completes() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let rate = 16_000usize;
+        let total_secs = 65usize;
+        let samples: Vec<f32> = (0..(rate * total_secs))
+            .map(|i| ((i as f32 * 0.04).sin()) * 0.2)
+            .collect();
+        let wav = Arc::new(cloud::wav_bytes(&samples, rate as u32));
+        let split = (wav.len() * 6) / 10; // ~39s of audio before pausing download
+
+        let release = Arc::new(tokio::sync::Notify::new());
+        let first_asr_seen = Arc::new(AtomicBool::new(false));
+        let seg_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+        // 1) Audio server: serves full bytes via 200 OK (single-stream fallback) and pauses at `split` until ASR sees Batch 0.
+        let audio_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let audio_addr = audio_listener.local_addr().unwrap();
+        let srv_wav = wav.clone();
+        let srv_rel = release.clone();
+        let audio_srv = tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = audio_listener.accept().await else {
+                    break;
+                };
+                let data = srv_wav.clone();
+                let rel = srv_rel.clone();
+                tokio::spawn(async move {
+                    let mut req_buf = vec![0u8; 2048];
+                    let _ = sock.read(&mut req_buf).await;
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        data.len()
+                    );
+                    let _ = sock.write_all(hdr.as_bytes()).await;
+                    let _ = sock.write_all(&data[..split]).await;
+                    let _ = sock.flush().await;
+                    // Hold remaining bytes until Batch 0 hits the mock ASR endpoint!
+                    let _ = tokio::time::timeout(std::time::Duration::from_secs(10), rel.notified()).await;
+                    let _ = sock.write_all(&data[split..]).await;
+                    let _ = sock.flush().await;
+                });
+            }
+        });
+
+        // 2) Mock OpenAI-compatible ASR server: signals `release` on first chunk.
+        let asr_srv_std = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let asr_base = format!("http://{}", asr_srv_std.server_addr());
+        let asr_seen = first_asr_seen.clone();
+        let asr_rel = release.clone();
+        let asr_worker = std::thread::spawn(move || {
+            let mut idx = 0usize;
+            while let Ok(Some(mut req)) = asr_srv_std.recv_timeout(std::time::Duration::from_secs(10)) {
+                let mut body = Vec::new();
+                let _ = req.as_reader().read_to_end(&mut body);
+                if idx == 0 {
+                    asr_seen.store(true, Ordering::Relaxed);
+                    asr_rel.notify_waiters();
+                }
+                let text = format!("Batch {idx} line");
+                let resp = format!(r#"{{"segments":[{{"text":"{text}","start":0.0,"end":2.0}}]}}"#);
+                let _ = req.respond(tiny_http::Response::from_string(resp));
+                idx += 1;
+                if idx >= 2 {
+                    break;
+                }
+            }
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = CoreCtx::open(Some(dir.path().to_path_buf())).unwrap();
+        let ep = Episode {
+            id: "stream-ep-1".into(),
+            show_id: "show-1".into(),
+            guid: "stream-ep-1".into(),
+            title: "Streaming Test".into(),
+            duration: Some(total_secs as f64),
+            audio_url: Some(format!("http://{audio_addr}/ep.wav")),
+            ..Default::default()
+        };
+        {
+            let mut conn = ctx.db.lock();
+            db::upsert_episodes(&mut conn, std::slice::from_ref(&ep)).unwrap();
+        }
+        let spec = asr::resolve(&ctx.data, "base").unwrap();
+        let cloud_cfg = cloud::CloudAsr {
+            id: "mock".into(),
+            protocol: "openai".into(),
+            base_url: asr_base,
+            model: "whisper-1".into(),
+            chunk_secs: Some(30.0),
+            needs_key: Some(false),
+        };
+        struct CountingSink(Arc<std::sync::atomic::AtomicUsize>);
+        impl ProgressSink for CountingSink {
+            fn emit(&self, ev: ProgressEvent) {
+                if let ProgressEvent::Asr { stage, segment: Some(_), .. } = ev {
+                    if stage == "segment" {
+                        self.0.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+        let sink: Arc<dyn ProgressSink> = Arc::new(CountingSink(seg_count.clone()));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let work = dir.path().join("work");
+        tokio::fs::create_dir_all(&work).await.unwrap();
+
+        let outcome = run_streaming_transcribe(
+            &ctx,
+            &ep,
+            ep.audio_url.as_deref().unwrap(),
+            &work,
+            &spec,
+            "en",
+            Some(&cloud_cfg),
+            Some(false),
+            None,
+            &cancel,
+            &sink,
+        )
+        .await
+        .unwrap();
+        audio_srv.abort();
+        let _ = asr_worker.join();
+
+        assert!(first_asr_seen.load(Ordering::Relaxed), "ASR should receive Batch 0 before download completes");
+        assert!(seg_count.load(Ordering::Relaxed) >= 2, "should emit live segment events");
+        match outcome {
+            StreamingOutcome::Transcribed(t, engine, _, _) => {
+                assert_eq!(engine, "cloud");
+                assert!(t.segments.len() >= 2, "got {} segments", t.segments.len());
+                assert!(t.segments[0].text.contains("Batch 0"));
+            }
+            StreamingOutcome::DownloadedOnly(_) => panic!("expected streaming transcription"),
+        }
     }
 }

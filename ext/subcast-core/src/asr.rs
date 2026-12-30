@@ -9,12 +9,11 @@
 use crate::model::{Segment, WordTiming};
 use crate::net;
 use anyhow::{anyhow, Context, Result};
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, BufReader};
 
 pub struct ModelSpec {
     pub id: &'static str,
@@ -314,108 +313,9 @@ fn adopt_found_inner(data: &Path) {
     }
 }
 
-/// Streams `url` into `dest` (via a .part file), reporting (received, total). Stops when `cancel` is set.
-/// Supports HTTP Range resume on mid-stream drops and falls back to direct connection when proxy fails.
-pub async fn download(url: &str, dest: &Path, cancel: &AtomicBool, mut progress: impl FnMut(u64, Option<u64>)) -> Result<()> {
-    use tokio::io::AsyncSeekExt;
-    let part = dest.with_extension("part");
-    if let Some(dir) = dest.parent() { tokio::fs::create_dir_all(dir).await?; }
-    let _ = tokio::fs::remove_file(&part).await;
-
-    let mut received = 0u64;
-    let mut total: Option<u64> = None;
-    let mut use_direct = false;
-    let mut last_err = anyhow!("下载失败");
-
-    for attempt in 0..4u64 {
-        if cancel.load(Ordering::Relaxed) {
-            let _ = tokio::fs::remove_file(&part).await;
-            return Err(anyhow!("已取消"));
-        }
-        if attempt > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(400 * attempt)).await;
-        }
-        let client = if use_direct { net::direct() } else { net::client() };
-        let mut req = client.get(url);
-        if received > 0 {
-            req = req.header("Range", format!("bytes={received}-"));
-        }
-        let res = match req.send().await {
-            Ok(r) => r,
-            Err(e) => {
-                last_err = e.into();
-                if !use_direct { use_direct = true; }
-                continue;
-            }
-        };
-        if !res.status().is_success() {
-            let code = res.status().as_u16();
-            if received > 0 && code == 416 {
-                received = 0;
-                let _ = tokio::fs::remove_file(&part).await;
-                continue;
-            }
-            if (code == 403 || code == 429 || code >= 500) && !use_direct {
-                use_direct = true;
-            }
-            last_err = anyhow!("下载失败（{}）", code);
-            if code < 500 && code != 429 && attempt >= 1 { break; }
-            continue;
-        }
-        let is_partial = res.status().as_u16() == 206;
-        if !is_partial {
-            received = 0;
-            total = res.content_length();
-        } else if total.is_none() {
-            total = res.content_length().map(|len| received + len);
-        }
-        let mut file = if is_partial && received > 0 {
-            let mut f = tokio::fs::OpenOptions::new().create(true).write(true).open(&part).await?;
-            f.seek(std::io::SeekFrom::Start(received)).await?;
-            f
-        } else {
-            tokio::fs::File::create(&part).await?
-        };
-        let mut stream = res.bytes_stream();
-        let mut last = std::time::Instant::now();
-        let mut failed_mid = false;
-        while let Some(chunk) = stream.next().await {
-            if cancel.load(Ordering::Relaxed) {
-                drop(file);
-                let _ = tokio::fs::remove_file(&part).await;
-                return Err(anyhow!("已取消"));
-            }
-            match chunk {
-                Ok(bytes) => {
-                    file.write_all(&bytes).await?;
-                    received += bytes.len() as u64;
-                    if last.elapsed().as_millis() > 200 {
-                        progress(received, total);
-                        last = std::time::Instant::now();
-                    }
-                }
-                Err(e) => {
-                    last_err = e.into();
-                    failed_mid = true;
-                    break;
-                }
-            }
-        }
-        file.flush().await?;
-        drop(file);
-        if failed_mid { continue; }
-        if let Some(t) = total {
-            if received < t {
-                last_err = anyhow!("下载不完整");
-                continue;
-            }
-        }
-        tokio::fs::rename(&part, dest).await?;
-        progress(received, total);
-        return Ok(());
-    }
-    let _ = tokio::fs::remove_file(&part).await;
-    Err(last_err)
+/// Downloads `url` into `dest` using concurrent HTTP Range chunks with resume and proxy/direct fallback.
+pub async fn download(url: &str, dest: &Path, cancel: &AtomicBool, progress: impl FnMut(u64, Option<u64>)) -> Result<()> {
+    crate::download::download_file(url, dest, cancel, crate::download::DownloadOptions::default(), progress).await
 }
 
 pub async fn download_model(data: &Path, id: &str, cancel: &AtomicBool, mirror_first: bool, mut progress: impl FnMut(u64, Option<u64>)) -> Result<()> {
@@ -3085,6 +2985,67 @@ pub async fn run_crispasr_stream_with_backend(
     Ok(all_segs)
 }
 
+/// Runs a single streaming PCM batch through CrispASR with resilient silence-midpoint bisection on error.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn transcribe_crispasr_batch(
+    bin: &Path,
+    model: &Path,
+    batch_idx: usize,
+    offset_sec: f64,
+    samples: &[f32],
+    work: &Path,
+    language: &str,
+    ctx: &AsrContext,
+    backend: &str,
+    threads: usize,
+    cancel: Arc<AtomicBool>,
+    mut on_segment: impl FnMut(Segment),
+) -> Result<Vec<Segment>> {
+    let (segs, leaf_err) = run_crispasr_slice_resilient(
+        batch_idx,
+        samples,
+        offset_sec,
+        &cancel,
+        |_| {},
+        |sub_seq, sub_start, rel_s, rel_e, _base_p, _sub_w| {
+            let cancel = cancel.clone();
+            let sub_slice = &samples[rel_s..rel_e];
+            let chunk_wav = work.join(format!("crisp-stream-{batch_idx}-{sub_seq}.wav"));
+            let wav_path = chunk_wav.clone();
+            let slice_vec = sub_slice.to_vec();
+            async move {
+                tokio::task::spawn_blocking(move || write_wav(&wav_path, &slice_vec)).await??;
+                let res = run_crispasr_one(
+                    bin,
+                    model,
+                    &chunk_wav,
+                    sub_start,
+                    Some(sub_slice),
+                    language,
+                    ctx,
+                    backend,
+                    threads,
+                    cancel,
+                    |_| {},
+                )
+                .await;
+                let _ = tokio::fs::remove_file(&chunk_wav).await;
+                res
+            }
+        },
+    )
+    .await?;
+    for seg in &segs {
+        on_segment(seg.clone());
+    }
+    if segs.is_empty() {
+        if let Some(err) = leaf_err {
+            return Err(err);
+        }
+    }
+    Ok(segs)
+}
+
 // ---- running the worker ---------------------------------------------------------------------------
 
 pub enum WorkerEvent {
@@ -3402,6 +3363,11 @@ impl Resampler {
             }
         }
         self.prev = Some(f);
+    }
+    pub fn take_ready(&mut self, dst: &mut Vec<f32>) {
+        if !self.out.is_empty() {
+            dst.append(&mut self.out);
+        }
     }
     pub fn finish(mut self) -> Vec<f32> {
         let n = (self.count as f64 / self.ratio) as usize;

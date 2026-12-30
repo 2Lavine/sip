@@ -540,8 +540,12 @@ async fn audio(
             return Ok(saved.path.into());
         }
         let out = work.join("audio.m4a");
-        if subcast_core::fastclip::download_youtube_audio(vid, &out, &cancel, |p| {
-            progress_stage(sink, id, "download", p, "正在获取视频音频…")
+        let yt_tracker = parking_lot::Mutex::new(subcast_core::download::SpeedTracker::new());
+        if subcast_core::fastclip::download_youtube_audio_with_bytes(vid, &out, &cancel, |got, total| {
+            let p = total.filter(|&t| t > 0).map_or(0.0, |size| (got as f64 / size as f64).clamp(0.0, 1.0));
+            let speed = yt_tracker.lock().update(got);
+            let msg = subcast_core::download::format_download_status("正在下载音频", got, total, speed);
+            progress_stage(sink, id, "download", p, &msg);
         })
         .await
         .is_ok()
@@ -568,9 +572,12 @@ async fn audio(
         "找不到本地音频"
     );
     let out = work.join(format!("episode.{}", offline::audio_ext(url)));
+    let mut tracker = subcast_core::download::SpeedTracker::new();
     asr::download(url, &out, &cancel, |n, total| {
-        let p = total.map_or(0., |size| n as f64 / size.max(1) as f64);
-        progress_stage(sink, id, "download", p, "正在获取节目音频…");
+        let p = total.map_or(0., |size| (n as f64 / size.max(1) as f64).clamp(0.0, 1.0));
+        let speed = tracker.update(n);
+        let msg = subcast_core::download::format_download_status("正在下载音频", n, total, speed);
+        progress_stage(sink, id, "download", p, &msg);
     })
     .await?;
     Ok(out)
