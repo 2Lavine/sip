@@ -9,7 +9,7 @@ import { cleanup, type ScrollRef, type ViewRef } from "nsh";
 export type SettingAnchor =
   | "reading-progress" | "article-tabs"
   | "icons" | "language" | "ui-fonts" | "sidebar" | "density" | "media-tabs" | "bilingual" | "book-lookup" | "subtitles" | "selection" | "poster" | "prefetch"
-  | "transfer" | "chrome" | "safari" | "clipper" | "anki" | "mcp" | "mcp-clients" | "doctor" | "youtube" | "bilibili" | "backup" | "storage";
+  | "transfer" | "chrome" | "safari" | "clipper" | "anki" | "mcp" | "mcp-clients" | "plugins" | "doctor" | "youtube" | "bilibili" | "backup" | "storage";
 
 const cards = new Map<SettingAnchor, ViewRef>();
 

@@ -1,0 +1,1053 @@
+/**
+ * [INPUT]: pluginStore, sipApi, appStore (sidebarVisible, notify, readerReturnStack, returnToPreviousArticle), Clipboard, openUrl, SipDialog, SipButton, SipTooltip, Icons
+ * [OUTPUT]: exports PluginMarketplaceView — 4-tab desktop community plugin marketplace (Discover with Obsidian-style Safe Mode gate & views/installs metrics, Installed, zero-barrier AI Agent Studio, Decentralized Registries)
+ * [POS]: Full-width Studio view inside SipShell when activeChannel().mode === "plugins"
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { Clipboard, computed, effect, openUrl, Scroll, signal, Text, View } from "nsh";
+import { Input } from "nsh/base";
+import { sipApi } from "../api/client";
+import {
+  activeChannel,
+  notify,
+  readerReturnStack,
+  returnToPreviousArticle,
+  sidebarVisible,
+} from "../store/appStore";
+import {
+  disableCommunityPlugins,
+  enableCommunityPlugins,
+  formatMetricCount,
+  installedPlugins,
+  loadPluginMarketplace,
+  marketplaceCategory,
+  marketplaceEntries,
+  marketplaceQuery,
+  marketplaceSort,
+  marketplaceTab,
+  openPluginCatalog,
+  openPluginSettings,
+  pluginDetailTarget,
+  pluginRegistries,
+  pluginSafeMode,
+  pluginsLoading,
+  upsertInstalledLocal,
+} from "../store/pluginStore";
+import type {
+  InstalledPluginV2,
+  PluginMarketplaceTab,
+  PluginRegistryEntry,
+  PluginValidationReport,
+} from "../types";
+import { t } from "../utils/i18n";
+import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
+import { ReaderReturnButton } from "./AmbientRecallCards";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Code2,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  FolderOpen,
+  Globe,
+  Ico,
+  Layers,
+  Link2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  Terminal,
+  Trash2,
+} from "./Icons";
+import { SipButton } from "./SipButton";
+import { SipDialog } from "./SipDialog";
+import { SipTooltip } from "./SipTooltip";
+
+const CATEGORIES = ["all", "export", "catalog", "feed", "sync"] as const;
+const SORTS: Array<"installs" | "views" | "recent"> = ["installs", "views", "recent"];
+
+const AGENT_SCENARIOS = [
+  { id: "notion", label: "导出到 Notion / Flomo / 飞书" },
+  { id: "obsidian", label: "导出到 Obsidian / 本地文件夹" },
+  { id: "openlist", label: "接入网盘 / OpenList / AList" },
+  { id: "opds", label: "接入私有 OPDS 书库" },
+  { id: "feed", label: "抓取网站自定义内容源" },
+] as const;
+
+export function PluginMarketplaceView() {
+  const enablingSafe = signal(false);
+  const refreshing = signal(false);
+  const busyPluginId = signal<string | null>(null);
+  const detailReadme = signal<string>("");
+  const uninstallTarget = signal<InstalledPluginV2 | null>(null);
+  const uninstallBusy = signal(false);
+
+  // URL install dialog state
+  const urlModalOpen = signal(false);
+  const urlInput = signal("");
+  const urlBusy = signal(false);
+  const urlError = signal<string | null>(null);
+
+  // AI Agent Studio state
+  const agentScenario = signal("notion");
+  const agentIdea = signal("");
+  const agentPromptText = signal("");
+  const copiedPrompt = signal(false);
+  const copiedSkillCmd = signal(false);
+  const validatingLocal = signal(false);
+  const localReport = signal<{ path: string; report: PluginValidationReport } | null>(null);
+
+  // Registry add state
+  const regName = signal("");
+  const regUrl = signal("");
+  const regAdding = signal(false);
+  const regError = signal<string | null>(null);
+
+  const installedById = computed(() => {
+    const map: Record<string, InstalledPluginV2> = {};
+    for (const p of installedPlugins()) map[p.manifest.id] = p;
+    return map;
+  });
+
+  effect(() => {
+    const ch = activeChannel();
+    if (ch.mode === "plugins") {
+      if (ch.tab) marketplaceTab.set(ch.tab);
+      if (ch.category) marketplaceCategory.set(ch.category);
+      void loadPluginMarketplace({ category: ch.category ?? marketplaceCategory() });
+    }
+  });
+
+  effect(() => {
+    const scenario = agentScenario();
+    const idea = agentIdea();
+    void sipApi
+      .getPluginAgentPrompt(scenario, idea)
+      .then((res) => agentPromptText.set(res.prompt))
+      .catch(() => {});
+  });
+
+  async function handleEnableSafeMode() {
+    enablingSafe.set(true);
+    try {
+      await enableCommunityPlugins();
+      notify(t("plugins.safeMode.enabledToast"));
+    } catch (e) {
+      notify(String(e), "error");
+    } finally {
+      enablingSafe.set(false);
+    }
+  }
+
+  async function handleRefresh() {
+    refreshing.set(true);
+    try {
+      await sipApi.refreshPluginRegistries();
+      await loadPluginMarketplace();
+    } catch (e) {
+      notify(String(e), "error");
+    } finally {
+      refreshing.set(false);
+    }
+  }
+
+  async function handleOpenDetail(entry: PluginRegistryEntry) {
+    pluginDetailTarget.set(entry);
+    detailReadme.set("");
+    try {
+      const res = await sipApi.recordPluginView(entry.id);
+      if (res.readme) detailReadme.set(res.readme);
+      await loadPluginMarketplace();
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  async function handleInstallEntry(entry: PluginRegistryEntry) {
+    if (busyPluginId()) return;
+    busyPluginId.set(entry.id);
+    try {
+      const inst = await sipApi.installCommunityPlugin({
+        pluginId: entry.id,
+        consentAndEnable: false,
+      });
+      upsertInstalledLocal(inst);
+      await loadPluginMarketplace();
+      notify(`已安装：${entry.name}`);
+      if (inst.manifest.settingsSchema.length > 0) {
+        openPluginSettings(inst);
+      }
+    } catch (e) {
+      notify(String(e), "error");
+    } finally {
+      busyPluginId.set(null);
+    }
+  }
+
+  async function handleToggleInstalled(plugin: InstalledPluginV2) {
+    busyPluginId.set(plugin.manifest.id);
+    try {
+      const updated = await sipApi.toggleCommunityPlugin(plugin.manifest.id, !plugin.enabled);
+      upsertInstalledLocal(updated);
+    } catch (e) {
+      notify(String(e), "error");
+    } finally {
+      busyPluginId.set(null);
+    }
+  }
+
+  async function handleConfirmUninstall() {
+    const target = uninstallTarget();
+    if (!target) return;
+    uninstallBusy.set(true);
+    try {
+      await sipApi.uninstallCommunityPlugin(target.manifest.id);
+      uninstallTarget.set(null);
+      await loadPluginMarketplace();
+      notify(`已卸载：${target.manifest.name}`);
+    } catch (e) {
+      notify(String(e), "error");
+    } finally {
+      uninstallBusy.set(false);
+    }
+  }
+
+  async function handleImportLocalPlugin() {
+    try {
+      const picked = await sipApi.pickLocalFolder("选择含 manifest.json 的插件目录");
+      if (!picked.path) return;
+      validatingLocal.set(true);
+      const report = await sipApi.validateLocalPlugin(picked.path);
+      localReport.set({ path: picked.path, report });
+      if (report.valid && marketplaceTab() === "installed") {
+        const inst = await sipApi.installCommunityPlugin({
+          localPath: picked.path,
+          consentAndEnable: pluginSafeMode().safeMode,
+        });
+        await loadPluginMarketplace();
+        notify(`已安装本地插件：${inst.manifest.name}`);
+      }
+    } catch (e) {
+      notify(String(e), "error");
+    } finally {
+      validatingLocal.set(false);
+    }
+  }
+
+  async function handleInstallLocalValidated() {
+    const cur = localReport();
+    if (!cur || !cur.report.valid) return;
+    busyPluginId.set(cur.report.manifest?.id ?? "local");
+    try {
+      const inst = await sipApi.installCommunityPlugin({
+        localPath: cur.path,
+        consentAndEnable: true,
+      });
+      await loadPluginMarketplace();
+      notify(`已安装：${inst.manifest.name}`);
+      marketplaceTab.set("installed");
+    } catch (e) {
+      notify(String(e), "error");
+    } finally {
+      busyPluginId.set(null);
+    }
+  }
+
+  function extractManifestUrl(raw: string): string {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("sip://install-plugin")) {
+      const qIdx = trimmed.indexOf("?");
+      if (qIdx !== -1) {
+        const params = new URLSearchParams(trimmed.slice(qIdx + 1));
+        return params.get("manifest") ?? trimmed;
+      }
+    }
+    return trimmed;
+  }
+
+  async function handleInstallFromUrl() {
+    const url = extractManifestUrl(urlInput());
+    if (!url.startsWith("https://")) {
+      urlError.set("请填写有效的 HTTPS manifest.json 链接");
+      return;
+    }
+    urlBusy.set(true);
+    urlError.set(null);
+    try {
+      const inst = await sipApi.installCommunityPlugin({
+        manifestUrl: url,
+        consentAndEnable: false,
+      });
+      urlModalOpen.set(false);
+      urlInput.set("");
+      await loadPluginMarketplace();
+      notify(`已安装：${inst.manifest.name}`);
+    } catch (e) {
+      urlError.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      urlBusy.set(false);
+    }
+  }
+
+  async function handleAddRegistry() {
+    const url = regUrl().trim();
+    if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1")) {
+      regError.set("插件源地址必须使用 HTTPS");
+      return;
+    }
+    regAdding.set(true);
+    regError.set(null);
+    try {
+      await sipApi.addPluginRegistry({ name: regName().trim(), url });
+      regName.set("");
+      regUrl.set("");
+      await loadPluginMarketplace();
+      notify("已添加插件源");
+    } catch (e) {
+      regError.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      regAdding.set(false);
+    }
+  }
+
+  function tierLabel(runtime: string): string {
+    if (runtime === "recipe") return t("plugins.tierRecipe");
+    if (runtime === "cli-json") return t("plugins.tierCli");
+    return t("plugins.tierSandbox");
+  }
+
+  async function copyPrompt() {
+    const text = agentPromptText();
+    if (!text) return;
+    await Clipboard.write({ text });
+    copiedPrompt.set(true);
+    notify(t("plugins.build.copiedPrompt"));
+    setTimeout(() => copiedPrompt.set(false), 1800);
+  }
+
+  async function copySkillCmd() {
+    await Clipboard.write({ text: "sip plugin skill" });
+    copiedSkillCmd.set(true);
+    notify(t("plugins.build.copiedSkillCmd"));
+    setTimeout(() => copiedSkillCmd.set(false), 1800);
+  }
+
+  return (
+    <View testID="plugin-marketplace-view" class="flex-1 flex-col bg-background overflow-hidden">
+      {/* Top Bar */}
+      <View
+        desktop={{ windowDrag: true }}
+        class="flex-row items-center justify-between border-b border-border bg-background pr-4"
+        style={{
+          height: SIP_LAYOUT.TOP_BAR_H,
+          paddingLeft: sidebarVisible() ? 16 : SIP_LAYOUT.TRAFFIC_LIGHT_SAFE_LEFT,
+        }}
+      >
+        <View class="flex-row items-center gap-3 min-w-0">
+          <View
+            onPress={() => sidebarVisible.update((v) => !v)}
+            role="button"
+            accessibilityLabel={sidebarVisible() ? t("common.collapseSidebar") : t("common.expandSidebar")}
+            tooltip={<SipTooltip label={() => (sidebarVisible() ? t("common.collapseSidebar") : t("common.expandSidebar"))} />}
+            style={{ cursor: "pointer" }}
+            class="p-1.5 rounded-md hover:bg-accent active:opacity-75"
+          >
+            <Ico icon={sidebarVisible() ? PanelLeftClose : PanelLeftOpen} size={15} class="text-muted-foreground" />
+          </View>
+          <If when={readerReturnStack().length > 0}>
+            <ReaderReturnButton
+              title={() => readerReturnStack()[readerReturnStack().length - 1]?.title ?? ""}
+              depth={() => readerReturnStack().length}
+              onPress={() => void returnToPreviousArticle()}
+            />
+          </If>
+          <View class="flex-row items-center gap-1.5">
+            <Ico icon={Layers} size={15} class={SIP_ACCENT.icon} />
+            <Text class="text-[14.5px] font-semibold text-foreground">{t("plugins.title")}</Text>
+          </View>
+
+          <View class="flex-row items-center gap-1">
+            {(["browse", "installed", "build", "registries"] as PluginMarketplaceTab[]).map((tabId) => {
+              const active = () => marketplaceTab() === tabId;
+              const labelKey =
+                tabId === "browse"
+                  ? "plugins.tabs.browse"
+                  : tabId === "installed"
+                    ? "plugins.tabs.installed"
+                    : tabId === "build"
+                      ? "plugins.tabs.build"
+                      : "plugins.tabs.registries";
+              return (
+                <View
+                  testID={`plugins-tab-${tabId}`}
+                  role="button"
+                  onPress={() => marketplaceTab.set(tabId)}
+                  style={{ cursor: "pointer" }}
+                  class={`px-2.5 py-1 rounded-lg ${active() ? "bg-accent" : "hover:bg-accent"}`}
+                >
+                  <Text class={`text-[12.5px] ${active() ? `${SIP_ACCENT.text} font-medium` : "text-muted-foreground"}`}>
+                    {t(labelKey)}
+                    {tabId === "installed" && installedPlugins().length > 0 ? ` (${installedPlugins().length})` : ""}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
+        <View class="flex-row items-center gap-2">
+          <SipButton
+            variant="ghost"
+            icon={RefreshCw}
+            loading={() => refreshing()}
+            label={() => (refreshing() ? t("plugins.refreshing") : t("plugins.refresh"))}
+            onPress={() => void handleRefresh()}
+          />
+        </View>
+      </View>
+
+      {/* Main Content */}
+      <Scroll class="flex-1">
+        <View class="w-full max-w-[1040px] self-center px-6 py-6 gap-5">
+          {/* ── TAB 1: DISCOVER MARKETPLACE ── */}
+          <If when={marketplaceTab() === "browse"}>
+            <If when={pluginSafeMode().safeMode}>
+              <View
+                testID="plugins-safe-mode-card"
+                class="rounded-2xl border border-border bg-card p-5 gap-3"
+              >
+                <View class="flex-row items-center gap-2">
+                  <Ico icon={AlertCircle} size={17} class={SIP_ACCENT.icon} />
+                  <Text class="text-[15px] font-semibold text-foreground">{t("plugins.safeMode.title")}</Text>
+                </View>
+                <Text class="text-[13px] text-muted-foreground leading-relaxed">
+                  {t("plugins.safeMode.desc")}
+                </Text>
+                <View class="flex-row items-center gap-2 pt-1">
+                  <SipButton
+                    testID="plugins-enable-safe-mode-btn"
+                    variant="primary"
+                    loading={() => enablingSafe()}
+                    label={() => (enablingSafe() ? t("plugins.safeMode.enabling") : t("plugins.safeMode.enable"))}
+                    onPress={() => void handleEnableSafeMode()}
+                  />
+                </View>
+              </View>
+            </If>
+
+            {/* Filter Toolbar */}
+            <View class="flex-row flex-wrap items-center gap-2.5">
+              <View class="flex-row flex-wrap items-center gap-1">
+                {CATEGORIES.map((cat) => {
+                  const active = () => marketplaceCategory() === cat;
+                  return (
+                    <View
+                      testID={`plugins-cat-${cat}`}
+                      role="button"
+                      onPress={() => {
+                        marketplaceCategory.set(cat);
+                        void loadPluginMarketplace({ category: cat });
+                      }}
+                      style={{ cursor: "pointer" }}
+                      class={`px-3 py-1.5 rounded-full ${active() ? "bg-accent" : "bg-muted/70 hover:bg-muted"}`}
+                    >
+                      <Text class={`text-[12.5px] ${active() ? `${SIP_ACCENT.text} font-medium` : "text-muted-foreground"}`}>
+                        {t(`plugins.categories.${cat}`)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <View class="flex-1 min-w-[200px] flex-row items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-background">
+                <Ico icon={Search} size={14} class="text-muted-foreground" />
+                <Input
+                  testID="plugins-search-input"
+                  value={marketplaceQuery()}
+                  onChange={(e) => {
+                    const v = e.value;
+                    marketplaceQuery.set(v);
+                    void loadPluginMarketplace({ query: v });
+                  }}
+                  placeholder={t("plugins.searchPlaceholder")}
+                  class="flex-1 text-[13px] text-foreground bg-transparent"
+                />
+              </View>
+
+              <View class="flex-row items-center gap-1">
+                {SORTS.map((s) => {
+                  const active = () => marketplaceSort() === s;
+                  return (
+                    <View
+                      role="button"
+                      onPress={() => {
+                        marketplaceSort.set(s);
+                        void loadPluginMarketplace({ sort: s });
+                      }}
+                      style={{ cursor: "pointer" }}
+                      class={`px-2.5 py-1 rounded-lg ${active() ? "bg-foreground/10" : "hover:bg-accent"}`}
+                    >
+                      <Text class={`text-[12px] ${active() ? "text-foreground font-medium" : "text-muted-foreground"}`}>
+                        {t(`plugins.sort.${s}`)}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Cards Grid */}
+            <If when={!pluginsLoading() && marketplaceEntries().length === 0}>
+              <View class="py-16 items-center">
+                <Text class="text-[13.5px] text-muted-foreground">{t("plugins.emptyBrowse")}</Text>
+              </View>
+            </If>
+
+            <View class="flex-row flex-wrap gap-4">
+              <Each of={marketplaceEntries()}>
+                {(entry) => {
+                  const e = () => entry();
+                  const inst = () => installedById()[e().id];
+                  const busy = () => busyPluginId() === e().id;
+                  return (
+                    <View
+                      testID={`plugin-card-${e().id}`}
+                      class="rounded-2xl border border-border bg-card p-5 gap-3 hover:border-foreground/25"
+                      style={{ width: 318 }}
+                    >
+                      <View class="flex-row items-start justify-between gap-2">
+                        <View
+                          class="flex-1 min-w-0"
+                          style={{ cursor: "pointer" }}
+                          onPress={() => void handleOpenDetail(e())}
+                        >
+                          <Text class="text-[15px] font-semibold text-foreground line-clamp-1">
+                            {e().name}
+                          </Text>
+                          <Text class="text-[12px] text-muted-foreground mt-0.5">
+                            {e().author} · v{e().version}
+                          </Text>
+                        </View>
+                        <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                          {tierLabel(e().runtime)}
+                        </Text>
+                      </View>
+
+                      <View style={{ cursor: "pointer", minHeight: 40 }} onPress={() => void handleOpenDetail(e())}>
+                        <Text class="text-[13px] text-muted-foreground leading-snug line-clamp-2">
+                          {e().tagline || e().description}
+                        </Text>
+                      </View>
+
+                      <View class="flex-row flex-wrap gap-1.5">
+                        <If when={e().officialStarter}>
+                          <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground/80">
+                            {t("plugins.officialStarter")}
+                          </Text>
+                        </If>
+                        <If when={e().mobileCompatible}>
+                          <Text class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700">
+                            {t("plugins.mobileReady")}
+                          </Text>
+                        </If>
+                      </View>
+
+                      <View class="flex-row items-center justify-between pt-2.5 border-t border-border/60">
+                        <View class="flex-row items-center gap-3">
+                          <View class="flex-row items-center gap-1">
+                            <Ico icon={Eye} size={12} class="text-muted-foreground" />
+                            <Text class="text-[11.5px] text-muted-foreground">
+                              {t("plugins.viewsCount", { count: formatMetricCount(e().views) })}
+                            </Text>
+                          </View>
+                          <View class="flex-row items-center gap-1">
+                            <Ico icon={Download} size={12} class="text-muted-foreground" />
+                            <Text class="text-[11.5px] text-muted-foreground">
+                              {t("plugins.installsCount", { count: formatMetricCount(e().installs) })}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <If when={Boolean(inst())}>
+                          <SipButton
+                            variant="secondary"
+                            icon={Settings}
+                            label={t("plugins.configure")}
+                            onPress={() => openPluginSettings(inst()!)}
+                          />
+                        </If>
+                        <If when={!inst()}>
+                          <SipButton
+                            testID={`plugin-install-${e().id}`}
+                            variant="primary"
+                            loading={() => busy()}
+                            disabled={() => pluginSafeMode().safeMode}
+                            label={() => (busy() ? t("plugins.installing") : t("plugins.install"))}
+                            onPress={() => void handleInstallEntry(e())}
+                          />
+                        </If>
+                      </View>
+                    </View>
+                  );
+                }}
+              </Each>
+            </View>
+          </If>
+
+          {/* ── TAB 2: INSTALLED ── */}
+          <If when={marketplaceTab() === "installed"}>
+            <View class="flex-row flex-wrap items-center justify-between gap-3">
+              <View class="flex-row items-center gap-2">
+                <SipButton
+                  variant="secondary"
+                  icon={FolderOpen}
+                  loading={() => validatingLocal()}
+                  label={t("plugins.importLocal")}
+                  onPress={() => void handleImportLocalPlugin()}
+                />
+                <SipButton
+                  variant="secondary"
+                  icon={Link2}
+                  label={t("plugins.installFromUrl")}
+                  onPress={() => {
+                    urlError.set(null);
+                    urlModalOpen.set(true);
+                  }}
+                />
+              </View>
+              <If when={!pluginSafeMode().safeMode}>
+                <SipButton
+                  variant="ghost"
+                  label={t("plugins.safeMode.turnBackOn")}
+                  onPress={() => void disableCommunityPlugins()}
+                />
+              </If>
+            </View>
+
+            <If when={installedPlugins().length === 0}>
+              <View class="rounded-2xl border border-border bg-card py-14 px-6 items-center gap-2">
+                <Text class="text-[14.5px] font-medium text-foreground">{t("plugins.emptyInstalled")}</Text>
+                <Text class="text-[13px] text-muted-foreground">{t("plugins.emptyInstalledDesc")}</Text>
+                <View class="flex-row items-center gap-2 pt-3">
+                  <SipButton variant="primary" label={t("plugins.tabs.browse")} onPress={() => marketplaceTab.set("browse")} />
+                  <SipButton variant="secondary" label={t("plugins.tabs.build")} onPress={() => marketplaceTab.set("build")} />
+                </View>
+              </View>
+            </If>
+
+            <View class="gap-3">
+              <Each of={installedPlugins()}>
+                {(plugin) => {
+                  const p = () => plugin();
+                  return (
+                    <View
+                      testID={`installed-plugin-${p().manifest.id}`}
+                      class="rounded-2xl border border-border bg-card p-4 flex-row flex-wrap items-center justify-between gap-4"
+                    >
+                      <View class="flex-1 min-w-[240px] gap-1">
+                        <View class="flex-row items-center gap-2">
+                          <Text class="text-[14.5px] font-semibold text-foreground">{p().manifest.name}</Text>
+                          <Text class="text-[11.5px] text-muted-foreground">v{p().manifest.version}</Text>
+                          <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                            {p().enabled ? "已启用" : "已停用"}
+                          </Text>
+                        </View>
+                        <Text class="text-[12.5px] text-muted-foreground">{p().manifest.tagline}</Text>
+                        <If when={!!p().lastStatus}>
+                          <Text class="text-[11.5px] text-muted-foreground">{p().lastStatus}</Text>
+                        </If>
+                      </View>
+
+                      <View class="flex-row items-center gap-2">
+                        <If when={p().manifest.capabilities.includes("catalog")}>
+                          <SipButton
+                            variant="secondary"
+                            icon={FolderOpen}
+                            label={t("plugins.openCatalog")}
+                            onPress={() => openPluginCatalog(p())}
+                          />
+                        </If>
+                        <SipButton
+                          testID={`installed-settings-${p().manifest.id}`}
+                          variant="secondary"
+                          icon={Settings}
+                          label={t("plugins.configure")}
+                          onPress={() => openPluginSettings(p())}
+                        />
+                        <SipButton
+                          variant="ghost"
+                          label={() => (p().enabled ? "停用" : "启用")}
+                          loading={() => busyPluginId() === p().manifest.id}
+                          onPress={() => void handleToggleInstalled(p())}
+                        />
+                        <SipButton
+                          variant="ghost"
+                          icon={Trash2}
+                          label={t("plugins.uninstall")}
+                          onPress={() => uninstallTarget.set(p())}
+                        />
+                      </View>
+                    </View>
+                  );
+                }}
+              </Each>
+            </View>
+          </If>
+
+          {/* ── TAB 3: AI AGENT STUDIO ── */}
+          <If when={marketplaceTab() === "build"}>
+            <View class="rounded-2xl border border-border bg-card p-6 gap-4">
+              <View class="flex-row items-center gap-2">
+                <Ico icon={Code2} size={18} class={SIP_ACCENT.icon} />
+                <Text class="text-[16px] font-semibold text-foreground">{t("plugins.build.title")}</Text>
+              </View>
+              <Text class="text-[13px] text-muted-foreground leading-relaxed">
+                {t("plugins.build.desc")}
+              </Text>
+
+              <View class="flex-row flex-wrap gap-1.5">
+                {AGENT_SCENARIOS.map((sc) => {
+                  const active = () => agentScenario() === sc.id;
+                  return (
+                    <View
+                      testID={`agent-scenario-${sc.id}`}
+                      role="button"
+                      onPress={() => agentScenario.set(sc.id)}
+                      style={{ cursor: "pointer" }}
+                      class={`px-3 py-1.5 rounded-full ${active() ? "bg-accent" : "bg-muted/70 hover:bg-muted"}`}
+                    >
+                      <Text class={`text-[12.5px] ${active() ? `${SIP_ACCENT.text} font-medium` : "text-muted-foreground"}`}>
+                        {sc.label}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <Input
+                testID="agent-idea-input"
+                value={agentIdea()}
+                onChange={(e) => agentIdea.set(e.value)}
+                placeholder={t("plugins.build.ideaPlaceholder")}
+                class="px-3.5 py-2.5 rounded-xl border border-border bg-background text-[13px] text-foreground"
+              />
+
+              <View class="rounded-xl bg-muted/50 border border-border p-4">
+                <Text class="text-[12px] text-foreground leading-relaxed">{agentPromptText()}</Text>
+              </View>
+
+              <View class="flex-row flex-wrap items-center gap-2.5">
+                <SipButton
+                  testID="agent-copy-prompt-btn"
+                  variant="primary"
+                  icon={copiedPrompt() ? Check : Copy}
+                  label={copiedPrompt() ? t("plugins.build.copiedPrompt") : t("plugins.build.copyPrompt")}
+                  onPress={() => void copyPrompt()}
+                />
+                <SipButton
+                  variant="secondary"
+                  icon={copiedSkillCmd() ? Check : Terminal}
+                  label={copiedSkillCmd() ? t("plugins.build.copiedSkillCmd") : t("plugins.build.copySkillCmd")}
+                  onPress={() => void copySkillCmd()}
+                />
+              </View>
+            </View>
+
+            <View class="rounded-2xl border border-border bg-card p-6 gap-3">
+              <Text class="text-[15px] font-semibold text-foreground">{t("plugins.build.validateTitle")}</Text>
+              <Text class="text-[13px] text-muted-foreground">{t("plugins.build.validateDesc")}</Text>
+              <View class="flex-row items-center gap-2">
+                <SipButton
+                  variant="secondary"
+                  icon={FolderOpen}
+                  loading={() => validatingLocal()}
+                  label={() => (validatingLocal() ? t("plugins.build.validating") : t("plugins.build.pickFolder"))}
+                  onPress={() => void handleImportLocalPlugin()}
+                />
+              </View>
+
+              <If when={localReport() !== null}>
+                <View
+                  class={`rounded-xl p-4 gap-2 ${
+                    localReport()!.report.valid ? "bg-emerald-500/10" : "bg-destructive/10"
+                  }`}
+                >
+                  <View class="flex-row items-center justify-between gap-2">
+                    <View class="flex-row items-center gap-2">
+                      <Ico
+                        icon={localReport()!.report.valid ? CheckCircle2 : AlertCircle}
+                        size={15}
+                        class={localReport()!.report.valid ? "text-emerald-600" : "text-destructive"}
+                      />
+                      <Text class={`text-[13px] font-medium ${localReport()!.report.valid ? "text-emerald-700" : "text-destructive"}`}>
+                        {localReport()!.report.valid ? t("plugins.build.validOk") : t("plugins.build.validFail")}
+                      </Text>
+                    </View>
+                    <If when={localReport()!.report.valid}>
+                      <SipButton
+                        variant="primary"
+                        label={t("plugins.build.installLocalNow")}
+                        loading={() => busyPluginId() !== null}
+                        onPress={() => void handleInstallLocalValidated()}
+                      />
+                    </If>
+                  </View>
+                  <Text class="text-[11.5px] text-muted-foreground">
+                    SHA-256: {localReport()!.report.sha256}
+                  </Text>
+                  <Each of={localReport()!.report.errors}>
+                    {(err) => <Text class="text-[12px] text-destructive">• {err()}</Text>}
+                  </Each>
+                  <Each of={localReport()!.report.warnings}>
+                    {(warn) => <Text class="text-[12px] text-muted-foreground">• {warn()}</Text>}
+                  </Each>
+                </View>
+              </If>
+            </View>
+          </If>
+
+          {/* ── TAB 4: REGISTRIES ── */}
+          <If when={marketplaceTab() === "registries"}>
+            <View class="rounded-2xl border border-border bg-card p-6 gap-4">
+              <View class="gap-1">
+                <Text class="text-[15.5px] font-semibold text-foreground">{t("plugins.registries.title")}</Text>
+                <Text class="text-[13px] text-muted-foreground">{t("plugins.registries.desc")}</Text>
+              </View>
+
+              <View class="flex-row flex-wrap items-center gap-2">
+                <Input
+                  testID="registry-name-input"
+                  value={regName()}
+                  onChange={(e) => regName.set(e.value)}
+                  placeholder={t("plugins.registries.namePlaceholder")}
+                  class="w-[180px] px-3 py-2 rounded-xl border border-border bg-background text-[13px] text-foreground"
+                />
+                <Input
+                  testID="registry-url-input"
+                  value={regUrl()}
+                  onChange={(e) => regUrl.set(e.value)}
+                  placeholder={t("plugins.registries.urlPlaceholder")}
+                  class="flex-1 min-w-[240px] px-3 py-2 rounded-xl border border-border bg-background text-[13px] text-foreground"
+                />
+                <SipButton
+                  testID="registry-add-btn"
+                  variant="primary"
+                  icon={Plus}
+                  loading={() => regAdding()}
+                  label={() => (regAdding() ? t("plugins.registries.adding") : t("plugins.registries.add"))}
+                  onPress={() => void handleAddRegistry()}
+                />
+              </View>
+              <If when={regError() !== null}>
+                <Text class="text-[12px] text-destructive">{regError()}</Text>
+              </If>
+
+              <View class="gap-2.5 pt-2">
+                <Each of={pluginRegistries()}>
+                  {(reg) => {
+                    const r = () => reg();
+                    return (
+                      <View class="rounded-xl border border-border bg-background p-4 flex-row flex-wrap items-center justify-between gap-3">
+                        <View class="flex-1 min-w-[220px] gap-0.5">
+                          <View class="flex-row items-center gap-2">
+                            <Ico icon={Globe} size={14} class="text-muted-foreground" />
+                            <Text class="text-[13.5px] font-medium text-foreground">{r().name}</Text>
+                            <If when={r().builtin}>
+                              <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                                {t("plugins.registries.builtin")}
+                              </Text>
+                            </If>
+                            <Text class="text-[11px] text-muted-foreground">
+                              {t("plugins.registries.count", { count: r().pluginCount })}
+                            </Text>
+                          </View>
+                          <Text class="text-[12px] text-muted-foreground line-clamp-1">
+                            {r().url}
+                          </Text>
+                          <If when={!!r().lastError}>
+                            <Text class="text-[11.5px] text-destructive">{r().lastError}</Text>
+                          </If>
+                        </View>
+                        <View class="flex-row items-center gap-2">
+                          <SipButton
+                            variant="ghost"
+                            label={() => (r().enabled ? "已启用" : "已停用")}
+                            onPress={() =>
+                              void sipApi
+                                .togglePluginRegistry(r().id, !r().enabled)
+                                .then(() => loadPluginMarketplace())
+                                .catch((e) => notify(String(e), "error"))
+                            }
+                          />
+                          <If when={!r().builtin}>
+                            <SipButton
+                              variant="ghost"
+                              icon={Trash2}
+                              label={t("plugins.registries.remove")}
+                              onPress={() =>
+                                void sipApi
+                                  .removePluginRegistry(r().id)
+                                  .then(() => loadPluginMarketplace())
+                                  .catch((e) => notify(String(e), "error"))
+                              }
+                            />
+                          </If>
+                        </View>
+                      </View>
+                    );
+                  }}
+                </Each>
+              </View>
+            </View>
+          </If>
+        </View>
+      </Scroll>
+
+      {/* Plugin Detail & Permissions Audit Dialog */}
+      <If when={pluginDetailTarget() !== null}>
+        {(() => {
+          const entry = pluginDetailTarget()!;
+          const inst = () => installedById()[entry.id];
+          return (
+            <SipDialog
+              open={true}
+              onClose={() => pluginDetailTarget.set(null)}
+              testID="plugin-detail-dialog"
+              width={560}
+              title={`${entry.name} v${entry.version}`}
+              subtitle={`${entry.author} · ${entry.license || "MIT"} · ${t("plugins.viewsCount", { count: formatMetricCount(entry.views) })} · ${t("plugins.installsCount", { count: formatMetricCount(entry.installs) })}`}
+            >
+              <View class="gap-4">
+                <Text class="text-[13px] text-foreground leading-relaxed">{entry.description || entry.tagline}</Text>
+
+                <View class="rounded-xl bg-muted/60 p-4 gap-1.5">
+                  <Text class="text-[12.5px] font-semibold text-foreground">{t("plugins.perms.title")}</Text>
+                  <Text class="text-[12px] text-muted-foreground">
+                    {t("plugins.perms.runtime")}：{tierLabel(entry.runtime)}
+                  </Text>
+                  <Text class="text-[12px] text-muted-foreground">
+                    {t("plugins.perms.domains")}：
+                    {entry.permissions.domains.length > 0
+                      ? entry.permissions.domains.join(", ")
+                      : t("plugins.perms.domainsNone")}
+                  </Text>
+                  <Text class="text-[12px] text-muted-foreground">
+                    {t("plugins.perms.localNet")}：
+                    {entry.permissions.localNetwork ? t("plugins.perms.localNetYes") : t("plugins.perms.localNetNo")}
+                  </Text>
+                  <Text class="text-[12px] text-muted-foreground">
+                    {t("plugins.perms.fs")}：
+                    {entry.permissions.fs === "user-picked-dir" ? t("plugins.perms.fsPicked") : t("plugins.perms.fsNone")}
+                  </Text>
+                  <Text class="text-[12px] text-muted-foreground">
+                    {t("plugins.perms.sha")}：{entry.sha256.slice(0, 18)}…
+                  </Text>
+                  <Text class="text-[11.5px] text-muted-foreground pt-1">{t("plugins.perms.liability")}</Text>
+                </View>
+
+                <If when={!!detailReadme()}>
+                  <Scroll style={{ maxHeight: 150 }}>
+                    <Text class="text-[12px] text-muted-foreground leading-relaxed">{detailReadme()}</Text>
+                  </Scroll>
+                </If>
+
+                <View class="flex-row items-center justify-between pt-2 border-t border-border">
+                  <If when={!!entry.repository}>
+                    <SipButton
+                      variant="ghost"
+                      icon={ExternalLink}
+                      label="查看仓库"
+                      onPress={() => void openUrl(entry.repository)}
+                    />
+                  </If>
+                  <View class="flex-row items-center gap-2">
+                    <SipButton variant="ghost" label="关闭" onPress={() => pluginDetailTarget.set(null)} />
+                    <If when={Boolean(inst())}>
+                      <SipButton
+                        variant="primary"
+                        icon={Settings}
+                        label={t("plugins.configure")}
+                        onPress={() => {
+                          pluginDetailTarget.set(null);
+                          openPluginSettings(inst()!);
+                        }}
+                      />
+                    </If>
+                    <If when={!inst()}>
+                      <SipButton
+                        variant="primary"
+                        disabled={() => pluginSafeMode().safeMode}
+                        loading={() => busyPluginId() === entry.id}
+                        label={() => (busyPluginId() === entry.id ? t("plugins.installing") : t("plugins.install"))}
+                        onPress={() => void handleInstallEntry(entry)}
+                      />
+                    </If>
+                  </View>
+                </View>
+              </View>
+            </SipDialog>
+          );
+        })()}
+      </If>
+
+      {/* Install from URL Dialog */}
+      <If when={urlModalOpen()}>
+        <SipDialog
+          open={true}
+          onClose={() => urlModalOpen.set(false)}
+          width={500}
+          title={t("plugins.installFromUrl")}
+          subtitle={t("plugins.perms.liability")}
+        >
+          <View class="gap-3">
+            <Input
+              value={urlInput()}
+              onChange={(e) => urlInput.set(e.value)}
+              placeholder={t("plugins.installUrlPlaceholder")}
+              class="px-3 py-2 rounded-xl border border-border bg-background text-[13px] text-foreground"
+            />
+            <If when={urlError() !== null}>
+              <Text class="text-[12px] text-destructive">{urlError()}</Text>
+            </If>
+            <View class="flex-row justify-end gap-2">
+              <SipButton variant="ghost" label="取消" onPress={() => urlModalOpen.set(false)} />
+              <SipButton
+                variant="primary"
+                loading={() => urlBusy()}
+                label={t("plugins.installUrlConfirm")}
+                onPress={() => void handleInstallFromUrl()}
+              />
+            </View>
+          </View>
+        </SipDialog>
+      </If>
+
+      {/* Uninstall Confirm Dialog */}
+      <If when={uninstallTarget() !== null}>
+        <SipDialog
+          open={true}
+          onClose={() => uninstallTarget.set(null)}
+          width={420}
+          title={t("plugins.uninstallTitle")}
+          subtitle={t("plugins.uninstallDesc", { name: uninstallTarget()!.manifest.name })}
+        >
+          <View class="flex-row justify-end gap-2">
+            <SipButton variant="ghost" label="取消" onPress={() => uninstallTarget.set(null)} />
+            <SipButton
+              variant="danger"
+              loading={() => uninstallBusy()}
+              label={() => (uninstallBusy() ? t("plugins.uninstalling") : t("plugins.uninstall"))}
+              onPress={() => void handleConfirmUninstall()}
+            />
+          </View>
+        </SipDialog>
+      </If>
+    </View>
+  );
+}

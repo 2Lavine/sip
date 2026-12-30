@@ -2941,6 +2941,133 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             let format = payload.get("format").and_then(Value::as_str).unwrap_or("epub");
             state.rt.block_on(book_plugins::opds_download(&state, id, download_url, title, format))?
         }
+        // ── Desktop Community Plugin Marketplace (sip-plugin/v2) ────────────
+        "/plugins/marketplace" => {
+            let query = payload.get("query").and_then(Value::as_str).unwrap_or("");
+            let category = payload.get("category").and_then(Value::as_str).unwrap_or("all");
+            let sort = payload.get("sort").and_then(Value::as_str).unwrap_or("installs");
+            crate::plugins::browse_marketplace(&state, query, category, sort)
+        }
+        "/plugins/safe-mode/set" => {
+            let safe_mode = payload.get("safeMode").and_then(Value::as_bool).unwrap_or(true);
+            let st = crate::plugins::set_safe_mode(&state, safe_mode)?;
+            serde_json::to_value(st)?
+        }
+        "/plugins/safe-mode/get" => serde_json::to_value(crate::plugins::get_safe_mode_state(&state))?,
+        "/plugins/installed" => {
+            json!({ "plugins": crate::plugins::list_installed_plugins(&state) })
+        }
+        "/plugins/registries/list" => {
+            json!({ "registries": crate::plugins::list_registries(&state) })
+        }
+        "/plugins/registries/refresh" => {
+            state.rt.block_on(crate::plugins::refresh_registries(&state))?
+        }
+        "/plugins/registries/add" => {
+            let name = payload.get("name").and_then(Value::as_str).unwrap_or("");
+            let url = payload.get("url").and_then(Value::as_str).unwrap_or("");
+            let stats_url = payload.get("statsUrl").and_then(Value::as_str);
+            json!({ "registries": crate::plugins::add_registry(&state, name, url, stats_url)? })
+        }
+        "/plugins/registries/toggle" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let enabled = payload.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+            json!({ "registries": crate::plugins::toggle_registry(&state, id, enabled)? })
+        }
+        "/plugins/registries/remove" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            json!({ "registries": crate::plugins::remove_registry(&state, id)? })
+        }
+        "/plugins/view" => {
+            let id = payload.get("pluginId").and_then(Value::as_str).unwrap_or("");
+            crate::plugins::record_plugin_view(&state, id)
+        }
+        "/plugins/preview" => {
+            serde_json::to_value(state.rt.block_on(crate::plugins::preview_plugin(&state, &payload))?)?
+        }
+        "/plugins/validate-local" => {
+            let raw_path = payload
+                .get("localPath")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| anyhow!("缺少本地插件目录 localPath"))?;
+            let (_, _, report) = crate::plugins::registry::read_local_plugin_bundle(std::path::Path::new(raw_path))?;
+            serde_json::to_value(report)?
+        }
+        "/plugins/install" => {
+            serde_json::to_value(state.rt.block_on(crate::plugins::install_plugin(&state, &payload))?)?
+        }
+        "/plugins/update" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            serde_json::to_value(state.rt.block_on(crate::plugins::update_plugin(&state, id))?)?
+        }
+        "/plugins/uninstall" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            crate::plugins::uninstall_plugin(&state, id)?
+        }
+        "/plugins/toggle" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let enabled = payload.get("enabled").and_then(Value::as_bool).unwrap_or(true);
+            serde_json::to_value(crate::plugins::set_plugin_enabled(&state, id, enabled)?)?
+        }
+        "/plugins/settings/save" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let settings = payload
+                .get("settings")
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            let secrets = payload
+                .get("secrets")
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            serde_json::to_value(crate::plugins::save_plugin_settings(&state, id, settings, secrets)?)?
+        }
+        "/plugins/test" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            serde_json::to_value(crate::plugins::test_plugin_connection(&state, id)?)?
+        }
+        "/plugins/export" => {
+            serde_json::to_value(crate::plugins::run_export(&state, &payload)?)?
+        }
+        "/plugins/catalog/list" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let path = payload.get("path").and_then(Value::as_str).unwrap_or("/");
+            let cursor = payload.get("cursor").and_then(Value::as_str);
+            serde_json::to_value(crate::plugins::run_catalog_list(&state, id, path, cursor)?)?
+        }
+        "/plugins/catalog/search" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let query = payload.get("query").and_then(Value::as_str).unwrap_or("");
+            let page = payload.get("page").and_then(Value::as_u64).unwrap_or(1);
+            serde_json::to_value(crate::plugins::run_catalog_search(&state, id, query, page)?)?
+        }
+        "/plugins/catalog/import" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let item_id = payload.get("itemId").and_then(Value::as_str).unwrap_or("");
+            let file_name = payload.get("fileName").and_then(Value::as_str).unwrap_or("book.epub");
+            state.rt.block_on(crate::plugins::run_catalog_import(&state, id, item_id, file_name))?
+        }
+        "/plugins/feed/fetch" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let cursor = payload.get("cursor").and_then(Value::as_str);
+            serde_json::to_value(crate::plugins::run_feed_fetch(&state, id, cursor)?)?
+        }
+        "/plugins/sync" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let data = payload.get("payload").cloned().unwrap_or_else(|| json!({}));
+            serde_json::to_value(crate::plugins::run_sync(&state, id, &data)?)?
+        }
+        "/plugins/agent-prompt" => {
+            let scenario = payload.get("scenario").and_then(Value::as_str).unwrap_or("notion");
+            let idea = payload.get("idea").and_then(Value::as_str).unwrap_or("");
+            json!({ "prompt": crate::plugins::build_agent_prompt(scenario, idea) })
+        }
+        "/plugins/mobile-snapshot" => {
+            serde_json::to_value(crate::plugins::export_mobile_compatible_snapshot(&state))?
+        }
         "/tts/system-voices" | "/tts/macos-voices" => book_tools::list_system_voices(),
         "/tts/now-playing" => book_tools::update_tts_now_playing(&payload),
         "/books/ocr-page" => {

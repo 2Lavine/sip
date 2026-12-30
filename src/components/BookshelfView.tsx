@@ -16,10 +16,12 @@ import { WeReadSettings } from "./WeReadSettings";
 import { Input } from "nsh/base";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { sipApi } from "../api/client";
+import { t } from "../utils/i18n";
 import {
   activeChannel,
   notify,
   escapeDismissTick,
+  selectChannel,
   sidebarVisible,
 } from "../store/appStore";
 import {
@@ -69,6 +71,7 @@ import { SIP_BACKDROP, SIP_LAYOUT } from "../utils/tokens";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
 import { SipTooltip } from "./SipTooltip";
+import { enabledCatalogPlugins, openPluginCatalog } from "../store/pluginStore";
 import { WebDavSettings } from "./WebDavSettings";
 import { WeReadShelfPanel } from "./WeReadShelfPanel";
 
@@ -479,6 +482,38 @@ function ShelfContent(props: { onDiscover: () => void; register: (f: ShelfFinder
                 <Text class="text-[12.5px] text-foreground">从云端挑书…</Text>
               </View>
             </If>
+            <Each of={enabledCatalogPlugins()}>
+              {(plugin) => (
+                <View
+                  testID={`shelf-plugin-catalog-${plugin().manifest.id}`}
+                  onPress={() => {
+                    importMenuOpen.set(false);
+                    openPluginCatalog(plugin());
+                  }}
+                  role="button"
+                  style={{ cursor: "pointer" }}
+                  class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-black/[0.045] dark:hover:bg-white/[0.07] active:opacity-75"
+                >
+                  <Ico icon={FolderOpen} size={13.5} class={SIP_ACCENT.icon} />
+                  <Text class="text-[12.5px] text-foreground line-clamp-1">
+                    {plugin().manifest.name}
+                  </Text>
+                </View>
+              )}
+            </Each>
+            <View
+              testID="shelf-catalog-plugins-market"
+              onPress={() => {
+                importMenuOpen.set(false);
+                void selectChannel({ mode: "plugins", tab: "browse", category: "catalog", label: t("plugins.title") });
+              }}
+              role="button"
+              style={{ cursor: "pointer" }}
+              class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-black/[0.045] dark:hover:bg-white/[0.07] active:opacity-75"
+            >
+              <Ico icon={Layers} size={13.5} class="text-muted-foreground" />
+              <Text class="text-[12.5px] text-muted-foreground">{t("plugins.catalogPluginsEntry")}</Text>
+            </View>
             <View class="h-px bg-border my-1 mx-2" />
             <View
               testID="shelf-webdav-menu"

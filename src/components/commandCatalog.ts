@@ -52,6 +52,7 @@ import { SIP_THEMES } from "../utils/tokens";
 import { openSubscriptionManager } from "./FeedGroups";
 import { openActivityCenter } from "../store/activity";
 import { openAiMemoryModal } from "../store/aiMemory";
+import { enabledCatalogPlugins, openPluginCatalog } from "../store/pluginStore";
 import { checkForUpdatesNow, restartToApplyUpdate, updaterState } from "../store/updater";
 import {
   ArrowLeftRight,
@@ -251,6 +252,30 @@ export function buildCommandCatalog(workspace: WorkspaceCommands): CommandAction
       icon: SlidersHorizontal,
       run: () => openSubscriptionManager({ tab: "subscriptions", kind: "all" }),
     },
+    {
+      id: "nav-plugins-market",
+      label: t("plugins.title"),
+      group: t("command.groupActions"),
+      keywords: "plugin marketplace notion obsidian openlist opds 插件 市场 导出 网盘",
+      icon: FolderSync,
+      run: () => void selectChannel({ mode: "plugins", tab: "browse", label: t("plugins.title") }),
+    },
+    {
+      id: "nav-plugins-build",
+      label: t("plugins.settingsCard.openBuild"),
+      group: t("command.groupActions"),
+      keywords: "plugin agent ai skill build 开发 插件 生成",
+      icon: FolderSync,
+      run: () => void selectChannel({ mode: "plugins", tab: "build", label: t("plugins.title") }),
+    },
+    ...enabledCatalogPlugins().map((p) => ({
+      id: `plugin-cat-${p.manifest.id}`,
+      label: `${p.manifest.name} · ${t("plugins.openCatalog")}`,
+      group: t("plugins.title"),
+      keywords: `${p.manifest.name} ${p.manifest.tags.join(" ")} plugin catalog`,
+      icon: Cloud,
+      run: () => openPluginCatalog(p),
+    })),
     {
       id: "act-webdav-sync",
       label: t("command.syncBooks"),

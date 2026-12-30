@@ -125,6 +125,10 @@ import { LearningAssistantView } from "./LearningAssistantView";
 import { watchXiaowai } from "../store/xiaowai";
 import { loadAssistantState, startAssistantHeartbeatLoop } from "../store/assistant";
 import { KnowledgeHub } from "./KnowledgeHub";
+import { PluginCatalogBrowserModal } from "./PluginCatalogBrowserModal";
+import { PluginMarketplaceView } from "./PluginMarketplaceView";
+import { PluginSettingsModal } from "./PluginSettingsModal";
+import { refreshInstalledPluginsQuietly } from "../store/pluginStore";
 import { openHistoryHub, selectedHistoryKey } from "../store/historyStore";
 import { ReadingHistoryPane } from "./ReadingHistoryPane";
 import { SipEmptyState } from "./SipEmptyState";
@@ -231,6 +235,7 @@ export function SipShell(props: PosterOptions = {}) {
     void initSavedAppearance();
     void initSavedUiLanguage();
     void bootstrapApp();
+    void refreshInstalledPluginsQuietly();
   }
 
   const magicClip = signal<ClassifiedClipboardUrl | null>(null);
@@ -1277,6 +1282,9 @@ export function SipShell(props: PosterOptions = {}) {
         <If when={activeChannel().mode === "highlights" || activeChannel().mode === "vocab" || activeChannel().mode === "stats"}>
           <KnowledgeHub />
         </If>
+        <If when={activeChannel().mode === "plugins"}>
+          <PluginMarketplaceView />
+        </If>
         <If when={activeChannel().mode === "books"}>
           <BookshelfView register={finder => { shelfFinder = finder; }} />
         </If>
@@ -1326,6 +1334,8 @@ export function SipShell(props: PosterOptions = {}) {
       <KindleSendModal />
       <WeReadSendModal />
       <BookPluginManagerModal />
+      <PluginSettingsModal />
+      <PluginCatalogBrowserModal />
       <WebDavBrowserModal />
       <BookSourceManagerModal />
       <BookMetaScraperModal />

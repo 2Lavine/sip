@@ -1,0 +1,11 @@
+name = "sip-plugin-marketplace"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+REGISTRY_UPSTREAM_URL = "https://raw.githubusercontent.com/joeseesun/sip/main/plugins-marketplace/registry/registry.json"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sip_plugin_metrics"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

@@ -10,6 +10,7 @@ import { SettingsAnkiCard } from "./SettingsAnkiCard";
 import { SettingsBrainMcpSection } from "./SettingsBrainMcpPanel";
 import { SettingsChromeCard, SettingsClipperCard } from "./SettingsBrowserExtensions";
 import { SettingsMcpClientsCard } from "./SettingsMcpClientsCard";
+import { SettingsPluginsCard } from "./SettingsPluginsCard";
 
 export function SettingsIntegrationsPanel() {
   return (
@@ -17,6 +18,7 @@ export function SettingsIntegrationsPanel() {
       <SettingsChromeCard />
       <If when={platform.os === "macos"}><SettingsSafariCard /></If>
       <SettingsClipperCard />
+      <SettingsPluginsCard />
       <SettingsAnkiCard />
       <SettingsMcpClientsCard />
       <SettingsBrainMcpSection />

@@ -373,6 +373,13 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
   },
   {
     section: "integrations",
+    target: "plugins",
+    title: "社区插件市场",
+    desc: "安装和管理沙箱插件（Notion / Obsidian / OpenList / OPDS），或用 AI Agent 一句话开发",
+    keywords: "plugin marketplace notion obsidian openlist alist opds agent export 插件 市场 导出 网盘 书库",
+  },
+  {
+    section: "integrations",
     target: "mcp-clients",
     title: "外部 MCP 服务",
     desc: "接入 Notion、GitHub、Composio、Renoise 或自定义远程 MCP",

@@ -8,12 +8,13 @@ import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import { t } from "../utils/i18n";
 import { Clipboard, computed, effect, List, openUrl, signal, Text, View } from "nsh";
 import { Input, TextView } from "nsh/base";
+import { enabledExportersFor } from "../store/pluginStore";
 import { sipApi } from "../api/client";
 import {
   activeChannel, openEpisodeFromCommand, escapeDismissTick,
   openArticleNotesFromKnowledge, focusArticlePassage,
   highlights, highlightsLoading, loadHighlights, notify, openSettingsPage,
-  pendingHighlightFocus, saveHighlight, sidebarVisible, sipSettings,
+  pendingHighlightFocus, saveHighlight, selectChannel, sidebarVisible, sipSettings,
 } from "../store/appStore";
 import type { HighlightItem } from "../types";
 import { playEpisodeInMiniPlayer } from "../store/globalAudio";
@@ -483,6 +484,45 @@ export function HighlightsView(props: { embedded?: boolean } = {}) {
             >
               <Ico icon={BookMarked} size={13} class="text-muted-foreground" />
               <Text class="text-[12.5px] text-foreground">{t("highlights.wereadSync")}</Text>
+            </View>
+            <Each of={enabledExportersFor("highlights_batch")}>
+              {(plugin) => (
+                <View
+                  onPress={async () => {
+                    exportMenuOpen.set(false);
+                    const p = plugin();
+                    try {
+                      const res = await sipApi.runPluginExport({
+                        pluginId: p.manifest.id,
+                        targetKind: "highlights_batch",
+                      });
+                      notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${p.manifest.name}`);
+                    } catch (e) {
+                      notify(`导出失败：${String(e)}`, "error");
+                    }
+                  }}
+                  role="button"
+                  style={{ cursor: "pointer" }}
+                  class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted/70 active:opacity-75"
+                >
+                  <Ico icon={FolderSync} size={13} class={SIP_ACCENT.icon} />
+                  <Text class="text-[12.5px] text-foreground line-clamp-1">
+                    {plugin().manifest.name}
+                  </Text>
+                </View>
+              )}
+            </Each>
+            <View
+              onPress={() => {
+                exportMenuOpen.set(false);
+                void selectChannel({ mode: "plugins", tab: "browse", category: "export", label: t("plugins.title") });
+              }}
+              role="button"
+              style={{ cursor: "pointer" }}
+              class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted/70 active:opacity-75"
+            >
+              <Ico icon={FolderSync} size={13} class="text-muted-foreground" />
+              <Text class="text-[12px] text-muted-foreground">{t("plugins.moreExporters")}</Text>
             </View>
           </View>
         </Popup>

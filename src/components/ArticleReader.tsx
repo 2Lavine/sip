@@ -69,6 +69,7 @@ import { sentenceFor } from "./WordCard";
 import { activeThemePalette, SIP_ACCENT } from "../utils/tokens";
 import { Input, TextView, type TextViewRef } from "nsh/base";
 import { passageRange } from "../utils/passageFocus";
+import { enabledExportersFor } from "../store/pluginStore";
 import { exportPdfWithActivity, isExportingPdf, openActivityCenter } from "../store/activity";
 import { pdfSavedMessage, pdfErrorMessage, buildArticlePdfHtml } from "../utils/exportPdfHtml";
 import { sipApi } from "../api/client";
@@ -3773,6 +3774,38 @@ export function ArticleReader(props: {
                 } finally {
                   sendingEpubKindle.set(false);
                 }
+              }}
+            />
+            <Each of={enabledExportersFor("article")}>
+              {(plugin) => (
+                <MoreMenuItem
+                  icon={ExternalLink}
+                  label={() => plugin().manifest.name}
+                  onPress={async () => {
+                    moreOpen.set(false);
+                    const art = activeArticle();
+                    if (!art) return;
+                    const p = plugin();
+                    try {
+                      const res = await sipApi.runPluginExport({
+                        pluginId: p.manifest.id,
+                        targetKind: "article",
+                        targetId: art.id,
+                      });
+                      notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${p.manifest.name}`);
+                    } catch (e) {
+                      notify(`导出失败：${String(e)}`, "error");
+                    }
+                  }}
+                />
+              )}
+            </Each>
+            <MoreMenuItem
+              icon={Layers}
+              label={t("plugins.moreExporters")}
+              onPress={() => {
+                moreOpen.set(false);
+                void selectChannel({ mode: "plugins", tab: "browse", category: "export", label: t("plugins.title") });
               }}
             />
             <MoreMenuDivider />

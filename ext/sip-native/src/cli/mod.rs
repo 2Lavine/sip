@@ -82,6 +82,28 @@ pub(super) fn run(args: impl Iterator<Item = std::ffi::OsString>) -> ! {
             cmd::ops::print_skill_doc(format);
             std::process::exit(exit::OK);
         }
+        Commands::Plugin { command } => {
+            let mode = if cli.quiet {
+                Mode::Quiet
+            } else if cli.jsonl {
+                Mode::Jsonl
+            } else if cli.json {
+                Mode::Json
+            } else {
+                Mode::Human
+            };
+            let out = Out { mode };
+            if let Some(res) = cmd::plugin::try_run_instant(command, out) {
+                match res {
+                    Ok(()) => std::process::exit(exit::OK),
+                    Err(err) => {
+                        let ce = CliError::from_anyhow(err);
+                        out.print_error(ce.code, ce.kind, &ce.message);
+                        std::process::exit(ce.code);
+                    }
+                }
+            }
+        }
         _ => {}
     }
 
