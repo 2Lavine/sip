@@ -369,6 +369,109 @@ html, body {
   padding: 10px 20px;
   background: var(--sip-bg);
   border-bottom: 1px solid var(--sip-border);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sip-pdf-bi-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sip-pdf-bi-progress-fill {
+  height: 100%;
+  width: 0%;
+  opacity: 0;
+  background: var(--sip-accent);
+  transition: width 0.22s ease, opacity 0.18s ease;
+}
+
+.sip-pdf-bi-spinner {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  vertical-align: -1px;
+  animation: sip-pdf-bi-spin 0.72s linear infinite;
+}
+
+@keyframes sip-pdf-bi-spin {
+  to { transform: rotate(360deg); }
+}
+
+.sip-pdf-bi-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.sip-pdf-bi-skel-line {
+  display: block;
+  height: 13px;
+  width: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--sip-ui) 25%, rgba(128, 128, 128, 0.14) 50%, var(--sip-ui) 75%);
+  background-size: 220% 100%;
+  animation: sip-pdf-bi-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes sip-pdf-bi-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.sip-pdf-bi-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sip-pdf-bi-status-row:empty {
+  display: none;
+}
+
+.sip-pdf-bi-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--sip-border);
+  background: var(--sip-ui);
+  color: var(--sip-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sip-pdf-bi-status-ready {
+  border-color: var(--sip-accent);
+  color: var(--sip-accent);
+  background: rgba(233, 111, 26, 0.08);
+  cursor: pointer;
+}
+
+.sip-pdf-bi-status-ready:hover {
+  background: rgba(233, 111, 26, 0.15);
+}
+
+.sip-pdf-bi-fade-in {
+  animation: sip-pdf-bi-fade 0.18s ease;
+}
+
+@keyframes sip-pdf-bi-fade {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
 }
 
 .sip-pdf-bi-info {
@@ -421,6 +524,8 @@ html, body {
   color: var(--sip-muted);
   padding-bottom: 6px;
   border-bottom: 1px solid var(--sip-border);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sip-pdf-bi-link-btn {
@@ -467,12 +572,16 @@ html, body {
   line-height: 1.68;
   color: var(--sip-muted);
   margin-bottom: 6px;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .sip-pdf-bi-zh {
   font-size: 15px;
   line-height: 1.78;
   color: var(--sip-text);
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .sip-pdf-bi-zh.sip-pdf-bi-pending {
@@ -497,6 +606,8 @@ html, body {
   right: 10px;
   opacity: 0;
   transition: opacity 0.14s ease;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sip-pdf-bi-block:hover .sip-pdf-bi-actions {
@@ -571,6 +682,8 @@ html, body {
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--sip-muted);
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* KaTeX MathML Formula Display */
@@ -609,6 +722,8 @@ html, body {
   font-size: 12.5px;
   border-top: 1.5px solid var(--sip-text);
   border-bottom: 1.5px solid var(--sip-text);
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .sip-pdf-bi-table th,
@@ -631,117 +746,6 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-/* Inline Document Glossary Drawer */
-.sip-pdf-glossary-panel {
-  width: 100%;
-  max-width: 780px;
-  margin: 8px auto 0;
-  padding: 12px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--sip-border);
-  background: var(--sip-ui);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.sip-pdf-glossary-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--sip-muted);
-}
-
-.sip-pdf-glossary-notice {
-  color: #15803d;
-  font-weight: 600;
-}
-
-.sip-pdf-glossary-add {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sip-pdf-glossary-input,
-.sip-pdf-glossary-inline-input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--sip-border);
-  background: var(--sip-bg);
-  color: var(--sip-text);
-  font-size: 12px;
-  outline: none;
-}
-
-.sip-pdf-glossary-input:focus,
-.sip-pdf-glossary-inline-input:focus {
-  border-color: var(--sip-accent);
-}
-
-.sip-pdf-glossary-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.sip-pdf-glossary-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 8px;
-  background: var(--sip-bg);
-  border: 1px solid var(--sip-border);
-  font-size: 12px;
-}
-
-.sip-pdf-glossary-en {
-  color: var(--sip-muted);
-}
-
-.sip-pdf-glossary-arrow {
-  color: var(--sip-muted);
-  font-size: 11px;
-}
-
-.sip-pdf-glossary-zh {
-  border: none;
-  background: transparent;
-  color: var(--sip-text);
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0 2px;
-  border-radius: 4px;
-}
-
-.sip-pdf-glossary-zh:hover {
-  background: rgba(233, 111, 26, 0.12);
-}
-
-.sip-pdf-glossary-del {
-  border: none;
-  background: transparent;
-  color: var(--sip-muted);
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 1;
-  padding: 0 2px;
-}
-
-.sip-pdf-glossary-del:hover {
-  color: #b91c1c;
-}
-
-.sip-pdf-glossary-empty {
-  font-size: 12px;
-  color: var(--sip-muted);
 }
 
 /* Auto Cross-Reference Hotspots */

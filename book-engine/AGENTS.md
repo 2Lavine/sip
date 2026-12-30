@@ -16,7 +16,7 @@ src/pdf-math.js: 离线 KaTeX MathML 渲染、Unicode 数学符转 TeX 与翻译
 src/pdf-xrefs.js: 无内链 PDF 的正则交叉引用补全（Fig/Table/Eq/Sec/`[N]`）与双向引用回跳索引。
 src/pdf-markup.js: 免按 Alt 的 PDF 涂画与文字批注引擎（平滑 SVG 笔迹、页内可拖拽/编辑文本框、橡皮擦、撤销/重做与防抖归一化持久化）。
 src/pdf-layout.js: 零等待本地 PDF 几何版面解析器（单/双栏检测、页眉页脚过滤、参考文献免译识别、表格行提取与防公式注入 CSV 导出、跨页断句合并、标题/正文/图注/公式块切分与稳定 `blockId`）。
-src/pdf-bilingual-view.js: PDF 四视图控制器（原文/对照/重排/译文、停稳对齐、双向 hover 联动、跨页续段归并、参考文献免译、KaTeX 公式保护与渲染、表格导出 CSV、图表/公式灯箱与文档术语表行内改译全文联动）。
+src/pdf-bilingual-view.js: PDF 四视图控制器（原文/对照/重排/译文、双击查词与划词、局部增量 DOM 更新、本地缓存自动回显、双轨初译到精翻安全升级、骨架屏与取消进度、停稳对齐、双向 hover 联动、跨页续段归并、参考文献免译、KaTeX 公式保护与渲染、表格导出 CSV、图表/公式灯箱与下一页静默预译；已移除术语表 UI）。
 生成的 book-engine.js 含内嵌数据。保留原始字节。提交前执行 node --check ext/sip-native/assets/book-engine/book-engine.js。用 gzip -n -9 同步 .js.gz 并更新资产摘要。
 src/index.html: 载入阅读画布与本地脚本。
 test_pdf_scans.py: Playwright 分别启用和禁用 WebAssembly，以合成图像校验 JPX、JBIG2 和 CCITT 离线绘制。

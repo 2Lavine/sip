@@ -213,7 +213,7 @@ src/stream_ranker.rs: 使用本机阅读画像。综合 BM25、余弦相似度�
 src/stream_ranker_tests.rs: 隔离验证订阅排序中的曝光、来源、多语主题与共识。
 
 src/weread_policy.rs: 按书记录暂停或隐藏。恢复时保留旧笔记。
-src/walk_translation.rs: 按本书术语表翻译段落。向简报共享缓存键。漫步、标题、文章和 HN 评论共用翻译缓存。按 bilingualProvider 与 bilingualModel 选择模型。按句切分超长段落，缺片时保留空位。免费引擎补译失败项。
+src/walk_translation.rs: 按本书术语表翻译段落。向简报共享缓存键。漫步、标题、文章、PDF 双语重排和 HN 评论共用翻译缓存。按 bilingualProvider 与 bilingualModel 选择模型。支持 cacheOnly 只查缓存、engineMode="fast" 免费初译（不覆盖 AI 缓存）、逐段 tiers 与 aiReady 探测，以及 request_groups 有限并发分批。
 src/card_art.rs: 为视频字幕核实字族与行宽。共用字体、颜色、文字度量、绘图与 PNG 编码。
 src/quote_poster.rs: 桌面文件层保存 PNG 和 HTML。同名文件依次编号。为无浏览器测试提供原生图片渲染。独立保存接口按用户选择写入图片。
 

@@ -2697,10 +2697,24 @@ export const sipApi = {
 
   translateBilingualParagraphs: (
     paragraphs: string[],
-    opts?: boolean | { force?: boolean; title?: string; author?: string; glossary?: Array<{ en: string; zh: string }> },
+    opts?:
+      | boolean
+      | {
+          force?: boolean;
+          cacheOnly?: boolean;
+          engineMode?: "auto" | "fast";
+          title?: string;
+          author?: string;
+          glossary?: Array<{ en: string; zh: string }>;
+        },
   ) => {
     const normalized = typeof opts === "boolean" ? { force: opts } : (opts ?? {});
-    return rpc<{ translations: (string | null)[]; engine: string }>(
+    return rpc<{
+      translations: (string | null)[];
+      tiers?: ("ai" | "free" | null)[];
+      engine: string;
+      aiReady?: boolean;
+    }>(
       "/article/bilingual-translate",
       {
         paragraphs,

@@ -1,11 +1,12 @@
 /**
  * [INPUT]: SubCast 的 SQLite 译文缓存、分片工具、免费翻译和指定模型。
- * [OUTPUT]: 按本书术语表翻译段落。简报复用免费翻译的缓存键。 translate 按需返回漫步标题和摘要的中文译文；translate_lines_batch、translate_paragraphs 与 translate_titles_with_llm 提供 AI 优先+Google 兜底的批量翻译（适配本机 CLI Agent 冷启动与推理超时预算），允许单项成功。
- * [POS]: 漫步、文章和评论共用。逐片缓存，齐全后按原段落交付。
+ * [OUTPUT]: 按本书术语表翻译段落。简报复用免费翻译的缓存键。translate 按需返回漫步标题和摘要的中文译文；translate_lines_batch、translate_paragraphs 与 translate_titles_with_llm 提供 AI 优先+Google 兜底的并发分批翻译（支持 cacheOnly 只查缓存、engineMode="fast" 免费初译、逐段 tiers 与 aiReady 探测）。
+ * [POS]: 漫步、文章、PDF 双语重排与评论共用。逐片缓存，支持分批并发与按段回填。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::state::SipState;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::time::Duration;
 use subcast_core::{
     ai,
@@ -14,6 +15,8 @@ use subcast_core::{
     model::{Segment, short_hash},
     ops, settings, translate::{self as core_translate, LineParts, request_groups},
 };
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 fn usable(text: &str, original: &str) -> bool {
@@ -512,6 +515,24 @@ pub(crate) async fn translate_titles_with_llm(
     )
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct TranslateBatchOptions<'a> {
+    pub title: &'a str,
+    pub author: &'a str,
+    pub force: bool,
+    pub cache_only: bool,
+    pub engine_mode: Option<&'a str>,
+    pub glossary: &'a [(String, String)],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TranslateBatchResult {
+    pub translations: Vec<Option<String>>,
+    pub tiers: Vec<Option<String>>,
+    pub engine: String,
+    pub ai_ready: bool,
+}
+
 /// Shared AI-first + Google Translate fallback batch translator (with `bilingual-ai-v2` cache).
 pub(crate) async fn translate_lines_batch(
     state: &SipState,
@@ -531,6 +552,27 @@ pub(crate) async fn translate_lines_batch_with_glossary(
     force: bool,
     glossary: &[(String, String)],
 ) -> (Vec<Option<String>>, String) {
+    let res = translate_lines_batch_with_options(
+        state,
+        raw_list,
+        TranslateBatchOptions {
+            title,
+            author,
+            force,
+            cache_only: false,
+            engine_mode: None,
+            glossary,
+        },
+    )
+    .await;
+    (res.translations, res.engine)
+}
+
+pub(crate) async fn translate_lines_batch_with_options(
+    state: &SipState,
+    raw_list: &[String],
+    opts: TranslateBatchOptions<'_>,
+) -> TranslateBatchResult {
     let ctx = &state.subcast;
     let cfg = settings::load_effective(ctx).unwrap_or_default();
     let force_google = cfg["bilingualTranslateMode"].as_str() == Some("google")
@@ -546,19 +588,40 @@ pub(crate) async fn translate_lines_batch_with_glossary(
     } else {
         resolve_bilingual_ai_provider(ctx)
     };
-    let plan: &[Engine] = if ai_provider.is_some() {
+    let ai_ready = !force_google && ai_provider.is_some();
+
+    if raw_list.is_empty() {
+        return TranslateBatchResult {
+            translations: Vec::new(),
+            tiers: Vec::new(),
+            engine: "cache".to_string(),
+            ai_ready,
+        };
+    }
+
+    let prefer_ai = ai_ready;
+    let fast_mode = opts.engine_mode == Some("fast");
+    let plan: &[Engine] = if fast_mode {
+        &[Google]
+    } else if ai_ready {
         &[Model, Google]
     } else {
         &[Google]
     };
-    let prefer_ai = ai_provider.is_some();
     let precision = state.rss_read().get_sip_settings().bilingual_translate_style == "precision";
-    let g_hash = glossary_hash(glossary);
+    let g_hash = glossary_hash(opts.glossary);
 
-    let hosted = ai_provider.as_ref().is_some_and(|p| llm::is_hosted_index_translate(&p.provider));
-    let chars = if hosted { core_translate::INDEX_TRANSLATE_BATCH_CHARS } else { 2400 };
+    let hosted = ai_provider
+        .as_ref()
+        .is_some_and(|p| llm::is_hosted_index_translate(&p.provider));
+    let chars = if hosted {
+        core_translate::INDEX_TRANSLATE_BATCH_CHARS
+    } else {
+        2400
+    };
     let parts = LineParts::new(raw_list, chars);
     let mut results: Vec<Option<String>> = vec![None; parts.texts.len()];
+    let mut ai_flags: Vec<Option<String>> = vec![None; parts.texts.len()];
     let mut pending: Vec<(usize, String)> = Vec::new();
     let mut used_engine = "cache".to_string();
 
@@ -566,29 +629,42 @@ pub(crate) async fn translate_lines_batch_with_glossary(
         let conn = ctx.db.lock();
         for (idx, text) in parts.texts.iter().enumerate() {
             let trimmed = text.as_str();
-            if !force {
-                let hit = if prefer_ai {
-                    db::tr_get(&conn, &ai_cache_key_with_glossary(trimmed, precision, &g_hash))
-                        .ok()
-                        .flatten()
-                        .filter(|s| usable(s, trimmed))
-                } else {
-                    db::tr_get(&conn, &ai_cache_key_with_glossary(trimmed, precision, &g_hash))
-                        .ok()
-                        .flatten()
-                        .or_else(|| db::tr_get(&conn, &cache_key(trimmed)).ok().flatten())
-                        .filter(|s| usable(s, trimmed))
-                };
-                if let Some(cached) = hit {
+            if !opts.force || opts.cache_only {
+                let ai_hit = db::tr_get(
+                    &conn,
+                    &ai_cache_key_with_glossary(trimmed, precision, &g_hash),
+                )
+                .ok()
+                .flatten()
+                .filter(|s| usable(s, trimmed));
+                if let Some(cached) = ai_hit {
                     results[idx] = Some(cached);
+                    ai_flags[idx] = Some("1".to_string());
                     continue;
+                }
+                if opts.cache_only || fast_mode || !prefer_ai {
+                    let free_hit = db::tr_get(&conn, &cache_key(trimmed))
+                        .ok()
+                        .flatten()
+                        .map(|s| {
+                            if !opts.glossary.is_empty() {
+                                apply_glossary_fallback(s.trim(), opts.glossary)
+                            } else {
+                                s
+                            }
+                        })
+                        .filter(|s| usable(s, trimmed));
+                    if let Some(cached) = free_hit {
+                        results[idx] = Some(cached);
+                        continue;
+                    }
                 }
             }
             pending.push((idx, trimmed.to_string()));
         }
     }
 
-    if !pending.is_empty() {
+    if !opts.cache_only && !pending.is_empty() {
         for &engine in plan {
             if pending.is_empty() {
                 break;
@@ -596,42 +672,79 @@ pub(crate) async fn translate_lines_batch_with_glossary(
             let ai_is_cli = ai_provider
                 .as_ref()
                 .is_some_and(|p| p.provider.protocol == "cli");
+            let concurrency = if engine == Model && ai_is_cli { 1 } else { 3 };
+            let sem = Arc::new(Semaphore::new(concurrency));
             let texts: Vec<String> = pending.iter().map(|(_, text)| text.clone()).collect();
             let batch_chars = if engine == Model { chars } else { 10 * chars };
+            let limit = if engine == Google {
+                20
+            } else if hosted {
+                15
+            } else if ai_is_cli {
+                95
+            } else {
+                42
+            };
+
+            let mut join_set = JoinSet::new();
             let mut offset = 0;
-            for lines in request_groups(&texts, 10, batch_chars) {
-                let chunk = &pending[offset..offset + lines.len()];
-                offset += lines.len();
-                let limit = if engine == Google {
-                    20
-                } else if hosted {
-                    15
-                } else if ai_is_cli {
-                    95
-                } else {
-                    42
-                };
-                let result = timeout(Duration::from_secs(limit), async {
-                    if engine == Model {
-                        if let Some(ref prov) = ai_provider {
-                            translate_paragraphs_with_llm(ctx, prov, title, author, lines, precision, glossary).await
+            for group in request_groups(&texts, 10, batch_chars) {
+                let chunk: Vec<(usize, String)> = pending[offset..offset + group.len()].to_vec();
+                let lines: Vec<String> = group.to_vec();
+                offset += group.len();
+
+                let ctx_clone = Arc::clone(ctx);
+                let sem_clone = Arc::clone(&sem);
+                let prov_clone = ai_provider.clone();
+                let title_owned = opts.title.to_string();
+                let author_owned = opts.author.to_string();
+                let glossary_owned: Vec<(String, String)> = opts.glossary.to_vec();
+
+                join_set.spawn(async move {
+                    let Ok(_permit) = sem_clone.acquire_owned().await else {
+                        return (chunk, None);
+                    };
+                    let result = timeout(Duration::from_secs(limit), async {
+                        if engine == Model {
+                            if let Some(ref prov) = prov_clone {
+                                translate_paragraphs_with_llm(
+                                    &ctx_clone,
+                                    prov,
+                                    &title_owned,
+                                    &author_owned,
+                                    &lines,
+                                    precision,
+                                    &glossary_owned,
+                                )
+                                .await
+                            } else {
+                                None
+                            }
                         } else {
-                            None
+                            ops::translate_texts(&ctx_clone, &lines, Some("zh-CN"))
+                                .await
+                                .ok()
                         }
-                    } else {
-                        ops::translate_texts(ctx, lines, Some("zh-CN")).await.ok()
-                    }
-                })
-                .await;
-                let Ok(Some(translated)) = result else {
+                    })
+                    .await;
+                    let translated = match result {
+                        Ok(Some(v)) => Some(v),
+                        _ => None,
+                    };
+                    (chunk, translated)
+                });
+            }
+
+            while let Some(joined) = join_set.join_next().await {
+                let Ok((chunk, Some(translated))) = joined else {
                     continue;
                 };
                 used_engine = if engine == Model { "model" } else { "free" }.to_string();
                 let conn = ctx.db.lock();
                 for ((idx, original), zh) in chunk.iter().zip(translated) {
                     let raw_zh = zh.trim();
-                    let adjusted = if engine == Google && !glossary.is_empty() {
-                        apply_glossary_fallback(raw_zh, glossary)
+                    let adjusted = if engine == Google && !opts.glossary.is_empty() {
+                        apply_glossary_fallback(raw_zh, opts.glossary)
                     } else {
                         raw_zh.to_string()
                     };
@@ -644,6 +757,9 @@ pub(crate) async fn translate_lines_batch_with_glossary(
                         };
                         let _ = db::tr_put(&conn, &key, clean_zh);
                         results[*idx] = Some(clean_zh.to_string());
+                        if engine == Model {
+                            ai_flags[*idx] = Some("1".to_string());
+                        }
                     }
                 }
             }
@@ -651,13 +767,39 @@ pub(crate) async fn translate_lines_batch_with_glossary(
         }
     }
 
-    (parts.restore(&results, "zh-CN"), used_engine)
+    let translations = parts.restore(&results, "zh-CN");
+    let ai_restored = parts.restore(&ai_flags, "zh-CN");
+    let tiers = translations
+        .iter()
+        .zip(ai_restored.iter())
+        .map(|(tr, ai_flag)| {
+            if tr.is_none() {
+                None
+            } else if ai_flag.is_some() {
+                Some("ai".to_string())
+            } else {
+                Some("free".to_string())
+            }
+        })
+        .collect();
+
+    TranslateBatchResult {
+        translations,
+        tiers,
+        engine: used_engine,
+        ai_ready,
+    }
 }
 
 /// Batch paragraph translation endpoint for automatic immersive bilingual reading.
 /// Prefers context-aware LLM translation when any AI provider is ready (separate `bilingual-ai-v2` cache key), falling back cleanly to Google Translate.
 pub async fn translate_paragraphs(state: &SipState, payload: &Value) -> Value {
     let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let cache_only = payload
+        .get("cacheOnly")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let engine_mode = payload.get("engineMode").and_then(Value::as_str);
     let title = payload.get("title").and_then(Value::as_str).unwrap_or("");
     let author = payload.get("author").and_then(Value::as_str).unwrap_or("");
     let raw_list: Vec<String> = payload
@@ -689,13 +831,25 @@ pub async fn translate_paragraphs(state: &SipState, payload: &Value) -> Value {
         })
         .unwrap_or_default();
 
-    let (results, used_engine) =
-        translate_lines_batch_with_glossary(state, title, author, &raw_list, force, &glossary)
-            .await;
+    let res = translate_lines_batch_with_options(
+        state,
+        &raw_list,
+        TranslateBatchOptions {
+            title,
+            author,
+            force,
+            cache_only,
+            engine_mode,
+            glossary: &glossary,
+        },
+    )
+    .await;
 
     json!({
-        "translations": results,
-        "engine": used_engine,
+        "translations": res.translations,
+        "tiers": res.tiers,
+        "engine": res.engine,
+        "aiReady": res.ai_ready,
     })
 }
 
@@ -762,6 +916,76 @@ mod tests {
         assert_eq!(
             apply_glossary_fallback("使用 attention 模型", &g),
             "使用 注意力机制 模型"
+        );
+    }
+
+    #[test]
+    fn cache_only_tiers_empty_probe_fast_preserves_ai_and_multipart_tier() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = crate::test_state::make_test_state(dir.path());
+        let long_para = "The library opens at nine. ".repeat(110);
+        let split = LineParts::new(&[long_para.clone()], 2400);
+        assert!(split.texts.len() >= 2);
+        {
+            let conn = state.subcast.db.lock();
+            db::set_setting(&conn, "app", r#"{"bilingualTranslateMode":"google"}"#).unwrap();
+            db::tr_put(&conn, &ai_cache_key("AI cached line", false), "精翻内容").unwrap();
+            db::tr_put(&conn, &cache_key("Free cached line"), "免费初译").unwrap();
+            // Long paragraph: first part AI-cached, second part free-cached -> aggregate tier must be "free"
+            db::tr_put(&conn, &ai_cache_key(&split.texts[0], false), "开馆一。").unwrap();
+            for part in &split.texts[1..] {
+                db::tr_put(&conn, &cache_key(part), "开馆二。").unwrap();
+            }
+        }
+
+        // Empty paragraphs probe returns aiReady immediately with empty arrays
+        let probe = state.rt.block_on(translate_paragraphs(
+            &state,
+            &json!({ "paragraphs": [], "cacheOnly": true, "force": true }),
+        ));
+        assert_eq!(probe["aiReady"], false);
+        assert_eq!(probe["engine"], "cache");
+        assert_eq!(probe["translations"], json!([]));
+        assert_eq!(probe["tiers"], json!([]));
+
+        // cacheOnly returns AI and free tiers without network, leaving uncached as null
+        let out = state.rt.block_on(translate_paragraphs(
+            &state,
+            &json!({
+                "paragraphs": ["AI cached line", "Free cached line", "Uncached line", long_para],
+                "cacheOnly": true
+            }),
+        ));
+        assert_eq!(out["aiReady"], false);
+        assert_eq!(out["engine"], "cache");
+        assert_eq!(out["translations"][0], "精翻内容");
+        assert_eq!(out["tiers"][0], "ai");
+        assert_eq!(out["translations"][1], "免费初译");
+        assert_eq!(out["tiers"][1], "free");
+        assert!(out["translations"][2].is_null());
+        assert!(out["tiers"][2].is_null());
+        assert_eq!(
+            out["translations"][3],
+            format!("开馆一。{}", "开馆二。".repeat(split.texts.len() - 1))
+        );
+        assert_eq!(out["tiers"][3], "free");
+
+        // fast mode preserves AI cache hit and never overwrites it
+        let fast = state.rt.block_on(translate_paragraphs(
+            &state,
+            &json!({
+                "paragraphs": ["AI cached line"],
+                "engineMode": "fast",
+                "force": false
+            }),
+        ));
+        assert_eq!(fast["translations"][0], "精翻内容");
+        assert_eq!(fast["tiers"][0], "ai");
+        assert_eq!(fast["engine"], "cache");
+        let conn = state.subcast.db.lock();
+        assert_eq!(
+            db::tr_get(&conn, &ai_cache_key("AI cached line", false)).unwrap().as_deref(),
+            Some("精翻内容")
         );
     }
 }

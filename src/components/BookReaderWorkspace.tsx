@@ -16,6 +16,11 @@ import { BookHighlightPopover } from "./HighlightManageControls";
 import { findOverlappingHighlight } from "../utils/highlightOverlap";
 import { BookSelectionPopover } from "./BookSelectionPopover";
 import { createReadingPulse, ReadingProgressText } from "./ReadingProgress";
+import {
+  createPdfTranslationManager,
+  type PdfTranslateBlockInput,
+  type PdfTranslateRequest,
+} from "../utils/pdfTranslationQueue";
 import { bookPassage, bookPopoverPreference, resolveHighlightColor, wordSource, type BookPopoverMode } from "../store/selection";
 import { englishTerm } from "./WordCard";
 import { sipTts, type TtsOwnerCallbacks, type TtsSessionActions } from "../utils/ttsController";
@@ -89,7 +94,6 @@ import type {
   BookAudioState,
   BookBookmark,
   BookChatSession,
-  BookGlossaryEntry,
   BookTocItem,
   MacOsVoiceItem,
   PdfMarkupState,
@@ -241,7 +245,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   const pdfViewMode = signal<"original" | "split" | "reflow" | "translation">("original");
   const layoutModelBusy = signal(false);
   const exportingAnnotatedPdf = signal(false);
-  const bookGlossary = signal<BookGlossaryEntry[]>([]);
   const smartCandidates = signal<SmartAnnotationCandidate[]>([]);
   const smartAnnotBusy = signal(false);
   const smartAnnotIntensity = signal<"concise" | "standard" | "detailed">("standard");
@@ -681,6 +684,16 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     return saveJob;
   }
 
+  const pdfTranslationManager = createPdfTranslationManager({
+    translate: (paragraphs, opts) => sipApi.translateBilingualParagraphs(paragraphs, opts),
+    onBatch: (event) => {
+      postToCanvas({ type: "applyPdfBlockTranslations", ...event });
+    },
+    onError: (e) => {
+      notify(`PDF 段落翻译失败：${String(e)}`, "error");
+    },
+  });
+
   function openCurrentBookInCanvas() {
     const d = detail();
     if (!d || !webViewReady || !webViewRef) return;
@@ -691,6 +704,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     if (openedBookId && openedBookId !== d.book.id) {
       flushBookReadingSession(true);
     }
+    pdfTranslationManager.cancel({ all: true });
     stopTtsPlayback();
     if (progressTimer) {
       clearTimeout(progressTimer);
@@ -701,7 +715,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     toc.set([]);
     isPdf.set(false);
     pdfViewMode.set("original");
-    bookGlossary.set([]);
     smartCandidates.set([]);
     pdfAnnotBarOpen.set(false);
     pdfToolMode.set("select");
@@ -901,6 +914,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   }, 1000);
 
   cleanup(() => {
+    pdfTranslationManager.cancel({ all: true });
     if (sessionTickTimer) clearInterval(sessionTickTimer);
     clearTimeout(resizeTimer);
     const flushJob = flushBookReadingSession(true);
@@ -982,15 +996,6 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       // Prepare default AI context: defer expensive full-PDF extraction until AI tab is open
       smartCandidates.set([]);
       if (msg.isPdf && b) {
-        void sipApi
-          .getBookGlossary(b.id)
-          .then((res) => {
-            if (book()?.id !== b.id) return;
-            const entries = Array.isArray(res.entries) ? res.entries : [];
-            bookGlossary.set(entries);
-            postToCanvas({ type: "setPdfGlossary", entries });
-          })
-          .catch(() => {});
         void sipApi
           .getBookPdfMarkup(b.id)
           .then((res) => {
@@ -1111,45 +1116,35 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     }
     if (type === "pdfTranslateBlocks") {
       const blocks = Array.isArray(msg.blocks)
-        ? (msg.blocks as Array<{ id: string; text: string; kind?: string }>)
+        ? (msg.blocks as PdfTranslateBlockInput[])
         : [];
       if (!blocks.length) return;
       const b = book();
+      const page = Number(msg.page || currentPage() || 1);
+      const rawMode = String(msg.mode || "translate");
+      const mode: PdfTranslateRequest["mode"] =
+        rawMode === "cache" || rawMode === "single" || rawMode === "prefetch"
+          ? rawMode
+          : "translate";
+      const jobId = String(msg.jobId || `pdf-tr-${page}-${Date.now()}`);
       const force = Boolean(msg.force);
-      const glossary = Array.isArray(msg.glossary)
-        ? (msg.glossary as Array<{ en: string; zh: string }>)
-        : bookGlossary().map(({ en, zh }) => ({ en, zh }));
-      void sipApi
-        .translateBilingualParagraphs(
-          blocks.map((x) => x.text),
-          { force, title: b?.title, author: b?.author, glossary }
-        )
-        .then((res) => {
-          const items = blocks.map((blk, idx) => ({
-            id: blk.id,
-            translation: res.translations?.[idx] ?? "",
-          }));
-          postToCanvas({ type: "applyPdfBlockTranslations", items });
-        })
-        .catch((e) => {
-          postToCanvas({
-            type: "applyPdfBlockTranslations",
-            items: blocks.map((blk) => ({ id: blk.id, translation: "" })),
-          });
-          notify(`PDF 段落翻译失败：${String(e)}`, "error");
-        });
+      void pdfTranslationManager.enqueue({
+        jobId,
+        page,
+        mode,
+        force,
+        title: b?.title,
+        author: b?.author || undefined,
+        blocks,
+      });
       return;
     }
-    if (type === "pdfGlossarySave") {
-      const b = book();
-      if (!b) return;
-      const entries = Array.isArray(msg.entries) ? (msg.entries as BookGlossaryEntry[]) : [];
-      void sipApi
-        .saveBookGlossary(b.id, entries)
-        .then((res) => {
-          if (book()?.id === b.id) bookGlossary.set(res.entries || []);
-        })
-        .catch((e) => notify(`保存术语表失败：${String(e)}`, "error"));
+    if (type === "pdfTranslateCancel") {
+      pdfTranslationManager.cancel({
+        jobId: typeof msg.jobId === "string" ? msg.jobId : undefined,
+        page: typeof msg.page === "number" ? msg.page : undefined,
+        all: Boolean(msg.all),
+      });
       return;
     }
     if (type === "savePdfTableCsv") {

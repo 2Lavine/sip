@@ -4927,13 +4927,10 @@ class SipBookController {
         });
         break;
       case "applyPdfBlockTranslations":
-        this.pdfFourView?.applyTranslations(msg.items || []);
+        this.pdfFourView?.applyTranslations(msg);
         break;
       case "translatePdfPage":
         this.pdfFourView?.requestTranslatePage(Number(msg.page) || this.pdfPage, Boolean(msg.force));
-        break;
-      case "setPdfGlossary":
-        this.pdfFourView?.setGlossary(msg.entries || []);
         break;
       case "setPdfSmartCandidates":
         this.setPdfSmartCandidates(msg.candidates || []);
@@ -5026,6 +5023,7 @@ class SipBookController {
           c.doc?.getSelection?.()?.removeAllRanges?.();
         }
         this.activeSelection = null;
+        this.pdfFourView?.onSelectionCleared?.();
         break;
     }
   }
