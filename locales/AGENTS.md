@@ -1,6 +1,8 @@
 # locales/
 > L2 | Parent: ../AGENTS.md
 
+plugins 提供图标选择、Agent 设计方法与论文栏目名。
+release0514 说明插件市场、图标和论文库。
 offlineVoice 提供本机朗读下载、折叠与音色名称。
 syncV2 提供目录查找、上传确认与互通检查。
 neu: 提供四语下载、暂停、安装、导入和失败提示。

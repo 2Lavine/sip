@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PluginMarketplaceFixture.tsx with deterministic in-memory sipApi stubs.
- * [OUTPUT]: verifies Obsidian-style Safe Mode gate, browsing/filtering/permissions audit, installing obsidian-exporter with declarative Picker-First settings, AI Agent Studio prompt generation, and custom registry management.
+ * [OUTPUT]: 验证图标草稿、复制指令、市场布局和论文检索。verifies Obsidian-style Safe Mode gate, browsing/filtering/permissions audit, installing obsidian-exporter with declarative Picker-First settings, AI Agent Studio prompt generation, and custom registry management.
  * [POS]: Headless NSH UI test suite for Sip Desktop Plugin Marketplace (sip-plugin/v2).
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,7 +11,7 @@ test("桌面插件市场完整流程：安全模式闸门、分类筛选、权�
   using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
   await app.setViewport(1240, 820);
 
-  // 1. Safe Mode gate is shown initially with all 3 official starter plugins visible.
+  // 首次使用需明确启用，三款内置插件可浏览。
   await app.waitFor("id:plugin-marketplace-view");
   await app.waitFor("id:plugins-safe-mode-card");
   await app.waitFor("id:plugin-card-notion-exporter");
@@ -193,4 +193,100 @@ test("发现市场直开已安装插件、自定义前台显示名称与侧栏�
   await app.press("id:plugin-open-openlist-opds-catalog");
   await app.waitFor("id:plugin-catalog-view");
   await app.waitFor("text:论文库");
+});
+
+async function capture(app: Awaited<ReturnType<typeof open>>, name: string) {
+  try {
+    await app.screenshot(".nsh/market-" + name + ".png");
+  } catch (error) {
+    if (!String(error).includes("a screenshot needs a real platform")) throw error;
+  }
+}
+
+test("插画市场与论文库：宽窄布局、检索、专题与详情", async () => {
+  using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1114, 860);
+  await app.waitFor("id:plugins-enable-safe-mode-btn");
+  await app.press("id:plugins-enable-safe-mode-btn");
+  await app.waitFor("id:plugin-install-arxiv-paper-catalog");
+  await app.press("id:market-feature-action");
+  await app.waitFor("id:plugin-open-arxiv-paper-catalog");
+  await capture(app, "home");
+  const first = app.layout("id:plugin-card-obsidian-exporter")!;
+  const third = app.layout("id:plugin-card-notion-exporter")!;
+  expect(Math.abs(first.y - third.y)).toBeLessThan(2);
+  await app.setViewport(720, 820);
+  await capture(app, "narrow");
+  expect(app.layout("id:plugin-card-notion-exporter")!.y).toBeGreaterThan(app.layout("id:plugin-card-obsidian-exporter")!.y);
+  await app.setViewport(1114, 860);
+  await app.setColorScheme("dark");
+  await capture(app, "dark");
+  await app.setColorScheme("light");
+  await app.type("id:plugins-search-input", "zero-results-sip");
+  await app.waitFor("id:plugins-reset");
+  await app.press("id:plugins-reset");
+  await app.waitFor("id:market-feature-action");
+  await app.press("id:market-feature-action");
+  await app.waitFor("id:paper-library");
+  await capture(app, "papers");
+  await app.type("id:catalog-search-input", "GPT");
+  await app.press("id:catalog-search-btn");
+  await app.waitFor("id:catalog-item-gh-pdf:GPT1.pdf");
+  await app.press("id:catalog-back-btn");
+  await app.waitFor("id:paper-library");
+  await app.press("id:catalog-folder-curated:five-star");
+  await app.waitFor("id:catalog-item-gh-pdf:GPT1.pdf");
+  await app.press("id:catalog-item-gh-pdf:GPT1.pdf");
+  await app.waitFor("id:catalog-detail-pane");
+  await capture(app, "reading");
+  await app.press("id:catalog-detail-import-only");
+  await app.waitFor("id:catalog-detail-open-reader");
+});
+
+test("插画市场图标：骰子保留图形，确认后写入指令", async () => {
+  using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1114, 860);
+  await app.waitFor("id:market-studio");
+  await app.press("id:market-studio");
+  await app.waitFor("id:plugin-design");
+  await app.press("id:plugin-design");
+  await app.press("id:plugin-icon-lucide:headphones");
+  await app.press("id:plugin-icon-dice");
+  await app.waitFor("id:plugin-theme-plum");
+  await capture(app, "designer");
+  await app.press("id:plugin-theme-plum");
+  await app.press("id:plugin-icon-apply");
+  await app.waitFor("text:lucide:headphones@plum");
+  await app.press("id:plugin-design");
+  await app.press("id:plugin-icon-sip:book");
+  await app.press("id:plugin-designer-cancel");
+  await app.waitFor("text:lucide:headphones@plum");
+});
+
+test("图标偏好保存并重开，开发指令包含自动设计方法与明确选择", async () => {
+  using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1114, 860);
+  await app.waitFor("id:plugins-enable-safe-mode-btn");
+  await app.press("id:plugins-enable-safe-mode-btn");
+  await app.press("id:plugin-install-openlist-opds-catalog");
+  await app.waitFor("id:plugin-config-openlist-opds-catalog");
+  await app.press("id:plugin-config-openlist-opds-catalog");
+  await app.press("id:plugin-design");
+  await app.press("id:plugin-icon-sip:column");
+  await app.press("id:plugin-icon-apply");
+  await app.press("id:plugin-save-btn");
+  await app.press("id:plugin-config-openlist-opds-catalog");
+  await app.waitFor("text:sip:column");
+  await app.press("id:plugin-save-btn");
+  await app.press("id:plugins-tab-build");
+  await app.waitFor("id:agent-instructions");
+  await app.press("id:agent-copy-prompt-btn");
+  expect(app.clipboard()).toContain("六种不同背景");
+  await app.press("id:plugin-design");
+  await app.press("id:plugin-icon-sip:crystal");
+  await app.press("id:plugin-icon-apply");
+  await app.press("id:agent-copy-prompt-btn");
+  expect(app.clipboard()).toContain('"icon": "sip:crystal"');
+  expect(app.clipboard()).toContain("registryEntry.icon");
+  expect(app.clipboard()?.includes("lucide:book-open@cobalt")).toBe(false);
 });

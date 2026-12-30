@@ -9,6 +9,19 @@ description: 开发、测试、打包并提交 Sip（细品）桌面端社区插
 
 完整协议规范见仓库内 `docs/PLUGIN-PROTOCOL.md`。
 
+## 选择图标
+
+先读用户在创作工坊选择的 `icon`，原样写入 `manifest.json` 顶层。没有指定时按用途选一个。插画用 `sip:observatory` 等，线性图标用 `lucide:book-open` 等。只用 `sip plugin skill` 末尾的名称（源码见 `plugins-marketplace/icons.json`）。不要写 URL、文件路径、SVG 或表情。用 `sip plugin validate` 校验，核对 `pack` 的 `registryEntry.icon` 与清单一致。
+
+Lucide 的完整示例为 `"icon": "lucide:book-open@cobalt"`。只给 Lucide 添加一个 `@背景名`。从下方风格表（源码 `plugins-marketplace/icon-styles.json`）的键中取值。若用户要求随机方案，固定符号，抽取六个不重复的背景供比较。确认后固化完整字符串，运行时不随机。原创插画自带背景。
+
+用户未指定图标时，自主设计并说明理由。
+
+1. 用一句话说清插件最常做的事，选一个能直接联想到它的物件。论文检索可用天文台，书签整理可用书签，推送可用纸飞机。
+2. 对照同类插件避免撞图。先定轮廓，再比较背景。保留图形，比较六种不同的明度、色相和纹样。
+3. 在浅底和深底分别查看 64、32、18 像素预览。淘汰小尺寸时轮廓粘连、线条消失和反差不足的方案。说明实际检查的尺寸和未验证项。
+4. 将最易辨认的方案写入清单。不得替换用户已确认的图形或背景。此选择只影响插件，不修改 Sip 应用图标。
+
 ## 核心原则
 
 1. **零 UI 代码**：插件只写纯数据逻辑（`main.js`）+ `manifest.json` 的 `settingsSchema`，Sip 会自动渲染原生设置表单、按钮、进度与就近反馈。

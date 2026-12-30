@@ -1,10 +1,12 @@
 /**
- * [INPUT]: pluginStore, comicStore (openComicBrowser), sipApi, appStore (sidebarVisible, notify, readerReturnStack, returnToPreviousArticle), Clipboard, openUrl, SipDialog, SipButton, SipTooltip, Icons
+ * [INPUT]: PluginGallery、PluginArtwork、pluginStore, comicStore (openComicBrowser), sipApi, appStore (sidebarVisible, notify, readerReturnStack, returnToPreviousArticle), Clipboard, openUrl, SipDialog, SipButton, SipTooltip, Icons
  * [OUTPUT]: exports PluginMarketplaceView — 4-tab desktop community plugin marketplace (Discover with Safe Mode gate, author filter & v2.2 categories, Installed with comic browser launcher & local folder install, AI Agent Studio with comic/translator/assistant_tool/hook scenarios, Decentralized Registries)
  * [POS]: Full-width Studio view inside SipShell when activeChannel().mode === "plugins"
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { Clipboard, computed, effect, openUrl, Scroll, signal, Text, View } from "nsh";
+import { PluginGallery } from "./PluginGallery";
+import { PluginIconPicker, PluginPortrait } from "./PluginArtwork";
+import { untracked, Clipboard, computed, effect, openUrl, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
 import {
@@ -29,20 +31,16 @@ import {
   installedPlugins,
   isPluginShownInSidebar,
   loadPluginMarketplace,
-  marketplaceAuthorFilter,
   marketplaceCategory,
-  marketplaceEntries,
-  marketplaceQuery,
-  marketplaceSort,
   marketplaceTab,
   openPluginCatalog,
   openPluginSettings,
   pluginConfiguredSummary,
   pluginDetailTarget,
   pluginDisplayName,
+  pluginIcon,
   pluginRegistries,
   pluginSafeMode,
-  pluginsLoading,
   pluginUsageHint,
   supportsSidebarPin,
   updatePluginSidebarPrefs,
@@ -61,22 +59,17 @@ import { ReaderReturnButton } from "./AmbientRecallCards";
 import {
   AlertCircle,
   ArrowUpRight,
-  BookMarked,
   BookOpen,
   Check,
   CheckCircle2,
-  ChevronDown,
   Code2,
   Copy,
   Download,
   ExternalLink,
-  Feather,
   FolderOpen,
   Globe,
   Heart,
   Ico,
-  Inbox,
-  Languages,
   Layers,
   Link2,
   PanelLeftClose,
@@ -84,7 +77,6 @@ import {
   Plus,
   RefreshCw,
   Rss,
-  Search,
   Settings,
   Terminal,
   Trash2,
@@ -95,20 +87,6 @@ import { SipButton } from "./SipButton";
 import { SipIconButton } from "./SipChrome";
 import { SipDialog } from "./SipDialog";
 import { SipTooltip } from "./SipTooltip";
-
-const CATEGORIES = [
-  "all",
-  "export",
-  "catalog",
-  "feed",
-  "import",
-  "sync",
-  "comic",
-  "translate",
-  "assistant",
-  "automation",
-] as const;
-const SORTS: Array<"installs" | "views" | "recent"> = ["installs", "views", "recent"];
 
 const AGENT_SCENARIOS = [
   { id: "notion", label: "导出到 Notion / Flomo / 飞书" },
@@ -124,6 +102,7 @@ const AGENT_SCENARIOS = [
 ] as const;
 
 export function PluginMarketplaceView() {
+  const paneWidth = signal(1000);
   const enablingSafe = signal(false);
   const refreshing = signal(false);
   const busyPluginId = signal<string | null>(null);
@@ -145,7 +124,17 @@ export function PluginMarketplaceView() {
   // AI Agent Studio state
   const agentScenario = signal("notion");
   const agentIdea = signal("");
-  const agentPromptText = signal("");
+  const agentBase = signal<{ scenario: string; idea: string; prompt: string } | null>(null);
+  const agentIcon = signal("");
+  const agentPromptText = computed(() => {
+    const base = agentBase();
+    if (!base || base.scenario !== agentScenario() || base.idea !== agentIdea()) return "";
+    const guide = agentIcon()
+      ? t("plugins.iconInstruction") + ' `"icon": "' + agentIcon() + '"`'
+      : t("plugins.iconGuide");
+    return base.prompt + "\n\n" + guide;
+  });
+  let promptRequest = 0;
   const copiedPrompt = signal(false);
   const copiedSkillCmd = signal(false);
   const copiedPublishPrompt = signal(false);
@@ -164,32 +153,6 @@ export function PluginMarketplaceView() {
     const map: Record<string, InstalledPluginV2> = {};
     for (const p of installedPlugins()) map[p.manifest.id] = p;
     return map;
-  });
-
-  const visibleEntries = computed(() => {
-    const author = marketplaceAuthorFilter().trim().toLowerCase();
-    if (!author) return marketplaceEntries();
-    return marketplaceEntries().filter(
-      (entry) => (entry.author ?? "").trim().toLowerCase() === author,
-    );
-  });
-
-  const showSpotlight = computed(
-    () =>
-      marketplaceCategory() === "all" &&
-      !marketplaceQuery().trim() &&
-      !marketplaceAuthorFilter().trim() &&
-      visibleEntries().length > 0,
-  );
-
-  const spotlightEntry = computed<PluginRegistryEntry | null>(() => {
-    const list = visibleEntries();
-    if (list.length === 0) return null;
-    return (
-      list.find((e) => e.id === "arxiv-paper-catalog") ??
-      list.find((e) => e.category === "catalog") ??
-      list[0]
-    );
   });
 
   function openInstalledPlugin(plugin: InstalledPluginV2) {
@@ -211,68 +174,22 @@ export function PluginMarketplaceView() {
     }
   }
 
-  function categoryLabel(category: string): string {
-    switch (category) {
-      case "export":
-        return t("plugins.categories.export");
-      case "catalog":
-        return t("plugins.categories.catalog");
-      case "feed":
-        return t("plugins.categories.feed");
-      case "import":
-        return t("plugins.categories.import");
-      case "sync":
-        return t("plugins.categories.sync");
-      case "comic":
-        return t("plugins.categories.comic");
-      case "translate":
-        return t("plugins.categories.translate");
-      case "assistant":
-        return t("plugins.categories.assistant");
-      case "automation":
-        return t("plugins.categories.automation");
-      default:
-        return t("plugins.categories.all");
-    }
-  }
-
-  function categoryVisual(category: string): { icon: string; bg: string; fg: string } {
-    switch (category) {
-      case "catalog":
-        return { icon: BookOpen, bg: "bg-amber-500/12", fg: "text-amber-600 dark:text-amber-400" };
-      case "comic":
-        return { icon: BookMarked, bg: "bg-indigo-500/12", fg: "text-indigo-600 dark:text-indigo-400" };
-      case "feed":
-        return { icon: Rss, bg: "bg-orange-500/12", fg: "text-orange-600 dark:text-orange-400" };
-      case "import":
-        return { icon: Inbox, bg: "bg-emerald-500/12", fg: "text-emerald-600 dark:text-emerald-400" };
-      case "translate":
-        return { icon: Languages, bg: "bg-teal-500/12", fg: "text-teal-600 dark:text-teal-400" };
-      case "assistant":
-        return { icon: Feather, bg: "bg-stone-500/12", fg: "text-stone-600 dark:text-stone-300" };
-      case "automation":
-      case "sync":
-        return { icon: RefreshCw, bg: "bg-zinc-500/12", fg: "text-zinc-600 dark:text-zinc-300" };
-      default:
-        return { icon: ArrowUpRight, bg: "bg-slate-500/12", fg: "text-slate-600 dark:text-slate-300" };
-    }
-  }
-
   effect(() => {
     const ch = activeChannel();
     if (ch.mode === "plugins") {
       if (ch.tab) marketplaceTab.set(ch.tab);
       if (ch.category) marketplaceCategory.set(ch.category);
-      void loadPluginMarketplace({ category: ch.category ?? marketplaceCategory() });
+      untracked(() => void loadPluginMarketplace());
     }
   });
 
   effect(() => {
     const scenario = agentScenario();
     const idea = agentIdea();
+    const request = ++promptRequest;
     void sipApi
       .getPluginAgentPrompt(scenario, idea)
-      .then((res) => agentPromptText.set(res.prompt))
+      .then((res) => { if (request === promptRequest) agentBase.set({ scenario, idea, prompt: res.prompt }); })
       .catch(() => {});
   });
 
@@ -584,7 +501,7 @@ export function PluginMarketplaceView() {
   }
 
   return (
-    <View testID="plugin-marketplace-view" class="flex-1 flex-col bg-background overflow-hidden">
+    <View testID="plugin-marketplace-view" onLayout={e => paneWidth.set(e.bounds.size.width)} class="flex-1 flex-col bg-background overflow-hidden">
       {/* Top Bar */}
       <View
         desktop={{ windowDrag: true }}
@@ -594,7 +511,7 @@ export function PluginMarketplaceView() {
           paddingLeft: sidebarVisible() ? 16 : SIP_LAYOUT.TRAFFIC_LIGHT_SAFE_LEFT,
         }}
       >
-        <View class="flex-row items-center gap-3 min-w-0">
+        <View class="flex-row items-center gap-3 min-w-0 flex-1">
           <View
             onPress={() => sidebarVisible.update((v) => !v)}
             role="button"
@@ -612,12 +529,12 @@ export function PluginMarketplaceView() {
               onPress={() => void returnToPreviousArticle()}
             />
           </If>
-          <View class="flex-row items-center gap-1.5">
+          <If when={paneWidth() >= 900}><View class="flex-row items-center gap-1.5">
             <Ico icon={Layers} size={15} class={SIP_ACCENT.icon} />
             <Text class="text-[14.5px] font-semibold text-foreground">{t("plugins.title")}</Text>
-          </View>
+          </View></If>
 
-          <View class="flex-row items-center gap-1">
+          <Scroll horizontal={true} class="min-w-0"><View class="flex-row items-center gap-1">
             {(["browse", "installed", "build", "registries"] as PluginMarketplaceTab[]).map((tabId) => {
               const active = () => marketplaceTab() === tabId;
               const labelKey =
@@ -643,7 +560,7 @@ export function PluginMarketplaceView() {
                 </View>
               );
             })}
-          </View>
+          </View></Scroll>
         </View>
 
         <View class="flex-row items-center gap-1.5 shrink-0">
@@ -714,7 +631,7 @@ export function PluginMarketplaceView() {
 
       {/* Main Content */}
       <Scroll class="flex-1">
-        <View class="w-full max-w-[1040px] self-center px-6 py-6 gap-5">
+        <View class="w-full max-w-[1180px] self-center px-6 py-5 gap-4">
           {/* ── TAB 1: DISCOVER MARKETPLACE ── */}
           <If when={marketplaceTab() === "browse"}>
             <If when={pluginSafeMode().safeMode}>
@@ -741,415 +658,8 @@ export function PluginMarketplaceView() {
               </View>
             </If>
 
-            {/* Balanced Single-Row Filter Bar */}
-            <View class="gap-2.5">
-              <View class="flex-row items-center justify-between gap-3 flex-wrap">
-                <View class="flex-1 min-w-[280px]">
-                  <Scroll horizontal={true}>
-                    <View class="flex-row items-center gap-1">
-                      {CATEGORIES.map((cat) => {
-                        const active = () => marketplaceCategory() === cat;
-                        return (
-                          <View
-                            testID={`plugins-cat-${cat}`}
-                            role="button"
-                            onPress={() => {
-                              marketplaceCategory.set(cat);
-                              void loadPluginMarketplace({ category: cat });
-                            }}
-                            style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
-                            class={`px-3 py-1.5 rounded-full shrink-0 ${
-                              active()
-                                ? "bg-foreground"
-                                : "bg-muted/65 hover:bg-muted"
-                            }`}
-                          >
-                            <Text
-                              class={`text-[12.5px] font-medium ${
-                                active() ? "text-background" : "text-muted-foreground"
-                              }`}
-                            >
-                              {t(`plugins.categories.${cat}`)}
-                            </Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </Scroll>
-                </View>
-
-                <View class="flex-row items-center gap-2 shrink-0">
-                  <View
-                    class="flex-row items-center gap-1.5 px-2.5 rounded-lg border border-border bg-background h-[32px]"
-                    style={{ width: 210 }}
-                  >
-                    <Ico icon={Search} size={13} class="text-muted-foreground shrink-0" />
-                    <Input
-                      testID="plugins-search-input"
-                      value={marketplaceQuery()}
-                      onChange={(e) => {
-                        const v = e.value;
-                        marketplaceQuery.set(v);
-                        void loadPluginMarketplace({ query: v });
-                      }}
-                      placeholder={t("plugins.searchPlaceholder")}
-                      class="flex-1 min-w-0 text-[12.5px] text-foreground bg-transparent"
-                    />
-                    <If when={Boolean(marketplaceQuery())}>
-                      <View
-                        role="button"
-                        onPress={() => {
-                          marketplaceQuery.set("");
-                          void loadPluginMarketplace({ query: "" });
-                        }}
-                        style={{ cursor: "pointer" }}
-                        class="p-0.5 rounded hover:bg-accent"
-                      >
-                        <Ico icon={X} size={11.5} class="text-muted-foreground" />
-                      </View>
-                    </If>
-                  </View>
-
-                  <View class="flex-row items-center rounded-lg bg-muted p-0.5">
-                    {SORTS.map((s) => {
-                      const active = () => marketplaceSort() === s;
-                      return (
-                        <View
-                          role="button"
-                          onPress={() => {
-                            marketplaceSort.set(s);
-                            void loadPluginMarketplace({ sort: s });
-                          }}
-                          style={{ cursor: "pointer", borderCurve: "continuous" }}
-                          class={`px-2 py-1 rounded-md ${active() ? "bg-background shadow-xs" : "hover:bg-background/45"}`}
-                        >
-                          <Text class={`text-[11.5px] ${active() ? "text-foreground font-medium" : "text-muted-foreground"}`}>
-                            {t(`plugins.sort.${s}`)}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                </View>
-              </View>
-
-              <If when={Boolean(marketplaceAuthorFilter().trim())}>
-                <View class="flex-row items-center">
-                  <View
-                    testID="plugins-clear-author-filter"
-                    role="button"
-                    onPress={() => marketplaceAuthorFilter.set("")}
-                    style={{ cursor: "pointer", borderCurve: "continuous" }}
-                    class="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-accent border border-foreground/15 hover:opacity-90 active:opacity-75"
-                  >
-                    <Text class={`text-[12px] font-medium ${SIP_ACCENT.text}`}>
-                      {t("plugins.authorFilterBadge", { author: marketplaceAuthorFilter() })}
-                    </Text>
-                    <Ico icon={X} size={12} class={SIP_ACCENT.icon} />
-                  </View>
-                </View>
-              </If>
-            </View>
-
-            {/* Editorial Spotlight Masthead (Default Browse View only) */}
-            <If when={showSpotlight() && spotlightEntry() !== null}>
-              {(() => {
-                const feat = () => spotlightEntry()!;
-                const featVis = () => categoryVisual(feat().category);
-                const featInst = () => installedById()[feat().id];
-                const featLaunchable = () => Boolean(featInst() && canLaunchPluginDirectly(featInst()!));
-                return (
-                  <View class="flex-row flex-wrap gap-4">
-                    <View
-                      style={{ flexGrow: 1.45, flexBasis: 360, borderCurve: "continuous" }}
-                      class="rounded-2xl border border-border bg-card p-6 justify-between gap-5"
-                    >
-                      <View class="gap-3">
-                        <Text class={`text-[11px] font-semibold tracking-wider ${SIP_ACCENT.text}`}>
-                          {t("plugins.spotlightKicker")}
-                        </Text>
-                        <View class="flex-row items-start gap-3.5">
-                          <View
-                            class={`w-11 h-11 rounded-2xl ${featVis().bg} items-center justify-center shrink-0`}
-                            style={{ borderCurve: "continuous" }}
-                          >
-                            <Ico icon={featVis().icon} size={20} class={featVis().fg} />
-                          </View>
-                          <View
-                            class="flex-1 min-w-0 gap-1"
-                            style={{ cursor: "pointer" }}
-                            onPress={() => void handleOpenDetail(feat())}
-                          >
-                            <Text class="text-[17px] font-semibold tracking-tight text-foreground line-clamp-1">
-                              {featInst() ? pluginDisplayName(featInst()!) : feat().name}
-                            </Text>
-                            <Text class="text-[12px] text-muted-foreground">
-                              {feat().author} · {categoryLabel(feat().category)}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text class="text-[13px] leading-[21px] text-muted-foreground line-clamp-2">
-                          {feat().tagline || feat().description}
-                        </Text>
-                      </View>
-                      <View class="flex-row items-center gap-2">
-                        <If
-                          when={Boolean(featInst())}
-                          else={
-                            <SipButton
-                              variant="primary"
-                              size="sm"
-                              disabled={() => pluginSafeMode().safeMode}
-                              loading={() => busyPluginId() === feat().id}
-                              label={() => (busyPluginId() === feat().id ? t("plugins.installing") : t("plugins.install"))}
-                              onPress={() => void handleInstallEntry(feat())}
-                            />
-                          }
-                        >
-                          <If
-                            when={featLaunchable()}
-                            else={
-                              <SipButton
-                                variant="primary"
-                                size="sm"
-                                icon={Settings}
-                                label={t("plugins.configure")}
-                                onPress={() => openPluginSettings(featInst()!)}
-                              />
-                            }
-                          >
-                            <SipButton
-                              variant="primary"
-                              size="sm"
-                              icon={ArrowUpRight}
-                              label={t("plugins.openPluginFull")}
-                              onPress={() => openInstalledPlugin(featInst()!)}
-                            />
-                          </If>
-                          <SipIconButton
-                            icon={Settings}
-                            tooltip={t("plugins.configure")}
-                            onPress={() => openPluginSettings(featInst()!)}
-                          />
-                        </If>
-                      </View>
-                    </View>
-
-                    <View
-                      style={{ flexGrow: 1, flexBasis: 260, borderCurve: "continuous" }}
-                      class="rounded-2xl border border-border/80 bg-muted/45 p-6 justify-between gap-5"
-                    >
-                      <View class="gap-2.5">
-                        <View class="flex-row items-center gap-1.5">
-                          <Ico icon={Feather} size={13} class="text-muted-foreground" />
-                          <Text class="text-[11px] font-semibold tracking-wider text-muted-foreground">
-                            {t("plugins.aiStudioKicker")}
-                          </Text>
-                        </View>
-                        <Text class="text-[16px] font-semibold leading-[23px] text-foreground">
-                          {t("plugins.aiStudioTitle")}
-                        </Text>
-                        <Text class="text-[12.5px] leading-[19px] text-muted-foreground">
-                          {t("plugins.aiStudioDesc")}
-                        </Text>
-                      </View>
-                      <View class="flex-row items-center">
-                        <SipButton
-                          variant="secondary"
-                          size="sm"
-                          icon={ChevronDown}
-                          label={t("plugins.aiStudioCta")}
-                          onPress={() => marketplaceTab.set("build")}
-                        />
-                      </View>
-                    </View>
-                  </View>
-                );
-              })()}
-            </If>
-
-            {/* Gallery Cards Grid */}
-            <If when={!pluginsLoading() && visibleEntries().length === 0}>
-              <View class="py-16 items-center">
-                <Text class="text-[13.5px] text-muted-foreground">{t("plugins.emptyBrowse")}</Text>
-              </View>
-            </If>
-
-            <View class="flex-row flex-wrap gap-4">
-              <Each of={visibleEntries()}>
-                {(entry) => {
-                  const e = () => entry();
-                  const vis = () => categoryVisual(e().category);
-                  const inst = () => installedById()[e().id];
-                  const busy = () => busyPluginId() === e().id;
-                  const launchable = () => Boolean(inst() && canLaunchPluginDirectly(inst()!));
-                  const canImportNow = () =>
-                    Boolean(
-                      inst() &&
-                        inst()!.enabled &&
-                        !pluginSafeMode().safeMode &&
-                        inst()!.manifest.capabilities.includes("importer"),
-                    );
-                  const metaFooter = () => {
-                    const base =
-                      e().installs > 0
-                        ? t("plugins.installsCount", { count: formatMetricCount(e().installs) })
-                        : `v${e().version}`;
-                    return e().mobileCompatible ? `${base} · ${t("plugins.syncableShort")}` : base;
-                  };
-                  return (
-                    <View
-                      testID={`plugin-card-${e().id}`}
-                      class="rounded-2xl border border-border/85 bg-card p-5 justify-between gap-4 hover:border-foreground/20"
-                      style={{
-                        flexGrow: 1,
-                        flexBasis: 296,
-                        maxWidth: 344,
-                        borderCurve: "continuous",
-                        ...sipButtonTransition(),
-                      }}
-                    >
-                      <View class="gap-3.5">
-                        {/* Header: Semantic Squircle + Title/Author + Quiet Status Indicator */}
-                        <View class="flex-row items-start justify-between gap-2.5">
-                          <View class="flex-1 min-w-0 flex-row items-start gap-3">
-                            <View
-                              class={`w-10 h-10 rounded-xl ${vis().bg} items-center justify-center shrink-0`}
-                              style={{ cursor: "pointer", borderCurve: "continuous" }}
-                              onPress={() => void handleOpenDetail(e())}
-                            >
-                              <Ico icon={vis().icon} size={18} class={vis().fg} />
-                            </View>
-                            <View class="flex-1 min-w-0 pt-0.5">
-                              <View style={{ cursor: "pointer" }} onPress={() => void handleOpenDetail(e())}>
-                                <Text class="text-[14.5px] font-semibold text-foreground line-clamp-1">
-                                  {inst() ? pluginDisplayName(inst()!) : e().name}
-                                </Text>
-                              </View>
-                              <View class="flex-row items-center gap-1 mt-0.5 min-w-0">
-                                <View
-                                  role="button"
-                                  testID={`plugin-author-filter-${e().id}`}
-                                  onPress={() => marketplaceAuthorFilter.set(e().author)}
-                                  style={{ cursor: "pointer" }}
-                                  class="rounded px-1 -ml-1 hover:bg-accent active:opacity-75"
-                                >
-                                  <Text class="text-[12px] text-muted-foreground hover:text-foreground line-clamp-1">
-                                    {e().author}
-                                  </Text>
-                                </View>
-                                <Text class="text-[11.5px] text-muted-foreground/70 shrink-0">
-                                  · {categoryLabel(e().category)}
-                                </Text>
-                              </View>
-                            </View>
-                          </View>
-
-                          <If when={Boolean(inst())}>
-                            <View class="flex-row items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 shrink-0 mt-0.5">
-                              <View class="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              <Text class="text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300">
-                                {t("plugins.installedBadge")}
-                              </Text>
-                            </View>
-                          </If>
-                          <If when={!inst() && e().officialStarter}>
-                            <Text class="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0 mt-0.5">
-                              {t("plugins.officialBadge")}
-                            </Text>
-                          </If>
-                        </View>
-
-                        {/* Crisp 2-line Description */}
-                        <View
-                          style={{ cursor: "pointer", minHeight: 40 }}
-                          onPress={() => void handleOpenDetail(e())}
-                        >
-                          <Text class="text-[13px] text-muted-foreground leading-[20px] line-clamp-2">
-                            {e().tagline || e().description}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Calm Equal-Height Footer */}
-                      <View class="flex-row items-center justify-between gap-2 pt-3 border-t border-border/50">
-                        <Text class="text-[11.5px] text-muted-foreground/85 tabular-nums line-clamp-1 flex-1">
-                          {metaFooter()}
-                        </Text>
-
-                        <If when={Boolean(inst())}>
-                          <View class="flex-row items-center gap-1 shrink-0">
-                            <If when={launchable()}>
-                              <SipButton
-                                testID={`plugin-open-${e().id}`}
-                                variant="secondary"
-                                size="sm"
-                                icon={ArrowUpRight}
-                                label={t("plugins.openPlugin")}
-                                onPress={() => openInstalledPlugin(inst()!)}
-                              />
-                              <SipIconButton
-                                testID={`plugin-config-${e().id}`}
-                                icon={Settings}
-                                tooltip={t("plugins.configure")}
-                                onPress={() => openPluginSettings(inst()!)}
-                              />
-                            </If>
-                            <If when={!launchable() && canImportNow()}>
-                              <SipButton
-                                testID={`plugin-import-run-${e().id}`}
-                                variant="secondary"
-                                size="sm"
-                                icon={Download}
-                                loading={() => importingPluginId() === e().id}
-                                label={t("plugins.runImportShort")}
-                                onPress={() => void handleRunImport(inst()!)}
-                              />
-                              <SipIconButton
-                                testID={`plugin-config-${e().id}`}
-                                icon={Settings}
-                                tooltip={t("plugins.configure")}
-                                onPress={() => openPluginSettings(inst()!)}
-                              />
-                            </If>
-                            <If when={!launchable() && !canImportNow()}>
-                              <SipButton
-                                testID={`plugin-config-${e().id}`}
-                                variant="secondary"
-                                size="sm"
-                                icon={Settings}
-                                label={t("plugins.configure")}
-                                onPress={() => openPluginSettings(inst()!)}
-                              />
-                            </If>
-                          </View>
-                        </If>
-                        <If when={!inst()}>
-                          <View
-                            class="shrink-0"
-                            tooltip={
-                              pluginSafeMode().safeMode ? (
-                                <SipTooltip label={t("plugins.safeMode.turnOffFirst")} />
-                              ) : undefined
-                            }
-                          >
-                            <SipButton
-                              testID={`plugin-install-${e().id}`}
-                              variant="secondary"
-                              size="sm"
-                              loading={() => busy()}
-                              disabled={() => pluginSafeMode().safeMode}
-                              label={() => (busy() ? t("plugins.installing") : t("plugins.install"))}
-                              onPress={() => void handleInstallEntry(e())}
-                            />
-                          </View>
-                        </If>
-                      </View>
-                    </View>
-                  );
-                }}
-              </Each>
-            </View>
+            <PluginGallery installed={installedById} busy={busyPluginId} importing={importingPluginId}
+              open={openInstalledPlugin} details={handleOpenDetail} install={handleInstallEntry} runImport={handleRunImport} />
           </If>
 
           {/* ── TAB 2: INSTALLED ── */}
@@ -1201,7 +711,7 @@ export function PluginMarketplaceView() {
               <Each of={installedPlugins()}>
                 {(plugin) => {
                   const p = () => plugin();
-                  const vis = () => categoryVisual(p().manifest.category);
+
                   const summary = () => pluginConfiguredSummary(p());
                   const canSync = () => canBatchSyncHighlights(p()) && p().enabled && !pluginSafeMode().safeMode;
                   return (
@@ -1211,12 +721,7 @@ export function PluginMarketplaceView() {
                       style={{ borderCurve: "continuous" }}
                     >
                       <View class="flex-1 min-w-[240px] flex-row items-start gap-3">
-                        <View
-                          class={`w-10 h-10 rounded-xl ${vis().bg} items-center justify-center shrink-0 mt-0.5`}
-                          style={{ borderCurve: "continuous" }}
-                        >
-                          <Ico icon={vis().icon} size={18} class={vis().fg} />
-                        </View>
+                        <PluginPortrait id={p().manifest.id} category={p().manifest.category} icon={pluginIcon(p())} />
                         <View class="flex-1 min-w-0 gap-1">
                           <View class="flex-row flex-wrap items-center gap-2">
                             <Text class="text-[14.5px] font-semibold text-foreground">
@@ -1231,7 +736,7 @@ export function PluginMarketplaceView() {
                             <Text
                               class={`text-[11px] px-2 py-0.5 rounded-full ${
                                 p().enabled
-                                  ? "bg-emerald-500/10 text-emerald-700"
+                                  ? "bg-blue-500/10 text-blue-700 dark:text-blue-300"
                                   : "bg-muted text-muted-foreground"
                               }`}
                             >
@@ -1395,7 +900,7 @@ export function PluginMarketplaceView() {
                     <View
                       testID={`agent-scenario-${sc.id}`}
                       role="button"
-                      onPress={() => agentScenario.set(sc.id)}
+                      onPress={() => { agentScenario.set(sc.id); copiedPrompt.set(false); }}
                       style={{ cursor: "pointer" }}
                       class={`px-3 py-1.5 rounded-full ${active() ? "bg-accent" : "bg-muted/70 hover:bg-muted"}`}
                     >
@@ -1407,21 +912,18 @@ export function PluginMarketplaceView() {
                 })}
               </View>
 
+              <PluginIconPicker value={agentIcon} change={(v) => { agentIcon.set(v); copiedPrompt.set(false); }} />
               <Input
                 testID="agent-idea-input"
                 value={agentIdea()}
-                onChange={(e) => agentIdea.set(e.value)}
+                onChange={(e) => { agentIdea.set(e.value); copiedPrompt.set(false); }}
                 placeholder={t("plugins.build.ideaPlaceholder")}
                 class="px-3.5 py-2.5 rounded-xl border border-border bg-background text-[13px] text-foreground"
               />
 
-              <View class="rounded-xl bg-muted/50 border border-border p-4">
-                <Text class="text-[12px] text-foreground leading-relaxed">{agentPromptText()}</Text>
-              </View>
-
               <View class="flex-row flex-wrap items-center gap-2.5">
                 <SipButton
-                  testID="agent-copy-prompt-btn"
+                  testID="agent-copy-prompt-btn" disabled={() => !agentPromptText()}
                   variant="primary"
                   icon={copiedPrompt() ? Check : Copy}
                   label={copiedPrompt() ? t("plugins.build.copiedPrompt") : t("plugins.build.copyPrompt")}
@@ -1439,6 +941,10 @@ export function PluginMarketplaceView() {
                   label={() => (copiedPublishPrompt() ? "已复制上架指令" : "复制给 Agent 一键上架")}
                   onPress={() => void copyPublishPrompt()}
                 />
+              </View>
+
+              <View class="rounded-xl bg-muted/50 border border-border p-4">
+                <Text testID="agent-instructions" class="text-[12px] text-foreground leading-relaxed">{agentPromptText()}</Text>
               </View>
             </View>
 
@@ -1458,7 +964,7 @@ export function PluginMarketplaceView() {
               <If when={localReport() !== null}>
                 <View
                   class={`rounded-xl p-4 gap-2 ${
-                    localReport()!.report.valid ? "bg-emerald-500/10" : "bg-destructive/10"
+                    localReport()!.report.valid ? "bg-blue-500/10" : "bg-destructive/10"
                   }`}
                 >
                   <View class="flex-row items-center justify-between gap-2">
@@ -1466,9 +972,9 @@ export function PluginMarketplaceView() {
                       <Ico
                         icon={localReport()!.report.valid ? CheckCircle2 : AlertCircle}
                         size={15}
-                        class={localReport()!.report.valid ? "text-emerald-600" : "text-destructive"}
+                        class={localReport()!.report.valid ? "text-blue-600" : "text-destructive"}
                       />
-                      <Text class={`text-[13px] font-medium ${localReport()!.report.valid ? "text-emerald-700" : "text-destructive"}`}>
+                      <Text class={`text-[13px] font-medium ${localReport()!.report.valid ? "text-blue-700 dark:text-blue-300" : "text-destructive"}`}>
                         {localReport()!.report.valid ? t("plugins.build.validOk") : t("plugins.build.validFail")}
                       </Text>
                     </View>
@@ -1596,7 +1102,7 @@ export function PluginMarketplaceView() {
       <If when={pluginDetailTarget() !== null}>
         {(() => {
           const entry = pluginDetailTarget()!;
-          const vis = categoryVisual(entry.category);
+
           const inst = () => installedById()[entry.id];
           const launchable = () => Boolean(inst() && canLaunchPluginDirectly(inst()!));
           return (
@@ -1610,12 +1116,7 @@ export function PluginMarketplaceView() {
             >
               <View class="gap-4">
                 <View class="flex-row flex-wrap items-center gap-2">
-                  <View
-                    class={`w-9 h-9 rounded-xl ${vis.bg} items-center justify-center shrink-0`}
-                    style={{ borderCurve: "continuous" }}
-                  >
-                    <Ico icon={vis.icon} size={17} class={vis.fg} />
-                  </View>
+                  <PluginPortrait id={entry.id} icon={inst() ? pluginIcon(inst()!) : entry.icon} category={entry.category} size={40} />
                   <If when={Boolean(entry.protocolVersion)}>
                     <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground/80">
                       {entry.protocolVersion}

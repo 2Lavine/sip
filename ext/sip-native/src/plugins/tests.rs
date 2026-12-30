@@ -1,6 +1,6 @@
 /**
  * [INPUT]: plugins::{schema, security, sandbox, storage, registry, exec}, tempfile
- * [OUTPUT]: offline unit & integration tests verifying validation, static scan, path-jail symlink/traversal protection, Boa sandbox execution of all 3 official plugins, secret scrubbing, Safe Mode gate, SHA-256 integrity, and mobile snapshot export
+ * [OUTPUT]: 核对内置图标名和清单往返。offline unit & integration tests verifying validation, static scan, path-jail symlink/traversal protection, Boa sandbox execution of all 3 official plugins, secret scrubbing, Safe Mode gate, SHA-256 integrity, and mobile snapshot export
  * [POS]: Regression suite for ext/sip-native/src/plugins
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -750,4 +750,26 @@ fn v22_run_log_ring_buffer_scrubs_secrets_and_parses_error_codes() {
     let msg = err_entry.error_message.as_deref().unwrap();
     assert!(!msg.contains("secret_xyz_9999"));
     assert!(msg.contains("***"));
+}
+
+#[test]
+fn plugin_icons_roundtrip_and_reject_unknown_sources() {
+    let (raw, script, _) = bundled_starter_bundle("notion-exporter").unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(raw).unwrap();
+    for (name, valid) in [
+        ("sip:observatory", true), ("lucide:book-open", true),
+        ("lucide:book-open@ink", true), ("lucide:book-open@unknown", false),
+        ("sip:book@ink", false), ("lucide:book-open@ink@ember", false),
+        ("sip:missing", false), ("https://example.org/icon.png", false), ("../local.svg", false),
+    ] {
+        value["icon"] = json!(name);
+        let manifest: PluginManifestV2 = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&manifest).unwrap()["icon"], name);
+        let report = validate_manifest(&manifest, &value.to_string(), Some(script));
+        assert_eq!(report.valid, valid, "{name}: {:?}", report.errors);
+        let mut entry = serde_json::to_value(&bundled_registry_entries()[0]).unwrap();
+        entry["icon"] = json!(name);
+        let parsed: super::schema::RegistryEntry = serde_json::from_value(entry).unwrap();
+        assert_eq!(parsed.icon.as_deref(), Some(name));
+    }
 }

@@ -1,5 +1,5 @@
 /**
- * [INPUT]: NavAccent 只在新选中栏目时滑入底色。updaterPhase 切换更新操作，进度条独立刷新。书架拖入与主面板共用入库逻辑。savedTotal 汇总本地收藏数。SidebarHeader 与 XiaowaiLogo 承载顶部小歪主助理入口、字标、搜索与栏目历史。appStore 提供栏目开关与明暗/主题切换函数。SidebarSubscriptions 承担「订阅」区（跨模态分组、四维排序、拖拽重排、来源分支与多本地 Obsidian 文件夹）。SIP_THEMES 提供四套主题快捷菜单。SipTooltip 提供折叠导航栏与顶部/底部图标的自定义提示。
+ * [INPUT]: PluginArtwork 绘制用户所选插件图标。NavAccent 只在新选中栏目时滑入底色。updaterPhase 切换更新操作，进度条独立刷新。书架拖入与主面板共用入库逻辑。savedTotal 汇总本地收藏数。SidebarHeader 与 XiaowaiLogo 承载顶部小歪主助理入口、字标、搜索与栏目历史。appStore 提供栏目开关与明暗/主题切换函数。SidebarSubscriptions 承担「订阅」区（跨模态分组、四维排序、拖拽重排、来源分支与多本地 Obsidian 文件夹）。SIP_THEMES 提供四套主题快捷菜单。SipTooltip 提供折叠导航栏与顶部/底部图标的自定义提示。
  * [OUTPUT]: 抽屉编辑完成后返回原面板。折叠栏顶部 24pt 标志与展开栏顶部 22pt 标志均作为小歪主助理入口（sidebar-xiaowai-rail / sidebar-xiaowai），既有当前助理头像与点击行为保持不变。导航行公开选中状态与名称。覆盖列表时只关闭侧栏，不改变常规折叠偏好。提供订阅列表共用的滚动视口。探索发现和电子书架分列两组。电子书架隐藏角标。剪藏与导入通过 `isClipsHubChannel` 高亮并右键直达全部/文章/音视频。Sidebar 提供每日阅读、3 项聚合书房（电子书架/收藏/知识本）、订阅区委托及左下角设置/明暗切换。语言决定字标。
  * [POS]: SipShell 左栏。书架接收文件拖入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -81,11 +81,13 @@ import {
   runningActivityCount,
 } from "../store/activity";
 import { SipSpinner } from "./SipArt";
-import { BookOpen, History, Ico, Layers, Rss } from "./Icons";
+import { PluginPortrait } from "./PluginArtwork";
+import { History, Ico, Layers } from "./Icons";
 import {
   openPluginCatalog,
   openPluginSettings,
   pluginDisplayName,
+  pluginIcon,
   sidebarCatalogPlugins,
   sidebarComicPlugins,
   sidebarFeedPlugins,
@@ -155,6 +157,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
   function NavRow(props: {
     testID?: string;
     label: string | (() => string);
+    plugin?: () => import("../types").InstalledPluginV2;
     icon?: string;
     kubai?: KubaiIconName | (() => KubaiIconName);
     active: () => boolean;
@@ -192,14 +195,19 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
             <If
               when={Boolean(props.kubai)}
               else={
-                <If when={props.icon}>
-                  {(ic) => (
-                    <Ico
-                      icon={ic()}
-                      size={14}
-                      class={props.active() ? SIP_ACCENT.text : "text-muted-foreground"}
-                    />
-                  )}
+                <If when={props.plugin !== undefined} else={
+                  <If when={props.icon}>
+                    {(ic) => (
+                      <Ico
+                        icon={ic()}
+                        size={14}
+                        class={props.active() ? SIP_ACCENT.text : "text-muted-foreground"}
+                      />
+                    )}
+                  </If>
+                }>
+                  <PluginPortrait id={props.plugin!().manifest.id} category={props.plugin!().manifest.category}
+                    icon={pluginIcon(props.plugin!())} size={17} />
                 </If>
               }
             >
@@ -247,6 +255,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
   }
 
   function RailIconBtn(props: {
+    plugin?: () => import("../types").InstalledPluginV2;
     icon?: string;
     kubai?: KubaiIconName | (() => KubaiIconName);
     label: string;
@@ -279,14 +288,19 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
         <If
           when={Boolean(props.kubai)}
           else={
-            <If when={props.icon}>
-              {(ic) => (
-                <Ico
-                  icon={ic()}
-                  size={16}
-                  class={props.active() ? SIP_ACCENT.text : "text-muted-foreground"}
-                />
-              )}
+            <If when={props.plugin !== undefined} else={
+              <If when={props.icon}>
+                {(ic) => (
+                  <Ico
+                    icon={ic()}
+                    size={16}
+                    class={props.active() ? SIP_ACCENT.text : "text-muted-foreground"}
+                  />
+                )}
+              </If>
+            }>
+              <PluginPortrait id={props.plugin!().manifest.id} category={props.plugin!().manifest.category}
+                icon={pluginIcon(props.plugin!())} size={19} />
             </If>
           }
         >
@@ -416,7 +430,8 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
             </If>
             <If when={sidebarComicPlugins().length > 0}>
               <RailIconBtn
-                kubai="book"
+                kubai={sidebarComicPlugins().length === 1 ? undefined : "book"}
+                plugin={() => sidebarComicPlugins()[0]}
                 label={
                   sidebarComicPlugins().length === 1
                     ? pluginDisplayName(sidebarComicPlugins()[0])
@@ -431,7 +446,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
             <Each of={sidebarCatalogPlugins()}>
               {(plugin) => (
                 <RailIconBtn
-                  icon={BookOpen}
+                  plugin={plugin}
                   label={pluginDisplayName(plugin())}
                   active={() => {
                     const ch = activeChannel();
@@ -992,7 +1007,8 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                         ? pluginDisplayName(sidebarComicPlugins()[0])
                         : t("plugins.comicsNav")
                     }
-                    kubai="book"
+                    kubai={sidebarComicPlugins().length === 1 ? undefined : "book"}
+                    plugin={() => sidebarComicPlugins()[0]}
                     active={() => {
                       const ch = activeChannel();
                       return ch.mode === "comics" || ch.mode === "comic-reader";
@@ -1182,7 +1198,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                       <NavRow
                         testID={`sidebar-plugin-catalog-${plugin().manifest.id}`}
                         label={() => pluginDisplayName(plugin())}
-                        icon={BookOpen}
+                        plugin={plugin}
                         active={() => {
                           const ch = activeChannel();
                           return ch.mode === "plugin-catalog" && ch.pluginId === plugin().manifest.id;
@@ -1230,7 +1246,7 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                       <NavRow
                         testID={`sidebar-plugin-feed-${plugin().manifest.id}`}
                         label={() => pluginDisplayName(plugin())}
-                        icon={Rss}
+                        plugin={plugin}
                         active={() => {
                           const ch = activeChannel();
                           return (

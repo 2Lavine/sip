@@ -1,9 +1,10 @@
 /**
- * [INPUT]: pluginStore (installedPlugins, pluginSafeMode, pluginRegistries, enableCommunityPlugins, disableCommunityPlugins, loadPluginMarketplace, refreshInstalledPluginsQuietly, openPluginCatalog, openPluginSettings, upsertInstalledLocal, canBatchSyncHighlights, pluginConfiguredSummary, pluginUsageHint), comicStore (openComicBrowser), sipApi, appStore (selectChannel, notify), SipDialog, SipButton, Icons, settingAnchor
+ * [INPUT]: PluginArtwork 绘制用户所选插件图标。pluginStore (installedPlugins, pluginSafeMode, pluginRegistries, enableCommunityPlugins, disableCommunityPlugins, loadPluginMarketplace, refreshInstalledPluginsQuietly, openPluginCatalog, openPluginSettings, upsertInstalledLocal, canBatchSyncHighlights, pluginConfiguredSummary, pluginUsageHint), comicStore (openComicBrowser), sipApi, appStore (selectChannel, notify), SipDialog, SipButton, Icons, settingAnchor
  * [OUTPUT]: exports SettingsPluginsPanel — dedicated Settings › 插件 management panel with Safe Mode gate, quick actions (Marketplace, AI Studio, Install local folder, Install from URL), installed plugin management (Comic browser, Sync highlights, Browse catalog, Settings, Enable/Disable, Uninstall), decentralized Registry management, and collapsible runtime diagnostics logs
  * [POS]: Mounted as Settings › 插件 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { PluginPortrait } from "./PluginArtwork";
 import { Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
@@ -20,6 +21,7 @@ import {
   openPluginSettings,
   pluginConfiguredSummary,
   pluginDisplayName,
+  pluginIcon,
   pluginRegistries,
   pluginSafeMode,
   pluginUsageHint,
@@ -449,6 +451,7 @@ export function SettingsPluginsPanel() {
                   <View class="flex-row flex-wrap items-start justify-between gap-3">
                     <View class="flex-1 min-w-[200px] gap-1">
                       <View class="flex-row flex-wrap items-center gap-2">
+                        <PluginPortrait id={p().manifest.id} icon={pluginIcon(p())} category={p().manifest.category} size={25} />
                         <Text class="text-[14px] font-semibold text-foreground">{pluginDisplayName(p())}</Text>
                         <If when={pluginDisplayName(p()) !== p().manifest.name}>
                           <Text class="text-[11px] text-muted-foreground">

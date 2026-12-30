@@ -17,6 +17,7 @@ src/rearview.rs: 封闭词表、分钟级 UTC、单调降级回执（`✓`/`!`/`
 src/perf_baseline.rs: 仅测试构建加载的 SQLite `EXPLAIN QUERY PLAN` 索引护栏与 p50/p95 合成延迟基线。
 src/book_kindle_smtp.rs: 原生 TLS/STARTTLS Kindle 邮箱推送与 EPUB 章节/UTF-8 发前体检（防 Amazon E999 退信）。
 src/weread_upload.rs: 缓存未命中时先解锁再读取凭据。原生微信读书网页扫码登录（支持 OTP）与腾讯云 COS 直传个人电子书（与官方划线同步解耦）。
+src/plugins/: 依照市场图标名与风格表校验清单。目录和安装记录传递 icon。
 src/public_opds.rs: 为 book_plugins 提供默认目录、同源凭据、文件筛选与本机映射。仅为 Unglue.it 的 EPUB 目录延长读取时限。为 CLI 与 MCP 汇总公共版本。
 src/book_plugins.rs: 保留停用和删除。下载后记录本机书号。OPDS 请求携带版本与联系地址。中立通用 OPDS 1.2 目录客户端与 sip-book-plugin/v1 外部命令行书库插件框架（SHA-256 校验、零 shell 拼接、隔离下载目录）。
 src/book_ocr.rs: 按书籍编号读取 PDF。macOS 识别指定页并预取下一页。

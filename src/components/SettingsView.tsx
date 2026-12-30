@@ -1,9 +1,11 @@
 /**
- * [INPUT]: SettingsReadingPanel 注册文章侧栏和音视频伴读标签。 SettingsJump 定位卡片。SipShell 分派快捷键并展开侧栏。appStore 保存返回目标。
+ * [INPUT]: PluginArtwork 绘制用户所选插件图标。SettingsReadingPanel 注册文章侧栏和音视频伴读标签。 SettingsJump 定位卡片。SipShell 分派快捷键并展开侧栏。appStore 保存返回目标。
  * [OUTPUT]: Mac 与 Windows 可搜索文章滚轮设置。可按协议搜索模型，按 DeepSeek 和音色名搜索朗读。Mac 可直达内置 Safari 扩展。支持搜索定位图标图鉴。搜索双击查词直达电子书偏好。Chrome 搜索首推 Sip。点乔木剪藏结果时展开。按内容类型直达对应的标签设置。 SettingsView 提供四组设置与原位编辑。方向键选择搜索结果。回车直达卡片。
  * [POS]: 设置占据主内容区。搜索阅读进度直达排版下的试读区。Esc 先清空搜索。离开后恢复原浏览位置。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { PluginPortrait } from "./PluginArtwork";
+import { pluginIcon } from "../store/pluginStore";
 import { cleanup, computed, effect, keymap, platform, Scroll, signal, Text, View, type InputRef, type ViewRef } from "nsh";
 import { settingsScroller, type SettingAnchor, type SettingsFinder } from "./SettingsJump";
 import { Input } from "nsh/base";
@@ -50,7 +52,7 @@ import { SettingsFeedsSection } from "./SettingsFeedsPanel";
 import { SettingsIntegrationsPanel } from "./SettingsIntegrationsPanel";
 import { SettingsObsidianSection } from "./SettingsObsidianPanel";
 import { SettingsPluginsPanel } from "./SettingsPluginsPanel";
-import { pluginCategoryVisual, PluginSettingsForm } from "./PluginSettingsForm";
+import { PluginSettingsForm } from "./PluginSettingsForm";
 import { SettingsReadingSection } from "./SettingsReadingPanel";
 import { SettingsShortcutsPanel } from "./SettingsShortcutsPanel";
 import { SettingsSocialPanel } from "./SettingsSocialPanel";
@@ -776,7 +778,7 @@ export function SettingsView(props: {
                   <Each of={installedPlugins()}>
                     {(plugin) => {
                       const active = () => activePluginSettingId() === plugin().manifest.id;
-                      const vis = () => pluginCategoryVisual(plugin().manifest.category);
+
                       return (
                         <View
                           testID={`settings-nav-plugin-${plugin().manifest.id}`}
@@ -794,11 +796,7 @@ export function SettingsView(props: {
                               : "flex-row items-center gap-2.5 rounded-lg border border-transparent px-3 hover:bg-accent active:opacity-80"
                           }
                         >
-                          <Ico
-                            icon={vis().icon}
-                            size={13.5}
-                            class={active() ? SIP_ACCENT.text : "text-muted-foreground"}
-                          />
+                          <PluginPortrait id={plugin().manifest.id} icon={pluginIcon(plugin())} category={plugin().manifest.category} size={18} />
                           <Text
                             class={
                               active()

@@ -451,3 +451,9 @@ sip plugin publish ./my-plugin --repo <owner>/<repo> --tag v1.0.0 --dry-run
 - **增量演进原则**：v2.2 不重命名、不移除任何 v2 既有字段、钩子或 SDK 方法；未声明新字段的 v2 插件默认保持原有行为。
 - **社区索引条目（`registryEntry`）**：`sip plugin pack` 会将 `protocolVersion`、`minSipVersion`、`fundingUrl`、`hookEvents`（若存在）透传至索引条目，供市场与客户端安装前展示。
 - **移动端预留**：声明 `mobileCompatible: true` 的纯网络插件可被导出至跨端同步快照（仅含元数据、固定链接、`sha256` 与非敏感设置项），不包含本地路径与明文密钥。
+
+## 插件图标
+
+在 manifest.json 顶层声明可选字符串 `icon`。例如 `"icon": "sip:observatory"` 或 `"icon": "lucide:headphones@denim"`。从 [图标目录](../plugins-marketplace/icons.json) 选择。仅 Lucide 可接一个 `@` 和 [背景名](../plugins-marketplace/icon-styles.json)，省略背景时用 cobalt。禁止外链、路径和自定义 SVG。
+
+执行 `sip plugin skill` 获取本版名单。确认图形与用途匹配后，在明暗背景检查小尺寸。用 `sip plugin validate` 校验清单，核对 `sip plugin pack` 输出的 `registryEntry.icon`。用户可在插件设置保存个人图标。设置键 `_sipIcon` 只影响自己的展示，清空即恢复清单选择。不要在 settingsSchema 占用该键。
