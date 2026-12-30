@@ -59,6 +59,26 @@ export function SettingsAiPanel() {
   const cloudTestResult = signal<{ ok: boolean; text: string } | null>(null);
   const oauthBusyProvider = signal<string | null>(null);
   const oauthResult = signal<{ ok: boolean; text: string } | null>(null);
+  const togglingShare = signal(false);
+
+  async function toggleCommunityShare() {
+    if (togglingShare()) return;
+    const u = unifiedSettings();
+    if (!u) return;
+    const next = !(sub().shareTranscripts !== false);
+    togglingShare.set(true);
+    try {
+      const saved = await sipApi.saveSettings({
+        subcast: { ...u.subcast, shareTranscripts: next },
+      });
+      unifiedSettings.set(saved);
+      notify(next ? "已开启共享字幕与精读" : "已关闭共享，后续仅留本机");
+    } catch (e) {
+      notify(`保存失败：${String(e)}`, "error");
+    } finally {
+      togglingShare.set(false);
+    }
+  }
 
   async function handleOAuthLogin(pid: string, pname: string) {
     if (oauthBusyProvider()) return;
@@ -899,13 +919,20 @@ export function SettingsAiPanel() {
               <SettingsSwitchRow
                 borderedTop
                 title="打开节目自动获取字幕"
-                desc="查找官方和社区字幕，关闭后可手动获取"
+                desc="查找官方和共享字幕、精读与导读"
                 checked={() => sipSettings().autoFetchSubtitles !== false}
                 onToggle={() =>
                   void updateSipTypography({
                     autoFetchSubtitles: !(sipSettings().autoFetchSubtitles !== false),
                   })
                 }
+              />
+              <SettingsSwitchRow
+                borderedTop
+                title="共享字幕与精读"
+                desc="识别、翻译、精读和卡片自动匿名共享，关闭后仅留本机"
+                checked={() => sub().shareTranscripts !== false}
+                onToggle={() => void toggleCommunityShare()}
               />
             </View>
           </View>
