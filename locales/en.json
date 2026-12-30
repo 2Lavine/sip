@@ -167,6 +167,12 @@
     "detail": "Checks at startup and every 6 hours. Downloads a patch when available, or the full app if needed. Keep personal files outside the app folder.",
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
+  "release0513": {
+    "marketplace": "Built-in Agent-first Community Plugin Marketplace with Safe Mode, view/install metrics, one-prompt AI plugin creation, and decentralized registries, bundled with Notion/Obsidian exporters and an OpenList/OPDS catalog browser.",
+    "settings": "Added a dedicated Settings › Plugins panel plus Sidebar, Discover, and Book Plugin modal shortcuts, with sip:// deep-link permission audit and one-click install from sip-plugins.qiaomu.ai.",
+    "obsidian": "Obsidian exporter auto-detects local vaults, supports one-click highlight sync, and closes cleanly on Save with clear export entry hints across Articles, Notebooks, and Books.",
+    "wechat": "Hardened WeChat and BestBlogs RSS fetching with proxy fallback, a 16 MB body limit, and improved metadata parsing."
+  },
   "release0512": {
     "subtitles": "Media subtitles now support zero-touch acoustic auto-alignment across all sources and mid-roll ads, plus an inline tap-to-align bar, AI punctuation & re-sentencing polish, and YouTube rolling cue overlap fixes.",
     "pdf": "Improved large PDF reading smoothness with HiDPI canvas caps and page virtualization, and fixed WebKit PNG fallback and PDF.js 6.x link navigation crashes.",
