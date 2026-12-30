@@ -72,6 +72,7 @@ import { TOP_ANCHOR_PADDING_PX } from "../utils/scrollFollowIntent";
 import {
   AiAnswerSelectionPill,
   AiChatFindBar,
+  AiInterruptedContinueBanner,
   AiScrollToBottomPill,
   AiUnifiedComposer,
   createAiAnswerSelectionState,
@@ -81,7 +82,11 @@ import {
   type AiComposerMode,
   type ChatAutoScrollController,
 } from "./AiChatPrimitives";
-import { formatQuotedFollowUp } from "../utils/chatInteractions";
+import {
+  CONTINUE_GENERATION_PROMPT,
+  formatQuotedFollowUp,
+  isInterruptedReply,
+} from "../utils/chatInteractions";
 import { ImageGenErrorCard, ImageGenProgressBar } from "./AiImageArtifactCard";
 import { ImageGenSetupDialog } from "./ImageGenSetupDialog";
 import { useChatImageGen } from "../utils/useChatImageGen";
@@ -158,6 +163,7 @@ export function LearningAssistantView() {
   const composerMode = signal<AiComposerMode>("ask");
   const assistantAnswerSelection = createAiAnswerSelectionState();
   const assistantAttachedQuote = signal<string | null>(null);
+  const dismissedContinueKey = signal("");
   let composerInputRef: InputRef | null = null;
   const assistantImageGen = useChatImageGen(() => "assistant:" + assistantSessionId());
   const textOnly = signal(false);
@@ -299,6 +305,17 @@ export function LearningAssistantView() {
   });
 
   const needsOnboarding = computed(() => !inXiaowai() && !assistantConfig().onboarded);
+  const interruptedContinueBanner = computed(() => {
+    if (assistantBusy() || switchingSession() || needsOnboarding()) return null;
+    const list = assistantMessages();
+    const last = list.at(-1);
+    if (!last || last.role !== "assistant" || last.interruption || !isInterruptedReply(last.content)) {
+      return null;
+    }
+    const key = `${assistantSessionId()}:${last.id}`;
+    if (dismissedContinueKey() === key) return null;
+    return { key, label: t("assistant.replyStopped") };
+  });
   let studyPanel: ViewRef | null = null;
   let revealStudy = false;
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1184,6 +1201,11 @@ export function LearningAssistantView() {
 
           <AssistantConversation selectSource={selectSession} studyAfter={studyAfter} renderStudy={renderStudy} chatScroll={chatScroll} onLink={handleAssistantLinkPress} relatedSession={relatedSession}
             hasDraft={() => Boolean(draft())} onRecover={recoverReply}
+            onContinue={() => {
+              dismissAssistantPrediction();
+              chatScroll.anchorNewTurn();
+              void askLearningAssistant(CONTINUE_GENERATION_PROMPT);
+            }}
             onReusePrompt={(text) => { dismissAssistantPrediction(); draft.set(text); }}
             onRetryPrompt={(text) => { void submitPrompt(text); }}
             onOpenImageRedraw={(img) => redrawImageTarget.set(img)}
@@ -1321,6 +1343,24 @@ export function LearningAssistantView() {
       {/* Bottom Centered Composer (Reusing AiUnifiedComposer) */}
       <View class={`items-center px-5 pb-4 pt-2 ${surface()}`}>
         <View class="w-full" style={{ maxWidth: maxWidth() }}>
+          <If when={Boolean(interruptedContinueBanner())}>
+            <View class="pb-2">
+              <AiInterruptedContinueBanner
+                message={() => interruptedContinueBanner()?.label ?? t("assistant.replyStopped")}
+                onContinue={() => {
+                  const key = interruptedContinueBanner()?.key;
+                  if (key) dismissedContinueKey.set(key);
+                  dismissAssistantPrediction();
+                  chatScroll.anchorNewTurn();
+                  void askLearningAssistant(CONTINUE_GENERATION_PROMPT);
+                }}
+                onDismiss={() => {
+                  const key = interruptedContinueBanner()?.key;
+                  if (key) dismissedContinueKey.set(key);
+                }}
+              />
+            </View>
+          </If>
           <If when={!needsOnboarding() && composerMode() === "ask"}>
             <AssistantQuickActionsBar
               busy={() => assistantBusy() || switchingSession()}

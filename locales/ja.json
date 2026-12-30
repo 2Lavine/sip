@@ -1888,6 +1888,7 @@
     "replyInterrupted": "回答が途中で止まりました",
     "replyMissing": "回答を受け取れませんでした",
     "retryAnswer": "もう一度試す",
+    "continueAnswer": "続きを生成",
     "editQuestion": "質問を編集",
     "copyQuestion": "質問をコピー",
     "showReason": "詳細",

@@ -1082,15 +1082,28 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
     pendingUserQuestion.set(null);
     streamText.set("");
     liveSources.set([]);
-    void sipApi.cancelAiJob({ requestId: key }).catch(() => {});
+    const cancelPromise = sipApi.cancelAiJob({ requestId: key });
     const savedPartial = buildInterruptedReplyMarkdown(partial);
+    const modelLabel = activeChatModel() || "AI";
     if (savedPartial && bid) {
-      const modelLabel = activeChatModel() || "AI";
       if (pq?.content) {
         appendPersistedBookTurn(bid, { role: "user", content: pq.content }, sid);
       }
       appendPersistedBookTurn(bid, { role: "assistant", content: savedPartial, model: modelLabel }, sid);
     }
+    void cancelPromise
+      .then((res) => {
+        if (savedPartial || !bid || !res?.partialText?.trim()) return;
+        if (!cancelledBookStreamKeys.has(key) || activeBookStreamKey) return;
+        if (props.book().id !== bid || (activeSessionId() || undefined) !== sid) return;
+        const rescued = buildInterruptedReplyMarkdown(res.partialText);
+        if (!rescued) return;
+        if (pq?.content) {
+          appendPersistedBookTurn(bid, { role: "user", content: pq.content }, sid);
+        }
+        appendPersistedBookTurn(bid, { role: "assistant", content: rescued, model: modelLabel }, sid);
+      })
+      .catch(() => {});
     notify(savedPartial ? "已停止生成，保留当前内容" : "已停止生成");
   }
 

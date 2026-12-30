@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on signal and Storage from "nsh" for reactive queue and cross-restart recovery state; pure helpers have zero external dependencies
- * [OUTPUT]: exports QueuedChatPrompt, createChatQueueState, formatQuotedFollowUp, clampQuotePreview, ChatFindMatch, findChatMatches, createChatDraftStore, buildInterruptedReplyMarkdown, CONTINUE_GENERATION_PROMPT, isInterruptedReply, stripHiddenPromptCharacters, formatCleanCopyText, LONG_PASTE_CHAR_THRESHOLD, LONG_PASTE_LINE_THRESHOLD, PastedTextBlock, shouldFoldPastedText, createPastedTextBlock, composeFinalPrompt, ChatContextUsage, estimateTokens, resolveModelContextLimit, estimateChatContextUsage, buildMultiSelectPosterDraft, createPromptHistoryNav, markChatInFlight, clearChatInFlight, getInterruptedRecovery, dismissInterruptedRecovery
+ * [OUTPUT]: exports QueuedChatPrompt, createChatQueueState, formatQuotedFollowUp, clampQuotePreview, ChatFindMatch, findChatMatches, createChatDraftStore, closeUnclosedMarkdownBlocks, buildInterruptedReplyMarkdown, CONTINUE_GENERATION_PROMPT, isInterruptedReply, stripHiddenPromptCharacters, formatCleanCopyText, LONG_PASTE_CHAR_THRESHOLD, LONG_PASTE_LINE_THRESHOLD, PastedTextBlock, shouldFoldPastedText, createPastedTextBlock, composeFinalPrompt, ChatContextUsage, estimateTokens, resolveModelContextLimit, estimateChatContextUsage, buildMultiSelectPosterDraft, createPromptHistoryNav, markChatInFlight, clearChatInFlight, getInterruptedRecovery, dismissInterruptedRecovery
  * [POS]: Shared conversational UX state & pure helpers reused across ArticleReader, MediaCompanionPanel, and BookReaderInspector
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -179,9 +179,33 @@ export const INTERRUPTED_REPLY_SUFFIX = "\n\n---\n*已手动停止生成*";
 export const CONTINUE_GENERATION_PROMPT =
   "请紧接上文未完成的部分继续输出，不要重复已经写出的内容。";
 
+/** Safely closes unclosed `<think>` tags and triple-backtick code fences before rendering a stopped partial reply. */
+export function closeUnclosedMarkdownBlocks(partial: string): string {
+  const clean = partial.trimEnd();
+  if (!clean) return "";
+  let out = clean;
+
+  const thinkOpens = Array.from(out.matchAll(/<think>/gi));
+  if (thinkOpens.length > 0) {
+    const lastOpenIdx = thinkOpens[thinkOpens.length - 1]!.index ?? -1;
+    const afterOpen = out.slice(lastOpenIdx + 7);
+    if (!/<\/think>/i.test(afterOpen)) {
+      out += "\n</think>";
+    }
+  }
+
+  const withoutThink = out.replace(/<think>[\s\S]*?<\/think>/gi, "");
+  const fenceMatches = withoutThink.match(/^[ \t]*```/gm);
+  if (fenceMatches && fenceMatches.length % 2 === 1) {
+    out += "\n```";
+  }
+
+  return out;
+}
+
 /** Appends a calm, non-blockquote italic footer to a manually stopped streaming reply. */
 export function buildInterruptedReplyMarkdown(partial: string): string {
-  const clean = partial.trimEnd();
+  const clean = closeUnclosedMarkdownBlocks(partial);
   if (!clean) return "";
   return `${clean}${INTERRUPTED_REPLY_SUFFIX}`;
 }

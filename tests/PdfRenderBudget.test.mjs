@@ -5,7 +5,10 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DEFAULT_MAX_PDF_CANVAS_DIM,
   DEFAULT_MAX_PDF_CANVAS_PIXELS,
@@ -111,5 +114,32 @@ test("pickNextPdfPageToRender prioritizes visible pages closest to anchorPage", 
   assert.equal(
     pickNextPdfPageToRender(new Set([2, 5, 25, 29]), new Set([10]), 27),
     25
+  );
+});
+
+test("renderPdfLayout paginated branch mounts spread before calling enqueuePdfHydrate", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const src = fs.readFileSync(
+    path.resolve(here, "../book-engine/src/sip-book-engine.js"),
+    "utf8"
+  );
+  const start = src.indexOf("if (!isScroll) {");
+  assert.ok(start > 0, "expected !isScroll branch in renderPdfLayout");
+  const end = src.indexOf("} else {", start);
+  assert.ok(end > start, "expected closing } else { after !isScroll branch");
+  const branch = src.slice(start, end);
+  const appendIdx = branch.indexOf("host.appendChild(spread)");
+  const enqueueIdx = branch.indexOf("this.enqueuePdfHydrate(");
+  const visibleIdx = branch.indexOf("this.pdfVisiblePages.add(");
+  assert.ok(appendIdx > 0, "expected host.appendChild(spread) in paginated branch");
+  assert.ok(enqueueIdx > 0, "expected enqueuePdfHydrate in paginated branch");
+  assert.ok(visibleIdx > 0, "expected pdfVisiblePages.add in paginated branch");
+  assert.ok(
+    appendIdx < enqueueIdx,
+    "host.appendChild(spread) must run before enqueuePdfHydrate so shell.isConnected is true"
+  );
+  assert.ok(
+    appendIdx < visibleIdx,
+    "host.appendChild(spread) must run before recording visible pages"
   );
 });

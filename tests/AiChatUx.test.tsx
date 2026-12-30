@@ -11,6 +11,7 @@ import {
   buildInterruptedReplyMarkdown,
   buildMultiSelectPosterDraft,
   clampQuotePreview,
+  closeUnclosedMarkdownBlocks,
   composeFinalPrompt,
   CONTINUE_GENERATION_PROMPT,
   createChatDraftStore,
@@ -301,6 +302,19 @@ test("Phase 2: 长粘贴折叠、上下文容量环、历史提问回溯、中�
   expect(isInterruptedReply(buildInterruptedReplyMarkdown("部分内容"))).toBe(true);
   expect(isInterruptedReply("正常完成的回答")).toBe(false);
   expect(CONTINUE_GENERATION_PROMPT.length).toBeGreaterThan(5);
+
+  // Unclosed <think> must be closed so splitThinkingAndBody still renders body & stop footer
+  const unclosedThink = buildInterruptedReplyMarkdown("<think>先分析一下问题");
+  expect(unclosedThink).toContain("</think>");
+  expect(unclosedThink).toContain("已手动停止生成");
+  expect(isInterruptedReply(unclosedThink)).toBe(true);
+
+  // Unclosed code fence must be closed so stop footer is not swallowed inside code block
+  const unclosedCode = buildInterruptedReplyMarkdown("示例：\n```ts\nconst a = 1;");
+  expect((unclosedCode.match(/```/g) ?? []).length).toBe(2);
+  expect(unclosedCode.endsWith("*已手动停止生成*")).toBe(true);
+  expect(closeUnclosedMarkdownBlocks("普通文本")).toBe("普通文本");
+  expect(closeUnclosedMarkdownBlocks("   ")).toBe("");
 
   const poster = buildMultiSelectPosterDraft({
     turns: [

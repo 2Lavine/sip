@@ -963,3 +963,53 @@ fn display_question_hides_internal_prompt_in_persisted_user_message() -> Result<
     assert!(!user_msg["content"].as_str().unwrap().contains("600字以内"));
     Ok(())
 }
+
+#[test]
+fn multi_round_tool_call_preserves_prior_stream_text_and_cancel_returns_partial() -> Result<()> {
+    use subcast_core::ctx::ProgressSink;
+    let dir = tempfile::tempdir()?;
+    let state = Arc::new(make_test_state(dir.path()));
+    seed_next_token_show(&state, true)?;
+
+    let key = "preserve-stream-cancel-1";
+    let first = state.stream_sink(Some(key));
+    first.emit(subcast_core::ctx::ProgressEvent::LlmDelta {
+        request_id: "r0".into(),
+        delta: "我先帮你查一下最近一期。".into(),
+    });
+    state
+        .stream_statuses
+        .lock()
+        .insert(key.to_string(), "正在执行工具…".to_string());
+    let second = state.append_stream_sink(Some(key), Some("\n\n"));
+    second.emit(subcast_core::ctx::ProgressEvent::LlmDelta {
+        request_id: "r1".into(),
+        delta: "找到了最新单集。".into(),
+    });
+
+    let cancelled = crate::media::cancel_ai_job(&state, Some(key), None);
+    assert_eq!(cancelled["ok"], true);
+    assert_eq!(
+        cancelled["partialText"],
+        "我先帮你查一下最近一期。\n\n找到了最新单集。"
+    );
+
+    // Also verify run_scripted_chat with prose + [SIP_TOOL] completes cleanly without losing content
+    let payload = json!({
+        "question": "NextToken 最新一期讲了啥",
+        "providerId": "ollama",
+        "streamKey": "preserve-stream-run-1",
+    });
+    let (res, reqs) = run_scripted_chat(
+        &state,
+        &payload,
+        vec![
+            "先帮你查一下。\n[SIP_TOOL] sip_list_episodes {\"show_query\":\"NextToken\",\"limit\":5}",
+            "这期重点讨论了工程边界。",
+        ],
+    );
+    let val = res?;
+    assert_eq!(reqs.len(), 2);
+    assert!(val["answer"].as_str().unwrap_or("").contains("工程边界"));
+    Ok(())
+}

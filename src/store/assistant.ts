@@ -40,6 +40,10 @@ import {
 } from "./appStore";
 import { assistantReplyPreview } from "../utils/assistantNextStep";
 import {
+  buildInterruptedReplyMarkdown,
+  closeUnclosedMarkdownBlocks,
+} from "../utils/chatInteractions";
+import {
   createAssistantHandoverGreeting,
   type AssistantHandoverGreeting,
 } from "../utils/assistantHandover";
@@ -246,6 +250,7 @@ interface AssistantTurn {
   intent?: AssistantIntent;
   language: string;
   previousText?: string;
+  lastVisibleText?: string;
   stopPoll?: () => void;
 }
 
@@ -628,13 +633,24 @@ function studyQuote(quotes?: (string | null | undefined)[]) {
   return present.map((text, index) => String(index + 1) + ". " + text).join("\n");
 }
 
-function keepInterruptedTurn(turn: AssistantTurn, reason: InterruptedTurn["reason"], detail?: string) {
+function keepInterruptedTurn(
+  turn: AssistantTurn,
+  reason: InterruptedTurn["reason"],
+  detail?: string,
+  explicitContent?: string
+): AssistantChatRow | null {
   const persona = activeAssistantPersona();
   const { intent, language, user } = turn;
-  if (!assistantMessages().some(m => m.id === user.id)) return;
+  if (!assistantMessages().some(m => m.id === user.id)) return null;
+  const raw =
+    (explicitContent ?? assistantStreamText()).trim() ||
+    turn.lastVisibleText?.trim() ||
+    turn.previousText ||
+    "";
+  const content = raw ? closeUnclosedMarkdownBlocks(raw) : "";
   const row: AssistantChatRow = {
     id: "a-err-" + turn.key, role: "assistant", createdAt: Date.now(), kind: "chat",
-    content: assistantStreamText().trim() || turn.previousText || "",
+    content,
     personaId: persona.id, personaName: persona.name, personaAvatar: persona.avatar,
     studyTurnId: user.studyTurnId,
     interruption: { userId: user.id, question: user.content, intent, language, reason, detail },
@@ -649,14 +665,78 @@ function keepInterruptedTurn(turn: AssistantTurn, reason: InterruptedTurn["reaso
     }));
   }
   setMessages([...assistantMessages(), row]);
+  return row;
 }
 
 function stopActiveTurn() {
   const turn = activeTurn;
   if (!turn) return;
-  keepInterruptedTurn(turn, "stopped");
+  const sessionId = assistantSessionId();
+  const stoppedRow = keepInterruptedTurn(turn, "stopped");
   clearTurn(turn);
-  void sipApi.cancelAiJob({ requestId: turn.key }).catch(() => {});
+  const modelLabel = resolvedAssistantModel().model || undefined;
+  const cancelPromise = sipApi.cancelAiJob({ requestId: turn.key });
+  void cancelPromise
+    .then((res) => {
+      const serverPreview = res?.partialText ? assistantReplyPreview(res.partialText).trim() : "";
+      const prevContent = stoppedRow?.content ?? "";
+      const bestRaw = serverPreview.length > prevContent.length ? serverPreview : prevContent;
+      const bestContent = bestRaw ? closeUnclosedMarkdownBlocks(bestRaw) : "";
+      if (
+        stoppedRow &&
+        sessionId === assistantSessionId() &&
+        bestContent &&
+        bestContent.length > prevContent.length &&
+        assistantMessages().some((m) => m.id === stoppedRow.id)
+      ) {
+        setMessages(
+          assistantMessages().map((m) =>
+            m.id === stoppedRow.id ? { ...m, content: bestContent } : m
+          )
+        );
+      }
+      if (
+        !turn.intent &&
+        bestContent.trim().length > 0 &&
+        stoppedRow &&
+        sessionId === assistantSessionId() &&
+        assistantMessages().some((m) => m.id === stoppedRow.id) &&
+        !activeTurn &&
+        !historyEdit
+      ) {
+        const persistedContent = buildInterruptedReplyMarkdown(bestContent);
+        if (!persistedContent) return;
+        const requestedAt = Date.now();
+        const write = sipApi
+          .appendAssistantTurn({
+            sessionId,
+            userContent: turn.user.content,
+            assistantContent: persistedContent,
+            model: modelLabel,
+          })
+          .then((saved) => {
+            if (
+              saved?.messages &&
+              sessionId === assistantSessionId() &&
+              !historyEdit &&
+              assistantMessages().some((m) => m.id === stoppedRow.id)
+            ) {
+              const withoutTemp = assistantMessages().filter(
+                (m) => m.id !== turn.user.id && m.id !== stoppedRow.id
+              );
+              setMessages(withoutTemp);
+              mergeMessages(saved.messages, undefined, requestedAt);
+            }
+            return true;
+          })
+          .catch(() => false);
+        pendingAppends.add(write);
+        void write.finally(() => {
+          pendingAppends.delete(write);
+        });
+      }
+    })
+    .catch(() => {});
 }
 
 // 普通问答能执行工具，保留问题供读者重新编辑。学习动作只重发选中的那一轮。
@@ -745,7 +825,14 @@ async function sendAssistantTurn(
     }
     const offline = intent === "five" || intent === "compare";
     if (!offline) turn.stopPoll = startAiStreamPoll(turn.key, (text) => {
-      if (activeTurn === turn) assistantStreamText.set(assistantReplyPreview(text));
+      if (activeTurn !== turn) return;
+      const preview = assistantReplyPreview(text);
+      if (preview.trim()) {
+        turn.lastVisibleText = preview;
+        assistantStreamText.set(preview);
+      } else if (!turn.lastVisibleText) {
+        assistantStreamText.set("");
+      }
     }, (status) => {
       if (activeTurn === turn) assistantStatusText.set(status);
     });

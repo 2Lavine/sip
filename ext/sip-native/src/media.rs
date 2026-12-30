@@ -2402,7 +2402,9 @@ pub async fn reset_agent_pool(state: &SipState, kind_str: Option<&str>) -> Resul
 }
 
 pub fn cancel_ai_job(state: &SipState, request_id: Option<&str>, task_id: Option<&str>) -> Value {
+    let mut partial_text = String::new();
     if let Some(rid) = request_id.map(str::trim).filter(|s| !s.is_empty()) {
+        partial_text = state.read_stream(rid);
         state.subcast.cancel(rid);
         crate::image_gen::cancel_image_job(rid);
         if let Some(rest) = rid.strip_prefix("ep-guide:") {
@@ -2427,7 +2429,7 @@ pub fn cancel_ai_job(state: &SipState, request_id: Option<&str>, task_id: Option
             }
         }
     }
-    json!({ "ok": true })
+    json!({ "ok": true, "partialText": partial_text })
 }
 
 pub async fn test_llm_connection(

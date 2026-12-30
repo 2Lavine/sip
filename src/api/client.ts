@@ -371,7 +371,7 @@ export const sipApi = {
     }>("/ai/stream", offset === undefined ? { key } : { key, offset }),
 
   cancelAiJob: (payload: { requestId?: string; taskId?: string }) =>
-    rpc<{ ok: boolean }>("/ai/cancel", payload),
+    rpc<{ ok: boolean; partialText?: string }>("/ai/cancel", payload),
 
   warmAi: (payload?: { providerId?: string; model?: string }) =>
     rpc<{ ok: boolean; kind?: string; providerId?: string }>("/ai/warm", payload ?? {}),

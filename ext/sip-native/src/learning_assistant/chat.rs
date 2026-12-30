@@ -820,10 +820,16 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         .unwrap_or("assistant");
     let mut seen_tool_calls: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut generated_artifact_blocks: Vec<(String, String)> = Vec::new();
+    let mut streamed_prefix = String::new();
 
     for round in 0..MAX_TOOL_ROUNDS {
         request.require_active()?;
-        let sink = super::soul::ThoughtFilteringSink::new(state.stream_sink(stream_key));
+        let base_sink = if round == 0 {
+            state.stream_sink(stream_key)
+        } else {
+            state.append_stream_sink(stream_key, Some("\n\n"))
+        };
+        let sink = super::soul::ThoughtFilteringSink::new(base_sink);
         if round > 0
             && let Some(k) = stream_key
         {
@@ -836,7 +842,10 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         let max_tokens = if teach_active { 2400 } else { 1800 };
         let tool_outcome = tokio::select! {
             biased;
-            _ = request.cancelled() => Err(anyhow!("这次助理请求已取消")),
+            _ = request.cancelled() => {
+                sink.flush();
+                Err(anyhow!("这次助理请求已取消"))
+            }
             outcome = ops::llm_chat_with_tools(
                 &state.subcast, &req_id, &resolved.provider, &system, &llm_msgs,
                 &active_native_tools, Some(max_tokens), studying.then_some(true), &sink,
@@ -866,7 +875,9 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         };
         if calls.is_empty() {
             if !studying && !executed_tools.is_empty() && strip_tool_lines(&round_text).is_empty() {
-                if let Some(k) = stream_key {
+                if let Some(k) = stream_key
+                    && streamed_prefix.is_empty()
+                {
                     state.streams.lock().remove(k);
                 }
                 break;
@@ -878,9 +889,23 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
             break;
         }
 
+        let visible_round = strip_tool_lines(&round_text);
+        if !visible_round.is_empty() {
+            if !streamed_prefix.is_empty() {
+                streamed_prefix.push_str("\n\n");
+            }
+            streamed_prefix.push_str(&visible_round);
+        }
         if let Some(k) = stream_key {
-            // 清空本轮草稿并切入工具执行状态，避免前端停留在上一轮文本上或闪回。
-            state.streams.lock().remove(k);
+            // 保留已输出的可读正文，仅剥离 [SIP_TOOL] 协议行，再叠加工具执行状态。
+            if !streamed_prefix.is_empty() {
+                state
+                    .streams
+                    .lock()
+                    .insert(k.to_string(), streamed_prefix.clone());
+            } else {
+                state.streams.lock().remove(k);
+            }
             state
                 .stream_statuses
                 .lock()
@@ -1319,7 +1344,9 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
             });
         }
         request.require_active()?;
-        let sink = super::soul::ThoughtFilteringSink::new(state.stream_sink(stream_key));
+        let sink = super::soul::ThoughtFilteringSink::new(
+            state.append_stream_sink(stream_key, Some("\n\n")),
+        );
         if let Some(k) = stream_key {
             state
                 .stream_statuses
@@ -1329,7 +1356,10 @@ pub async fn ask_assistant(state: &Arc<SipState>, payload: &Value) -> Result<Val
         let req_id = format!("{stream_key_label}:final");
         let final_res = tokio::select! {
             biased;
-            _ = request.cancelled() => Err(anyhow!("这次助理请求已取消")),
+            _ = request.cancelled() => {
+                sink.flush();
+                Err(anyhow!("这次助理请求已取消"))
+            }
             outcome = ops::llm_chat(
                 &state.subcast, &req_id, &resolved.provider, &system, &llm_msgs,
                 Some(1800), None, studying.then_some(true), &sink,

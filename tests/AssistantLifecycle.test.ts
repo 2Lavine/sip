@@ -487,3 +487,83 @@ test("回复前已动笔，清空输入框也不再展示迟到的预测", isola
   expect(assistantMessages().at(-1)?.content).toBe("排除共同因素。");
   expect(assistantPrediction()).toBe("");
 }));
+
+test("停止回答保留并持久化已输出内容，多轮工具状态不清空前序文字", isolated(async () => {
+  const inflight = pending<AskReply>();
+  const appended: Parameters<typeof sipApi.appendAssistantTurn>[0][] = [];
+  let streamCall = 0;
+
+  sipApi.askAssistant = () => inflight.done;
+  sipApi.readAiStream = async () => {
+    streamCall++;
+    if (streamCall === 1) {
+      return { delta: "先帮你查一下。", offset: 21, reset: false, status: "" };
+    }
+    return { delta: "", offset: 0, reset: true, status: "正在执行工具…" };
+  };
+  sipApi.cancelAiJob = async () => ({
+    ok: true,
+    partialText: "先帮你查一下。\n\n已经找到两条线索",
+  });
+  sipApi.appendAssistantTurn = async (payload) => {
+    appended.push(payload);
+    const now = Date.now();
+    return {
+      ok: true,
+      messages: [
+        { id: "u-saved-1", role: "user", content: payload.userContent, createdAt: now },
+        { id: "a-saved-1", role: "assistant", content: payload.assistantContent, createdAt: now + 1 },
+      ],
+    };
+  };
+
+  const asking = askLearningAssistant("帮我查一下最近的两条线索");
+  // Wait for stream poll ticks: first emits prose, second emits empty reset + tool status
+  await new Promise((r) => setTimeout(r, 90));
+  expect(assistantStreamText()).toBe("先帮你查一下。");
+
+  stopLearningAssistant();
+  await new Promise((r) => setTimeout(r, 20));
+
+  expect(appended.length).toBe(1);
+  expect(appended[0]?.userContent).toBe("帮我查一下最近的两条线索");
+  expect(appended[0]?.assistantContent).toContain("已经找到两条线索");
+  expect(appended[0]?.assistantContent).toContain("已手动停止生成");
+  expect(assistantMessages().map((m) => m.id)).toEqual(["u-saved-1", "a-saved-1"]);
+
+  // Empty stop must NOT call appendAssistantTurn
+  const inflightEmpty = pending<AskReply>();
+  sipApi.askAssistant = () => inflightEmpty.done;
+  sipApi.readAiStream = async () => ({ delta: "", offset: 0, reset: false, status: "" });
+  sipApi.cancelAiJob = async () => ({ ok: true, partialText: "" });
+  const askingEmpty = askLearningAssistant("空的停止");
+  stopLearningAssistant();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(appended.length).toBe(1);
+
+  inflight.finish(answer("迟到的", "迟到的"));
+  inflightEmpty.finish(answer("迟到的空", "迟到的空"));
+  await Promise.all([asking, askingEmpty]);
+}));
+
+test("学习轮次停止时保持可重试语义，不提前持久化为普通问答", isolated(async () => {
+  const inflight = pending<AskReply>();
+  let appendCalls = 0;
+  sipApi.askAssistant = () => inflight.done;
+  sipApi.cancelAiJob = async () => ({ ok: true, partialText: "已经读到第一段" });
+  sipApi.appendAssistantTurn = async () => {
+    appendCalls++;
+    return { ok: true, messages: [] };
+  };
+
+  const asking = askLearningAssistant("再解释一下", original);
+  stopLearningAssistant();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(appendCalls).toBe(0);
+  const stopped = assistantMessages().at(-1)!;
+  expect(stopped.interruption?.reason).toBe("stopped");
+  expect(stopped.content).toBe("已经读到第一段");
+
+  inflight.finish(answer("迟到", "迟到"));
+  await asking;
+}));

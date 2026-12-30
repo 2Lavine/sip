@@ -1888,6 +1888,7 @@
     "replyInterrupted": "Response interrupted",
     "replyMissing": "No response yet",
     "retryAnswer": "Try again",
+    "continueAnswer": "Continue",
     "editQuestion": "Edit question",
     "copyQuestion": "Copy question",
     "showReason": "Details",

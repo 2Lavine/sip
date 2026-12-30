@@ -26,6 +26,7 @@ import { formatDuration } from "../utils/format";
 import { resolvedUiLocale, t } from "../utils/i18n";
 import { SIP_ACCENT } from "../utils/tokens";
 import { SipButton } from "./SipButton";
+import { SipSpinner } from "./SipArt";
 import { SipTooltip } from "./SipTooltip";
 import { createStudyExcerpt, StudyExcerptToggle } from "./AssistantExcerpt";
 import { AssistantRelatedPassage, type AssistantRelatedPassageSession, createAssistantRelatedPassage } from "./AssistantRelatedPassage";
@@ -119,6 +120,7 @@ export function AssistantConversation(props: {
   onDiscuss: (prompt: string, study?: AssistantStudy) => unknown;
   hasDraft: () => boolean;
   onRecover: (row: AssistantChatRow) => unknown;
+  onContinue?: (row: AssistantChatRow) => unknown;
   onReusePrompt?: (text: string) => void;
   onRetryPrompt?: (text: string) => void;
   onOpenImageRedraw?: (image: AiImageArtifactData) => void;
@@ -406,6 +408,11 @@ export function AssistantConversation(props: {
       <View class="gap-1">
         <View class="flex-row items-center flex-wrap gap-2">
           <Text class="text-[12px] text-muted-foreground">{status()}</Text>
+          <If when={pending.reason === "stopped" && !pending.intent && Boolean(msg.content.trim()) && Boolean(props.onContinue)}>
+            <SipButton testID={"assistant-continue-" + msg.id} size="xs" variant="primary"
+              label={() => t("assistant.continueAnswer")} disabled={assistantBusy}
+              onPress={() => props.onContinue?.(msg)} />
+          </If>
           <SipButton testID={"assistant-recover-" + msg.id} size="xs" variant="secondary"
             label={action} icon={pending.intent ? RotateCcw : undefined} disabled={assistantBusy}
             onPress={() => props.onRecover(msg)} />
@@ -753,6 +760,14 @@ export function AssistantConversation(props: {
                 styles={assistantMarkdownStyles()}
                 class="text-foreground"
               />
+              <If when={Boolean(assistantStatusText().trim())}>
+                <View testID="assistant-stream-status" class="flex-row items-center gap-1.5 pt-2">
+                  <SipSpinner size={12} />
+                  <Text class="text-[12px] text-muted-foreground">
+                    {assistantStatusText().trim()}
+                  </Text>
+                </View>
+              </If>
             </View>
           </View>
         </If>

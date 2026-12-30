@@ -1888,6 +1888,7 @@
     "replyInterrupted": "回答中斷了",
     "replyMissing": "暫時沒收到回答",
     "retryAnswer": "重新回答",
+    "continueAnswer": "繼續生成",
     "editQuestion": "編輯問題",
     "copyQuestion": "複製問題",
     "showReason": "查看原因",

@@ -2699,12 +2699,18 @@ class SipBookController {
       const pages = cols === 2 && this.pdfPage + 1 <= this.pdfTotalPages
         ? [this.pdfPage, this.pdfPage + 1]
         : [this.pdfPage];
+      const mounted = [];
       for (const p of pages) {
         const shell = this.createPdfPageShell(p, slotW, paperBg);
         spread.appendChild(shell);
+        mounted.push({ p, shell });
+      }
+      // 先挂到 live DOM，再入队渲染，避免 enqueuePdfHydrate 因 shell.isConnected === false 静默跳过。
+      host.appendChild(spread);
+      for (const { p, shell } of mounted) {
+        this.pdfVisiblePages.add(p);
         this.enqueuePdfHydrate(p, shell, slotW, epoch);
       }
-      host.appendChild(spread);
     } else {
       for (let p = 1; p <= this.pdfTotalPages; p++) {
         const shell = this.createPdfPageShell(p, slotW, paperBg);

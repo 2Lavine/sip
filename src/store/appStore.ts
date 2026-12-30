@@ -5431,7 +5431,7 @@ export function stopActiveArticleChat(articleId: string): { stopped: boolean; ha
     articleChatStream()?.articleId === articleId ? (articleChatStream()?.text ?? "") : "";
   articleChatStream.set(null);
   if (articleChatBusyId() === articleId) articleChatBusyId.set(null);
-  void sipApi.cancelAiJob({ requestId: key }).catch(() => {});
+  const cancelPromise = sipApi.cancelAiJob({ requestId: key });
   clearChatInFlight(`article:${articleId}`);
   const ledger = getArticleChatLedger(articleId);
   ledger.inFlight = false;
@@ -5458,6 +5458,28 @@ export function stopActiveArticleChat(articleId: string): { stopped: boolean; ha
       })
       .catch(() => {});
   }
+  void cancelPromise
+    .then((res) => {
+      if (savedPartial || !res?.partialText?.trim()) return;
+      if (!cancelledChatStreamKeys.has(key) || activeArticleStreamKeys.has(articleId)) return;
+      const rescued = buildInterruptedReplyMarkdown(res.partialText);
+      if (!rescued) return;
+      const modelLabel = activeChatModel() || "AI";
+      const createdAt = Date.now();
+      const turn: ChatTurn = { role: "assistant", content: rescued, model: modelLabel };
+      const nextChat = [...(articleChatMemory.get(articleId) ?? articleChat()), turn];
+      articleChatMemory.set(articleId, nextChat);
+      if (activeArticle()?.id === articleId) {
+        articleChat.set(nextChat);
+      }
+      void sipApi
+        .appendChatTurns({
+          targetKey: `article:${articleId}`,
+          turns: [{ role: "assistant", content: rescued, model: modelLabel, createdAt }],
+        })
+        .catch(() => {});
+    })
+    .catch(() => {});
   notify(savedPartial ? "已停止生成，保留当前内容" : "已停止生成");
   return { stopped: true, hadPartial: Boolean(savedPartial) };
 }
@@ -7843,7 +7865,7 @@ export function stopActiveEpisodeChat(episodeId: string): { stopped: boolean; ha
     episodeChatStream()?.episodeId === episodeId ? (episodeChatStream()?.text ?? "") : "";
   episodeChatStream.set(null);
   mediaBusyLabel.set(null);
-  void sipApi.cancelAiJob({ requestId: key }).catch(() => {});
+  const cancelPromise = sipApi.cancelAiJob({ requestId: key });
   clearChatInFlight(`media:${episodeId}`);
 
   const savedPartial = buildInterruptedReplyMarkdown(partial);
@@ -7863,6 +7885,28 @@ export function stopActiveEpisodeChat(episodeId: string): { stopped: boolean; ha
       })
       .catch(() => {});
   }
+  void cancelPromise
+    .then((res) => {
+      if (savedPartial || !res?.partialText?.trim()) return;
+      if (!cancelledChatStreamKeys.has(key) || activeEpisodeStreamKeys.has(episodeId)) return;
+      const rescued = buildInterruptedReplyMarkdown(res.partialText);
+      if (!rescued) return;
+      const modelLabel = activeChatModel() || "AI";
+      const cur = activeEpisodeDetail();
+      if (cur && cur.episode.id === episodeId) {
+        activeEpisodeDetail.set({
+          ...cur,
+          chat: [...cur.chat, { role: "assistant", content: rescued, model: modelLabel }],
+        });
+      }
+      void sipApi
+        .appendChatTurns({
+          targetKey: `media:${episodeId}`,
+          turns: [{ role: "assistant", content: rescued, model: modelLabel, createdAt: Date.now() }],
+        })
+        .catch(() => {});
+    })
+    .catch(() => {});
   notify(savedPartial ? "已停止生成，保留当前内容" : "已停止生成");
   return { stopped: true, hadPartial: Boolean(savedPartial) };
 }

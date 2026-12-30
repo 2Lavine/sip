@@ -552,6 +552,29 @@ impl SipState {
             streams: Arc::clone(&self.streams),
             statuses: Arc::clone(&self.stream_statuses),
             key,
+            pending_separator: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Creates a sink that preserves already-streamed text (e.g. across multi-round tool calls)
+    /// and keeps the current status line visible until the next visible token arrives.
+    pub fn append_stream_sink(
+        &self,
+        stream_key: Option<&str>,
+        separator_if_non_empty: Option<&str>,
+    ) -> LlmStreamSink {
+        let key = stream_key.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        if let Some(ref k) = key {
+            self.streams.lock().entry(k.clone()).or_default();
+        }
+        let sep = separator_if_non_empty
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        LlmStreamSink {
+            streams: Arc::clone(&self.streams),
+            statuses: Arc::clone(&self.stream_statuses),
+            key,
+            pending_separator: Arc::new(Mutex::new(sep)),
         }
     }
 
@@ -1084,6 +1107,7 @@ pub struct LlmStreamSink {
     streams: Arc<Mutex<HashMap<String, String>>>,
     statuses: Arc<Mutex<HashMap<String, String>>>,
     key: Option<String>,
+    pending_separator: Arc<Mutex<Option<String>>>,
 }
 
 impl ProgressSink for LlmStreamSink {
@@ -1094,11 +1118,16 @@ impl ProgressSink for LlmStreamSink {
         match event {
             ProgressEvent::LlmDelta { delta, .. } if !delta.is_empty() => {
                 self.statuses.lock().remove(key);
-                self.streams
-                    .lock()
-                    .entry(key.clone())
-                    .or_default()
-                    .push_str(&delta);
+                let sep = self.pending_separator.lock().take();
+                let mut streams = self.streams.lock();
+                let buf = streams.entry(key.clone()).or_default();
+                if let Some(s) = sep
+                    && !buf.is_empty()
+                    && !buf.ends_with(&s)
+                {
+                    buf.push_str(&s);
+                }
+                buf.push_str(&delta);
             }
             ProgressEvent::LlmThinkingDelta { delta, .. } if !delta.is_empty() => {
                 let has_text = self
@@ -1342,6 +1371,49 @@ mod tests {
         streams.lock().get_mut(key).unwrap().push_str("世界!");
         let (d2, off2, r2) = read(off1);
         assert_eq!((d2.as_str(), off2, r2), ("世界!", 13, false));
+    }
+
+    #[test]
+    fn append_stream_sink_preserves_prior_text_and_defers_separator() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = crate::test_state::make_test_state(dir.path());
+        let key = "assistant-append-test";
+
+        let first = state.stream_sink(Some(key));
+        first.emit(ProgressEvent::LlmDelta {
+            request_id: "r0".into(),
+            delta: "先查一下资料".into(),
+        });
+        assert_eq!(state.read_stream(key), "先查一下资料");
+
+        state
+            .stream_statuses
+            .lock()
+            .insert(key.to_string(), "正在执行工具…".to_string());
+        let second = state.append_stream_sink(Some(key), Some("\n\n"));
+        // Prior text and live status remain intact before any new delta arrives
+        assert_eq!(state.read_stream(key), "先查一下资料");
+        assert_eq!(state.read_stream_status(key), "正在执行工具…");
+
+        // No trailing separator added if cancelled before round-1 emits text
+        let cancelled_before_delta = state.read_stream(key);
+        assert_eq!(cancelled_before_delta, "先查一下资料");
+
+        second.emit(ProgressEvent::LlmDelta {
+            request_id: "r1".into(),
+            delta: "查到了三条记录。".into(),
+        });
+        assert_eq!(state.read_stream(key), "先查一下资料\n\n查到了三条记录。");
+        assert_eq!(state.read_stream_status(key), "");
+
+        second.emit(ProgressEvent::LlmDelta {
+            request_id: "r1".into(),
+            delta: "总结如下。".into(),
+        });
+        assert_eq!(
+            state.read_stream(key),
+            "先查一下资料\n\n查到了三条记录。总结如下。"
+        );
     }
 
     #[test]
