@@ -1,14 +1,14 @@
 /**
  * [INPUT]: 当前网页、选文或用户选取的文件。voiceClient 提供本机和云端朗读。
- * [OUTPUT]: 无法朗读选区时说明原因。单词发音打断后可继续。锚点变化不中断朗读。连续跳句只合成停下的那一句。标出原页当前句，支持跳读和跟随滚动。浏览器语音按句朗读正文与双语译文。展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
+ * [OUTPUT]: 网页安全策略拦截音频时仍可朗读。无法朗读选区时说明原因。单词发音打断后可继续。锚点变化不中断朗读。连续跳句只合成停下的那一句。标出原页当前句，支持跳读和跟随滚动。浏览器语音按句朗读正文与双语译文。展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
  * [POS]: 用封闭影子树隔离网页控件。本地文件只在扩展页读取。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { claimReading, readingHighlights, selectedNodes } from "./readingHighlights.ts";
 import { browserSpeech } from "./browserSpeech.ts";
 import { samePage } from "./pageUrl.ts";
+import { clipPlayer, type ClipPlayer } from "./clipPlayer.ts";
 import {
-  clipUrl,
   readingVoice,
   decode,
   recognize,
@@ -199,7 +199,7 @@ function playTrack(kind: string, lines: string[], allowOnline: boolean, highligh
   const unclaim = claimReading(ui.close);
   playing = ui;
   let speech: ReturnType<typeof browserSpeech> | undefined;
-  let audio: HTMLAudioElement | undefined;
+  let audio: ClipPlayer | undefined;
   let revision = 0;
   let waiting = 0;
   let pos = 0;
@@ -207,10 +207,7 @@ function playTrack(kind: string, lines: string[], allowOnline: boolean, highligh
   function release() {
     revision++;
     clearTimeout(waiting);
-    if (!audio) return;
-    audio.onended = null;
-    audio.pause();
-    URL.revokeObjectURL(audio.src);
+    audio?.release();
     audio = undefined;
   }
   function stop() {
@@ -240,7 +237,7 @@ function playTrack(kind: string, lines: string[], allowOnline: boolean, highligh
     toggle.textContent = "继续";
     ui.note.textContent = "已暂停，点「继续」从这一句接着读";
   };
-  const play = (player: HTMLAudioElement) =>
+  const play = (player: ClipPlayer) =>
     void player.play().catch((e) => {
       if (audio !== player || !ui.active() || paused) return;
       if (e.name === "NotAllowedError") blocked();
@@ -311,8 +308,7 @@ function playTrack(kind: string, lines: string[], allowOnline: boolean, highligh
       const request = revision;
       const load = () => void options.speak(lines[index]).then(clip => {
         if (request !== revision || !ui.active()) return;
-        const player = audio = new Audio(clipUrl(clip));
-        player.playbackRate = options.playbackRate;
+        const player = audio = clipPlayer(clip, options.playbackRate);
         player.onplaying = () => { if (audio === player) highlights?.show(index, follow); };
         player.onended = () => seek(index + 1);
         if (paused) highlights?.show(index, follow);

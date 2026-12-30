@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 选区文本、短词标记及云端朗读 / 本机 Sip TTS / 浏览器 speechSynthesis。
- * [OUTPUT]: 单词发音打断时转为暂停。本机失败时只回退离线音色。在选区原位高亮朗读短句。浏览器模式与正文共用语速和分句语言。在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
+ * [OUTPUT]: 网页安全策略拦截音频时仍可朗读。单词发音打断时转为暂停。本机失败时只回退离线音色。在选区原位高亮朗读短句。浏览器模式与正文共用语速和分句语言。在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
  * [POS]: SelectionPopover 的内联朗读控制器，支持浏览器直读和本机失败回退。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,7 +9,8 @@ import { browserSpeech } from "./browserSpeech.ts";
 import { speakEnglishWithBestVoice } from "./companionPresentation.ts";
 import { sendBgMessage } from "./storage.ts";
 import type { VocabSpeakResponse } from "./types.ts";
-import { clipUrl, readingVoice, sentences } from "./voiceClient.ts";
+import { clipPlayer, type ClipPlayer } from "./clipPlayer.ts";
+import { readingVoice, sentences } from "./voiceClient.ts";
 
 export interface InlineTtsState {
   status: "idle" | "loading" | "playing" | "paused" | "error";
@@ -25,8 +26,7 @@ const IDLE_STATE: InlineTtsState = { status: "idle", currentIndex: 0, total: 0 }
 export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void) {
   let epoch = 0;
   let state: InlineTtsState = { ...IDLE_STATE };
-  let audio: HTMLAudioElement | null = null;
-  let objectUrl = "";
+  let audio: Pick<ClipPlayer, "play" | "pause"> & { release?(): void } | null = null;
   let speech: ReturnType<typeof browserSpeech> | undefined;
   let browserActive = false;
   let highlights: ReturnType<typeof readingHighlights>;
@@ -45,24 +45,9 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
   };
 
   const cleanupAudio = () => {
-    if (audio) {
-      try {
-        audio.onended = null;
-        audio.onerror = null;
-        audio.pause();
-      } catch {
-        // ignore
-      }
-      audio = null;
-    }
-    if (objectUrl) {
-      try {
-        URL.revokeObjectURL(objectUrl);
-      } catch {
-        // ignore
-      }
-      objectUrl = "";
-    }
+    audio?.pause();
+    audio?.release?.();
+    audio = null;
   };
 
   const stop = () => {
@@ -204,9 +189,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
       const played = await new Promise<boolean>((resolve) => {
         try {
           cleanupAudio();
-          objectUrl = clipUrl(clip);
-          const el = new Audio(objectUrl);
-          el.playbackRate = options.playbackRate;
+          const el = clipPlayer(clip, options.playbackRate);
           audio = el;
           el.onended = () => {
             cleanupAudio();

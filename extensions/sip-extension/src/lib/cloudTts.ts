@@ -186,7 +186,7 @@ async function checkedFetch(url: string, init: RequestInit) {
   })));
 }
 
-function binaryAudio(bytes: Uint8Array): AudioClip {
+export function binaryAudio(bytes: Uint8Array): AudioClip {
   const tag = String.fromCharCode(...bytes.subarray(0, 4));
   const wav = tag === "RIFF" && String.fromCharCode(...bytes.subarray(8, 12)) === "WAVE";
   const mp3 = tag.startsWith("ID3") || (bytes[0] === 255 && (bytes[1] & 224) === 224);

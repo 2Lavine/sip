@@ -546,7 +546,7 @@ function render(): void {
     <button type="button" class="menu-row" data-browser-voice="${useBrowser}" data-voice-action="${tabState.bilingualActive ? "both" : "page"}">
       <span class="mr-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg></span>
       <span class="mr-label">${tabState.bilingualActive ? "双语朗读" : "朗读这一页"}</span>
-      <span class="mr-meta">${escapeHtml(cloudReader || (useBrowser ? "浏览器" : readerStatus?.edge ? "微软语音" : "本机"))}</span>
+      <span class="mr-meta">${escapeHtml(cloudReader || (useBrowser ? "浏览器" : "本机"))}</span>
     </button>` : "";
 
   if (scene === "disabled") {

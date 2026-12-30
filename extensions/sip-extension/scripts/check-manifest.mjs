@@ -47,6 +47,7 @@ if (browser === "chrome") {
     manifest.background.service_worker,
     manifest.side_panel.default_path,
     "mic-permission.html",
+    "offscreen.html",
   );
   files.push("welcome.html");
   files.push(...manifest.web_accessible_resources.flatMap((entry) => entry.resources));

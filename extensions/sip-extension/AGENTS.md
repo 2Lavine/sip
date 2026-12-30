@@ -41,6 +41,8 @@ scripts/sip-ext-appex.entitlements: Safari 扩展签名权限。
 safari-app/: [原生宿主](safari-app/AGENTS.md)。 Safari 宿主和扩展的 Xcode 工程。扩展按相对路径读取 WXT 产物。
 tests/study_e2e.py: 使用隔离的桌面进程与回环模型夹具，实测原句讲解、对读、临时选文、后台唤醒和原句定位。
 tests/voice.node.ts: 检查模型折叠和旧选择。核对 NeuTTS 可用时仍保留旧模型。 核对采样端序、分段、回环地址与下载权限。
+tests/edgeTts.node.ts: 核对微软在线语音的令牌、音色清单、SSML 与语速。
+tests/edge_tts_e2e.py: 用本机 TLS 服务代替微软，验证无桌面端时的选音色、试听、整页朗读、断线重试和严格策略网页。
 tests/browser_tts_e2e.py: 在 Chromium 内容脚本中模拟浏览器语音，验证未配对朗读、手势重试、双语、拖选、跨段高亮、跟随滚动与跳句。
 tests/browserSpeech.node.ts: 验证单词打断后续读、离线音色、语言判断、服务选择和同页地址。
 tests/cloudTts.node.ts: 验证 HD 与跨语言音色。验证 Azure SSML 和各服务的鉴权、请求、音频与错误边界。

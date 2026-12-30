@@ -23,7 +23,7 @@ import * as esbuild from "esbuild";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const EXT_ROOT = resolve(__dirname, "..");
 
-const UI_PAGES = ["popup", "sidepanel", "options", "mic-permission", "welcome"];
+const UI_PAGES = ["popup", "sidepanel", "options", "mic-permission", "welcome", "offscreen"];
 
 const STAMP_FILE = ".fast-build-stamp";
 
@@ -164,8 +164,7 @@ function buildHtmlForPage(page) {
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${title}</title>
-    <link rel="stylesheet" href="./assets/${page}.css" />
-  </head>
+${existsSync(join(EXT_ROOT, "src/entrypoints", page, "style.css")) ? `    <link rel="stylesheet" href="./assets/${page}.css" />\n` : ""}  </head>
   <body>
     <div id="app"></div>
     <script type="module" src="./${page}.js"></script>

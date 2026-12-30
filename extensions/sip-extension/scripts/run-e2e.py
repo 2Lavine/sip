@@ -22,6 +22,7 @@ ALL_SUITES = [
     "icons",
     "local_voice",
     "cloud_tts",
+    "edge_tts",
     "browser_tts",
     "companion_voice",
     "companion_stream",
@@ -39,6 +40,7 @@ SUITE_ARGS = {
     "icons": ("tests/icons_e2e.py", "cli_ext_ev"),
     "browser_tts": ("tests/browser_tts_e2e.py", "env_ev"),
     "cloud_tts": ("tests/cloud_tts_e2e.py", "env_ev"),
+    "edge_tts": ("tests/edge_tts_e2e.py", "env_ev"),
     "local_voice": ("tests/local_voice_e2e.py", "env_ev"),
     "companion_voice": ("tests/companion_voice_e2e.py", "cli_ext_ev"),
     "companion_stream": ("tests/companion_stream_e2e.py", "cli_ext_ev"),
@@ -91,8 +93,8 @@ def detect_changed_suites() -> tuple[list[str], str]:
     selected = set()
     reasons = []
     for f in files:
-        if "browserSpeech" in f or "tts" in f.lower() or "voice" in f.lower() or "options/" in f or "popup" in f:
-            selected.update(["cloud_tts", "browser_tts"])
+        if "browserSpeech" in f or "tts" in f.lower() or "voice" in f.lower() or "offscreen" in f or "clipPlayer" in f or "options/" in f or "popup" in f:
+            selected.update(["cloud_tts", "edge_tts", "browser_tts"])
             reasons.append(f)
         if "toolbarPin" in f or "toolbar_pin" in f or "welcome" in f or "popup" in f:
             selected.add("toolbar_pin")

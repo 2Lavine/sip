@@ -140,7 +140,6 @@ interface LocalVoiceCatalog {
     supported: boolean;
     models: Array<{ id: string; installed: boolean; bytes: number }>;
   };
-  edge?: Array<{ id: string; name: string }>;
   downloads: Array<{ id: string; progress: number; done: boolean; error?: string }>;
 }
 
@@ -567,7 +566,6 @@ async function loadLocalVoiceCatalog(silent = false): Promise<void> {
       localVoiceCatalog = {
         asr: res.asr,
         tts: res.tts,
-        edge: res.edge,
         downloads: Array.isArray(res.downloads) ? res.downloads : [],
       };
       localVoiceError = "";
@@ -1845,7 +1843,7 @@ function renderMedia(): string {
       <div class="group-title">朗读（TTS）</div>
       <div class="items">
         ${serviceRow()}
-        ${edgeRow(Boolean(status.connected), localVoiceCatalog?.edge, localVoiceBusy, settings.voiceEdgeSpeaker)}
+        ${edgeRow()}
         ${!usesDesktopVoice() ? "" : `
         <div class="item">
           <div class="item-info">
@@ -3310,9 +3308,6 @@ function bind(): void {
   app.querySelector<HTMLSelectElement>("#ttsSpeakerSelect")?.addEventListener("change", (e) => {
     const el = e.target as HTMLSelectElement;
     void savePatch(el.dataset.model === "pokka" ? { voicePokkaSpeaker: el.value } : el.dataset.model === "neutts" ? { voiceNeuSpeaker: el.value } : { voiceSpeaker: el.value });
-  });
-  app.querySelector<HTMLSelectElement>("#edgeVoiceSelect")?.addEventListener("change", (e) => {
-    void savePatch({ voiceEdgeSpeaker: (e.target as HTMLSelectElement).value });
   });
   app.querySelector<HTMLSelectElement>("#ttsRateSelect")?.addEventListener("change", (e) => {
     void savePatch({ voiceRate: Number((e.target as HTMLSelectElement).value) });
