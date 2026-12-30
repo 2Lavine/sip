@@ -1519,6 +1519,109 @@ async fn handle_conn(
         }
     }
 
+    if path_only == "/plugin-asset" {
+        let tok = parse_query_param(query, "token").unwrap_or_default();
+        if tok != expected_token {
+            return write_bytes_response(&mut stream, "403 Forbidden", "text/plain", b"Forbidden", "", allowed_origin).await;
+        }
+        let ticket_id = parse_query_param(query, "ticket").unwrap_or_default();
+        if ticket_id.is_empty() {
+            return write_bytes_response(&mut stream, "400 Bad Request", "text/plain", b"Missing ticket", "", allowed_origin).await;
+        }
+        let Some(ticket) = crate::plugins::comic::resolve_plugin_asset_ticket(&ticket_id) else {
+            return write_bytes_response(&mut stream, "404 Not Found", "text/plain", b"Ticket expired or not found", "", allowed_origin).await;
+        };
+        if let Some(cached) = crate::plugins::comic::read_comic_cache(&data_dir, &ticket.url) {
+            let mime = crate::plugins::comic::detect_image_mime(&ticket.url, &cached);
+            return write_bytes_response(
+                &mut stream,
+                "200 OK",
+                mime,
+                &cached,
+                "Cache-Control: private, max-age=3600\r\n",
+                allowed_origin,
+            )
+            .await;
+        }
+        let http = crate::http_client::client();
+        let mut req = http.get(&ticket.url);
+        for (k, v) in &ticket.headers {
+            if let (Ok(hk), Ok(hv)) = (
+                reqwest::header::HeaderName::from_bytes(k.as_bytes()),
+                reqwest::header::HeaderValue::from_str(v),
+            ) {
+                req = req.header(hk, hv);
+            }
+        }
+        match req.send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let upstream_mime = resp
+                    .headers()
+                    .get(reqwest::header::CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .filter(|s| s.to_ascii_lowercase().starts_with("image/"))
+                    .map(String::from);
+                match crate::book_source::transport::read_limited(
+                    resp,
+                    crate::plugins::comic::MAX_COMIC_PAGE_BYTES,
+                )
+                .await
+                {
+                    Ok(bytes) => {
+                        crate::plugins::comic::write_comic_cache_atomic(&data_dir, &ticket.url, &bytes);
+                        let mime = upstream_mime
+                            .unwrap_or_else(|| crate::plugins::comic::detect_image_mime(&ticket.url, &bytes).to_string());
+                        return write_bytes_response(
+                            &mut stream,
+                            "200 OK",
+                            &mime,
+                            &bytes,
+                            "Cache-Control: private, max-age=3600\r\n",
+                            allowed_origin,
+                        )
+                        .await;
+                    }
+                    Err(_) => {
+                        return write_bytes_response(&mut stream, "502 Bad Gateway", "text/plain", b"Plugin asset too large or unreadable", "", allowed_origin).await;
+                    }
+                }
+            }
+            _ => {
+                return write_bytes_response(&mut stream, "502 Bad Gateway", "text/plain", b"Upstream plugin asset error", "", allowed_origin).await;
+            }
+        }
+    }
+
+    if let Some(rest) = path_only.strip_prefix("/cbz-page/") {
+        let tok = parse_query_param(query, "token").unwrap_or_default();
+        if tok != expected_token {
+            return write_bytes_response(&mut stream, "403 Forbidden", "text/plain", b"Forbidden", "", allowed_origin).await;
+        }
+        let mut parts = rest.splitn(2, '/');
+        let enc_id = parts.next().unwrap_or("");
+        let idx_str = parts.next().unwrap_or("");
+        let Ok(page_idx) = idx_str.parse::<usize>() else {
+            return write_bytes_response(&mut stream, "400 Bad Request", "text/plain", b"Invalid page index", "", allowed_origin).await;
+        };
+        let book_id = urlencoding::decode(enc_id).unwrap_or_default();
+        match crate::plugins::comic::read_cbz_page_bytes_from_db(&book_db, &book_id, page_idx) {
+            Ok((bytes, mime)) => {
+                return write_bytes_response(
+                    &mut stream,
+                    "200 OK",
+                    mime,
+                    &bytes,
+                    "Cache-Control: private, max-age=86400\r\n",
+                    allowed_origin,
+                )
+                .await;
+            }
+            Err(_) => {
+                return write_bytes_response(&mut stream, "404 Not Found", "text/plain", b"CBZ page not found", "", allowed_origin).await;
+            }
+        }
+    }
+
     if let Some(enc_id) = path_only.strip_prefix("/archive/") {
         let tok = parse_query_param(query, "token").unwrap_or_default();
         if tok != expected_token {

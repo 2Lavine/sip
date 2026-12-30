@@ -72,6 +72,8 @@ import {
   restoreStarterLibrary,
 } from "../store/bookStore";
 import { showImportedBook } from "./shelfSession";
+import { enabledComicPlugins } from "../store/pluginStore";
+import { openComicBrowser } from "../store/comicStore";
 import { restartToApplyUpdate, updaterPhase, updaterState } from "../store/updater";
 import {
   failedActivityCount,
@@ -401,6 +403,16 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                   activeChannel().mode === "books" || activeChannel().mode === "book-reader"
                 }
                 onPress={() => openBookshelf("all")}
+              />
+            </If>
+            <If when={enabledComicPlugins().length > 0}>
+              <RailIconBtn
+                kubai="book"
+                label={t("plugins.comicsNav")}
+                active={() =>
+                  activeChannel().mode === "comics" || activeChannel().mode === "comic-reader"
+                }
+                onPress={() => openComicBrowser()}
               />
             </If>
             <If when={isSidebarModuleVisible(sipSettings(), "clips")}>
@@ -945,6 +957,18 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                       </Each>
                     </View>
                   </If>
+                </If>
+                <If when={enabledComicPlugins().length > 0}>
+                  <NavRow
+                    testID="sidebar-comics-btn"
+                    label={t("plugins.comicsNav")}
+                    kubai="book"
+                    active={() => {
+                      const ch = activeChannel();
+                      return ch.mode === "comics" || ch.mode === "comic-reader";
+                    }}
+                    onPress={() => openComicBrowser()}
+                  />
                 </If>
                 <If when={isSidebarModuleVisible(sipSettings(), "clips")}>
                   <NavRow

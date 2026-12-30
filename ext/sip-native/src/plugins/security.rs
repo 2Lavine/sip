@@ -19,6 +19,12 @@ use subcast_core::hlsproxy::is_safe_public_host;
 
 pub const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 pub const MAX_SCRIPT_BYTES: usize = 512 * 1024;
+pub const ALLOWED_HOOK_EVENTS: &[&str] = &[
+    "onArticleIngest",
+    "onHighlightCreated",
+    "onArticleRead",
+    "onBookImported",
+];
 
 fn id_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -98,7 +104,31 @@ pub fn validate_manifest(
         warnings.push("建议填写 author 以便溯源插件维护者".to_string());
     }
     if manifest.capabilities.is_empty() {
-        errors.push("capabilities 至少需要声明一项能力（exporter/catalog/feed/sync）".to_string());
+        errors.push(
+            "capabilities 至少需要声明一项能力（exporter/catalog/feed/importer/sync/comic/translator/assistant_tool/hook）"
+                .to_string(),
+        );
+    }
+
+    if let Some(ref funding) = manifest.funding_url {
+        let trimmed = funding.trim();
+        if !trimmed.is_empty() {
+            match Url::parse(trimmed) {
+                Ok(u) if u.scheme() == "https" => {}
+                Ok(_) => errors.push("fundingUrl 必须使用 HTTPS 协议".to_string()),
+                Err(_) => errors.push("fundingUrl 不是有效的 URL".to_string()),
+            }
+        }
+    }
+
+    for ev in &manifest.hook_events {
+        let trimmed = ev.trim();
+        if !ALLOWED_HOOK_EVENTS.contains(&trimmed) {
+            errors.push(format!(
+                "不支持的 hookEvent：`{trimmed}`（允许值：{}）",
+                ALLOWED_HOOK_EVENTS.join(", ")
+            ));
+        }
     }
 
     let mut seen_keys = HashSet::new();

@@ -2366,7 +2366,11 @@
       "catalog": "Drives & Books",
       "feed": "Feeds",
       "import": "Import",
-      "sync": "Sync"
+      "sync": "Sync",
+      "comic": "Comics",
+      "translate": "Translate",
+      "assistant": "Assistant",
+      "automation": "Automation"
     },
     "sort": {
       "installs": "Most installed",
@@ -2383,6 +2387,13 @@
     "updating": "Updating…",
     "configure": "Settings",
     "openCatalog": "Browse",
+    "comicsNav": "Comics",
+    "openComicBrowser": "Open Comic Browser",
+    "installLocalDir": "Install from Local Folder",
+    "authorFilterBadge": "Author: %{author}",
+    "fundAuthor": "Sponsor",
+    "remixWithAi": "Remix with AI",
+    "remixCopied": "Remix prompt copied",
     "openSettings": "Plugin settings",
     "openWebStore": "Web store",
     "syncNow": "Sync now",
@@ -2399,6 +2410,10 @@
     "usageCatalog": "Browse and import books from Bookshelf → Cloud Drive Plugins or here.",
     "usageFeed": "Click Fetch now to add items to All Subscriptions with auto-refresh, or click Open feed to read.",
     "usageImporter": "Click Import now to incrementally pull external articles, bookmarks, and highlights into Sip.",
+    "usageComic": "Browse, search, read, and download CBZ chapters from Comics in the sidebar or via Open Comic Browser here.",
+    "usageTranslator": "Use Plugin Lookup in the reader selection popover or in comic and bilingual translation flows.",
+    "usageAssistantTool": "Open Plugin Tools above the Learning Assistant composer to inspect and run tools provided by this plugin.",
+    "usageHook": "Runs automatically when matching article, highlight, or sync events fire.",
     "usageDefault": "Active automatically once enabled.",
     "uninstall": "Uninstall",
     "uninstalling": "Removing…",
@@ -2478,7 +2493,13 @@
       "testing": "Testing…",
       "testOk": "Connected · %{ms} ms",
       "testFail": "Test failed: %{error}",
-      "close": "Close"
+      "close": "Close",
+      "refreshOptions": "Refresh options",
+      "refreshingOptions": "Refreshing…",
+      "optionsRefreshed": "Updated %{count} options",
+      "tagPlaceholder": "Type a tag and press Enter…",
+      "addTag": "Add",
+      "removeTag": "Remove %{tag}"
     },
     "catalog": {
       "searchPlaceholder": "Search books or files…",
@@ -2487,7 +2508,32 @@
       "importBook": "Import to shelf",
       "importing": "Importing…",
       "imported": "Added to shelf",
-      "empty": "This folder is empty"
+      "empty": "This folder is empty",
+      "loadMore": "Load more",
+      "loadingMore": "Loading…"
+    },
+    "logs": {
+      "title": "Runtime Diagnostics Logs",
+      "refresh": "Refresh logs",
+      "empty": "No plugin run records yet",
+      "ok": "OK",
+      "fail": "Fail"
+    },
+    "lookup": {
+      "action": "Plugin Lookup",
+      "loading": "Looking up…"
+    },
+    "assistantTools": {
+      "button": "Plugin Tools",
+      "tooltip": "Open assistant tools from enabled plugins",
+      "title": "Plugin Tools",
+      "loading": "Loading tools…",
+      "empty": "No tools available",
+      "inputPlaceholder": "Enter query or input…",
+      "run": "Run",
+      "running": "Running…",
+      "copy": "Copy",
+      "copied": "Copied"
     },
     "settingsCard": {
       "title": "Community Plugin Marketplace (Desktop)",

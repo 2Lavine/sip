@@ -1,6 +1,6 @@
 /**
- * [INPUT]: pluginStore (pluginSettingsTarget, upsertInstalledLocal, pluginUsageHint), sipApi (savePluginSettings, testCommunityPlugin, pickLocalFolder, discoverObsidianVaults), SipDialog, SipButton, Icons
- * [OUTPUT]: exports PluginSettingsModal — declarative settings form renderer for sip-plugin/v2 with Obsidian vault auto-detection chips, Picker-First directory fields, masked secret inputs, inline validation, usage guidance, Save & Close flow, and Test Connection proximity feedback
+ * [INPUT]: pluginStore (pluginSettingsTarget, upsertInstalledLocal, pluginUsageHint), sipApi (savePluginSettings, testCommunityPlugin, pluginSettingOptions, pickLocalFolder, discoverObsidianVaults), SipDialog, SipButton, Icons
+ * [OUTPUT]: exports PluginSettingsModal — declarative settings form renderer for sip-plugin/v2.2 with Obsidian vault auto-detection chips, Picker-First directory fields, multi-select pills, tags chip input, dynamic option refresh, masked secret inputs, inline validation, usage guidance, Save & Close flow, and Test Connection proximity feedback
  * [POS]: Modal dialog opened from PluginMarketplaceView, SettingsPluginsPanel, PluginDeepLinkModal, or PluginCatalogBrowserModal
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -13,7 +13,7 @@ import {
   pluginUsageHint,
   upsertInstalledLocal,
 } from "../store/pluginStore";
-import type { PluginSettingFieldSpec } from "../types";
+import type { PluginSettingFieldSpec, PluginSettingOption } from "../types";
 import { t } from "../utils/i18n";
 import { SIP_ACCENT } from "../utils/tokens";
 import {
@@ -23,7 +23,9 @@ import {
   FolderOpen,
   Ico,
   Info,
+  Plus,
   RefreshCw,
+  X,
 } from "./Icons";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
@@ -44,6 +46,9 @@ export function PluginSettingsModal() {
   const validationError = signal<string | null>(null);
   const discoveredVaults = signal<Array<{ name: string; path: string }>>([]);
   const discoveringVaults = signal(false);
+  const dynamicOptions = signal<Record<string, PluginSettingOption[]>>({});
+  const refreshingOptionKey = signal<string | null>(null);
+  const tagDrafts = signal<Record<string, string>>({});
   let vaultReqSeq = 0;
 
   effect(() => {
@@ -67,12 +72,17 @@ export function PluginSettingsModal() {
         init[field.key] = field.default;
       } else if (field.kind === "boolean") {
         init[field.key] = false;
+      } else if (field.kind === "multi-select" || field.kind === "tags") {
+        init[field.key] = [];
       } else {
         init[field.key] = "";
       }
     }
     formValues.set(init);
     secretDrafts.set({});
+    dynamicOptions.set({});
+    refreshingOptionKey.set(null);
+    tagDrafts.set({});
     testResult.set(null);
     saveOkText.set(null);
     validationError.set(null);
@@ -117,6 +127,73 @@ export function PluginSettingsModal() {
     validationError.set(null);
   }
 
+  function stringArrayValue(key: string): string[] {
+    const raw = formValues()[key];
+    if (!Array.isArray(raw)) return [];
+    return raw.map((v) => String(v ?? "").trim()).filter(Boolean);
+  }
+
+  function toggleMultiSelectOption(key: string, value: string) {
+    const cur = stringArrayValue(key);
+    const next = cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value];
+    updateField(key, next);
+  }
+
+  function addTagValue(key: string) {
+    const draft = (tagDrafts()[key] ?? "").trim();
+    if (!draft) return;
+    const cur = stringArrayValue(key);
+    if (!cur.includes(draft)) {
+      updateField(key, [...cur, draft]);
+    }
+    tagDrafts.update((prev) => ({ ...prev, [key]: "" }));
+  }
+
+  function removeTagValue(key: string, value: string) {
+    updateField(
+      key,
+      stringArrayValue(key).filter((v) => v !== value),
+    );
+  }
+
+  function fieldOptions(field: PluginSettingFieldSpec): PluginSettingOption[] {
+    return dynamicOptions()[field.key] ?? field.options ?? [];
+  }
+
+  async function refreshDynamicOptions(field: PluginSettingFieldSpec) {
+    const target = pluginSettingsTarget();
+    if (!target || !field.dynamicOptionsAction || refreshingOptionKey()) return;
+    refreshingOptionKey.set(field.key);
+    try {
+      const res = await sipApi.pluginSettingOptions({
+        id: target.manifest.id,
+        pluginId: target.manifest.id,
+        fieldKey: field.key,
+        action: field.dynamicOptionsAction,
+        settings: formValues(),
+      });
+      const rawOpts = Array.isArray(res.data?.options) ? res.data.options : [];
+      const parsed: PluginSettingOption[] = rawOpts
+        .map((item) => {
+          if (typeof item === "string") return { value: item, label: item };
+          if (item && typeof item === "object") {
+            const obj = item as Record<string, unknown>;
+            const value = String(obj.value ?? obj.id ?? "").trim();
+            const label = String(obj.label ?? obj.name ?? value).trim();
+            if (value) return { value, label };
+          }
+          return null;
+        })
+        .filter((x): x is PluginSettingOption => x !== null);
+      dynamicOptions.update((prev) => ({ ...prev, [field.key]: parsed }));
+      notify(t("plugins.settings.optionsRefreshed", { count: parsed.length }));
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      refreshingOptionKey.set(null);
+    }
+  }
+
   async function pickDirectory(field: PluginSettingFieldSpec) {
     try {
       const picked = await sipApi.pickLocalFolder(field.label);
@@ -137,6 +214,10 @@ export function PluginSettingsModal() {
         const hasDraft = Boolean((secretDrafts()[field.key] ?? "").trim());
         const hasSaved = target.configuredSecrets.includes(field.key);
         if (!hasDraft && !hasSaved) {
+          return t("plugins.settings.requiredField", { label: field.label });
+        }
+      } else if (field.kind === "multi-select" || field.kind === "tags") {
+        if (stringArrayValue(field.key).length === 0) {
           return t("plugins.settings.requiredField", { label: field.label });
         }
       } else {
@@ -376,29 +457,133 @@ export function PluginSettingsModal() {
                         </If>
 
                         <If when={f().kind === "select"}>
-                          <View class="flex-row flex-wrap gap-1.5">
-                            <Each of={f().options ?? []}>
-                              {(opt) => {
-                                const selected = () =>
-                                  String(formValues()[f().key] ?? f().default ?? "") === opt().value;
-                                return (
-                                  <View
-                                    role="button"
-                                    onPress={() => updateField(f().key, opt().value)}
-                                    style={{ cursor: "pointer" }}
-                                    class={`px-3 py-1.5 rounded-lg border ${
-                                      selected()
-                                        ? "bg-accent border-foreground/25"
-                                        : "bg-background border-border hover:bg-accent"
-                                    }`}
-                                  >
-                                    <Text class={`text-[12.5px] ${selected() ? `${SIP_ACCENT.text} font-medium` : "text-foreground"}`}>
-                                      {opt().label}
-                                    </Text>
-                                  </View>
-                                );
-                              }}
-                            </Each>
+                          <View class="gap-2">
+                            <View class="flex-row flex-wrap items-center gap-1.5">
+                              <Each of={fieldOptions(f())}>
+                                {(opt) => {
+                                  const selected = () =>
+                                    String(formValues()[f().key] ?? f().default ?? "") === opt().value;
+                                  return (
+                                    <View
+                                      role="button"
+                                      onPress={() => updateField(f().key, opt().value)}
+                                      style={{ cursor: "pointer" }}
+                                      class={`px-3 py-1.5 rounded-lg border ${
+                                        selected()
+                                          ? "bg-accent border-foreground/25"
+                                          : "bg-background border-border hover:bg-accent"
+                                      }`}
+                                    >
+                                      <Text class={`text-[12.5px] ${selected() ? `${SIP_ACCENT.text} font-medium` : "text-foreground"}`}>
+                                        {opt().label}
+                                      </Text>
+                                    </View>
+                                  );
+                                }}
+                              </Each>
+                              <If when={Boolean(f().dynamicOptionsAction)}>
+                                <SipButton
+                                  testID={`plugin-refresh-options-${f().key}`}
+                                  variant="ghost"
+                                  icon={RefreshCw}
+                                  loading={() => refreshingOptionKey() === f().key}
+                                  label={() =>
+                                    refreshingOptionKey() === f().key
+                                      ? t("plugins.settings.refreshingOptions")
+                                      : t("plugins.settings.refreshOptions")
+                                  }
+                                  onPress={() => void refreshDynamicOptions(f())}
+                                />
+                              </If>
+                            </View>
+                          </View>
+                        </If>
+
+                        <If when={f().kind === "multi-select"}>
+                          <View class="gap-2">
+                            <View class="flex-row flex-wrap items-center gap-1.5">
+                              <Each of={fieldOptions(f())}>
+                                {(opt) => {
+                                  const selected = () => stringArrayValue(f().key).includes(opt().value);
+                                  return (
+                                    <View
+                                      testID={`plugin-multiselect-${f().key}-${opt().value}`}
+                                      role="button"
+                                      onPress={() => toggleMultiSelectOption(f().key, opt().value)}
+                                      style={{ cursor: "pointer" }}
+                                      class={`flex-row items-center gap-1 px-3 py-1.5 rounded-full border ${
+                                        selected()
+                                          ? "bg-accent border-foreground/25"
+                                          : "bg-background border-border hover:bg-accent"
+                                      }`}
+                                    >
+                                      <If when={selected()}>
+                                        <Ico icon={Check} size={11.5} class={SIP_ACCENT.icon} />
+                                      </If>
+                                      <Text class={`text-[12px] ${selected() ? `${SIP_ACCENT.text} font-medium` : "text-foreground"}`}>
+                                        {opt().label}
+                                      </Text>
+                                    </View>
+                                  );
+                                }}
+                              </Each>
+                              <If when={Boolean(f().dynamicOptionsAction)}>
+                                <SipButton
+                                  testID={`plugin-refresh-options-${f().key}`}
+                                  variant="ghost"
+                                  icon={RefreshCw}
+                                  loading={() => refreshingOptionKey() === f().key}
+                                  label={() =>
+                                    refreshingOptionKey() === f().key
+                                      ? t("plugins.settings.refreshingOptions")
+                                      : t("plugins.settings.refreshOptions")
+                                  }
+                                  onPress={() => void refreshDynamicOptions(f())}
+                                />
+                              </If>
+                            </View>
+                          </View>
+                        </If>
+
+                        <If when={f().kind === "tags"}>
+                          <View class="gap-2">
+                            <If when={stringArrayValue(f().key).length > 0}>
+                              <View class="flex-row flex-wrap gap-1.5">
+                                <Each of={stringArrayValue(f().key)}>
+                                  {(tag) => (
+                                    <View class="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-muted border border-border">
+                                      <Text class="text-[12px] text-foreground">{tag()}</Text>
+                                      <View
+                                        role="button"
+                                        accessibilityLabel={t("plugins.settings.removeTag", { tag: tag() })}
+                                        style={{ cursor: "pointer" }}
+                                        onPress={() => removeTagValue(f().key, tag())}
+                                        class="rounded-full p-0.5 hover:bg-accent active:opacity-75"
+                                      >
+                                        <Ico icon={X} size={11} class="text-muted-foreground" />
+                                      </View>
+                                    </View>
+                                  )}
+                                </Each>
+                              </View>
+                            </If>
+                            <View class="flex-row items-center gap-2">
+                              <Input
+                                testID={`plugin-tag-input-${f().key}`}
+                                value={tagDrafts()[f().key] ?? ""}
+                                onChange={(e) => tagDrafts.update((prev) => ({ ...prev, [f().key]: e.value }))}
+                                onSubmit={() => addTagValue(f().key)}
+                                placeholder={f().placeholder ?? t("plugins.settings.tagPlaceholder")}
+                                class="flex-1 px-3 py-1.5 rounded-lg border border-border bg-background text-[12.5px] text-foreground"
+                              />
+                              <SipButton
+                                testID={`plugin-tag-add-${f().key}`}
+                                variant="secondary"
+                                icon={Plus}
+                                label={t("plugins.settings.addTag")}
+                                onPress={() => addTagValue(f().key)}
+                              />
+                            </View>
                           </View>
                         </If>
 

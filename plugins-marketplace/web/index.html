@@ -14,6 +14,74 @@
   <link rel="icon" href="sip-logo.png?v=20261230">
   <script>(function(){try{var s=localStorage.getItem("sip-market-theme");var t=(s==="light"||s==="dark")?s:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}})();</script>
   <link rel="stylesheet" href="styles.css?v=20261230">
+  <style>
+    .categories { flex-wrap: wrap }
+    .author-filter {
+      color: var(--muted);
+      font-size: 13px;
+      padding: 1px 6px;
+      margin-inline-start: -6px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+    .author-filter:hover {
+      color: var(--accent-text);
+      background: var(--wash);
+      border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+    }
+    .author-filter:active {
+      background: color-mix(in srgb, var(--accent) 18%, var(--card));
+    }
+    .active-filters {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px 0 12px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+      background: var(--wash);
+      color: var(--accent-text);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .filter-chip:hover {
+      background: color-mix(in srgb, var(--accent) 16%, var(--card));
+      border-color: var(--accent);
+    }
+    .filter-chip .icon { width: 14px; height: 14px }
+    .badge.protocol {
+      color: var(--ink);
+      background: var(--quiet);
+      border: 1px solid var(--line);
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    .source .funding-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--line));
+      background: var(--wash);
+      color: var(--accent-text);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .source .funding-link:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+    }
+    .source .funding-link .icon { width: 13px; height: 13px }
+  </style>
   <link rel="preconnect" href="https://fontsapi.zeoseven.com" crossorigin>
   <link rel="stylesheet" href="https://fontsapi.zeoseven.com/292/main/result.css" media="print" onload="this.media='all'">
   <script src="app.js?v=20261230" defer></script>
@@ -173,8 +241,13 @@
           <button data-category="feed" aria-pressed="false">内容源</button>
           <button data-category="import" aria-pressed="false">导入</button>
           <button data-category="sync" aria-pressed="false">双向同步</button>
+          <button data-category="comic" aria-pressed="false">漫画</button>
+          <button data-category="translate" aria-pressed="false">翻译词典</button>
+          <button data-category="assistant" aria-pressed="false">AI 工具</button>
+          <button data-category="automation" aria-pressed="false">自动化</button>
           <span id="results" role="status"></span>
         </div>
+        <div id="active-filters" class="active-filters" hidden></div>
       </div>
       <div id="notice" role="status"></div>
       <div id="cards"><p class="empty" role="status">正在读取插件目录…</p></div>
@@ -240,7 +313,7 @@
       </details>
     </div>
     <div class="dialog-foot actions">
-      <button class="btn" data-copy="reference"><i data-icon="copy"></i>复制给 Agent 参照改造</button>
+      <button class="btn" data-copy="reference"><i data-icon="code"></i>用 AI 魔改此插件</button>
       <a class="btn primary install"><i data-icon="download"></i>在 Sip 中安装</a>
     </div>
   </dialog>

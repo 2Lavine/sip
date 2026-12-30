@@ -22,6 +22,76 @@ const BANNED_CODE_PATTERNS = [
 
 const UNPINNED_REF_RE = /\/(refs\/heads\/)?(main|master|HEAD)\//i;
 
+const ALLOWED_CAPABILITIES = new Set([
+  "exporter",
+  "catalog",
+  "feed",
+  "importer",
+  "sync",
+  "comic",
+  "translator",
+  "assistant_tool",
+  "hook",
+]);
+
+const ALLOWED_CATEGORIES = new Set([
+  "export",
+  "catalog",
+  "feed",
+  "import",
+  "sync",
+  "comic",
+  "translate",
+  "assistant",
+  "automation",
+]);
+
+const ALLOWED_HOOK_EVENTS = new Set([
+  "onArticleIngest",
+  "onHighlightCreated",
+  "onArticleRead",
+  "onBookImported",
+]);
+
+function isValidHttpsUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+function validateOptionalV22Fields(obj, prefix, targetErrors) {
+  if (obj.protocolVersion !== undefined) {
+    if (typeof obj.protocolVersion !== "string" || !obj.protocolVersion.trim()) {
+      targetErrors.push(`${prefix} protocolVersion must be a non-empty string`);
+    }
+  }
+  if (obj.minSipVersion !== undefined) {
+    if (typeof obj.minSipVersion !== "string" || !obj.minSipVersion.trim()) {
+      targetErrors.push(`${prefix} minSipVersion must be a non-empty string`);
+    }
+  }
+  if (obj.fundingUrl !== undefined && obj.fundingUrl !== null && String(obj.fundingUrl).trim() !== "") {
+    if (!isValidHttpsUrl(String(obj.fundingUrl))) {
+      targetErrors.push(`${prefix} fundingUrl must be a valid HTTPS URL without credentials`);
+    }
+  }
+  if (obj.hookEvents !== undefined) {
+    if (!Array.isArray(obj.hookEvents)) {
+      targetErrors.push(`${prefix} hookEvents must be an array`);
+    } else {
+      for (const ev of obj.hookEvents) {
+        if (!ALLOWED_HOOK_EVENTS.has(ev)) {
+          targetErrors.push(`${prefix} unknown hookEvent: ${ev}`);
+        }
+      }
+    }
+  }
+}
+
 function sha256Bundle(manifestJson, scriptJs) {
   const hash = crypto.createHash("sha256");
   hash.update(manifestJson);
@@ -64,9 +134,19 @@ for (const entry of doc.plugins || []) {
     if (!/^https:\/\//i.test(val)) errors.push(`${prefix} ${urlField} must use HTTPS`);
     if (UNPINNED_REF_RE.test(val)) errors.push(`${prefix} ${urlField} must not point to floating branch main/master/HEAD`);
   }
+  if (entry.category && !ALLOWED_CATEGORIES.has(entry.category)) {
+    errors.push(`${prefix} unknown category: ${entry.category}`);
+  }
   if (!Array.isArray(entry.capabilities) || entry.capabilities.length === 0) {
     errors.push(`${prefix} capabilities must be a non-empty array`);
+  } else {
+    for (const cap of entry.capabilities) {
+      if (!ALLOWED_CAPABILITIES.has(cap)) {
+        errors.push(`${prefix} unknown capability: ${cap}`);
+      }
+    }
   }
+  validateOptionalV22Fields(entry, prefix, errors);
   if (!entry.permissions || typeof entry.permissions !== "object") {
     errors.push(`${prefix} missing permissions object`);
   }
@@ -82,6 +162,17 @@ for (const entry of doc.plugins || []) {
     const manifest = JSON.parse(manifestRaw);
     if (manifest.id !== entry.id) errors.push(`${prefix} manifest.id mismatch`);
     if (manifest.schemaVersion !== 2) errors.push(`${prefix} manifest.schemaVersion must be 2`);
+    if (manifest.category && !ALLOWED_CATEGORIES.has(manifest.category)) {
+      errors.push(`${prefix} manifest unknown category: ${manifest.category}`);
+    }
+    if (Array.isArray(manifest.capabilities)) {
+      for (const cap of manifest.capabilities) {
+        if (!ALLOWED_CAPABILITIES.has(cap)) {
+          errors.push(`${prefix} manifest unknown capability: ${cap}`);
+        }
+      }
+    }
+    validateOptionalV22Fields(manifest, `${prefix} manifest`, errors);
     let scriptRaw = null;
     if (manifest.runtime === "js-sandbox") {
       const entryFile = path.join(pluginDir, manifest.entry || "main.js");

@@ -2366,7 +2366,11 @@
       "catalog": "ドライブ・書庫",
       "feed": "フィード",
       "import": "インポート",
-      "sync": "同期"
+      "sync": "同期",
+      "comic": "コミック",
+      "translate": "翻訳・辞書",
+      "assistant": "アシスタント",
+      "automation": "自動化"
     },
     "sort": {
       "installs": "インストール順",
@@ -2383,6 +2387,13 @@
     "updating": "更新中…",
     "configure": "設定",
     "openCatalog": "開く",
+    "comicsNav": "コミック",
+    "openComicBrowser": "コミックブラウザを開く",
+    "installLocalDir": "ローカルフォルダから導入",
+    "authorFilterBadge": "作者：%{author}",
+    "fundAuthor": "支援する",
+    "remixWithAi": "AI で改造する",
+    "remixCopied": "改造プロンプトをコピーしました",
     "openSettings": "プラグイン設定",
     "openWebStore": "Web ストア",
     "syncNow": "今すぐ同期",
@@ -2399,6 +2410,10 @@
     "usageCatalog": "「本棚 → クラウド・OPDS プラグイン」またはここから検索・インポートできます。",
     "usageFeed": "「今すぐ取得」で「すべての購読」に追加され定期更新に対応します。「読む」から直接開けます。",
     "usageImporter": "「今すぐ取込」で外部の記事・ブックマーク・ハイライトを差分インポートします。",
+    "usageComic": "サイドバーの「コミック」またはここの「コミックブラウザを開く」から一覧・検索・閲覧・CBZ 保存ができます。",
+    "usageTranslator": "リーダーの選択ポップオーバーの「プラグイン辞書」やコミック・対訳フローで利用できます。",
+    "usageAssistantTool": "学習アシスタント入力欄の上にある「プラグインツール」からツールを確認・実行できます。",
+    "usageHook": "記事・ハイライト・同期イベント発生時に自動実行されます。",
     "usageDefault": "有効にすると自動的に反映されます。",
     "uninstall": "削除",
     "uninstalling": "削除中…",
@@ -2478,7 +2493,13 @@
       "testing": "テスト中…",
       "testOk": "接続成功 · %{ms} ms",
       "testFail": "テスト失敗：%{error}",
-      "close": "閉じる"
+      "close": "閉じる",
+      "refreshOptions": "選択肢を更新",
+      "refreshingOptions": "更新中…",
+      "optionsRefreshed": "%{count} 件の選択肢を更新しました",
+      "tagPlaceholder": "タグを入力して Enter…",
+      "addTag": "追加",
+      "removeTag": "%{tag} を削除"
     },
     "catalog": {
       "searchPlaceholder": "書籍名やファイル名を検索…",
@@ -2487,7 +2508,32 @@
       "importBook": "本棚に追加",
       "importing": "追加中…",
       "imported": "追加しました",
-      "empty": "フォルダは空です"
+      "empty": "フォルダは空です",
+      "loadMore": "もっと読み込む",
+      "loadingMore": "読み込み中…"
+    },
+    "logs": {
+      "title": "実行診断ログ",
+      "refresh": "ログを更新",
+      "empty": "実行記録はありません",
+      "ok": "成功",
+      "fail": "失敗"
+    },
+    "lookup": {
+      "action": "プラグイン辞書",
+      "loading": "検索中…"
+    },
+    "assistantTools": {
+      "button": "プラグインツール",
+      "tooltip": "有効なプラグインのアシスタントツールを開く",
+      "title": "プラグインツール",
+      "loading": "ツールを取得中…",
+      "empty": "利用可能なツールはありません",
+      "inputPlaceholder": "クエリや引数を入力…",
+      "run": "実行",
+      "running": "実行中…",
+      "copy": "コピー",
+      "copied": "コピーしました"
     },
     "settingsCard": {
       "title": "プラグイン市場（デスクトップ）",

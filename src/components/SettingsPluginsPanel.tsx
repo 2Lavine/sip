@@ -1,13 +1,14 @@
 /**
- * [INPUT]: pluginStore (installedPlugins, pluginSafeMode, pluginRegistries, enableCommunityPlugins, disableCommunityPlugins, loadPluginMarketplace, refreshInstalledPluginsQuietly, openPluginCatalog, openPluginSettings, upsertInstalledLocal, canBatchSyncHighlights, pluginConfiguredSummary, pluginUsageHint), sipApi, appStore (selectChannel, notify), SipDialog, SipButton, Icons, settingAnchor
- * [OUTPUT]: exports SettingsPluginsPanel — dedicated Settings › 插件 management panel with Safe Mode gate, quick actions (Marketplace, AI Studio, Import local folder, Install from URL), installed plugin management (Sync highlights, Browse catalog, Settings, Enable/Disable, Uninstall), and decentralized Registry management
+ * [INPUT]: pluginStore (installedPlugins, pluginSafeMode, pluginRegistries, enableCommunityPlugins, disableCommunityPlugins, loadPluginMarketplace, refreshInstalledPluginsQuietly, openPluginCatalog, openPluginSettings, upsertInstalledLocal, canBatchSyncHighlights, pluginConfiguredSummary, pluginUsageHint), comicStore (openComicBrowser), sipApi, appStore (selectChannel, notify), SipDialog, SipButton, Icons, settingAnchor
+ * [OUTPUT]: exports SettingsPluginsPanel — dedicated Settings › 插件 management panel with Safe Mode gate, quick actions (Marketplace, AI Studio, Install local folder, Install from URL), installed plugin management (Comic browser, Sync highlights, Browse catalog, Settings, Enable/Disable, Uninstall), decentralized Registry management, and collapsible runtime diagnostics logs
  * [POS]: Mounted as Settings › 插件 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { signal, Text, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
 import { loadHighlights, notify, personalFeeds, selectChannel } from "../store/appStore";
+import { openComicBrowser } from "../store/comicStore";
 import {
   canBatchSyncHighlights,
   disableCommunityPlugins,
@@ -23,11 +24,14 @@ import {
   refreshInstalledPluginsQuietly,
   upsertInstalledLocal,
 } from "../store/pluginStore";
-import type { InstalledPluginV2 } from "../types";
+import type { InstalledPluginV2, PluginRunLogEntry } from "../types";
 import { t } from "../utils/i18n";
 import { SIP_ACCENT } from "../utils/tokens";
 import {
   AlertCircle,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
   Code2,
   Download,
   FolderOpen,
@@ -39,6 +43,7 @@ import {
   RefreshCw,
   Rss,
   Settings,
+  Terminal,
   Trash2,
 } from "./Icons";
 import { settingAnchor } from "./SettingsJump";
@@ -86,7 +91,32 @@ export function SettingsPluginsPanel() {
   const regAdding = signal(false);
   const regError = signal<string | null>(null);
 
+  const logsOpen = signal(false);
+  const logsLoading = signal(false);
+  const logsError = signal<string | null>(null);
+  const runLogs = signal<PluginRunLogEntry[]>([]);
+
   void refreshInstalledPluginsQuietly();
+
+  async function loadRunLogs() {
+    if (logsLoading()) return;
+    logsLoading.set(true);
+    logsError.set(null);
+    try {
+      const res = await sipApi.pluginRunLogs();
+      runLogs.set(Array.isArray(res.logs) ? res.logs : []);
+    } catch (e) {
+      logsError.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      logsLoading.set(false);
+    }
+  }
+
+  function toggleLogs() {
+    const next = !logsOpen();
+    logsOpen.set(next);
+    if (next) void loadRunLogs();
+  }
 
   async function handleToggleSafeMode() {
     safeBusy.set(true);
@@ -110,15 +140,7 @@ export function SettingsPluginsPanel() {
       const picked = await sipApi.pickLocalFolder("选择含 manifest.json 的插件目录");
       if (!picked.path) return;
       importing.set(true);
-      const report = await sipApi.validateLocalPlugin(picked.path);
-      if (!report.valid) {
-        notify(`${t("plugins.build.validFail")}：${report.errors[0] ?? ""}`, "error");
-        return;
-      }
-      const inst = await sipApi.installCommunityPlugin({
-        localPath: picked.path,
-        consentAndEnable: !pluginSafeMode().safeMode,
-      });
+      const inst = await sipApi.pluginInstallLocalDir(picked.path);
       upsertInstalledLocal(inst);
       await loadPluginMarketplace();
       notify(`已安装本地插件：${inst.manifest.name}`);
@@ -358,7 +380,9 @@ export function SettingsPluginsPanel() {
             variant="secondary"
             icon={FolderOpen}
             loading={() => importing()}
-            label={t("plugins.importLocal")}
+            label={() =>
+              importing() ? t("plugins.installing") : t("plugins.installLocalDir")
+            }
             onPress={() => void handleImportLocal()}
           />
           <SipButton
@@ -462,6 +486,15 @@ export function SettingsPluginsPanel() {
                               : t("plugins.syncHighlightsNow")
                           }
                           onPress={() => void handleSyncHighlights(p())}
+                        />
+                      </If>
+                      <If when={p().manifest.capabilities.includes("comic") && p().enabled && !pluginSafeMode().safeMode}>
+                        <SipButton
+                          testID={`settings-open-comic-${p().manifest.id}`}
+                          variant="primary"
+                          icon={BookOpen}
+                          label={t("plugins.openComicBrowser")}
+                          onPress={() => openComicBrowser(p().manifest.id)}
                         />
                       </If>
                       <If when={p().manifest.capabilities.includes("catalog")}>
@@ -635,6 +668,98 @@ export function SettingsPluginsPanel() {
             }}
           </Each>
         </View>
+      </View>
+
+      {/* Card 4: Collapsible Runtime Diagnostics Logs */}
+      <View testID="settings-plugin-logs-card" class="rounded-2xl border border-border bg-card p-5 gap-3">
+        <View class="flex-row items-center justify-between gap-2">
+          <View
+            role="button"
+            testID="settings-plugin-logs-toggle"
+            onPress={toggleLogs}
+            style={{ cursor: "pointer" }}
+            class="flex-1 flex-row items-center gap-2 py-0.5 rounded-lg hover:bg-accent/50 active:opacity-75"
+          >
+            <Ico icon={Terminal} size={15} class="text-muted-foreground" />
+            <Text class="text-[14.5px] font-semibold text-foreground">
+              {t("plugins.logs.title")}
+            </Text>
+            <Ico
+              icon={logsOpen() ? ChevronUp : ChevronDown}
+              size={14}
+              class="text-muted-foreground"
+            />
+          </View>
+          <If when={logsOpen()}>
+            <SipButton
+              testID="settings-plugin-logs-refresh"
+              variant="ghost"
+              icon={RefreshCw}
+              loading={() => logsLoading()}
+              label={() =>
+                logsLoading() ? t("plugins.refreshing") : t("plugins.logs.refresh")
+              }
+              onPress={() => void loadRunLogs()}
+            />
+          </If>
+        </View>
+
+        <If when={logsOpen()}>
+          <View class="gap-2 pt-1">
+            <If when={logsError() !== null}>
+              <View class="p-3 rounded-xl bg-destructive/10">
+                <Text class="text-[12px] text-destructive">{logsError()}</Text>
+              </View>
+            </If>
+            <If when={!logsLoading() && !logsError() && runLogs().length === 0}>
+              <Text class="text-[12.5px] text-muted-foreground py-3">
+                {t("plugins.logs.empty")}
+              </Text>
+            </If>
+            <If when={runLogs().length > 0}>
+              <Scroll style={{ maxHeight: 280 }}>
+                <View class="gap-1.5 pr-1">
+                  <Each of={runLogs()}>
+                    {(entry) => {
+                      const row = () => entry();
+                      return (
+                        <View class="rounded-xl border border-border bg-background px-3 py-2 gap-1">
+                          <View class="flex-row flex-wrap items-center justify-between gap-2">
+                            <View class="flex-row items-center gap-2 min-w-0 flex-1">
+                              <Text
+                                class={`text-[10.5px] px-1.5 py-0.5 rounded-full shrink-0 ${
+                                  row().ok
+                                    ? "bg-emerald-500/10 text-emerald-700"
+                                    : "bg-destructive/10 text-destructive"
+                                }`}
+                              >
+                                {row().ok ? t("plugins.logs.ok") : t("plugins.logs.fail")}
+                              </Text>
+                              <Text class="text-[12px] font-medium text-foreground line-clamp-1">
+                                {row().action}
+                              </Text>
+                              <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                                {row().pluginId}
+                              </Text>
+                            </View>
+                            <Text class="text-[11px] font-mono text-muted-foreground shrink-0">
+                              {`${row().durationMs} ms`}
+                            </Text>
+                          </View>
+                          <If when={Boolean(row().errorCode || row().errorMessage)}>
+                            <Text class="text-[11.5px] text-destructive leading-snug">
+                              {[row().errorCode, row().errorMessage].filter(Boolean).join(" · ")}
+                            </Text>
+                          </If>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </View>
+              </Scroll>
+            </If>
+          </View>
+        </If>
       </View>
 
       {/* Install from URL Dialog */}

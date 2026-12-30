@@ -11,10 +11,12 @@ use base64::Engine as _;
 use boa_engine::object::ObjectInitializer;
 use boa_engine::property::Attribute;
 use boa_engine::{js_string, Context, JsArgs, JsError, JsValue, NativeFunction, Source};
+use hmac::{Hmac, Mac};
 use parking_lot::Mutex;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Method, Url};
 use serde_json::{json, Value};
+use sha2::Sha256;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,9 +25,116 @@ use std::time::{Duration, Instant};
 
 const MAX_LOOP_ITERATIONS: u64 = 500_000;
 const MAX_RECURSION_DEPTH: usize = 128;
-const MAX_HTTP_CALLS: usize = 16;
+pub const MAX_HTTP_CALLS: usize = 16;
+pub const EXTENDED_HTTP_CALLS: usize = 32;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_LOGS: usize = 80;
+const MAX_HTML_SELECT_ITEMS: usize = 500;
+const MAX_XML_DEPTH: usize = 32;
+const MAX_XML_NODES: usize = 5_000;
+
+pub const STRUCTURED_ERROR_CODES: &[&str] = &[
+    "NOT_CONFIGURED",
+    "AUTH_EXPIRED",
+    "RATE_LIMITED",
+    "UPSTREAM_ERROR",
+];
+
+pub fn parse_plugin_error_code(msg: &str) -> Option<String> {
+    let trimmed = msg.trim();
+    // Handle messages wrapped by Boa or anyhow prefixes such as `插件执行失败：Error: NOT_CONFIGURED: ...`
+    for code in STRUCTURED_ERROR_CODES {
+        let needle = format!("{code}:");
+        if let Some(pos) = trimmed.find(&needle) {
+            let before = &trimmed[..pos];
+            if before.is_empty()
+                || before.ends_with(' ')
+                || before.ends_with('：')
+                || before.ends_with(':')
+                || before.ends_with('"')
+                || before.ends_with('\'')
+            {
+                return Some((*code).to_string());
+            }
+        }
+    }
+    None
+}
+
+fn html_select_to_json(html: &str, selector: &str) -> Value {
+    let doc = dom_query::Document::from(html);
+    let mut out = Vec::new();
+    for node in doc.select(selector).iter().take(MAX_HTML_SELECT_ITEMS) {
+        let mut attrs = serde_json::Map::new();
+        if let Some(raw_node) = node.nodes().first() {
+            for attr in raw_node.attrs() {
+                attrs.insert(
+                    attr.name.local.to_string(),
+                    Value::String(attr.value.to_string()),
+                );
+            }
+        }
+        out.push(json!({
+            "text": node.text().to_string(),
+            "html": node.inner_html().to_string(),
+            "attrs": attrs,
+        }));
+    }
+    Value::Array(out)
+}
+
+fn xml_node_to_json(node: roxmltree::Node<'_, '_>, depth: usize, count: &mut usize) -> Option<Value> {
+    if !node.is_element() || depth > MAX_XML_DEPTH || *count >= MAX_XML_NODES {
+        return None;
+    }
+    *count += 1;
+    let mut attrs = serde_json::Map::new();
+    for a in node.attributes() {
+        attrs.insert(a.name().to_string(), Value::String(a.value().to_string()));
+    }
+    let mut direct_text = String::new();
+    let mut children = Vec::new();
+    for child in node.children() {
+        if child.is_text() {
+            if let Some(t) = child.text() {
+                direct_text.push_str(t);
+            }
+        } else if child.is_element() && *count < MAX_XML_NODES {
+            if let Some(v) = xml_node_to_json(child, depth + 1, count) {
+                children.push(v);
+            }
+        }
+    }
+    Some(json!({
+        "tag": node.tag_name().name(),
+        "attrs": attrs,
+        "text": direct_text.trim(),
+        "children": children,
+    }))
+}
+
+fn xml_parse_to_json(xml: &str) -> Result<Value> {
+    let doc = roxmltree::Document::parse(xml)
+        .map_err(|e| anyhow!("XML 解析失败：{e}"))?;
+    let mut count = 0usize;
+    let root = xml_node_to_json(doc.root_element(), 0, &mut count)
+        .ok_or_else(|| anyhow!("XML 根节点为空"))?;
+    Ok(root)
+}
+
+fn hmac_sha256_hex(key: &str, data: &str) -> Result<String> {
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key.as_bytes())
+        .map_err(|e| anyhow!("HMAC 密钥无效：{e}"))?;
+    mac.update(data.as_bytes());
+    Ok(hex::encode(mac.finalize().into_bytes()))
+}
+
+fn value_to_js(ctx: &mut Context, val: &Value) -> Result<JsValue, JsError> {
+    let out_str = serde_json::to_string(val).unwrap_or_else(|_| "null".into());
+    let escaped = serde_json::to_string(&out_str).unwrap_or_else(|_| "\"null\"".into());
+    let parse_src = format!("JSON.parse({escaped})");
+    ctx.eval(Source::from_bytes(&parse_src))
+}
 
 pub trait KvBackend: Send + Sync {
     fn get(&self, key: &str) -> Option<String>;
@@ -131,16 +240,22 @@ fn perform_http_fetch(
         }
     }
     let body_str = req_json.get("body").and_then(Value::as_str).map(str::to_string);
+    let response_type = req_json
+        .get("responseType")
+        .and_then(Value::as_str)
+        .unwrap_or("text")
+        .to_ascii_lowercase();
     let perms = manifest.permissions.clone();
     let start_url = Url::parse(url_raw).map_err(|_| anyhow!("URL 格式无效：{url_raw}"))?;
     check_domain_allowed(&start_url, &perms)?;
 
     run_blocking(handle, async move {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(20))
-            .connect_timeout(Duration::from_secs(8))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
+        let client = crate::http_client::build_with_proxy(
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(20))
+                .connect_timeout(Duration::from_secs(8))
+                .redirect(reqwest::redirect::Policy::none()),
+        )?;
 
         let mut current_url = start_url;
         let mut current_method = method;
@@ -181,6 +296,17 @@ fn perform_http_fetch(
                 bytes.len() <= MAX_RESPONSE_BYTES,
                 "响应体积超过沙箱上限（16 MB）"
             );
+            if response_type == "base64" {
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                return Ok(json!({
+                    "ok": status.is_success(),
+                    "status": status.as_u16(),
+                    "url": current_url.as_str(),
+                    "headers": resp_headers,
+                    "body": "",
+                    "bodyBase64": b64,
+                }));
+            }
             let text = String::from_utf8_lossy(&bytes).to_string();
             return Ok(json!({
                 "ok": status.is_success(),
@@ -208,6 +334,15 @@ pub fn execute_js_action(
     action: &str,
     payload: &Value,
 ) -> Result<PluginExecutionResult> {
+    execute_js_action_with_limits(env, action, payload, MAX_HTTP_CALLS)
+}
+
+pub fn execute_js_action_with_limits(
+    env: &SandboxEnv,
+    action: &str,
+    payload: &Value,
+    max_http_calls: usize,
+) -> Result<PluginExecutionResult> {
     let started = Instant::now();
     let mut js = Context::default();
     js.runtime_limits_mut()
@@ -217,7 +352,7 @@ pub fn execute_js_action(
 
     let logs = Arc::new(Mutex::new(Vec::<String>::new()));
     let secrets = Arc::new(env.secret_values.clone());
-    let http_budget = Arc::new(AtomicUsize::new(MAX_HTTP_CALLS));
+    let http_budget = Arc::new(AtomicUsize::new(max_http_calls));
 
     // ── sip.http ─────────────────────────────────────────────────────────────
     let manifest_http = env.manifest.clone();
@@ -254,10 +389,7 @@ pub fn execute_js_action(
                             let clean = scrub_secrets(&e.to_string(), &secrets_http);
                             JsError::from_opaque(JsValue::from(js_string!(clean)))
                         })?;
-                    let out_str = serde_json::to_string(&res).unwrap_or_else(|_| "{}".into());
-                    let escaped = serde_json::to_string(&out_str).unwrap_or_else(|_| "\"{}\"".into());
-                    let parse_src = format!("JSON.parse({escaped})");
-                    ctx.eval(Source::from_bytes(&parse_src))
+                    value_to_js(ctx, &res)
                 })
             },
             js_string!("fetch"),
@@ -540,6 +672,47 @@ pub fn execute_js_action(
             js_string!("slugify"),
             1,
         )
+        .function(
+            NativeFunction::from_fn_ptr(|_, args, ctx| {
+                let key = args.get_or_undefined(0).to_string(ctx)?.to_std_string_escaped();
+                let data = args.get_or_undefined(1).to_string(ctx)?.to_std_string_escaped();
+                let hex_sig = hmac_sha256_hex(&key, &data).map_err(|e| {
+                    JsError::from_opaque(JsValue::from(js_string!(e.to_string())))
+                })?;
+                Ok(JsValue::from(js_string!(hex_sig)))
+            }),
+            js_string!("hmacSha256"),
+            2,
+        )
+        .build();
+
+    // ── sip.html (dom_query CSS selector helper) ─────────────────────────────
+    let html_obj = ObjectInitializer::new(&mut js)
+        .function(
+            NativeFunction::from_fn_ptr(|_, args, ctx| {
+                let html = args.get_or_undefined(0).to_string(ctx)?.to_std_string_escaped();
+                let selector = args.get_or_undefined(1).to_string(ctx)?.to_std_string_escaped();
+                let items = html_select_to_json(&html, &selector);
+                value_to_js(ctx, &items)
+            }),
+            js_string!("select"),
+            2,
+        )
+        .build();
+
+    // ── sip.xml (roxmltree parser helper) ────────────────────────────────────
+    let xml_obj = ObjectInitializer::new(&mut js)
+        .function(
+            NativeFunction::from_fn_ptr(|_, args, ctx| {
+                let xml = args.get_or_undefined(0).to_string(ctx)?.to_std_string_escaped();
+                let parsed = xml_parse_to_json(&xml).map_err(|e| {
+                    JsError::from_opaque(JsValue::from(js_string!(e.to_string())))
+                })?;
+                value_to_js(ctx, &parsed)
+            }),
+            js_string!("parse"),
+            1,
+        )
         .build();
 
     let sip_obj = ObjectInitializer::new(&mut js)
@@ -548,6 +721,8 @@ pub fn execute_js_action(
         .property(js_string!("kv"), kv_obj, Attribute::READONLY)
         .property(js_string!("log"), log_obj, Attribute::READONLY)
         .property(js_string!("utils"), utils_obj, Attribute::READONLY)
+        .property(js_string!("html"), html_obj, Attribute::READONLY)
+        .property(js_string!("xml"), xml_obj, Attribute::READONLY)
         .build();
     js.register_global_property(js_string!("sip"), sip_obj, Attribute::READONLY)
         .map_err(|e| anyhow!("初始化 sip 沙箱对象失败：{e}"))?;
@@ -566,6 +741,7 @@ pub fn execute_js_action(
     let ctx_json = json!({
         "pluginId": env.manifest.id,
         "version": env.manifest.version,
+        "protocolVersion": "2.2",
         "settings": env.settings,
         "userDir": env.user_dir.as_ref().map(|p| p.to_string_lossy().to_string()),
     });

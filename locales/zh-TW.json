@@ -2366,7 +2366,11 @@
       "catalog": "網盤與書庫",
       "feed": "內容源",
       "import": "匯入",
-      "sync": "雙向同步"
+      "sync": "雙向同步",
+      "comic": "漫畫",
+      "translate": "翻譯與查詞",
+      "assistant": "助理工具",
+      "automation": "自動化"
     },
     "sort": {
       "installs": "最多安裝",
@@ -2383,6 +2387,13 @@
     "updating": "更新中…",
     "configure": "設定",
     "openCatalog": "瀏覽目錄",
+    "comicsNav": "漫畫",
+    "openComicBrowser": "開啟漫畫瀏覽器",
+    "installLocalDir": "從本機資料夾安裝",
+    "authorFilterBadge": "作者：%{author}",
+    "fundAuthor": "贊助作者",
+    "remixWithAi": "用 AI 魔改此外掛",
+    "remixCopied": "已複製魔改指令",
     "openSettings": "外掛設定",
     "openWebStore": "網頁市場",
     "syncNow": "立即同步",
@@ -2399,6 +2410,10 @@
     "usageCatalog": "可在「電子書架 → 網盤與書庫外掛」或此處點「瀏覽目錄」搜尋並匯入書籍。",
     "usageFeed": "點「立即擷取」後自動加入「全部訂閱」並支援定時重新整理，也可直接點「開啟閱讀」。",
     "usageImporter": "點「立即匯入」把外部文章、收藏與劃線增量寫入訂閱與知識本，下次自動從上次位置續導。",
+    "usageComic": "可在左側欄「漫畫」或此處點「開啟漫畫瀏覽器」瀏覽、搜尋、閱讀並下載 CBZ 章節。",
+    "usageTranslator": "可在閱讀器選詞浮卡點「外掛查詞」，也可用於漫畫與雙語翻譯流程。",
+    "usageAssistantTool": "可在學習助理輸入框上方的「外掛工具」中檢視並執行該外掛提供的工具。",
+    "usageHook": "啟用後將在對應的文章、劃線或同步事件觸發時自動執行。",
     "usageDefault": "啟用後自動生效。",
     "uninstall": "解除安裝",
     "uninstalling": "解除安裝中…",
@@ -2478,7 +2493,13 @@
       "testing": "測試中…",
       "testOk": "連線成功 · %{ms} ms",
       "testFail": "測試失敗：%{error}",
-      "close": "關閉"
+      "close": "關閉",
+      "refreshOptions": "重新整理選項",
+      "refreshingOptions": "重新整理中…",
+      "optionsRefreshed": "已更新 %{count} 個選項",
+      "tagPlaceholder": "輸入標籤後按 Enter 新增…",
+      "addTag": "新增",
+      "removeTag": "移除 %{tag}"
     },
     "catalog": {
       "searchPlaceholder": "搜尋書名或檔名…",
@@ -2487,7 +2508,32 @@
       "importBook": "匯入書架",
       "importing": "匯入中…",
       "imported": "已加入書架",
-      "empty": "目前目錄為空"
+      "empty": "目前目錄為空",
+      "loadMore": "載入更多",
+      "loadingMore": "載入中…"
+    },
+    "logs": {
+      "title": "執行診斷日誌",
+      "refresh": "重新整理日誌",
+      "empty": "暫無外掛執行紀錄",
+      "ok": "成功",
+      "fail": "失敗"
+    },
+    "lookup": {
+      "action": "外掛查詞",
+      "loading": "查詢中…"
+    },
+    "assistantTools": {
+      "button": "外掛工具",
+      "tooltip": "開啟已啟用外掛提供的助理工具",
+      "title": "外掛工具",
+      "loading": "正在取得工具…",
+      "empty": "暫無可用工具",
+      "inputPlaceholder": "輸入查詢或參數…",
+      "run": "執行",
+      "running": "執行中…",
+      "copy": "複製",
+      "copied": "已複製"
     },
     "settingsCard": {
       "title": "社群外掛市場（桌面端）",

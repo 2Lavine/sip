@@ -1,6 +1,6 @@
 /**
- * [INPUT]: pluginStore, sipApi, appStore (sidebarVisible, notify, readerReturnStack, returnToPreviousArticle), Clipboard, openUrl, SipDialog, SipButton, SipTooltip, Icons
- * [OUTPUT]: exports PluginMarketplaceView — 4-tab desktop community plugin marketplace (Discover with Obsidian-style Safe Mode gate & views/installs metrics, Installed, zero-barrier AI Agent Studio, Decentralized Registries)
+ * [INPUT]: pluginStore, comicStore (openComicBrowser), sipApi, appStore (sidebarVisible, notify, readerReturnStack, returnToPreviousArticle), Clipboard, openUrl, SipDialog, SipButton, SipTooltip, Icons
+ * [OUTPUT]: exports PluginMarketplaceView — 4-tab desktop community plugin marketplace (Discover with Safe Mode gate, author filter & v2.2 categories, Installed with comic browser launcher & local folder install, AI Agent Studio with comic/translator/assistant_tool/hook scenarios, Decentralized Registries)
  * [POS]: Full-width Studio view inside SipShell when activeChannel().mode === "plugins"
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -18,13 +18,16 @@ import {
   selectChannel,
   sidebarVisible,
 } from "../store/appStore";
+import { openComicBrowser } from "../store/comicStore";
 import {
+  buildRemixPrompt,
   canBatchSyncHighlights,
   disableCommunityPlugins,
   enableCommunityPlugins,
   formatMetricCount,
   installedPlugins,
   loadPluginMarketplace,
+  marketplaceAuthorFilter,
   marketplaceCategory,
   marketplaceEntries,
   marketplaceQuery,
@@ -51,6 +54,7 @@ import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import { ReaderReturnButton } from "./AmbientRecallCards";
 import {
   AlertCircle,
+  BookOpen,
   Check,
   CheckCircle2,
   Code2,
@@ -60,7 +64,9 @@ import {
   Eye,
   FolderOpen,
   Globe,
+  Heart,
   Ico,
+  Languages,
   Layers,
   Link2,
   PanelLeftClose,
@@ -72,12 +78,24 @@ import {
   Settings,
   Terminal,
   Trash2,
+  X,
 } from "./Icons";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
 import { SipTooltip } from "./SipTooltip";
 
-const CATEGORIES = ["all", "export", "catalog", "feed", "import", "sync"] as const;
+const CATEGORIES = [
+  "all",
+  "export",
+  "catalog",
+  "feed",
+  "import",
+  "sync",
+  "comic",
+  "translate",
+  "assistant",
+  "automation",
+] as const;
 const SORTS: Array<"installs" | "views" | "recent"> = ["installs", "views", "recent"];
 
 const AGENT_SCENARIOS = [
@@ -87,6 +105,10 @@ const AGENT_SCENARIOS = [
   { id: "opds", label: "接入私有 OPDS 书库" },
   { id: "feed", label: "抓取网站自定义内容源" },
   { id: "import", label: "导入外部文章与划线（Raindrop / Readwise / Telegram 收藏）" },
+  { id: "comic", label: "接入漫画源（comic）" },
+  { id: "translator", label: "接入翻译 / 查词插件（translator）" },
+  { id: "assistant_tool", label: "添加助理工具（assistant_tool）" },
+  { id: "hook", label: "添加自动化钩子（hook）" },
 ] as const;
 
 export function PluginMarketplaceView() {
@@ -113,7 +135,9 @@ export function PluginMarketplaceView() {
   const copiedPrompt = signal(false);
   const copiedSkillCmd = signal(false);
   const copiedPublishPrompt = signal(false);
+  const copiedRemixId = signal<string | null>(null);
   const validatingLocal = signal(false);
+  const installingLocalDir = signal(false);
   const localReport = signal<{ path: string; report: PluginValidationReport } | null>(null);
 
   // Registry add state
@@ -126,6 +150,14 @@ export function PluginMarketplaceView() {
     const map: Record<string, InstalledPluginV2> = {};
     for (const p of installedPlugins()) map[p.manifest.id] = p;
     return map;
+  });
+
+  const visibleEntries = computed(() => {
+    const author = marketplaceAuthorFilter().trim().toLowerCase();
+    if (!author) return marketplaceEntries();
+    return marketplaceEntries().filter(
+      (entry) => (entry.author ?? "").trim().toLowerCase() === author,
+    );
   });
 
   effect(() => {
@@ -287,6 +319,36 @@ export function PluginMarketplaceView() {
     }
   }
 
+  async function handleInstallLocalDir() {
+    if (installingLocalDir()) return;
+    try {
+      const picked = await sipApi.pickLocalFolder("选择含 manifest.json 的插件目录");
+      if (!picked.path) return;
+      installingLocalDir.set(true);
+      const inst = await sipApi.pluginInstallLocalDir(picked.path);
+      upsertInstalledLocal(inst);
+      await loadPluginMarketplace();
+      notify(`已安装本地插件：${inst.manifest.name}`);
+      if (inst.manifest.settingsSchema.length > 0) {
+        openPluginSettings(inst);
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      installingLocalDir.set(false);
+    }
+  }
+
+  async function handleCopyRemix(entry: PluginRegistryEntry) {
+    const prompt = buildRemixPrompt(entry);
+    await Clipboard.write({ text: prompt });
+    copiedRemixId.set(entry.id);
+    notify(t("plugins.remixCopied"));
+    setTimeout(() => {
+      if (copiedRemixId() === entry.id) copiedRemixId.set(null);
+    }, 1800);
+  }
+
   async function handleImportLocalPlugin() {
     try {
       const picked = await sipApi.pickLocalFolder("选择含 manifest.json 的插件目录");
@@ -396,6 +458,10 @@ export function PluginMarketplaceView() {
 
   function categoryIcon(category: string): string {
     if (category === "catalog") return FolderOpen;
+    if (category === "comic") return BookOpen;
+    if (category === "translate") return Languages;
+    if (category === "assistant") return Terminal;
+    if (category === "automation") return Layers;
     if (category === "feed") return Rss;
     if (category === "import") return Download;
     if (category === "sync") return RefreshCw;
@@ -610,11 +676,16 @@ export function PluginMarketplaceView() {
 
               <View class="flex-row flex-wrap items-center gap-2">
                 <SipButton
+                  testID="plugins-install-local-dir-btn"
                   variant="ghost"
                   icon={FolderOpen}
-                  loading={() => validatingLocal()}
-                  label={t("plugins.importLocal")}
-                  onPress={() => void handleImportLocalPlugin()}
+                  loading={() => installingLocalDir()}
+                  label={() =>
+                    installingLocalDir()
+                      ? t("plugins.installing")
+                      : t("plugins.installLocalDir")
+                  }
+                  onPress={() => void handleInstallLocalDir()}
                 />
                 <SipButton
                   variant="ghost"
@@ -625,18 +696,32 @@ export function PluginMarketplaceView() {
                     urlModalOpen.set(true);
                   }}
                 />
+                <If when={Boolean(marketplaceAuthorFilter().trim())}>
+                  <View
+                    testID="plugins-clear-author-filter"
+                    role="button"
+                    onPress={() => marketplaceAuthorFilter.set("")}
+                    style={{ cursor: "pointer" }}
+                    class="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-accent border border-foreground/20 hover:opacity-90 active:opacity-75"
+                  >
+                    <Text class={`text-[12px] font-medium ${SIP_ACCENT.text}`}>
+                      {t("plugins.authorFilterBadge", { author: marketplaceAuthorFilter() })}
+                    </Text>
+                    <Ico icon={X} size={12} class={SIP_ACCENT.icon} />
+                  </View>
+                </If>
               </View>
             </View>
 
             {/* Cards Grid */}
-            <If when={!pluginsLoading() && marketplaceEntries().length === 0}>
+            <If when={!pluginsLoading() && visibleEntries().length === 0}>
               <View class="py-16 items-center">
                 <Text class="text-[13.5px] text-muted-foreground">{t("plugins.emptyBrowse")}</Text>
               </View>
             </If>
 
             <View class="flex-row flex-wrap gap-4">
-              <Each of={marketplaceEntries()}>
+              <Each of={visibleEntries()}>
                 {(entry) => {
                   const e = () => entry();
                   const inst = () => installedById()[e().id];
@@ -648,23 +733,36 @@ export function PluginMarketplaceView() {
                       style={{ width: 318 }}
                     >
                       <View class="flex-row items-start justify-between gap-2.5">
-                        <View
-                          class="flex-1 min-w-0 flex-row items-start gap-2.5"
-                          style={{ cursor: "pointer" }}
-                          onPress={() => void handleOpenDetail(e())}
-                        >
+                        <View class="flex-1 min-w-0 flex-row items-start gap-2.5">
                           <View
                             class="w-9 h-9 rounded-xl bg-muted/70 items-center justify-center shrink-0"
+                            style={{ cursor: "pointer" }}
+                            onPress={() => void handleOpenDetail(e())}
                           >
                             <Ico icon={categoryIcon(e().category)} size={16} class={SIP_ACCENT.icon} />
                           </View>
                           <View class="flex-1 min-w-0">
-                            <Text class="text-[14.5px] font-semibold text-foreground line-clamp-1">
-                              {e().name}
-                            </Text>
-                            <Text class="text-[12px] text-muted-foreground mt-0.5 line-clamp-1">
-                              {e().author} · v{e().version}
-                            </Text>
+                            <View style={{ cursor: "pointer" }} onPress={() => void handleOpenDetail(e())}>
+                              <Text class="text-[14.5px] font-semibold text-foreground line-clamp-1">
+                                {e().name}
+                              </Text>
+                            </View>
+                            <View class="flex-row items-center gap-1 mt-0.5 min-w-0">
+                              <View
+                                role="button"
+                                testID={`plugin-author-filter-${e().id}`}
+                                onPress={() => marketplaceAuthorFilter.set(e().author)}
+                                style={{ cursor: "pointer" }}
+                                class="rounded px-1 -ml-1 hover:bg-accent active:opacity-75"
+                              >
+                                <Text class="text-[12px] text-muted-foreground hover:text-foreground line-clamp-1">
+                                  {e().author}
+                                </Text>
+                              </View>
+                              <Text class="text-[12px] text-muted-foreground shrink-0">
+                                · v{e().version}
+                              </Text>
+                            </View>
                           </View>
                         </View>
                         <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0">
@@ -751,9 +849,13 @@ export function PluginMarketplaceView() {
                 <SipButton
                   variant="secondary"
                   icon={FolderOpen}
-                  loading={() => validatingLocal()}
-                  label={t("plugins.importLocal")}
-                  onPress={() => void handleImportLocalPlugin()}
+                  loading={() => installingLocalDir()}
+                  label={() =>
+                    installingLocalDir()
+                      ? t("plugins.installing")
+                      : t("plugins.installLocalDir")
+                  }
+                  onPress={() => void handleInstallLocalDir()}
                 />
                 <SipButton
                   variant="secondary"
@@ -837,6 +939,15 @@ export function PluginMarketplaceView() {
                                 : t("plugins.syncHighlightsNow")
                             }
                             onPress={() => void handleSyncHighlights(p())}
+                          />
+                        </If>
+                        <If when={p().manifest.capabilities.includes("comic") && p().enabled && !pluginSafeMode().safeMode}>
+                          <SipButton
+                            testID={`installed-open-comic-${p().manifest.id}`}
+                            variant="primary"
+                            icon={BookOpen}
+                            label={t("plugins.openComicBrowser")}
+                            onPress={() => openComicBrowser(p().manifest.id)}
                           />
                         </If>
                         <If when={p().manifest.capabilities.includes("catalog")}>
@@ -1144,6 +1255,26 @@ export function PluginMarketplaceView() {
               subtitle={`${entry.author} · ${entry.license || "MIT"} · ${t("plugins.viewsCount", { count: formatMetricCount(entry.views) })} · ${t("plugins.installsCount", { count: formatMetricCount(entry.installs) })}`}
             >
               <View class="gap-4">
+                <View class="flex-row flex-wrap items-center gap-1.5">
+                  <If when={Boolean(entry.protocolVersion)}>
+                    <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-foreground/80">
+                      {entry.protocolVersion}
+                    </Text>
+                  </If>
+                  <If when={Boolean(entry.fundingUrl)}>
+                    <View
+                      role="button"
+                      testID="plugin-detail-funding-btn"
+                      onPress={() => void openUrl(entry.fundingUrl!)}
+                      style={{ cursor: "pointer" }}
+                      class="flex-row items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted hover:bg-accent active:opacity-75"
+                    >
+                      <Ico icon={Heart} size={11.5} class={SIP_ACCENT.icon} />
+                      <Text class="text-[11px] text-foreground">{t("plugins.fundAuthor")}</Text>
+                    </View>
+                  </If>
+                </View>
+
                 <Text class="text-[13px] text-foreground leading-relaxed">{entry.description || entry.tagline}</Text>
 
                 <View class="rounded-xl bg-muted/50 p-3.5 gap-1">
@@ -1184,15 +1315,28 @@ export function PluginMarketplaceView() {
                   </Scroll>
                 </If>
 
-                <View class="flex-row items-center justify-between pt-2 border-t border-border">
-                  <If when={!!entry.repository}>
+                <View class="flex-row flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                  <View class="flex-row flex-wrap items-center gap-1.5">
+                    <If when={!!entry.repository}>
+                      <SipButton
+                        variant="ghost"
+                        icon={ExternalLink}
+                        label="查看仓库"
+                        onPress={() => void openUrl(entry.repository)}
+                      />
+                    </If>
                     <SipButton
-                      variant="ghost"
-                      icon={ExternalLink}
-                      label="查看仓库"
-                      onPress={() => void openUrl(entry.repository)}
+                      testID="plugin-detail-remix-btn"
+                      variant="secondary"
+                      icon={copiedRemixId() === entry.id ? Check : Copy}
+                      label={() =>
+                        copiedRemixId() === entry.id
+                          ? t("plugins.remixCopied")
+                          : t("plugins.remixWithAi")
+                      }
+                      onPress={() => void handleCopyRemix(entry)}
                     />
-                  </If>
+                  </View>
                   <View class="flex-row items-center gap-2">
                     <SipButton variant="ghost" label="关闭" onPress={() => pluginDetailTarget.set(null)} />
                     <If when={Boolean(inst())}>

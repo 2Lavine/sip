@@ -4,22 +4,96 @@
  * [POS]: Runtime execution bridge for sip-plugin/v2
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-use super::sandbox::{execute_js_action, SandboxEnv};
-use super::schema::{PluginExecutionResult, PluginRuntime, SettingFieldKind};
+use super::comic;
+use super::registry::read_local_plugin_bundle;
+use super::sandbox::{
+    execute_js_action_with_limits, parse_plugin_error_code, SandboxEnv, MAX_HTTP_CALLS,
+};
+use super::schema::{
+    InstalledPlugin, PluginCapability, PluginExecutionResult, PluginRunLogEntry, PluginRuntime,
+    SettingFieldKind,
+};
+use super::security::{compute_bundle_sha256, scrub_secrets, sha256_hex};
 use super::storage::{
-    get_safe_mode_state, load_installed_records, load_plugin_secrets, load_plugin_settings,
-    read_plugin_script, update_plugin_last_status, GlobalPluginKv, InstalledRecord,
+    build_installed_view, get_safe_mode_state, load_installed_records, load_plugin_secrets,
+    load_plugin_settings, read_plugin_script, save_installed_records, update_plugin_last_status,
+    write_plugin_files, GlobalPluginKv, InstalledRecord,
 };
 use crate::book_import::import_book_from_path;
 use crate::rss_db::{HighlightItem, PersonalFeed, RssArticle};
 use crate::state::SipState;
 use anyhow::{anyhow, ensure, Result};
+use parking_lot::Mutex;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::Client;
 use serde_json::{json, Value};
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+const RUN_LOG_CAP: usize = 120;
+static RUN_LOG_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn run_log_store() -> &'static Mutex<VecDeque<PluginRunLogEntry>> {
+    static STORE: OnceLock<Mutex<VecDeque<PluginRunLogEntry>>> = OnceLock::new();
+    STORE.get_or_init(|| Mutex::new(VecDeque::with_capacity(RUN_LOG_CAP)))
+}
+
+fn push_run_log(entry: PluginRunLogEntry) {
+    let mut guard = run_log_store().lock();
+    if guard.len() >= RUN_LOG_CAP {
+        guard.pop_front();
+    }
+    guard.push_back(entry);
+}
+
+pub fn record_plugin_run_log(
+    plugin_id: &str,
+    action: &str,
+    ok: bool,
+    elapsed_ms: u64,
+    error_raw: Option<&str>,
+    secrets: &[String],
+) -> PluginRunLogEntry {
+    let seq = RUN_LOG_SEQ.fetch_add(1, Ordering::Relaxed);
+    let ts = chrono::Utc::now().timestamp_millis();
+    let (error_code, error_message) = if ok {
+        (None, None)
+    } else {
+        let scrubbed = error_raw
+            .map(|e| scrub_secrets(e, secrets))
+            .unwrap_or_else(|| "未知错误".to_string());
+        let code = parse_plugin_error_code(&scrubbed);
+        (code, Some(scrubbed))
+    };
+    let entry = PluginRunLogEntry {
+        id: format!("log-{ts}-{seq}"),
+        plugin_id: plugin_id.to_string(),
+        action: action.to_string(),
+        ok,
+        elapsed_ms,
+        error_code,
+        error_message,
+        timestamp_ms: ts,
+    };
+    push_run_log(entry.clone());
+    entry
+}
+
+pub fn list_plugin_run_logs(plugin_id: Option<&str>, limit: usize) -> Vec<PluginRunLogEntry> {
+    let cap = if limit == 0 { 50 } else { limit.min(RUN_LOG_CAP) };
+    let filter = plugin_id.map(str::trim).filter(|s| !s.is_empty());
+    let guard = run_log_store().lock();
+    guard
+        .iter()
+        .rev()
+        .filter(|e| filter.map_or(true, |pid| e.plugin_id == pid))
+        .take(cap)
+        .cloned()
+        .collect()
+}
 
 fn resolve_enabled_record(state: &SipState, plugin_id: &str) -> Result<InstalledRecord> {
     ensure!(
@@ -73,17 +147,28 @@ fn build_env(state: &SipState, rec: &InstalledRecord) -> Result<SandboxEnv> {
     })
 }
 
-pub fn run_plugin_action(
+pub fn run_plugin_action_with_limits(
     state: &SipState,
     plugin_id: &str,
     action: &str,
     payload: &Value,
+    max_http_calls: usize,
 ) -> Result<PluginExecutionResult> {
     let rec = resolve_enabled_record(state, plugin_id)?;
     let env = build_env(state, &rec)?;
-    let res = execute_js_action(&env, action, payload);
+    let started = Instant::now();
+    let res = execute_js_action_with_limits(&env, action, payload, max_http_calls);
+    let fallback_elapsed = started.elapsed().as_millis() as u64;
     match &res {
         Ok(ok_res) => {
+            record_plugin_run_log(
+                plugin_id,
+                action,
+                true,
+                ok_res.elapsed_ms,
+                None,
+                &env.secret_values,
+            );
             let msg = ok_res
                 .data
                 .get("message")
@@ -92,10 +177,29 @@ pub fn run_plugin_action(
             update_plugin_last_status(state, plugin_id, msg);
         }
         Err(err) => {
-            update_plugin_last_status(state, plugin_id, &format!("失败：{err}"));
+            let raw = err.to_string();
+            let logged = record_plugin_run_log(
+                plugin_id,
+                action,
+                false,
+                fallback_elapsed,
+                Some(&raw),
+                &env.secret_values,
+            );
+            let msg = logged.error_message.as_deref().unwrap_or(&raw);
+            update_plugin_last_status(state, plugin_id, &format!("失败：{msg}"));
         }
     }
     res
+}
+
+pub fn run_plugin_action(
+    state: &SipState,
+    plugin_id: &str,
+    action: &str,
+    payload: &Value,
+) -> Result<PluginExecutionResult> {
+    run_plugin_action_with_limits(state, plugin_id, action, payload, MAX_HTTP_CALLS)
 }
 
 pub fn test_plugin_connection(state: &SipState, plugin_id: &str) -> Result<PluginExecutionResult> {
@@ -240,12 +344,15 @@ pub fn run_catalog_list(
     path: &str,
     cursor: Option<&str>,
 ) -> Result<PluginExecutionResult> {
-    run_plugin_action(
+    let rec = resolve_enabled_record(state, plugin_id)?;
+    let mut res = run_plugin_action(
         state,
         plugin_id,
         "catalogList",
         &json!({ "path": path, "cursor": cursor }),
-    )
+    )?;
+    comic::rewrite_catalog_covers(state, plugin_id, &rec.manifest.permissions, &mut res.data);
+    Ok(res)
 }
 
 pub fn run_catalog_search(
@@ -254,12 +361,15 @@ pub fn run_catalog_search(
     query: &str,
     page: u64,
 ) -> Result<PluginExecutionResult> {
-    run_plugin_action(
+    let rec = resolve_enabled_record(state, plugin_id)?;
+    let mut res = run_plugin_action(
         state,
         plugin_id,
         "catalogSearch",
         &json!({ "query": query, "page": page }),
-    )
+    )?;
+    comic::rewrite_catalog_covers(state, plugin_id, &rec.manifest.permissions, &mut res.data);
+    Ok(res)
 }
 
 pub async fn run_catalog_import(
@@ -846,6 +956,258 @@ pub fn run_sync(state: &SipState, plugin_id: &str, payload: &Value) -> Result<Pl
     run_plugin_action(state, plugin_id, "syncPush", payload)
 }
 
+// ── Translator, Assistant Tools, Hooks, Dynamic Settings, Local Install ──────
+
+pub fn run_translate_batch(
+    state: &SipState,
+    plugin_id: &str,
+    texts: &[String],
+    from: Option<&str>,
+    to: &str,
+) -> Result<Value> {
+    let res = run_plugin_action(
+        state,
+        plugin_id,
+        "translateBatch",
+        &json!({
+            "texts": texts,
+            "from": from,
+            "to": to,
+        }),
+    )?;
+    let translations: Vec<String> = res
+        .data
+        .get("translations")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let detected_lang = res.data.get("detectedLang").cloned().unwrap_or(Value::Null);
+    Ok(json!({
+        "translations": translations,
+        "detectedLang": detected_lang,
+    }))
+}
+
+pub fn run_lookup_term(
+    state: &SipState,
+    plugin_id: &str,
+    term: &str,
+    context: Option<&str>,
+    target_lang: Option<&str>,
+) -> Result<Value> {
+    let res = run_plugin_action(
+        state,
+        plugin_id,
+        "lookupTerm",
+        &json!({
+            "term": term,
+            "context": context,
+            "targetLang": target_lang,
+        }),
+    )?;
+    Ok(res.data)
+}
+
+pub fn run_assistant_list_tools(state: &SipState, plugin_id: Option<&str>) -> Result<Value> {
+    if get_safe_mode_state(state).safe_mode {
+        return Ok(json!({ "tools": [] }));
+    }
+    let filter_id = plugin_id.map(str::trim).filter(|s| !s.is_empty());
+    let records = load_installed_records(state);
+    let mut tools = Vec::new();
+    for rec in records {
+        if !rec.enabled || rec.manifest.runtime != PluginRuntime::JsSandbox {
+            continue;
+        }
+        if let Some(fid) = filter_id {
+            if rec.manifest.id != fid {
+                continue;
+            }
+        } else if !rec
+            .manifest
+            .capabilities
+            .contains(&PluginCapability::AssistantTool)
+        {
+            continue;
+        }
+        if let Ok(res) = run_plugin_action(state, &rec.manifest.id, "listTools", &json!({})) {
+            let list = res
+                .data
+                .get("tools")
+                .and_then(Value::as_array)
+                .or_else(|| res.data.as_array());
+            if let Some(arr) = list {
+                for item in arr {
+                    let Some(name) = item.get("name").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    tools.push(json!({
+                        "pluginId": rec.manifest.id,
+                        "pluginName": rec.manifest.name,
+                        "name": name,
+                        "description": item.get("description").and_then(Value::as_str).unwrap_or(""),
+                        "parametersSchema": item.get("parametersSchema").cloned().unwrap_or(Value::Null),
+                    }));
+                }
+            }
+        }
+    }
+    Ok(json!({ "tools": tools }))
+}
+
+pub fn run_assistant_call_tool(
+    state: &SipState,
+    plugin_id: &str,
+    name: &str,
+    arguments: &Value,
+) -> Result<PluginExecutionResult> {
+    run_plugin_action(
+        state,
+        plugin_id,
+        "callTool",
+        &json!({
+            "name": name,
+            "arguments": arguments,
+        }),
+    )
+}
+
+pub fn run_hook_transform(
+    state: &SipState,
+    plugin_id: &str,
+    item: &Value,
+) -> Result<PluginExecutionResult> {
+    run_plugin_action(state, plugin_id, "transformItem", item)
+}
+
+pub fn run_hook_event(
+    state: &SipState,
+    plugin_id: &str,
+    event: &str,
+    data: &Value,
+) -> Result<PluginExecutionResult> {
+    run_plugin_action(
+        state,
+        plugin_id,
+        "onEvent",
+        &json!({
+            "event": event,
+            "data": data,
+        }),
+    )
+}
+
+pub fn dispatch_plugin_hooks_async(state: Arc<SipState>, event: &str, data: Value) {
+    if get_safe_mode_state(&state).safe_mode {
+        return;
+    }
+    let targets: Vec<String> = load_installed_records(&state)
+        .into_iter()
+        .filter(|r| {
+            r.enabled
+                && r.manifest.runtime == PluginRuntime::JsSandbox
+                && r.manifest.capabilities.contains(&PluginCapability::Hook)
+                && r.manifest.hook_events.iter().any(|e| e == event)
+        })
+        .map(|r| r.manifest.id)
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    let event_name = event.to_string();
+    std::thread::spawn(move || {
+        for pid in targets {
+            let _ = run_hook_event(&state, &pid, &event_name, &data);
+        }
+    });
+}
+
+pub fn run_dynamic_setting_options(
+    state: &SipState,
+    plugin_id: &str,
+    action: &str,
+) -> Result<Value> {
+    let trimmed = action.trim();
+    ensure!(!trimmed.is_empty(), "缺少动态选项 action");
+    let res = run_plugin_action(state, plugin_id, trimmed, &json!({}))?;
+    let options = res
+        .data
+        .get("options")
+        .and_then(Value::as_array)
+        .cloned()
+        .or_else(|| res.data.as_array().cloned())
+        .unwrap_or_default();
+    Ok(json!({ "options": options }))
+}
+
+pub fn install_local_plugin_dir(state: &SipState, dir_path: &str) -> Result<InstalledPlugin> {
+    let trimmed = dir_path.trim();
+    ensure!(!trimmed.is_empty(), "缺少插件目录路径 dirPath");
+    let dir = Path::new(trimmed);
+    ensure!(dir.is_dir(), "目录不存在：{trimmed}");
+    let (manifest_raw, script_js, report) = read_local_plugin_bundle(dir)?;
+    ensure!(
+        report.valid,
+        "插件未通过安全校验：{}",
+        report.errors.join("；")
+    );
+    let manifest = report.manifest.ok_or_else(|| anyhow!("插件清单缺失"))?;
+    let sha = compute_bundle_sha256(&manifest_raw, script_js.as_deref());
+    let expected_sha = sha256_hex(
+        format!(
+            "{manifest_raw}{}",
+            script_js
+                .as_deref()
+                .map(|s| format!("\n---\n{s}"))
+                .unwrap_or_default()
+        )
+        .as_bytes(),
+    );
+    ensure!(sha == expected_sha, "本地插件包 SHA-256 校验失败");
+
+    if get_safe_mode_state(state).safe_mode {
+        super::storage::set_safe_mode(state, false)?;
+    }
+    write_plugin_files(
+        &state.data_dir,
+        &manifest.id,
+        &manifest_raw,
+        &manifest.entry,
+        script_js.as_deref(),
+    )?;
+
+    let now = chrono::Utc::now().timestamp_millis();
+    let mut records = load_installed_records(state);
+    let rec = if let Some(existing) = records.iter_mut().find(|r| r.manifest.id == manifest.id) {
+        existing.manifest = manifest.clone();
+        existing.updated_at = now;
+        existing.source_kind = "local".to_string();
+        existing.source_ref = trimmed.to_string();
+        existing.sha256 = sha;
+        existing.enabled = true;
+        existing.clone()
+    } else {
+        let created = InstalledRecord {
+            manifest: manifest.clone(),
+            enabled: true,
+            installed_at: now,
+            updated_at: now,
+            source_kind: "local".to_string(),
+            source_ref: trimmed.to_string(),
+            sha256: sha,
+            last_status: None,
+        };
+        records.push(created.clone());
+        created
+    };
+    save_installed_records(state, &records)?;
+    Ok(build_installed_view(state, &rec))
+}
+
 pub fn build_agent_prompt(scenario: &str, idea: &str) -> String {
     let custom = if idea.trim().is_empty() {
         match scenario {
@@ -854,6 +1216,11 @@ pub fn build_agent_prompt(scenario: &str, idea: &str) -> String {
             "opds" => "接入我的私有 OPDS 1.2 书库，支持搜索和下载 EPUB",
             "feed" => "抓取某个没有 RSS 的网站/专栏，转成 Sip 阅读流",
             "import" => "将外部工具（如 Raindrop / Cubox / Readwise / Telegram 收藏 / Notion 待读表）的文章与划线增量导入 Sip",
+            "comic" => "接入合法公开漫画或绘本源，实现浏览、搜索、章节详情、分页图片代理与下载为 CBZ 书架漫画",
+            "translator" => "接入自定义翻译引擎或专业术语词典，提供批量翻译与划词释义",
+            "assistant_tool" => "为学习助理新增自定义工具（listTools / callTool），扩展问答与资料查询能力",
+            "hook" => "监听文章入库、划线创建、已读与导书事件（onArticleIngest/onHighlightCreated/onArticleRead/onBookImported），自动执行轻量化加工或同步",
+            "remix" => "基于现有开源插件快速改造/二次创作：保留安全白名单与沙箱结构，调整目标站点解析与输出字段",
             _ => "将文章、划线和读书笔记一键导出到 Notion / Flomo / 飞书等外部服务",
         }
     } else {
@@ -864,17 +1231,22 @@ pub fn build_agent_prompt(scenario: &str, idea: &str) -> String {
         "openlist" | "opds" => "catalog",
         "feed" => "feed",
         "import" => "importer",
+        "comic" => "comic",
+        "translator" => "translator",
+        "assistant_tool" => "assistant_tool",
+        "hook" => "hook",
+        "remix" => "exporter",
         _ => "exporter",
     };
 
     format!(
-        r#"请帮我为 Sip（细品）桌面端开发一个社区插件（sip-plugin/v2），需求如下：
+        r#"请帮我为 Sip（细品）桌面端开发一个社区插件（sip-plugin/v2.2），需求如下：
 {custom}
 
 请全程自主完成以下步骤（我是零基础用户，能自动完成的事不要让我手写代码）：
 1. 先运行 `sip plugin skill` 读取完整的 Sip 插件开发规范与安全规则。
 2. 运行 `sip plugin init my-{kind_hint}-plugin --kind {kind_hint}` 生成脚手架。
-3. 编写 `manifest.json`（只声明最小必需权限：`domains` 白名单、`localNetwork`、`fs: "none" | "user-picked-dir"`、`secrets`）和纯 JS 数据逻辑 `main.js`（不要写 UI，不要使用 eval / new Function / require / import / child_process）。
+3. 编写 `manifest.json`（只声明最小必需权限：`domains` 白名单、`localNetwork`、`fs: "none" | "user-picked-dir"`、`secrets`、可选 `fundingUrl` / `hookEvents`）和纯 JS 数据逻辑 `main.js`（可用 `sip.http` / `sip.html.select` / `sip.xml.parse` / `sip.utils.hmacSha256` / `sip.kv` / `sip.fs`；不要写 UI，不要使用 eval / new Function / require / import / child_process）。
 4. 运行 `sip plugin validate ./my-{kind_hint}-plugin` 确保安全扫描和校验通过。
 5. 运行 `sip plugin test ./my-{kind_hint}-plugin` 在真实 Rust Boa 沙箱中验证通过。
 6. 运行 `sip plugin install ./my-{kind_hint}-plugin` 本地试装到我的 Sip 桌面端。

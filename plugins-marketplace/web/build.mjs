@@ -75,6 +75,10 @@ const compactPlugins = JSON.stringify({
     updatedAt: p.updatedAt,
     tags: p.tags,
     officialStarter: p.officialStarter,
+    protocolVersion: p.protocolVersion,
+    minSipVersion: p.minSipVersion,
+    fundingUrl: p.fundingUrl,
+    hookEvents: p.hookEvents,
   })),
 }).replace(/<\/script/gi, "<\\/script");
 

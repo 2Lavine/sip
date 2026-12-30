@@ -3407,4 +3407,62 @@ export const sipApi = {
 
   getPluginAgentPrompt: (scenario: string, idea: string) =>
     rpc<{ prompt: string }>("/plugins/agent-prompt", { scenario, idea }),
+
+  // ── sip-plugin/v2.2 extended endpoints ───────────────────────────────────
+  pluginComicBrowse: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/browse", req),
+
+  pluginComicSearch: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/search", req),
+
+  pluginComicDetail: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/detail", req),
+
+  pluginComicPages: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/pages", req),
+
+  pluginComicProgressSave: (req: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/progress/save", req),
+
+  pluginComicProgressGet: (req: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/progress/get", req),
+
+  pluginComicProgressList: (req?: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/progress/list", req ?? {}),
+
+  pluginComicDownloadCbz: (req: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/chapter/download-cbz", req),
+
+  getCbzManifest: (bookId: string) =>
+    rpc<import("../types").CbzManifestResponse>("/books/cbz/manifest", { bookId }),
+
+  pluginTranslateBatch: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/translator/translate", req),
+
+  pluginLookupTerm: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/translator/lookup", req),
+
+  pluginAssistantTools: (pluginId?: string) =>
+    rpc<{ tools?: import("../types").PluginAssistantTool[] }>(
+      "/plugins/assistant/tools",
+      pluginId ? { pluginId } : {},
+    ),
+
+  pluginAssistantCall: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/assistant/call", req),
+
+  pluginHookTransform: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/hook/transform", req),
+
+  pluginHookEvent: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/hook/event", req),
+
+  pluginSettingOptions: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/settings/options", req),
+
+  pluginRunLogs: (req?: Record<string, unknown>) =>
+    rpc<{ logs?: import("../types").PluginRunLogEntry[] }>("/plugins/logs", req ?? {}),
+
+  pluginInstallLocalDir: (dirPath: string) =>
+    rpc<import("../types").InstalledPluginV2>("/plugins/install-local", { dirPath }),
 };

@@ -125,6 +125,7 @@ export function handleSipPluginDeepLink(rawUrl: string): boolean {
 
 export const marketplaceTab = signal<PluginMarketplaceTab>("browse");
 export const marketplaceCategory = signal<string>("all");
+export const marketplaceAuthorFilter = signal<string>("");
 export const marketplaceQuery = signal<string>("");
 export const marketplaceSort = signal<"installs" | "views" | "recent">("installs");
 
@@ -135,6 +136,57 @@ export const enabledCatalogPlugins = computed(() =>
         (p) => p.enabled && p.manifest.capabilities.includes("catalog"),
       ),
 );
+
+export const enabledComicPlugins = computed(() =>
+  pluginSafeMode().safeMode
+    ? []
+    : installedPlugins().filter(
+        (p) => p.enabled && p.manifest.capabilities.includes("comic"),
+      ),
+);
+
+export const enabledTranslatorPlugins = computed(() =>
+  pluginSafeMode().safeMode
+    ? []
+    : installedPlugins().filter(
+        (p) => p.enabled && p.manifest.capabilities.includes("translator"),
+      ),
+);
+
+export const enabledAssistantToolPlugins = computed(() =>
+  pluginSafeMode().safeMode
+    ? []
+    : installedPlugins().filter(
+        (p) => p.enabled && p.manifest.capabilities.includes("assistant_tool"),
+      ),
+);
+
+export const enabledHookPlugins = computed(() =>
+  pluginSafeMode().safeMode
+    ? []
+    : installedPlugins().filter(
+        (p) => p.enabled && p.manifest.capabilities.includes("hook"),
+      ),
+);
+
+export function buildRemixPrompt(entry: PluginRegistryEntry): string {
+  const caps = entry.capabilities.join(", ");
+  const repo = entry.repository || entry.manifestUrl || entry.homepage || "";
+  return [
+    `请帮我基于 Sip 插件「${entry.name}」(${entry.id}, v${entry.version}) 做一个符合 sip-plugin/v2.2 规范的魔改版本。`,
+    repo ? `原插件地址：${repo}` : "",
+    `原插件能力：${caps}`,
+    `原插件简介：${entry.tagline || entry.description}`,
+    "",
+    "请先运行 `sip plugin skill` 读取最新开发规范，然后：",
+    "1. 拉取或参考原插件 manifest.json 与入口脚本，保留已有权限最小化原则；",
+    "2. 修改成我需要的新插件 ID、名称与功能逻辑；",
+    "3. 运行 `sip plugin validate` 与 `sip plugin test` 验证通过；",
+    "4. 告诉我本地插件文件夹路径，以便我在 Sip 插件市场点「从本地文件夹安装」。",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 
 export function enabledExportersFor(
   targetKind: "article" | "highlight" | "highlights_batch" | "book_notes",
@@ -252,6 +304,18 @@ export function formatMetricCount(n: number): string {
 }
 
 export function pluginUsageHint(capabilities: string[], exportTargets?: string[]): string {
+  if (capabilities.includes("comic")) {
+    return t("plugins.usageComic");
+  }
+  if (capabilities.includes("translator")) {
+    return t("plugins.usageTranslator");
+  }
+  if (capabilities.includes("assistant_tool")) {
+    return t("plugins.usageAssistantTool");
+  }
+  if (capabilities.includes("hook")) {
+    return t("plugins.usageHook");
+  }
   if (capabilities.includes("exporter")) {
     const targets = exportTargets ?? [];
     if (targets.length > 0 && !targets.includes("article") && !targets.includes("book_notes")) {

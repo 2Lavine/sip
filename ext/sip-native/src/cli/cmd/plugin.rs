@@ -1,6 +1,6 @@
 /**
  * [INPUT]: clap, serde_json, crate::plugins::{registry, sandbox, schema, security}, crate::state::SipState
- * [OUTPUT]: Agent-First `sip plugin` subcommands (skill, init, validate, test, install, list, remove, pack, publish)
+ * [OUTPUT]: Agent-First `sip plugin` subcommands (skill, init, validate, test, install, list, remove, pack, publish) with sip-plugin/v2.2 scaffolds & contract checks
  * [POS]: CLI developer loop inside ext/sip-native/src/cli/cmd/plugin.rs
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -26,11 +26,11 @@ const PLUGIN_SKILL_MD: &str =
 pub enum PluginCommand {
     /// Print the official Agent Skill guide (sip-plugin-dev SKILL.md)
     Skill,
-    /// Scaffold a new sip-plugin/v2 plugin directory
+    /// Scaffold a new sip-plugin/v2.2 plugin directory
     Init(InitArgs),
     /// Statically validate manifest.json, permissions, JS safety rules, and compute SHA-256
     Validate(PathArgs),
-    /// Execute a plugin inside Sip's real Boa JS sandbox with realistic fixtures
+    /// Execute a plugin inside Sip's real Boa JS sandbox with realistic fixtures and contract checks
     Test(TestArgs),
     /// Compute SHA-256 and emit bundle + registryEntry + sip:// install URL
     Pack(PackArgs),
@@ -38,7 +38,7 @@ pub enum PluginCommand {
     Publish(PublishArgs),
     /// Install a plugin from a local directory, plugin ID, or HTTPS manifest URL
     Install(InstallArgs),
-    /// List installed sip-plugin/v2 plugins
+    /// List installed sip-plugin/v2 & v2.2 plugins
     List,
     /// Uninstall an installed plugin by ID
     Remove { id: String },
@@ -48,7 +48,7 @@ pub enum PluginCommand {
 pub struct InitArgs {
     /// Plugin ID (lowercase alphanumeric, hyphen, underscore; 2-48 chars)
     pub id: String,
-    /// Capability kind: exporter | catalog | feed | importer | sync
+    /// Capability kind: exporter | catalog | feed | importer | sync | comic | translator | assistant_tool | hook
     #[arg(long, default_value = "exporter")]
     pub kind: String,
     /// Output parent directory (defaults to current working directory)
@@ -191,8 +191,21 @@ pub async fn dispatch(cmd: PluginCommand, state: &Arc<SipState>, out: Out) -> Re
 fn run_init(args: &InitArgs, out: Out) -> Result<()> {
     let id = args.id.trim().to_ascii_lowercase();
     let kind = args.kind.trim().to_ascii_lowercase();
-    if !matches!(kind.as_str(), "exporter" | "catalog" | "feed" | "sync") {
-        return Err(anyhow!("不支持的插件类型：{kind}（可选：exporter / catalog / feed / sync）"));
+    if !matches!(
+        kind.as_str(),
+        "exporter"
+            | "catalog"
+            | "feed"
+            | "importer"
+            | "sync"
+            | "comic"
+            | "translator"
+            | "assistant_tool"
+            | "hook"
+    ) {
+        return Err(anyhow!(
+            "不支持的插件类型：{kind}（可选：exporter / catalog / feed / importer / sync / comic / translator / assistant_tool / hook）"
+        ));
     }
     let root = args.dir.clone().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let target = root.join(&id);
@@ -203,10 +216,123 @@ fn run_init(args: &InitArgs, out: Out) -> Result<()> {
         "feed" => "feed",
         "importer" => "import",
         "sync" => "sync",
+        "comic" => "comic",
+        "translator" => "translate",
+        "assistant_tool" => "assistant",
+        "hook" => "automation",
         _ => "export",
     };
 
-    let manifest = json!({
+    let is_v22 = matches!(kind.as_str(), "comic" | "translator" | "assistant_tool" | "hook");
+    let secrets = if kind == "translator" {
+        json!(["apiKey"])
+    } else {
+        json!([])
+    };
+    let settings_schema = match kind.as_str() {
+        "comic" => json!([
+            {
+                "key": "endpoint",
+                "label": "漫画站地址",
+                "description": "按需修改为你的合法漫画数据源地址（启用联网前请在 permissions.domains 声明域名）",
+                "kind": "url",
+                "default": ""
+            },
+            {
+                "key": "preferredLanguages",
+                "label": "优先语言",
+                "description": "按优先级过滤章节语言标签",
+                "kind": "tags",
+                "default": ["zh", "en"]
+            },
+            {
+                "key": "defaultSort",
+                "label": "默认排序",
+                "description": "浏览列表默认排序方式",
+                "kind": "select",
+                "default": "popular",
+                "options": [
+                    { "value": "popular", "label": "热门" },
+                    { "value": "latest", "label": "最新" }
+                ]
+            }
+        ]),
+        "translator" => json!([
+            {
+                "key": "endpoint",
+                "label": "翻译接口地址",
+                "description": "自定义翻译或词典 API 地址（启用联网前请在 permissions.domains 声明域名）",
+                "kind": "url",
+                "default": ""
+            },
+            {
+                "key": "apiKey",
+                "label": "API Key",
+                "description": "翻译服务密钥（宿主持久化加密保存，日志自动脱敏）",
+                "kind": "secret",
+                "default": ""
+            },
+            {
+                "key": "glossaryTags",
+                "label": "术语标签",
+                "description": "希望优先保留原文或特定译法的领域标签",
+                "kind": "tags",
+                "default": []
+            }
+        ]),
+        "assistant_tool" => json!([
+            {
+                "key": "endpoint",
+                "label": "工具服务地址",
+                "description": "可选：外部只读查询服务地址",
+                "kind": "url",
+                "default": ""
+            },
+            {
+                "key": "enabledTools",
+                "label": "启用的工具",
+                "description": "选择允许学习助理调用的子工具",
+                "kind": "multi-select",
+                "default": ["echo_note"],
+                "options": [
+                    { "value": "echo_note", "label": "回显笔记（示例）" }
+                ]
+            }
+        ]),
+        "hook" => json!([
+            {
+                "key": "events",
+                "label": "监听事件",
+                "description": "选择需要触发 onEvent 的宿主事件",
+                "kind": "multi-select",
+                "default": ["onArticleIngest", "onHighlightCreated"],
+                "options": [
+                    { "value": "onArticleIngest", "label": "文章入库" },
+                    { "value": "onHighlightCreated", "label": "新增划线" },
+                    { "value": "onArticleRead", "label": "文章已读" },
+                    { "value": "onBookImported", "label": "电子书导入" }
+                ]
+            },
+            {
+                "key": "tagPrefix",
+                "label": "自动标签前缀",
+                "description": "transformContent 自动补全标签时使用的前缀",
+                "kind": "string",
+                "default": "auto"
+            }
+        ]),
+        _ => json!([
+            {
+                "key": "endpoint",
+                "label": "服务地址",
+                "description": "按需修改为你的目标接口或目录",
+                "kind": "string",
+                "default": ""
+            }
+        ]),
+    };
+
+    let mut manifest = json!({
         "schemaVersion": 2,
         "id": id,
         "name": format!("{id} 插件"),
@@ -225,19 +351,22 @@ fn run_init(args: &InitArgs, out: Out) -> Result<()> {
             "domains": [],
             "localNetwork": false,
             "fs": "none",
-            "secrets": [],
+            "secrets": secrets,
             "dataScopes": if kind == "exporter" { json!(["article", "highlight", "book"]) } else { json!([]) }
         },
-        "settingsSchema": [
-            {
-                "key": "endpoint",
-                "label": "服务地址",
-                "description": "按需修改为你的目标接口或目录",
-                "kind": "string",
-                "default": ""
-            }
-        ]
+        "settingsSchema": settings_schema
     });
+    if is_v22 {
+        if let Some(obj) = manifest.as_object_mut() {
+            obj.insert("protocolVersion".to_string(), json!("2.2"));
+            if kind == "hook" {
+                obj.insert(
+                    "hookEvents".to_string(),
+                    json!(["onArticleIngest", "onHighlightCreated"]),
+                );
+            }
+        }
+    }
 
     let script = match kind.as_str() {
         "catalog" => r#"// sip-plugin/v2 catalog template
@@ -251,7 +380,7 @@ function catalogSearch(ctx, input) {
   return { path: "search", items: [], hasMore: false };
 }
 function catalogResolveDownload(ctx, input) {
-  throw new Error("请实现 catalogResolveDownload 返回 { url, fileName }");
+  throw new Error("NOT_CONFIGURED: 请实现 catalogResolveDownload 返回 { url, fileName }");
 }
 globalThis.plugin = { testConnection, catalogList, catalogSearch, catalogResolveDownload };
 "#,
@@ -295,6 +424,303 @@ function syncPush(ctx, payload) {
 }
 globalThis.plugin = { testConnection, syncPush };
 "#,
+        "comic" => r#"// sip-plugin/v2.2 comic template (MIT)
+// 接入真实站点时：
+// 1. 在 manifest.json 的 permissions.domains 声明目标域名；
+// 2. 使用 sip.http.fetch 拉取页面，并用 sip.html.select / sip.xml.parse 解析结构；
+// 3. 图片代理与防盗链头（defaultHeaders / pages[].headers）由 Sip 宿主自动重写与缓存；
+// 4. 异常请按约定抛出结构化错误前缀：NOT_CONFIGURED: / AUTH_EXPIRED: / RATE_LIMITED: / UPSTREAM_ERROR:
+
+function parseSampleChapters(html) {
+  var nodes = sip.html.select(html, "a.chapter");
+  var out = [];
+  for (var i = 0; i < nodes.length; i++) {
+    var attrs = nodes[i].attrs || {};
+    out.push({
+      id: attrs["data-id"] || ("ch-" + (i + 1)),
+      title: nodes[i].text || ("Chapter " + (i + 1)),
+      number: i + 1,
+      language: attrs["data-lang"] || "zh"
+    });
+  }
+  return out;
+}
+
+function parseComicInfoSummary(xmlText) {
+  var doc = sip.xml.parse(xmlText);
+  var children = (doc && doc.children) || [];
+  var info = {};
+  for (var i = 0; i < children.length; i++) {
+    info[children[i].tag] = children[i].text || "";
+  }
+  return info;
+}
+
+function testConnection(ctx) {
+  var endpoint = (ctx.settings && ctx.settings.endpoint) || "";
+  return {
+    ok: true,
+    message: endpoint ? ("漫画源已就绪：" + endpoint) : "漫画示例插件已就绪（当前为离线示例数据）"
+  };
+}
+
+function comicBrowse(ctx, input) {
+  var page = (input && input.page) || 1;
+  return {
+    items: [
+      {
+        id: "sample-series-1",
+        title: "示例漫画：星海书屋",
+        subtitle: "第 " + page + " 页 · 离线示例",
+        coverUrl: "https://example.com/covers/sample-1.jpg",
+        language: "zh",
+        badge: "连载",
+        tags: ["示例", "sci-fi"],
+        year: 2026
+      }
+    ],
+    hasMore: false,
+    nextCursor: null,
+    defaultHeaders: { Referer: "https://example.com/" }
+  };
+}
+
+function comicSearch(ctx, input) {
+  var query = String((input && input.query) || "").trim();
+  if (!query) {
+    return { items: [], hasMore: false };
+  }
+  return comicBrowse(ctx, input);
+}
+
+function comicDetail(ctx, input) {
+  var seriesId = (input && input.seriesId) || "sample-series-1";
+  var sampleHtml = '<div class="chapters"><a class="chapter" data-id="ch-1" data-lang="zh">第 1 话 启程</a><a class="chapter" data-id="ch-2" data-lang="zh">第 2 话 航迹</a></div>';
+  var sampleXml = '<ComicInfo><Title>示例漫画：星海书屋</Title><Writer>Sip Sample</Writer><Format>Webtoon</Format></ComicInfo>';
+  var meta = parseComicInfoSummary(sampleXml);
+  return {
+    id: seriesId,
+    title: meta.Title || "示例漫画：星海书屋",
+    altTitles: ["Starlight Library"],
+    coverUrl: "https://example.com/covers/sample-1.jpg",
+    description: "演示 sip.html.select 与 sip.xml.parse 解析结果的示例详情。",
+    authors: [meta.Writer || "Sip Sample"],
+    tags: ["示例"],
+    status: "ongoing",
+    readingDirection: meta.Format === "Webtoon" ? "webtoon" : "rtl",
+    chapters: parseSampleChapters(sampleHtml)
+  };
+}
+
+function comicChapterPages(ctx, input) {
+  var chapterId = (input && input.chapterId) || "ch-1";
+  if (!chapterId) {
+    throw new Error("UPSTREAM_ERROR: 缺少 chapterId");
+  }
+  return {
+    chapterId: chapterId,
+    readingDirection: "webtoon",
+    defaultHeaders: { Referer: "https://example.com/" },
+    pages: [
+      { index: 0, url: "https://example.com/pages/1.jpg", width: 800, height: 1200 },
+      { index: 1, url: "https://example.com/pages/2.jpg", width: 800, height: 1200 }
+    ]
+  };
+}
+
+globalThis.plugin = {
+  testConnection,
+  comicBrowse,
+  comicSearch,
+  comicDetail,
+  comicChapterPages
+};
+"#,
+        "translator" => r#"// sip-plugin/v2.2 translator template (MIT)
+// 接入真实翻译/词典 API 时：
+// 1. 在 manifest.json 的 permissions.domains 声明接口域名；
+// 2. 使用 sip.http.fetch 发送请求，并按 HTTP 状态抛出结构化错误：
+//    401/403 -> AUTH_EXPIRED: ..., 429 -> RATE_LIMITED: ..., 5xx -> UPSTREAM_ERROR: ...
+
+function mapHttpError(status, detail) {
+  if (status === 401 || status === 403) {
+    return new Error("AUTH_EXPIRED: API Key 无效或已过期（HTTP " + status + "）");
+  }
+  if (status === 429) {
+    return new Error("RATE_LIMITED: 请求过于频繁（HTTP 429）");
+  }
+  return new Error("UPSTREAM_ERROR: 服务返回异常（HTTP " + status + "）" + (detail ? (" " + detail) : ""));
+}
+
+function testConnection(ctx) {
+  var endpoint = (ctx.settings && ctx.settings.endpoint) || "";
+  var apiKey = (ctx.settings && ctx.settings.apiKey) || "";
+  if (endpoint && !apiKey) {
+    throw new Error("NOT_CONFIGURED: 已填写接口地址，请继续配置 apiKey");
+  }
+  return {
+    ok: true,
+    message: endpoint ? "翻译服务配置已就绪" : "翻译示例插件已就绪（当前为离线示例模式）"
+  };
+}
+
+function translateBatch(ctx, input) {
+  var texts = (input && Array.isArray(input.texts)) ? input.texts : [];
+  var to = (input && input.to) || "zh-CN";
+  var from = (input && input.from) || "auto";
+  var endpoint = (ctx.settings && ctx.settings.endpoint) || "";
+
+  if (endpoint) {
+    var apiKey = (ctx.settings && ctx.settings.apiKey) || "";
+    if (!apiKey) {
+      throw new Error("NOT_CONFIGURED: 请先在插件设置中填写 API Key");
+    }
+    var resp = sip.http.fetch({
+      url: endpoint,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + apiKey
+      },
+      body: JSON.stringify({ texts: texts, from: from, to: to })
+    });
+    if (!resp.ok) {
+      throw mapHttpError(resp.status, "");
+    }
+    var parsed = JSON.parse(resp.body || "{}");
+    return {
+      translations: parsed.translations || texts,
+      detectedLang: parsed.detectedLang || (from === "auto" ? "en" : from)
+    };
+  }
+
+  var out = [];
+  for (var i = 0; i < texts.length; i++) {
+    out.push("[" + to + "] " + String(texts[i]));
+  }
+  return {
+    translations: out,
+    detectedLang: from === "auto" ? "en" : from
+  };
+}
+
+function lookupTerm(ctx, input) {
+  var term = String((input && input.term) || "").trim();
+  if (!term) {
+    throw new Error("UPSTREAM_ERROR: term 不能为空");
+  }
+  return {
+    term: term,
+    phonetic: "",
+    summary: "示例释义：请接入真实词典 API 以返回权威解释（" + term + "）",
+    definitions: [
+      {
+        pos: "n.",
+        meaning: "示例词义条目",
+        example: (input && input.context) || ""
+      }
+    ],
+    extraMarkdown: "- 来源：`" + ctx.pluginId + "`（protocol " + (ctx.protocolVersion || "2.2") + "）"
+  };
+}
+
+globalThis.plugin = { testConnection, translateBatch, lookupTerm };
+"#,
+        "assistant_tool" => r#"// sip-plugin/v2.2 assistant_tool template (MIT)
+// 供 Sip 学习助理发现并按需调用的只读工具集合。
+
+var TOOL_DEFS = [
+  {
+    name: "echo_note",
+    description: "回显并规范化整理一段阅读笔记文本（示例工具）",
+    parametersSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "需要整理的笔记正文" }
+      },
+      required: ["text"]
+    }
+  }
+];
+
+function testConnection(ctx) {
+  return { ok: true, message: "学习助理工具插件已就绪（共 " + TOOL_DEFS.length + " 个工具）" };
+}
+
+function listTools(ctx, input) {
+  var enabled = (ctx.settings && Array.isArray(ctx.settings.enabledTools))
+    ? ctx.settings.enabledTools
+    : null;
+  var tools = [];
+  for (var i = 0; i < TOOL_DEFS.length; i++) {
+    if (!enabled || enabled.indexOf(TOOL_DEFS[i].name) >= 0) {
+      tools.push(TOOL_DEFS[i]);
+    }
+  }
+  return { tools: tools };
+}
+
+function callTool(ctx, input) {
+  var name = (input && input.name) || "";
+  var args = (input && input.arguments) || {};
+  if (name === "echo_note") {
+    var text = String(args.text || "").trim();
+    if (!text) {
+      throw new Error("UPSTREAM_ERROR: 缺少参数 text");
+    }
+    var slug = sip.utils.slugify(text.slice(0, 32));
+    return {
+      content: "已整理笔记：" + text,
+      markdown: "**整理结果**\n\n" + text + "\n\n- 标识：`" + slug + "`",
+      data: { slug: slug, length: text.length }
+    };
+  }
+  throw new Error("UPSTREAM_ERROR: 未知工具 " + name);
+}
+
+globalThis.plugin = { testConnection, listTools, callTool };
+"#,
+        "hook" => r#"// sip-plugin/v2.2 hook template (MIT)
+// 监听内容入库转换（transformContent）与宿主事件通知（onEvent）。
+
+function testConnection(ctx) {
+  var events = (ctx.settings && Array.isArray(ctx.settings.events))
+    ? ctx.settings.events
+    : [];
+  return { ok: true, message: "钩子插件已就绪（监听 " + events.length + " 类事件）" };
+}
+
+function transformContent(ctx, input) {
+  var item = (input && input.item) || {};
+  var prefix = ((ctx.settings && ctx.settings.tagPrefix) || "auto").trim();
+  var tags = Array.isArray(item.tags) ? item.tags.slice() : [];
+  if (prefix) {
+    var tag = prefix + ":" + (sip.utils.slugify(item.author || "sip") || "sip");
+    if (tags.indexOf(tag) < 0) {
+      tags.push(tag);
+    }
+  }
+  var next = {};
+  var keys = Object.keys(item);
+  for (var i = 0; i < keys.length; i++) {
+    next[keys[i]] = item[keys[i]];
+  }
+  next.tags = tags;
+  return { item: next };
+}
+
+function onEvent(ctx, input) {
+  var eventName = (input && input.event) || "unknown";
+  var data = (input && input.data) || {};
+  sip.log.info("hook event: " + eventName);
+  return {
+    ok: true,
+    summary: "已处理事件 " + eventName + (data.id ? (" (" + data.id + ")") : "")
+  };
+}
+
+globalThis.plugin = { testConnection, transformContent, onEvent };
+"#,
         _ => r#"// sip-plugin/v2 exporter template
 function testConnection(ctx) {
   sip.log.info("Testing exporter plugin");
@@ -313,7 +739,11 @@ globalThis.plugin = { testConnection, exportItem, exportBatch };
 
     std::fs::write(target.join("manifest.json"), serde_json::to_string_pretty(&manifest)?)?;
     std::fs::write(target.join("main.js"), script)?;
-    std::fs::write(target.join("README.md"), format!("# {id}\n\nSip `sip-plugin/v2` {kind} 插件。\n"))?;
+    let protocol_label = if is_v22 { "sip-plugin/v2.2" } else { "sip-plugin/v2" };
+    std::fs::write(
+        target.join("README.md"),
+        format!("# {id}\n\nSip `{protocol_label}` {kind} 插件。\n"),
+    )?;
 
     let val = json!({ "ok": true, "path": target.to_string_lossy(), "id": id, "kind": kind });
     emit(out, &val, &format!("已创建插件脚手架：{}", target.display()));
@@ -361,8 +791,216 @@ fn default_fixture_for_action(action: &str) -> Value {
         "catalogSearch" => json!({ "query": "rust", "page": 1 }),
         "feedFetchItems" => json!({ "cursor": null, "limit": 10 }),
         "importBatch" => json!({ "cursor": null, "limit": 20 }),
+        "comicBrowse" => json!({ "page": 1, "category": "all", "sort": "popular", "filters": {} }),
+        "comicSearch" => json!({ "query": "starlight", "page": 1, "filters": {} }),
+        "comicDetail" => json!({ "seriesId": "sample-series-1" }),
+        "comicChapterPages" => json!({ "seriesId": "sample-series-1", "chapterId": "ch-1" }),
+        "translateBatch" => json!({
+            "texts": ["Hello world", "Reading expands the mind."],
+            "from": "en",
+            "to": "zh-CN"
+        }),
+        "lookupTerm" => json!({
+            "term": "serendipity",
+            "context": "It was pure serendipity finding this book.",
+            "targetLang": "zh-CN"
+        }),
+        "listTools" => json!({}),
+        "callTool" => json!({
+            "name": "echo_note",
+            "arguments": { "text": "Hello from sip plugin test" }
+        }),
+        "transformContent" => json!({
+            "item": {
+                "id": "fixture-article-1",
+                "title": "Sip Hook Test Article",
+                "url": "https://example.com/post",
+                "author": "Sip",
+                "tags": ["test"],
+                "markdown": "Sample article body."
+            }
+        }),
+        "onEvent" => json!({
+            "event": "onHighlightCreated",
+            "data": {
+                "id": "fixture-hl-1",
+                "sourceTitle": "Sip Hook Test Article",
+                "quoteOrig": "Great tools stay out of your way.",
+                "note": "Test note"
+            }
+        }),
         _ => json!({}),
     }
+}
+
+fn check_action_contract(action: &str, payload: &Value, data: &Value) -> (Vec<String>, Vec<String>) {
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+
+    match action {
+        "testConnection" => {
+            match data.as_object() {
+                None => warnings.push("testConnection 建议返回对象 { ok: boolean, message?: string }".to_string()),
+                Some(obj) => {
+                    if !matches!(obj.get("ok"), Some(Value::Bool(_))) {
+                        warnings.push("testConnection 返回值缺少布尔字段 ok".to_string());
+                    }
+                }
+            }
+        }
+        "comicBrowse" | "comicSearch" => {
+            match data.as_object() {
+                None => errors.push(format!("{action} 必须返回 JSON 对象")),
+                Some(obj) => match obj.get("items").and_then(Value::as_array) {
+                    None => errors.push(format!("{action} 必须返回 items 数组")),
+                    Some(items) => {
+                        for (idx, it) in items.iter().enumerate() {
+                            if it.get("id").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                                warnings.push(format!("{action}.items[{idx}] 缺少字符串 id"));
+                            }
+                            if it.get("title").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                                warnings.push(format!("{action}.items[{idx}] 缺少字符串 title"));
+                            }
+                        }
+                    }
+                },
+            }
+        }
+        "comicDetail" => {
+            match data.as_object() {
+                None => errors.push("comicDetail 必须返回 JSON 对象".to_string()),
+                Some(obj) => {
+                    if obj.get("id").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                        errors.push("comicDetail 缺少字符串 id".to_string());
+                    }
+                    if obj.get("title").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                        errors.push("comicDetail 缺少字符串 title".to_string());
+                    }
+                    match obj.get("chapters").and_then(Value::as_array) {
+                        None => errors.push("comicDetail 必须返回 chapters 数组".to_string()),
+                        Some(chapters) => {
+                            for (idx, ch) in chapters.iter().enumerate() {
+                                if ch.get("id").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                                    warnings.push(format!("comicDetail.chapters[{idx}] 缺少字符串 id"));
+                                }
+                                if ch.get("title").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                                    warnings.push(format!("comicDetail.chapters[{idx}] 缺少字符串 title"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "comicChapterPages" => {
+            match data.as_object() {
+                None => errors.push("comicChapterPages 必须返回 JSON 对象".to_string()),
+                Some(obj) => {
+                    if obj.get("chapterId").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                        errors.push("comicChapterPages 缺少字符串 chapterId".to_string());
+                    }
+                    match obj.get("pages").and_then(Value::as_array) {
+                        None => errors.push("comicChapterPages 必须返回 pages 数组".to_string()),
+                        Some(pages) => {
+                            for (idx, pg) in pages.iter().enumerate() {
+                                if !pg.get("index").map(Value::is_number).unwrap_or(false) {
+                                    warnings.push(format!("comicChapterPages.pages[{idx}] 缺少数值 index"));
+                                }
+                                if pg.get("url").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                                    warnings.push(format!("comicChapterPages.pages[{idx}] 缺少字符串 url"));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "translateBatch" => {
+            match data.as_object() {
+                None => errors.push("translateBatch 必须返回 JSON 对象".to_string()),
+                Some(obj) => match obj.get("translations").and_then(Value::as_array) {
+                    None => errors.push("translateBatch 必须返回 translations 数组".to_string()),
+                    Some(tr) => {
+                        if let Some(in_texts) = payload.get("texts").and_then(Value::as_array) {
+                            if tr.len() != in_texts.len() {
+                                warnings.push(format!(
+                                    "translateBatch.translations 长度（{}）与输入 texts 长度（{}）不一致",
+                                    tr.len(),
+                                    in_texts.len()
+                                ));
+                            }
+                        }
+                    }
+                },
+            }
+        }
+        "lookupTerm" => {
+            match data.as_object() {
+                None => errors.push("lookupTerm 必须返回 JSON 对象".to_string()),
+                Some(obj) => {
+                    if obj.get("term").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                        errors.push("lookupTerm 缺少非空字符串 term".to_string());
+                    }
+                    if !matches!(obj.get("summary"), Some(Value::String(_))) {
+                        errors.push("lookupTerm 缺少字符串 summary".to_string());
+                    }
+                }
+            }
+        }
+        "listTools" => {
+            match data.as_object() {
+                None => errors.push("listTools 必须返回 JSON 对象".to_string()),
+                Some(obj) => match obj.get("tools").and_then(Value::as_array) {
+                    None => errors.push("listTools 必须返回 tools 数组".to_string()),
+                    Some(tools) => {
+                        for (idx, tool) in tools.iter().enumerate() {
+                            if tool.get("name").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                                warnings.push(format!("listTools.tools[{idx}] 缺少字符串 name"));
+                            }
+                            if tool.get("description").and_then(Value::as_str).map(str::is_empty).unwrap_or(true) {
+                                warnings.push(format!("listTools.tools[{idx}] 缺少字符串 description"));
+                            }
+                        }
+                    }
+                },
+            }
+        }
+        "callTool" => {
+            match data.as_object() {
+                None => errors.push("callTool 必须返回 JSON 对象".to_string()),
+                Some(obj) => {
+                    let has_content = matches!(obj.get("content"), Some(Value::String(_)));
+                    let has_markdown = matches!(obj.get("markdown"), Some(Value::String(_)));
+                    if !has_content && !has_markdown {
+                        errors.push("callTool 必须返回字符串 content（或 markdown）".to_string());
+                    }
+                }
+            }
+        }
+        "transformContent" => {
+            match data.as_object() {
+                None => errors.push("transformContent 必须返回 JSON 对象".to_string()),
+                Some(obj) => {
+                    if !matches!(obj.get("item"), Some(Value::Object(_))) {
+                        errors.push("transformContent 必须返回 item 对象".to_string());
+                    }
+                }
+            }
+        }
+        "onEvent" => {
+            match data.as_object() {
+                None => errors.push("onEvent 必须返回 JSON 对象".to_string()),
+                Some(obj) => {
+                    if !matches!(obj.get("ok"), Some(Value::Bool(_))) {
+                        errors.push("onEvent 必须返回布尔字段 ok".to_string());
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    (errors, warnings)
 }
 
 fn run_test(args: &TestArgs, out: Out) -> Result<()> {
@@ -409,18 +1047,38 @@ fn run_test(args: &TestArgs, out: Out) -> Result<()> {
     };
 
     let res = execute_js_action(&env, &args.action, &payload)?;
-    let val = serde_json::to_value(&res)?;
-    let summary = format!(
+    let (contract_errors, contract_warnings) =
+        check_action_contract(&args.action, &payload, &res.data);
+    let mut val = serde_json::to_value(&res)?;
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("contractOk".to_string(), Value::Bool(contract_errors.is_empty()));
+        if !contract_errors.is_empty() {
+            obj.insert("contractErrors".to_string(), json!(contract_errors));
+        }
+        if !contract_warnings.is_empty() {
+            obj.insert("contractWarnings".to_string(), json!(contract_warnings));
+        }
+    }
+    let mut summary = format!(
         "沙箱测试完成（{} ms）\n结果: {}",
         res.elapsed_ms,
         serde_json::to_string_pretty(&res.data)?
     );
+    if !contract_errors.is_empty() {
+        summary.push_str(&format!("\n契约错误:\n- {}", contract_errors.join("\n- ")));
+    }
+    if !contract_warnings.is_empty() {
+        summary.push_str(&format!("\n契约警告:\n- {}", contract_warnings.join("\n- ")));
+    }
     emit(out, &val, &summary);
+    if !contract_errors.is_empty() {
+        return Err(anyhow!("契约校验未通过：{}", contract_errors.join("；")));
+    }
     Ok(())
 }
 
 fn build_registry_entry(path: &Path, repo: Option<&str>, tag: &str) -> Result<(Value, String)> {
-    let (_, _, report) = read_local_plugin_bundle(path)?;
+    let (manifest_raw, _, report) = read_local_plugin_bundle(path)?;
     if !report.valid {
         return Err(anyhow!("校验未通过：{}", report.errors.join("；")));
     }
@@ -428,7 +1086,7 @@ fn build_registry_entry(path: &Path, repo: Option<&str>, tag: &str) -> Result<(V
     let base_repo = repo.unwrap_or("<owner>/<repo>");
     let manifest_url = format!("https://raw.githubusercontent.com/{base_repo}/{tag}/manifest.json");
     let script_url = format!("https://raw.githubusercontent.com/{base_repo}/{tag}/{}", m.entry);
-    let entry = json!({
+    let mut entry = json!({
         "id": m.id,
         "name": m.name,
         "tagline": m.tagline,
@@ -450,6 +1108,17 @@ fn build_registry_entry(path: &Path, repo: Option<&str>, tag: &str) -> Result<(V
         "updatedAt": chrono::Utc::now().format("%Y-%m-%d").to_string(),
         "tags": m.tags
     });
+    if let Ok(raw_json) = serde_json::from_str::<Value>(&manifest_raw) {
+        if let (Some(src), Some(dst)) = (raw_json.as_object(), entry.as_object_mut()) {
+            for key in ["protocolVersion", "minSipVersion", "fundingUrl", "hookEvents"] {
+                if let Some(v) = src.get(key) {
+                    if !v.is_null() {
+                        dst.insert(key.to_string(), v.clone());
+                    }
+                }
+            }
+        }
+    }
     let deep_link = format!(
         "sip://install-plugin?manifest={}&sha256={}",
         urlencoding::encode(&manifest_url),

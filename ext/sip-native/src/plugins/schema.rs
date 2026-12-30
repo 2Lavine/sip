@@ -31,6 +31,10 @@ pub enum PluginCapability {
     Feed,
     Importer,
     Sync,
+    Comic,
+    Translator,
+    AssistantTool,
+    Hook,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +77,8 @@ pub enum SettingFieldKind {
     Directory,
     Boolean,
     Select,
+    MultiSelect,
+    Tags,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -91,6 +97,8 @@ pub struct SettingFieldSpec {
     pub placeholder: Option<String>,
     #[serde(default)]
     pub options: Vec<SettingSelectOption>,
+    #[serde(default)]
+    pub dynamic_options_action: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -129,6 +137,14 @@ pub struct PluginManifestV2 {
     pub permissions: PluginPermissions,
     #[serde(default)]
     pub settings_schema: Vec<SettingFieldSpec>,
+    #[serde(default)]
+    pub protocol_version: Option<String>,
+    #[serde(default)]
+    pub min_sip_version: Option<String>,
+    #[serde(default)]
+    pub funding_url: Option<String>,
+    #[serde(default)]
+    pub hook_events: Vec<String>,
 }
 
 fn default_category() -> String {
@@ -186,6 +202,14 @@ pub struct RegistryEntry {
     pub views: u64,
     #[serde(default)]
     pub installs: u64,
+    #[serde(default)]
+    pub protocol_version: Option<String>,
+    #[serde(default)]
+    pub min_sip_version: Option<String>,
+    #[serde(default)]
+    pub funding_url: Option<String>,
+    #[serde(default)]
+    pub hook_events: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -316,4 +340,60 @@ pub struct MobilePluginEntry {
     pub sha256: String,
     pub enabled: bool,
     pub settings: HashMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComicProgressRecord {
+    pub plugin_id: String,
+    pub series_id: String,
+    #[serde(default)]
+    pub series_title: Option<String>,
+    #[serde(default)]
+    pub cover_url: Option<String>,
+    pub chapter_id: String,
+    #[serde(default)]
+    pub chapter_title: Option<String>,
+    pub page_index: usize,
+    pub total_pages: usize,
+    #[serde(default)]
+    pub reading_mode: Option<String>,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CbzPageInfo {
+    pub index: usize,
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CbzManifest {
+    pub book_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub series: Option<String>,
+    #[serde(default)]
+    pub writer: Option<String>,
+    pub reading_direction: String,
+    pub page_count: usize,
+    pub pages: Vec<CbzPageInfo>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginRunLogEntry {
+    pub id: String,
+    pub plugin_id: String,
+    pub action: String,
+    pub ok: bool,
+    pub elapsed_ms: u64,
+    #[serde(default)]
+    pub error_code: Option<String>,
+    #[serde(default)]
+    pub error_message: Option<String>,
+    pub timestamp_ms: i64,
 }

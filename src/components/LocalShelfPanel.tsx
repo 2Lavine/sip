@@ -24,6 +24,7 @@ import {
   searchInNetSources,
   serialUnreadUpdatesCount,
 } from "../store/bookStore";
+import { openLocalCbzComic } from "../store/comicStore";
 import { notify } from "../store/appStore";
 import type { BookItem } from "../types";
 import { ChevronDown, ChevronRight, Columns2, Compass, Ico, LayoutList, RefreshCw, Upload, Wifi } from "./Icons";
@@ -144,7 +145,14 @@ export function LocalShelfPanel(p: {
     });
   });
 
-  exposeShelfResults(filteredBooks, b => void openBookReader(b.id));
+  const openLocalItem = (book: BookItem) => {
+    if ((book.format || "").toLowerCase() === "cbz") {
+      void openLocalCbzComic(book);
+    } else {
+      void openBookReader(book.id);
+    }
+  };
+  exposeShelfResults(filteredBooks, b => openLocalItem(b));
   const viewport = shelfViewport(shelves.local, filteredBooks, b => b.id, () => ({ columns: 1, height: 80 }));
   const heroBooks = computed(() => readingBooks().filter(b=>b.status!=="finished"&&!desk.v()["hide:"+localKey(b.id,b.fileHash)]).slice(0, resumeCardCount(p.width())));
 
@@ -198,7 +206,7 @@ export function LocalShelfPanel(p: {
                       testID={`shelf-resume-cover-${b().id}`}
                       role="button"
                       accessibilityLabel={b().title}
-                      onPress={() => void openBookReader(b().id)}
+                      onPress={() => openLocalItem(b())}
                       activeStyle={sipPressStyle(false, 0.97)}
                       style={{ cursor: "pointer", flexShrink: 0, ...sipColorTransition(120) }}
                       class="rounded-md shadow-sm"
@@ -210,7 +218,7 @@ export function LocalShelfPanel(p: {
                         testID={`shelf-resume-${b().id}`}
                         accessibilityLabel={b().title}
                         role="button"
-                        onPress={() => void openBookReader(b().id)}
+                        onPress={() => openLocalItem(b())}
                         activeStyle={sipPressStyle(false, 0.985)}
                         style={{ cursor: "pointer", ...sipColorTransition(120) }}
                         class="gap-0.5"
@@ -239,7 +247,7 @@ export function LocalShelfPanel(p: {
                         <View class="flex-row items-center justify-between gap-2">
                           <View
                             role="button"
-                            onPress={() => void openBookReader(b().id)}
+                            onPress={() => openLocalItem(b())}
                             style={{ cursor: "pointer" }}
                             class="flex-1 min-w-0 flex-row items-center gap-1"
                           >
@@ -276,7 +284,7 @@ export function LocalShelfPanel(p: {
                         </View>
                         <View
                           role="button"
-                          onPress={() => void openBookReader(b().id)}
+                          onPress={() => openLocalItem(b())}
                           style={{ cursor: "pointer" }}
                           class="h-[3px] w-full rounded-full bg-foreground/[0.08] dark:bg-foreground/[0.12] overflow-hidden"
                         >
@@ -450,7 +458,7 @@ export function LocalShelfPanel(p: {
             books={filteredBooks()}
             selected={p.selectedId()}
             onMenu={p.openBookContextMenu}
-            onOpen={(b) => void openBookReader(b.id)}
+            onOpen={(b) => openLocalItem(b)}
             onNotes={(b) => p.selectedId.set(b.id)}
           />
         </If>
@@ -480,7 +488,7 @@ export function LocalShelfPanel(p: {
                   accessibilityState={{ selected: shelves.local.cursor() === index() }}
                   activeStyle={sipPressStyle(false, 0.99)}
                   style={{ cursor: "pointer", ...sipColorTransition(120) }}
-                  onPress={() => void openBookReader(b().id)}
+                  onPress={() => openLocalItem(b())}
                 >
                   <ShelfCover book={b()} width={38} />
                   <View class="flex-1 min-w-0 gap-1">

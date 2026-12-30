@@ -128,6 +128,8 @@ import { KnowledgeHub } from "./KnowledgeHub";
 import { PluginCatalogBrowserModal } from "./PluginCatalogBrowserModal";
 import { PluginDeepLinkModal } from "./PluginDeepLinkModal";
 import { PluginMarketplaceView } from "./PluginMarketplaceView";
+import { ComicBrowserView } from "./ComicBrowserView";
+import { ComicReaderView } from "./ComicReaderView";
 import { PluginSettingsModal } from "./PluginSettingsModal";
 import { refreshInstalledPluginsQuietly } from "../store/pluginStore";
 import { openHistoryHub, selectedHistoryKey } from "../store/historyStore";
@@ -553,6 +555,8 @@ export function SipShell(props: PosterOptions = {}) {
       m === "assistant" ||
       m === "books" ||
       m === "plugins" ||
+      m === "comics" ||
+      m === "comic-reader" ||
       m === "settings"
     );
   };
@@ -1286,6 +1290,12 @@ export function SipShell(props: PosterOptions = {}) {
         </If>
         <If when={activeChannel().mode === "plugins"}>
           <PluginMarketplaceView />
+        </If>
+        <If when={activeChannel().mode === "comics"}>
+          <ComicBrowserView />
+        </If>
+        <If when={activeChannel().mode === "comic-reader"}>
+          <ComicReaderView />
         </If>
         <If when={activeChannel().mode === "books"}>
           <BookshelfView register={finder => { shelfFinder = finder; }} />

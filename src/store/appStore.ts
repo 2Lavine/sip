@@ -3530,7 +3530,9 @@ export async function selectChannel(
     next.mode === "assistant" ||
     next.mode === "books" ||
     next.mode === "book-reader" ||
-    next.mode === "plugins"
+    next.mode === "plugins" ||
+    next.mode === "comics" ||
+    next.mode === "comic-reader"
   ) {
     streamLoading.set(false);
     return;
@@ -3725,7 +3727,13 @@ export async function loadCurrentStream(remoteRefresh: boolean, preserveArticleI
     return;
   }
   const ch = activeChannel();
-  if (ch.mode === "discover" || ch.mode === "walk" || ch.mode === "plugins") {
+  if (
+    ch.mode === "discover" ||
+    ch.mode === "walk" ||
+    ch.mode === "plugins" ||
+    ch.mode === "comics" ||
+    ch.mode === "comic-reader"
+  ) {
     return;
   }
   if (ch.mode === "highlights") {

@@ -2729,12 +2729,23 @@ export type ChannelSelection =
   | { mode: "highlights"; label: string }
   | { mode: "vocab"; wordId?: string; label: string }
   | { mode: "plugins"; tab?: PluginMarketplaceTab; category?: string; label: string }
+  | { mode: "comics"; pluginId?: string; label: string }
+  | { mode: "comic-reader"; label: string }
   | { mode: "settings"; section?: SettingsSectionId; subTab?: string; label: string };
 
-// ── Desktop Community Plugin Marketplace (sip-plugin/v2) ─────────────────────
+// ── Desktop Community Plugin Marketplace (sip-plugin/v2.2) ───────────────────
 export type PluginMarketplaceTab = "browse" | "installed" | "build" | "registries";
 export type PluginRuntime = "recipe" | "js-sandbox" | "cli-json";
-export type PluginCapability = "exporter" | "catalog" | "feed" | "importer" | "sync";
+export type PluginCapability =
+  | "exporter"
+  | "catalog"
+  | "feed"
+  | "importer"
+  | "sync"
+  | "comic"
+  | "translator"
+  | "assistant_tool"
+  | "hook";
 export type PluginFsScope = "none" | "user-picked-dir";
 export type PluginSettingFieldKind =
   | "string"
@@ -2744,7 +2755,9 @@ export type PluginSettingFieldKind =
   | "secret"
   | "directory"
   | "boolean"
-  | "select";
+  | "select"
+  | "multi-select"
+  | "tags";
 
 export interface PluginPermissions {
   domains: string[];
@@ -2768,10 +2781,15 @@ export interface PluginSettingFieldSpec {
   default?: unknown;
   placeholder?: string;
   options?: PluginSettingOption[];
+  dynamicOptionsAction?: string;
 }
 
 export interface PluginManifestV2 {
   schemaVersion: number;
+  protocolVersion?: string;
+  minSipVersion?: string;
+  fundingUrl?: string;
+  hookEvents?: string[];
   id: string;
   name: string;
   tagline: string;
@@ -2794,6 +2812,10 @@ export interface PluginManifestV2 {
 
 export interface PluginRegistryEntry {
   id: string;
+  protocolVersion?: string;
+  minSipVersion?: string;
+  fundingUrl?: string;
+  hookEvents?: string[];
   name: string;
   tagline: string;
   description: string;
@@ -2879,6 +2901,57 @@ export interface PluginCatalogItem {
   author?: string;
   description?: string;
   downloadUrl?: string;
+  coverUrl?: string;
+  subtitle?: string;
+  language?: string;
+  badge?: string;
+  tags?: string[];
+  year?: number;
+  formats?: string[];
+}
+
+export interface PluginRunLogEntry {
+  ts?: number;
+  timestamp?: number;
+  pluginId: string;
+  action: string;
+  durationMs: number;
+  ok: boolean;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface PluginAssistantTool {
+  pluginId: string;
+  pluginName?: string;
+  name: string;
+  title?: string;
+  description?: string;
+  inputHint?: string;
+}
+
+export interface PluginTermLookupResult {
+  term?: string;
+  summary?: string;
+  phonetic?: string;
+  definitions?: string[];
+  examples?: string[];
+  message?: string;
+}
+
+export interface CbzManifestPage {
+  index: number;
+  name: string;
+  url: string;
+  width?: number;
+  height?: number;
+}
+
+export interface CbzManifestResponse {
+  bookId: string;
+  title?: string;
+  pageCount: number;
+  pages: CbzManifestPage[];
 }
 
 // ── Personal Learning Assistant (Personas, Layered Memory & Heartbeat) ───────

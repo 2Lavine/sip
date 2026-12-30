@@ -16,6 +16,34 @@ const ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/;
 const UNPINNED_REF_RE = /\/(refs\/heads\/)?(main|master|HEAD)\//i;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_SCRIPT_BYTES = 512 * 1024;
+const ALLOWED_CAPABILITIES = new Set([
+  "exporter",
+  "catalog",
+  "feed",
+  "importer",
+  "sync",
+  "comic",
+  "translator",
+  "assistant_tool",
+  "hook",
+]);
+const ALLOWED_CATEGORIES = new Set([
+  "export",
+  "catalog",
+  "feed",
+  "import",
+  "sync",
+  "comic",
+  "translate",
+  "assistant",
+  "automation",
+]);
+const ALLOWED_HOOK_EVENTS = new Set([
+  "onArticleIngest",
+  "onHighlightCreated",
+  "onArticleRead",
+  "onBookImported",
+]);
 const BANNED_CODE_PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: "eval()", re: /\beval\s*\(/ },
   { name: "new Function", re: /\bnew\s+Function\b/ },
@@ -159,6 +187,58 @@ async function handleSubmission(request: Request, env: Env): Promise<{ response:
   if (capabilities.length === 0) {
     return jsonResponse({ error: "capabilities 至少需要声明一项能力" }, 400);
   }
+  for (const cap of capabilities) {
+    if (typeof cap !== "string" || !ALLOWED_CAPABILITIES.has(cap)) {
+      return jsonResponse({ error: `不支持的 capability：${String(cap)}` }, 400);
+    }
+  }
+  const category = String(manifest.category || "export").trim();
+  if (!ALLOWED_CATEGORIES.has(category)) {
+    return jsonResponse({ error: `不支持的 category：${category}` }, 400);
+  }
+  let protocolVersion: string | undefined;
+  if (manifest.protocolVersion !== undefined && manifest.protocolVersion !== null) {
+    const pv = String(manifest.protocolVersion).trim();
+    if (!pv || pv.length > 32) {
+      return jsonResponse({ error: "protocolVersion 必须为 1–32 字符的字符串" }, 400);
+    }
+    protocolVersion = pv;
+  }
+  let minSipVersion: string | undefined;
+  if (manifest.minSipVersion !== undefined && manifest.minSipVersion !== null) {
+    const mv = String(manifest.minSipVersion).trim();
+    if (!mv || mv.length > 32) {
+      return jsonResponse({ error: "minSipVersion 必须为 1–32 字符的字符串" }, 400);
+    }
+    minSipVersion = mv;
+  }
+  let fundingUrl: string | undefined;
+  if (manifest.fundingUrl !== undefined && manifest.fundingUrl !== null && String(manifest.fundingUrl).trim() !== "") {
+    let fUrl: URL;
+    try {
+      fUrl = new URL(String(manifest.fundingUrl).trim());
+    } catch {
+      return jsonResponse({ error: "fundingUrl 不是有效的 URL" }, 400);
+    }
+    if (fUrl.protocol !== "https:" || fUrl.username || fUrl.password) {
+      return jsonResponse({ error: "fundingUrl 必须使用 HTTPS 且不含凭据" }, 400);
+    }
+    fundingUrl = fUrl.toString().slice(0, 300);
+  }
+  let hookEvents: string[] | undefined;
+  if (manifest.hookEvents !== undefined) {
+    if (!Array.isArray(manifest.hookEvents)) {
+      return jsonResponse({ error: "hookEvents 必须为数组" }, 400);
+    }
+    const validated: string[] = [];
+    for (const ev of manifest.hookEvents) {
+      if (typeof ev !== "string" || !ALLOWED_HOOK_EVENTS.has(ev)) {
+        return jsonResponse({ error: `不支持的 hookEvent：${String(ev)}` }, 400);
+      }
+      if (!validated.includes(ev)) validated.push(ev);
+    }
+    hookEvents = validated;
+  }
   if (runtime !== "js-sandbox" && runtime !== "recipe") {
     return jsonResponse({ error: "网页自动收录仅支持 js-sandbox 或 recipe 插件；cli-json 插件请通过 GitHub PR 人工核验" }, 400);
   }
@@ -205,7 +285,7 @@ async function handleSubmission(request: Request, env: Env): Promise<{ response:
   const repository = String(body.repository || manifest.repository || "").trim().slice(0, 300);
   const contact = String(body.contact || "").trim().slice(0, 200);
   const now = Math.floor(Date.now() / 1000);
-  const entry = {
+  const entry: Record<string, unknown> = {
     id,
     name,
     tagline: String(manifest.tagline || "").trim().slice(0, 200),
@@ -215,7 +295,7 @@ async function handleSubmission(request: Request, env: Env): Promise<{ response:
     repository,
     homepage: String(manifest.homepage || repository).trim().slice(0, 300),
     license: String(manifest.license || "MIT").trim().slice(0, 64),
-    category: String(manifest.category || "export").trim(),
+    category,
     runtime,
     capabilities,
     exportTargets: Array.isArray(manifest.exportTargets) ? manifest.exportTargets : [],
@@ -231,6 +311,10 @@ async function handleSubmission(request: Request, env: Env): Promise<{ response:
     officialStarter: false,
     communitySubmitted: true,
   };
+  if (protocolVersion) entry.protocolVersion = protocolVersion;
+  if (minSipVersion) entry.minSipVersion = minSipVersion;
+  if (fundingUrl) entry.fundingUrl = fundingUrl;
+  if (hookEvents && hookEvents.length > 0) entry.hookEvents = hookEvents;
 
   await env.DB.prepare(
     `INSERT INTO plugin_submissions (

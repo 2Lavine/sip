@@ -2366,7 +2366,11 @@
       "catalog": "网盘与书库",
       "feed": "内容源",
       "import": "导入",
-      "sync": "双向同步"
+      "sync": "双向同步",
+      "comic": "漫画",
+      "translate": "翻译与查词",
+      "assistant": "助理工具",
+      "automation": "自动化"
     },
     "sort": {
       "installs": "最多安装",
@@ -2383,6 +2387,13 @@
     "updating": "更新中…",
     "configure": "设置",
     "openCatalog": "浏览目录",
+    "comicsNav": "漫画",
+    "openComicBrowser": "打开漫画浏览器",
+    "installLocalDir": "从本地文件夹安装",
+    "authorFilterBadge": "作者：%{author}",
+    "fundAuthor": "赞助作者",
+    "remixWithAi": "用 AI 魔改此插件",
+    "remixCopied": "已复制魔改指令",
     "openSettings": "插件设置",
     "openWebStore": "网页市场",
     "syncNow": "立即同步",
@@ -2399,6 +2410,10 @@
     "usageCatalog": "可在「电子书架 → 网盘与书库插件」或此处点「浏览目录」搜索并导入书籍。",
     "usageFeed": "点「立即拉取」后自动加入「全部订阅」并支持定时刷新，也可直接点「打开阅读」。",
     "usageImporter": "点「立即导入」把外部文章、收藏与划线增量写入订阅与知识本，下次自动从上次位置续导。",
+    "usageComic": "可在左侧栏「漫画」或此处点「打开漫画浏览器」浏览、搜索、阅读并下载 CBZ 章节。",
+    "usageTranslator": "可在阅读器选词浮卡点「插件查词」，也可用于漫画与双语翻译流程。",
+    "usageAssistantTool": "可在学习助理输入框上方的「插件工具」中查看并执行该插件提供的工具。",
+    "usageHook": "启用后将在对应的文章、划线或同步事件触发时自动运行。",
     "usageDefault": "启用后自动生效。",
     "uninstall": "卸载",
     "uninstalling": "卸载中…",
@@ -2478,7 +2493,13 @@
       "testing": "测试中…",
       "testOk": "连接成功 · %{ms} ms",
       "testFail": "测试失败：%{error}",
-      "close": "关闭"
+      "close": "关闭",
+      "refreshOptions": "刷新选项",
+      "refreshingOptions": "刷新中…",
+      "optionsRefreshed": "已更新 %{count} 个选项",
+      "tagPlaceholder": "输入标签后回车添加…",
+      "addTag": "添加",
+      "removeTag": "移除 %{tag}"
     },
     "catalog": {
       "searchPlaceholder": "搜索书名或文件名…",
@@ -2487,7 +2508,32 @@
       "importBook": "导入书架",
       "importing": "导入中…",
       "imported": "已加入书架",
-      "empty": "当前目录为空"
+      "empty": "当前目录为空",
+      "loadMore": "加载更多",
+      "loadingMore": "加载中…"
+    },
+    "logs": {
+      "title": "运行诊断日志",
+      "refresh": "刷新日志",
+      "empty": "暂无插件运行记录",
+      "ok": "成功",
+      "fail": "失败"
+    },
+    "lookup": {
+      "action": "插件查词",
+      "loading": "查询中…"
+    },
+    "assistantTools": {
+      "button": "插件工具",
+      "tooltip": "打开已启用插件提供的助理工具",
+      "title": "插件工具",
+      "loading": "正在获取工具…",
+      "empty": "暂无可用工具",
+      "inputPlaceholder": "输入查询或参数…",
+      "run": "执行",
+      "running": "执行中…",
+      "copy": "复制",
+      "copied": "已复制"
     },
     "settingsCard": {
       "title": "社区插件市场（桌面端）",

@@ -53,6 +53,7 @@ import {
   weReadStatus,
 } from "../store/bookStore";
 import type { BookItem } from "../types";
+import { openLocalCbzComic } from "../store/comicStore";
 import {
   ArrowLeft,
   BookMarked,
@@ -235,7 +236,16 @@ function ShelfContent(props: { onDiscover: () => void; register: (f: ShelfFinder
       {label:word('action'),onSelect:()=>{const b=desk.index().get(key);if(b)desk.select(b)}},
       {label:word('assign'),onSelect:()=>desk.assign([key])},
       {label:desk.v()['want:'+key]?word('skip'):word('next'),onSelect:()=>void desk.queue([key],!!desk.v()['want:'+key])},
-      { label: "打开阅读", onSelect: () => void openBookReader(book.id) },
+      {
+        label: "打开阅读",
+        onSelect: () => {
+          if ((book.format || "").toLowerCase() === "cbz") {
+            void openLocalCbzComic(book);
+          } else {
+            void openBookReader(book.id);
+          }
+        },
+      },
       { label: "查看本书划线", onSelect: () => selectedId.set(book.id) },
       { label: "复制 Markdown 阅读笔记", onSelect: () => void handleExportNote(book) },
       { type: "separator" },

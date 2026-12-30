@@ -2047,7 +2047,15 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 knowledge::list_highlights(&state, kind, query)?
             }
         }
-        "/knowledge/highlight/add" => knowledge::add_highlight(&state, &payload)?,
+        "/knowledge/highlight/add" => {
+            let res = knowledge::add_highlight(&state, &payload)?;
+            crate::plugins::dispatch_plugin_hooks_async(
+                std::sync::Arc::clone(&state),
+                "onHighlightCreated",
+                res.clone(),
+            );
+            res
+        }
         "/knowledge/highlight/note" => {
             let id = payload
                 .get("id")
@@ -2386,7 +2394,15 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             })
         }
         "/books/detail" => handle_book_detail(&state, &payload)?,
-        "/books/import-base64" => book_tools::import_book_base64(&state, &payload)?,
+        "/books/import-base64" => {
+            let res = book_tools::import_book_base64(&state, &payload)?;
+            crate::plugins::dispatch_plugin_hooks_async(
+                std::sync::Arc::clone(&state),
+                "onBookImported",
+                res.clone(),
+            );
+            res
+        }
         "/books/import-path" => {
             let path = payload
                 .get("path")
@@ -2396,7 +2412,20 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .get("linkOnly")
                 .and_then(Value::as_bool)
                 .unwrap_or_else(|| state.book_db.lock().get_appearance().import_mode == "link");
-            book_tools::import_book_from_path(&state, path, link_only)?
+            let res = book_tools::import_book_from_path(&state, path, link_only)?;
+            crate::plugins::dispatch_plugin_hooks_async(
+                std::sync::Arc::clone(&state),
+                "onBookImported",
+                res.clone(),
+            );
+            res
+        }
+        "/books/cbz/manifest" => {
+            let book_id = payload
+                .get("bookId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 bookId"))?;
+            serde_json::to_value(crate::plugins::get_cbz_manifest(&state, book_id)?)?
         }
         "/books/save-cover" => {
             let id = payload
@@ -3078,6 +3107,129 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         }
         "/plugins/mobile-snapshot" => {
             serde_json::to_value(crate::plugins::export_mobile_compatible_snapshot(&state))?
+        }
+        // ── sip-plugin/v2.2: Comic, Translator, Assistant Tool, Hook, Logs ──
+        "/plugins/comic/browse" => {
+            serde_json::to_value(crate::plugins::run_comic_browse(&state, &payload)?)?
+        }
+        "/plugins/comic/search" => {
+            serde_json::to_value(crate::plugins::run_comic_search(&state, &payload)?)?
+        }
+        "/plugins/comic/detail" => {
+            serde_json::to_value(crate::plugins::run_comic_detail(&state, &payload)?)?
+        }
+        "/plugins/comic/pages" => {
+            serde_json::to_value(crate::plugins::run_comic_pages(&state, &payload)?)?
+        }
+        "/plugins/comic/progress/save" => crate::plugins::save_comic_progress(&state, &payload)?,
+        "/plugins/comic/progress/get" => crate::plugins::get_comic_progress(&state, &payload)?,
+        "/plugins/comic/progress/list" => crate::plugins::list_comic_progress(&state, &payload),
+        "/plugins/comic/chapter/download-cbz" => {
+            state.rt.block_on(crate::plugins::download_comic_chapter_cbz(&state, &payload))?
+        }
+        "/plugins/translator/translate" => {
+            let plugin_id = payload
+                .get("pluginId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 pluginId"))?;
+            let texts: Vec<String> = payload
+                .get("texts")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(String::from)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let from = payload.get("from").and_then(Value::as_str);
+            let to = payload
+                .get("to")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少目标语言 to"))?;
+            crate::plugins::run_translate_batch(&state, plugin_id, &texts, from, to)?
+        }
+        "/plugins/translator/lookup" => {
+            let plugin_id = payload
+                .get("pluginId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 pluginId"))?;
+            let term = payload
+                .get("term")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少词条 term"))?;
+            let context = payload.get("context").and_then(Value::as_str);
+            let target_lang = payload.get("targetLang").and_then(Value::as_str);
+            crate::plugins::run_lookup_term(&state, plugin_id, term, context, target_lang)?
+        }
+        "/plugins/assistant/tools" => {
+            let plugin_id = payload.get("pluginId").and_then(Value::as_str);
+            crate::plugins::run_assistant_list_tools(&state, plugin_id)?
+        }
+        "/plugins/assistant/call" => {
+            let plugin_id = payload
+                .get("pluginId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 pluginId"))?;
+            let name = payload
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少工具名 name"))?;
+            let arguments = payload
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            serde_json::to_value(crate::plugins::run_assistant_call_tool(
+                &state, plugin_id, name, &arguments,
+            )?)?
+        }
+        "/plugins/hook/transform" => {
+            let plugin_id = payload
+                .get("pluginId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 pluginId"))?;
+            let item = payload.get("item").cloned().unwrap_or_else(|| json!({}));
+            serde_json::to_value(crate::plugins::run_hook_transform(&state, plugin_id, &item)?)?
+        }
+        "/plugins/hook/event" => {
+            let plugin_id = payload
+                .get("pluginId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 pluginId"))?;
+            let event = payload
+                .get("event")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少事件名 event"))?;
+            let data = payload.get("data").cloned().unwrap_or_else(|| json!({}));
+            serde_json::to_value(crate::plugins::run_hook_event(
+                &state, plugin_id, event, &data,
+            )?)?
+        }
+        "/plugins/settings/options" => {
+            let plugin_id = payload
+                .get("pluginId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 pluginId"))?;
+            let action = payload
+                .get("action")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 action"))?;
+            crate::plugins::run_dynamic_setting_options(&state, plugin_id, action)?
+        }
+        "/plugins/logs" => {
+            let plugin_id = payload.get("pluginId").and_then(Value::as_str);
+            let limit = payload
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(50) as usize;
+            serde_json::to_value(crate::plugins::list_plugin_run_logs(plugin_id, limit))?
+        }
+        "/plugins/install-local" => {
+            let dir_path = payload
+                .get("dirPath")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少插件目录 dirPath"))?;
+            serde_json::to_value(crate::plugins::install_local_plugin_dir(&state, dir_path)?)?
         }
         "/tts/system-voices" | "/tts/macos-voices" => book_tools::list_system_voices(),
         "/tts/now-playing" => book_tools::update_tts_now_playing(&payload),
@@ -4154,6 +4306,13 @@ fn handle_rss_read(state: &std::sync::Arc<SipState>, payload: &Value) -> Result<
     state.rss_db.lock().set_read(id, read)?;
     let _ = crate::visit_history::mark_article_completed(state, id, read);
     let _ = obsidian_source::writeback_article_to_obsidian(state, id);
+    if read {
+        crate::plugins::dispatch_plugin_hooks_async(
+            std::sync::Arc::clone(state),
+            "onArticleRead",
+            json!({ "id": id, "read": read }),
+        );
+    }
     Ok(json!({ "ok": true }))
 }
 
