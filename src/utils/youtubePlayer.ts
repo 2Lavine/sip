@@ -183,7 +183,7 @@ export function buildYoutubeEmbedHtml(
 
     readyTimer = setTimeout(function() {
       if (!ready && !disposed) post({ type: "error", code: "timeout" });
-    }, 12000);
+    }, 20000);
 
     if (!window.YT || !window.YT.Player) {
       post({ type: "error", code: "api-load" });

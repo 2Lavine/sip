@@ -271,7 +271,6 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
   let finder: DiscoverFinder | null = null;
   const focusSearch = () => finder?.focus();
   const wechatDajialaConfigured = signal(false);
-  const wechatMpConfigured = signal(false);
   const tedOverview = createTedOverview();
   const videoHubPreferredPlatform = signal<"youtube" | "bilibili" | "ted" | null>(null);
   const videoHubImportTrigger = signal<{
@@ -344,7 +343,6 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
       .then((c) => {
         socialConfig.set(c);
         wechatDajialaConfigured.set(Boolean(c.wechatDajialaConfigured));
-        wechatMpConfigured.set(Boolean(c.wechatMpConfigured));
       })
       .catch(() => {});
     if (youtubeSignedIn() === null) void refreshYouTubeAuthStatus();
@@ -2424,7 +2422,6 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                 <WechatCatalogPanel
                   items={() => wechatRss()}
                   dajialaConfigured={() => wechatDajialaConfigured()}
-                  mpConfigured={() => wechatMpConfigured()}
                   renderFreeCard={(item) => <RssRowCard item={item} tone="wechat" />}
                 />
               </If>

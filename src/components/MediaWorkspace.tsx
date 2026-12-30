@@ -522,7 +522,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       sessionPreferNative.add(videoId);
       notify("YouTube 官方播放器加载超时，已自动切换为原生直连流");
       void loadNativeVideoStream(videoId,"native-hls",false);
-    },20_000);
+    },25_000);
   }
   function sendEmbedCmd(cmd:YoutubeEmbedCmd){
     if(videoMode()!=="embed" || !embedReady() || !embedWebViewRef)return;
@@ -1046,7 +1046,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     return heldSubtitle ?? live;
   });
 
-  function withStreamTimeout<T>(promise:Promise<T>,videoId:string,ms=35_000):Promise<T>{
+  function withStreamTimeout<T>(promise:Promise<T>,videoId:string,ms=45_000):Promise<T>{
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{
         void sipApi.cancelAiJob({requestId:`yt-stream:${videoId}`}).catch(()=>{});
@@ -1066,7 +1066,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       if(req!==playRequestId || paused() || videoMode()!=="native")return;
       if(activeEpisodeDetail()?.episode.videoId!==videoId)return;
       void failoverNativeVideo(videoId,mode);
-    },14_000);
+    },22_000);
   }
 
   function startNativeWatchdog(videoId:string,req:number){

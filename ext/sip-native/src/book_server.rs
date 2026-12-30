@@ -497,7 +497,7 @@ fn build_youtube_embed_html(video_id: &str, start_sec: u64, autoplay: bool, rate
 
     readyTimer = setTimeout(function() {{
       if (!ready && !disposed) post({{ type: "error", code: "timeout" }});
-    }}, 12000);
+    }}, 20000);
 
     player = new window.YT.Player(iframe, {{
       events: {{

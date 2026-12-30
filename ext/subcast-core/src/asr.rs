@@ -1024,8 +1024,33 @@ where F: Fn(Vec<String>) -> Fut, Fut: std::future::Future<Output = Result<T>> {
             if !retryable_yt_error(&msg) {
                 return Err(e);
             }
+            let lower = msg.to_lowercase();
+            let hit_bot_or_403 = bot_check(&msg)
+                || lower.contains("http error 403")
+                || lower.contains("403: forbidden")
+                || lower.contains("403");
             if bot_check(&msg) {
                 YT_NEEDS_COOKIES.store(true, Ordering::Relaxed);
+            }
+            if hit_bot_or_403 && !tried_cookies {
+                if let Some((from_provider, res)) = try_cookies_with(&job, None).await {
+                    tried_cookies = true;
+                    match res {
+                        Ok(v) => {
+                            YT_NEEDS_COOKIES.store(true, Ordering::Relaxed);
+                            return Ok(v);
+                        }
+                        Err(e2) => {
+                            let msg2 = e2.to_string();
+                            if !retryable_yt_error(&msg2) {
+                                return Err(e2);
+                            }
+                            if from_provider && bot_check(&msg2) {
+                                cookie_expired = true;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1456,12 +1481,30 @@ async fn resolve_stream_with_pot(ytdlp: &Path, video_id: &str) -> Result<Resolve
 pub async fn youtube_stream_url(ytdlp: &Path, video_id: &str, hls: bool, fresh: bool) -> Result<String> {
     // An address is reused until 20 minutes before YouTube's own expiry (about 6 hours), across restarts.
     let key = format!("{video_id}|{hls}");
-    if !fresh { if let Some(url) = streams::get(&key) { return Ok(url); } }
+    if fresh {
+        streams::forget(&key);
+    } else if let Some(url) = streams::get(&key) {
+        return Ok(url);
+    }
     let resolved = resolve_stream_with_pot(ytdlp, video_id).await?;
-    if let Some(ref u) = resolved.hls { streams::put(&format!("{video_id}|true"), u); }
     if let Some(ref u) = resolved.mp4 { streams::put(&format!("{video_id}|false"), u); }
     if let Some(ref u) = resolved.audio { streams::put(&format!("{video_id}|audio"), u); }
-    let picked = if hls { resolved.hls.or(resolved.mp4) } else { resolved.mp4 };
+    let verified_hls = if hls {
+        match resolved.hls {
+            Some(ref u) if crate::youtube::hls_manifest_playable(u, &[]).await => {
+                streams::put(&format!("{video_id}|true"), u);
+                Some(u.clone())
+            }
+            Some(_) => {
+                streams::forget(&format!("{video_id}|true"));
+                None
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    let picked = if hls { verified_hls.or(resolved.mp4) } else { resolved.mp4 };
     picked.ok_or_else(|| anyhow!("这个视频没有可直接播放的格式"))
 }
 

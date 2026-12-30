@@ -268,7 +268,7 @@ export function buildOrderedScopes(opts: {
       id: "wechat",
       label: "公众号",
       shortPrefix: "wx:",
-      connected: Boolean(c?.wechatMpConfigured || c?.wechatDajialaConfigured || c?.wechatBridgeBaseUrl),
+      connected: Boolean(c?.wechatDajialaConfigured || c?.wechatBridgeBaseUrl),
       requiresAuth: false,
       supportsContent: true,
       isSocialPlatform: false,

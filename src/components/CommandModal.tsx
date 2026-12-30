@@ -63,7 +63,6 @@ export function CommandModal(props: { workspace: WorkspaceCommands }) {
   const previewTarget = signal<DiscoverPreviewTarget | null>(null);
   const linkSubscribing = signal(false);
   const wechatDajialaConfigured = signal(false);
-  const wechatMpConfigured = signal(false);
   const hbCatalog = signal<Catalog | null>(null);
   const search = createCommandSearch();
   const {
@@ -173,7 +172,6 @@ export function CommandModal(props: { workspace: WorkspaceCommands }) {
         .getSocialConfig()
         .then((c) => {
           wechatDajialaConfigured.set(Boolean(c.wechatDajialaConfigured));
-          wechatMpConfigured.set(Boolean(c.wechatMpConfigured));
         })
         .catch(() => {
           socialConfigFetched = false;
@@ -626,7 +624,6 @@ export function CommandModal(props: { workspace: WorkspaceCommands }) {
                   subscribingKey={() => subscribingKey()}
                   linkSubscribing={() => linkSubscribing()}
                   wechatDajialaConfigured={() => wechatDajialaConfigured()}
-                  wechatMpConfigured={() => wechatMpConfigured()}
                   selectedKey={() => {
                     const idx = wideNavIdx();
                     return idx >= 0 ? (wideNavItems()[idx]?.key ?? null) : null;

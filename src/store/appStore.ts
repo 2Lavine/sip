@@ -397,7 +397,7 @@ export function closeAiArtifactModal() {
 }
 
 export interface PendingSocialLoginRequest {
-  platform: "x" | "weibo" | "jike" | "zhihu" | "xiaohongshu" | "wechat" | "reddit";
+  platform: "x" | "weibo" | "jike" | "zhihu" | "xiaohongshu" | "reddit";
   reason?: string;
   onSuccess?: () => void | Promise<void>;
 }
@@ -8270,11 +8270,9 @@ export async function tryPromptSocialLogin(
           ? Boolean(cfg?.zhihuCookieConfigured)
           : platform === "xiaohongshu"
             ? Boolean(cfg?.xhsCookieConfigured)
-            : platform === "wechat"
-              ? Boolean(cfg?.wechatMpConfigured)
-              : platform === "reddit"
-                ? Boolean(cfg?.redditCookieConfigured)
-                : Boolean(cfg?.jikeCookieConfigured);
+            : platform === "reddit"
+              ? Boolean(cfg?.redditCookieConfigured)
+              : Boolean(cfg?.jikeCookieConfigured);
 
   const msg = String(err ?? "");
   const explicitAuthHint =
@@ -8297,11 +8295,9 @@ export async function tryPromptSocialLogin(
           ? "知乎"
           : platform === "xiaohongshu"
             ? "小红书"
-            : platform === "wechat"
-              ? "微信公众平台"
-              : platform === "reddit"
-                ? "Reddit"
-                : "微博";
+            : platform === "reddit"
+              ? "Reddit"
+              : "微博";
   const reason = opts.label
     ? `读取「${opts.label}」需要先登录${platName}，登录成功后将自动继续`
     : `请先登录${platName}，登录成功后将自动继续`;
