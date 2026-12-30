@@ -3168,14 +3168,36 @@ export function ArticleReader(props: {
         color: activeThemePalette(colorScheme()).ink,
         borderRadius: 3,
       },
-      searchMatch: {
-        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.28)" : "rgba(251, 191, 36, 0.30)",
-        borderRadius: 4,
-      },
-      currentSearchMatch: {
-        backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.40)" : "rgba(251, 191, 36, 0.48)",
-        borderRadius: 4,
-      },
+      searchMatch: (() => {
+        if (!passageMatch() && playingMatches().length > 0) {
+          const pal = activeThemePalette(colorScheme());
+          const ttsInkBg = colorScheme() === "dark" ? "#DBDBDF" : "#38383D";
+          return {
+            backgroundColor: ttsInkBg,
+            color: pal.article,
+            borderRadius: 3,
+          };
+        }
+        return {
+          backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.28)" : "rgba(251, 191, 36, 0.30)",
+          borderRadius: 4,
+        };
+      })(),
+      currentSearchMatch: (() => {
+        if (!passageMatch() && playingMatches().length > 0) {
+          const pal = activeThemePalette(colorScheme());
+          const ttsInkBg = colorScheme() === "dark" ? "#DBDBDF" : "#38383D";
+          return {
+            backgroundColor: ttsInkBg,
+            color: pal.article,
+            borderRadius: 3,
+          };
+        }
+        return {
+          backgroundColor: colorScheme() === "dark" ? "rgba(233, 111, 26, 0.40)" : "rgba(251, 191, 36, 0.48)",
+          borderRadius: 4,
+        };
+      })(),
       code: {
         backgroundColor: activeThemePalette(colorScheme()).card,
         paddingHorizontal: 5,

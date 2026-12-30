@@ -445,7 +445,11 @@ function matchingOcrLineRects(sentence, lines, width, height, progressRatio = 0)
   return rects;
 }
 
-const TTS_HIGHLIGHT_COLOR = "rgba(233, 111, 26, 0.20)";
+function getTtsFallbackHighlightColor(appearance) {
+  return resolveTheme(appearance?.theme).dark
+    ? "rgba(219, 219, 223, 0.22)"
+    : "rgba(56, 56, 61, 0.14)";
+}
 const TEXT_EXTENSIONS = new Set(["md", "markdown", "txt", "html", "htm"]);
 const CHAPTER_RE = /^(?:第[零〇一二三四五六七八九十百千万两\d]+[章回卷部节篇](?:\s.*|[^\s]{0,35})|(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+)\b.*|序章|序言|前言|楔子|尾声|后记)$/iu;
 
@@ -631,12 +635,16 @@ a[href] {
 ::selection {
   background: rgba(233, 111, 26, 0.22);
 }
+::highlight(sip-tts) {
+  background-color: ${theme.dark ? "#DBDBDF" : "#38383D"};
+  color: ${theme.bg};
+}
 .-epub-media-overlay-active,
 .media-overlay-active,
 .sip-smil-active {
-  background: rgba(233, 111, 26, 0.20) !important;
-  border-radius: 4px !important;
-  box-shadow: 0 0 0 2px rgba(233, 111, 26, 0.14) !important;
+  background: ${theme.dark ? "#DBDBDF" : "#38383D"} !important;
+  color: ${theme.bg} !important;
+  border-radius: 3px !important;
 }
 img {
   max-width: 100%;
@@ -648,6 +656,7 @@ ${spacerCss}${einkCss}${imgCss}`;
 function applyRootTheme(appearance) {
   const theme = resolveTheme(appearance.theme);
   const root = document.documentElement;
+  root.dataset.theme = theme.dark ? "dark" : "light";
   root.style.setProperty("--sip-accent", appearance.eink ? "#000000" : theme.dark ? "#FFA45C" : "#E96F1A");
   root.style.setProperty("--sip-bg", appearance.eink ? "#ffffff" : theme.bg);
   root.style.setProperty("--sip-text", appearance.eink ? "#000000" : theme.text);
@@ -1246,7 +1255,7 @@ class SipBookController {
           const shape = Overlayer.highlight(rects, opts);
           shape.style.removeProperty("opacity");
           return shape;
-        }, { color: TTS_HIGHLIGHT_COLOR });
+        }, { color: getTtsFallbackHighlightColor(this.appearance) });
         return;
       }
       const colorId = annotation.colorId || "amber";
@@ -4709,17 +4718,22 @@ class SipBookController {
   }
 
   clearTtsHighlight() {
-    if (this.mode === "foliate" && this.foliateView && this.activeTtsCfi) {
-      if (this.waterfallActive && this.continuousScroller) {
-        for (const c of this.continuousScroller.getContents()) {
-          try { c.overlayer?.remove?.(this.activeTtsCfi); } catch {}
-        }
-      } else {
-        try {
-          this.foliateView.deleteAnnotation?.({ value: this.activeTtsCfi });
-        } catch {}
+    if (this.mode === "foliate" && this.foliateView) {
+      for (const c of this.getActiveFoliateContents()) {
+        try { c.doc?.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
       }
-      this.activeTtsCfi = null;
+      if (this.activeTtsCfi) {
+        if (this.waterfallActive && this.continuousScroller) {
+          for (const c of this.continuousScroller.getContents()) {
+            try { c.overlayer?.remove?.(this.activeTtsCfi); } catch {}
+          }
+        } else {
+          try {
+            this.foliateView.deleteAnnotation?.({ value: this.activeTtsCfi });
+          } catch {}
+        }
+        this.activeTtsCfi = null;
+      }
     }
     this.activeTtsDoc = null;
     this.activeTtsRange = null;
@@ -4809,33 +4823,33 @@ class SipBookController {
       }
       try {
         const nav = await this.foliateView.resolveNavigation?.(cfi);
-        if (this.waterfallActive && this.continuousScroller) {
-          const hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
-          if (hit?.doc && hit?.overlayer) {
-            const range = typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor;
-            if (range) {
-              hit.overlayer.add(
-                cfi,
-                range,
-                (rects, opts) => {
-                  const shape = Overlayer.highlight(rects, opts);
-                  shape.style.removeProperty("opacity");
-                  return shape;
-                },
-                { color: TTS_HIGHLIGHT_COLOR }
-              );
-              this.activeTtsDoc = hit.doc;
-              this.activeTtsRange = range;
-            }
+        const hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
+        const range = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : null;
+        const win = hit?.doc?.defaultView;
+        if (hit?.doc && range && win?.CSS?.highlights && typeof win.Highlight === "function") {
+          win.CSS.highlights.set("sip-tts", new win.Highlight(range));
+          this.activeTtsDoc = hit.doc;
+          this.activeTtsRange = range;
+        } else if (this.waterfallActive && this.continuousScroller) {
+          if (hit?.doc && hit?.overlayer && range) {
+            hit.overlayer.add(
+              cfi,
+              range,
+              (rects, opts) => {
+                const shape = Overlayer.highlight(rects, opts);
+                shape.style.removeProperty("opacity");
+                return shape;
+              },
+              { color: getTtsFallbackHighlightColor(this.appearance) }
+            );
+            this.activeTtsDoc = hit.doc;
+            this.activeTtsRange = range;
           }
         } else {
           await this.foliateView.addAnnotation({ value: cfi, isTts: true });
-          if (nav) {
-            const hit = this.getActiveFoliateContents().find((c) => c.index === nav.index);
-            if (hit?.doc) {
-              this.activeTtsDoc = hit.doc;
-              this.activeTtsRange = typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor;
-            }
+          if (hit?.doc) {
+            this.activeTtsDoc = hit.doc;
+            this.activeTtsRange = range;
           }
         }
       } catch {}
