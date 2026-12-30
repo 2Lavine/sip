@@ -3532,7 +3532,8 @@ export async function selectChannel(
     next.mode === "book-reader" ||
     next.mode === "plugins" ||
     next.mode === "comics" ||
-    next.mode === "comic-reader"
+    next.mode === "comic-reader" ||
+    next.mode === "plugin-catalog"
   ) {
     streamLoading.set(false);
     return;
@@ -3731,6 +3732,7 @@ export async function loadCurrentStream(remoteRefresh: boolean, preserveArticleI
     ch.mode === "discover" ||
     ch.mode === "walk" ||
     ch.mode === "plugins" ||
+    ch.mode === "plugin-catalog" ||
     ch.mode === "comics" ||
     ch.mode === "comic-reader"
   ) {

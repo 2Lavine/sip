@@ -1,5 +1,5 @@
 /**
- * [INPUT]: Renders PluginMarketplaceView, PluginSettingsModal, and PluginCatalogBrowserModal with deterministic in-memory sipApi stubs.
+ * [INPUT]: Renders PluginMarketplaceView, PluginCatalogView, and PluginSettingsModal with deterministic in-memory sipApi stubs.
  * [OUTPUT]: Isolated test fixture for PluginMarketplace.test.tsx (zero disk/network side effects).
  * [POS]: Test fixture in tests/
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -7,13 +7,15 @@
 import { mount, UrlScheme, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { sipApi } from "../src/api/client";
-import { PluginCatalogBrowserModal } from "../src/components/PluginCatalogBrowserModal";
+import { PluginCatalogView } from "../src/components/PluginCatalogView";
 import { PluginDeepLinkModal } from "../src/components/PluginDeepLinkModal";
 import { PluginMarketplaceView } from "../src/components/PluginMarketplaceView";
 import { PluginSettingsModal } from "../src/components/PluginSettingsModal";
+import { books } from "../src/store/bookStore";
 import { handleSipPluginDeepLink } from "../src/store/pluginStore";
 import { activeChannel } from "../src/store/appStore";
 import type {
+  BookItem,
   InstalledPluginV2,
   PluginRegistryEntry,
   PluginRegistrySource,
@@ -329,6 +331,126 @@ sipApi.previewCommunityPlugin = async (payload) => {
   };
 };
 
+sipApi.listPluginCatalog = async (_id, path = "/") => {
+  if (path === "curated:five-star") {
+    return {
+      ok: true,
+      elapsedMs: 12,
+      logs: [],
+      data: {
+        path: "curated:five-star",
+        title: "必读经典 · 5 星核心 AI 论文",
+        subtitle: "奠定现代大模型范式的必读论文。",
+        breadcrumbs: [
+          { label: "OpenList / OPDS 书库浏览器", path: "/" },
+          { label: "5 星核心必读", path: "curated:five-star" },
+        ],
+        items: [
+          {
+            id: "gh-pdf:GPT1.pdf",
+            name: "GPT-1",
+            subtitle: "开创性地证明了无监督预训练 + 有监督微调的范式在 NLP 任务上的有效性",
+            summary: "我们展示了在多样化未标注语料上先进行生成式预训练，再在各下游任务上进行判别式微调，可以大幅提升自然语言理解表现。",
+            reason: "奠定了现代大语言模型的基础范式，是理解后续 GPT 系列演进的必读历史性论文。",
+            badge: "5★ 必读",
+            tags: ["前沿大语言模型", "GPT 系列"],
+            webUrl: "https://github.com/joeseesun/AI_Papers_2025",
+            format: "pdf",
+            isFolder: false,
+            author: "Alec Radford 等",
+            meta: [{ label: "所属专题", value: "前沿大语言模型" }],
+          },
+          {
+            id: "gh-pdf:GPT2.pdf",
+            name: "GPT-2",
+            subtitle: "展示了更大规模语言模型的零样本学习能力",
+            summary: "Language Models are Unsupervised Multitask Learners.",
+            reason: "提出语言模型即多任务学习器的重要观点。",
+            badge: "5★ 必读",
+            tags: ["前沿大语言模型"],
+            format: "pdf",
+            isFolder: false,
+          },
+        ],
+        hasMore: false,
+      },
+    };
+  }
+  return {
+    ok: true,
+    elapsedMs: 10,
+    logs: [],
+    data: {
+      path: "/",
+      title: "OpenList / OPDS 书库浏览器",
+      subtitle: "浏览精选合集、网盘或私有书库。",
+      breadcrumbs: [{ label: "OpenList / OPDS 书库浏览器", path: "/" }],
+      items: [
+        {
+          id: "curated:five-star",
+          name: "必读经典 · 5 星核心 AI 论文",
+          isFolder: true,
+          path: "curated:five-star",
+          summary: "从经典合集中精选出的 5 星奠基之作，附完整中文推荐理由。",
+          size: "2 篇",
+          supported: true,
+        },
+        {
+          id: "hf:daily",
+          name: "今日前沿 · HuggingFace AI 论文热榜",
+          isFolder: true,
+          path: "hf:daily",
+          summary: "每天更新社区点赞最高的最新 AI 论文。",
+          supported: true,
+        },
+      ],
+      hasMore: false,
+    },
+  };
+};
+
+sipApi.searchPluginCatalog = async (_id, query) => ({
+  ok: true,
+  elapsedMs: 8,
+  logs: [],
+  data: {
+    path: `search:${query}`,
+    title: `搜索“${query}”`,
+    items: [
+      {
+        id: "gh-pdf:GPT1.pdf",
+        name: "GPT-1",
+        subtitle: "无监督预训练范式",
+        format: "pdf",
+        isFolder: false,
+      },
+    ],
+    hasMore: false,
+  },
+});
+
+const fixtureBooks: BookItem[] = [];
+sipApi.listBooks = async () => ({ books: fixtureBooks.slice() } as unknown as Awaited<ReturnType<typeof sipApi.listBooks>>);
+sipApi.importPluginCatalogItem = async (_id, itemId, fileName) => {
+  const newBook = {
+    id: `imported-${itemId}`,
+    title: fileName,
+    fileName,
+    author: "Test Author",
+    format: "pdf",
+    status: "unread",
+    progressFraction: 0,
+    lastPage: 1,
+    lastCfi: "",
+    lastReadAt: 0,
+    createdAt: Date.now(),
+    metaUpdatedAt: Date.now(),
+  } as unknown as BookItem;
+  fixtureBooks.push(newBook);
+  books.set(fixtureBooks.slice());
+  return { book: newBook };
+};
+
 sipApi.getPluginAgentPrompt = async (scenario, idea) => ({
   prompt: `sip-plugin/v2 开发指令 [${scenario}]：${idea || "默认模板"}\n请运行 sip plugin skill 与 sip plugin validate / test。`,
 });
@@ -336,9 +458,13 @@ sipApi.getPluginAgentPrompt = async (scenario, idea) => ({
 mount(() => (
   <Window id="plugin-fixture" title="Plugin Marketplace Fixture" defaultSize={{ width: 1240, height: 820 }}>
     <View class="flex-1 bg-background">
-      <PluginMarketplaceView />
+      <If
+        when={activeChannel().mode === "plugin-catalog"}
+        else={<PluginMarketplaceView />}
+      >
+        <PluginCatalogView />
+      </If>
       <PluginSettingsModal />
-      <PluginCatalogBrowserModal />
       <PluginDeepLinkModal />
     </View>
   </Window>

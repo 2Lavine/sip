@@ -120,3 +120,45 @@ test("sip:// 深链解析与一键安装弹窗流程正常工作", async () => {
   await app.waitFor("id:plugin-pick-dir-vaultDir");
   await app.waitFor("id:plugin-vault-chip-0");
 });
+
+test("目录插件全幅工作台：集合卡片、面包屑前进后退、详情栏完整展示与仅加入书架闭环", async () => {
+  using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1240, 820);
+
+  await app.waitFor("id:plugin-marketplace-view");
+  await app.press("id:plugins-enable-safe-mode-btn");
+  for (let i = 0; i < 20 && app.shows("id:plugins-safe-mode-card"); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+
+  // Install catalog plugin and open full-width workspace.
+  await app.press("id:plugin-install-openlist-opds-catalog");
+  await app.press("id:plugins-tab-installed");
+  await app.waitFor("id:installed-plugin-openlist-opds-catalog");
+  await app.press("text:浏览目录");
+
+  // Full workspace opens with root collection cards & quick-nav strip.
+  await app.waitFor("id:plugin-catalog-view");
+  await app.waitFor("id:catalog-quick-nav");
+  await app.waitFor("id:catalog-folder-curated:five-star");
+
+  // Drill into folder -> human-readable breadcrumb shown (never raw "curated:five-star").
+  await app.press("id:catalog-folder-curated:five-star");
+  await app.waitFor("id:catalog-item-gh-pdf:GPT1.pdf");
+  await app.waitFor("text:5 星核心必读");
+
+  // Select paper -> right detail pane shows full untruncated reason & summary.
+  await app.press("id:catalog-item-gh-pdf:GPT1.pdf");
+  await app.waitFor("id:catalog-detail-pane");
+  await app.waitFor("text:奠定了现代大语言模型的基础范式，是理解后续 GPT 系列演进的必读历史性论文。");
+
+  // Add to shelf without leaving catalog -> primary button flips to Read now.
+  await app.press("id:catalog-detail-import-only");
+  await app.waitFor("id:catalog-detail-open-reader");
+
+  // In-catalog Back & Forward navigation work cleanly.
+  await app.press("id:catalog-back-btn");
+  await app.waitFor("id:catalog-folder-hf:daily");
+  await app.press("id:catalog-forward-btn");
+  await app.waitFor("id:catalog-item-gh-pdf:GPT1.pdf");
+});

@@ -125,7 +125,7 @@ import { LearningAssistantView } from "./LearningAssistantView";
 import { watchXiaowai } from "../store/xiaowai";
 import { loadAssistantState, startAssistantHeartbeatLoop } from "../store/assistant";
 import { KnowledgeHub } from "./KnowledgeHub";
-import { PluginCatalogBrowserModal } from "./PluginCatalogBrowserModal";
+import { PluginCatalogView, type CatalogFinder } from "./PluginCatalogView";
 import { PluginDeepLinkModal } from "./PluginDeepLinkModal";
 import { PluginMarketplaceView } from "./PluginMarketplaceView";
 import { ComicBrowserView } from "./ComicBrowserView";
@@ -557,6 +557,7 @@ export function SipShell(props: PosterOptions = {}) {
       m === "plugins" ||
       m === "comics" ||
       m === "comic-reader" ||
+      m === "plugin-catalog" ||
       m === "settings"
     );
   };
@@ -609,6 +610,7 @@ export function SipShell(props: PosterOptions = {}) {
   let settingsFinder: SettingsFinder | null = null;
   let shelfFinder: ShelfFinder | null = null;
   let discoverFinder: DiscoverFinder | null = null;
+  let catalogFinder: CatalogFinder | null = null;
   let historyFinder: { focus: () => void } | null = null;
   const drawerOpen = signal(false);
   const columns = computed(() => fitWorkspace({
@@ -742,6 +744,7 @@ export function SipShell(props: PosterOptions = {}) {
     if (overlayBlocked()) return;
     if (activeChannel().mode === "settings") settingsFinder?.focus();
     else if (activeChannel().mode === "discover") discoverFinder?.focus();
+    else if (activeChannel().mode === "plugin-catalog") catalogFinder?.focusSearch();
     else if (activeChannel().mode === "books") shelfFinder?.focus();
     else if (activeChannel().mode === "history") historyFinder?.focus();
     else if (isStreamNavigableView() || searchOpen()) revealSearch();
@@ -875,6 +878,7 @@ export function SipShell(props: PosterOptions = {}) {
       }
       if (sidebarEditMode() || drawerOpen()) { closeDrawer(); return; }
       if (activeChannel().mode === "discover" && discoverFinder?.cancel()) return;
+      if (activeChannel().mode === "plugin-catalog" && catalogFinder?.cancel()) return;
       if (activeChannel().mode === "books" && shelfFinder?.cancel()) return;
       if (isArticleReadingView() && articleKeys?.cancelSelection()) return;
       if (readingFocus()) { toggleFocus(); return; }
@@ -915,6 +919,10 @@ export function SipShell(props: PosterOptions = {}) {
           triggerBookReaderNav("next");
           return;
         }
+        if (activeChannel().mode === "plugin-catalog") {
+          catalogFinder?.stepItem(1);
+          return;
+        }
         if (media("back")) return;
         stepArticle(1);
       },
@@ -922,6 +930,10 @@ export function SipShell(props: PosterOptions = {}) {
         if (overlayBlocked()) return;
         if (readingBook()) {
           triggerBookReaderNav("next");
+          return;
+        }
+        if (activeChannel().mode === "plugin-catalog") {
+          catalogFinder?.stepItem(1);
           return;
         }
         if (media("next")) return;
@@ -935,6 +947,10 @@ export function SipShell(props: PosterOptions = {}) {
         if (overlayBlocked()) return;
         if (readingBook()) {
           triggerBookReaderNav("prev");
+          return;
+        }
+        if (activeChannel().mode === "plugin-catalog") {
+          catalogFinder?.stepItem(-1);
           return;
         }
         if (media("previous")) return;
@@ -1169,6 +1185,10 @@ export function SipShell(props: PosterOptions = {}) {
           triggerBookReaderNav("prev");
           return;
         }
+        if (activeChannel().mode === "plugin-catalog") {
+          catalogFinder?.stepItem(-1);
+          return;
+        }
         if (media("toggle")) return;
         stepArticle(-1);
       },
@@ -1297,6 +1317,12 @@ export function SipShell(props: PosterOptions = {}) {
         <If when={activeChannel().mode === "comic-reader"}>
           <ComicReaderView />
         </If>
+        <If when={activeChannel().mode === "plugin-catalog"}>
+          <PluginCatalogView
+            onToggleNavigation={toggleNavigation}
+            register={(f) => { catalogFinder = f; }}
+          />
+        </If>
         <If when={activeChannel().mode === "books"}>
           <BookshelfView register={finder => { shelfFinder = finder; }} />
         </If>
@@ -1347,7 +1373,6 @@ export function SipShell(props: PosterOptions = {}) {
       <WeReadSendModal />
       <BookPluginManagerModal />
       <PluginSettingsModal />
-      <PluginCatalogBrowserModal />
       <PluginDeepLinkModal />
       <WebDavBrowserModal />
       <BookSourceManagerModal />

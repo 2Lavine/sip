@@ -8,7 +8,7 @@ SettingsMcpClientsCard.tsx: 克制的外部远程 MCP 客户端卡片（HTTP/SSE
 SettingsPluginsPanel.tsx: 设置 › 插件独立管理页（安全模式开关、打开市场/AI 写插件/本地导入/链接安装、已安装插件管理含一键同步划线与插件源）。
 PluginMarketplaceView.tsx: 桌面端 4 标签社区插件市场（发现市场 + Obsidian 式安全模式闸门 + 浏览量/安装量 + 快捷导入、已安装含一键同步划线、AI 写插件向导、去中心化插件源）。
 PluginSettingsModal.tsx: sip-plugin/v2 声明式设置弹窗（Obsidian 本机仓库自动识别芯片、Picker-First 目录选择、必填校验、使用指引、保存并完成自动关窗与测试连接就近反馈）。
-PluginCatalogBrowserModal.tsx: 通用目录/网盘/OPDS 浏览器弹窗（面包屑导航、搜索、一键导入书架）。
+PluginCatalogView.tsx: 全幅沉浸式目录/网盘/OPDS/论文库工作台（面包屑导航、前进后退、顶部快切条、标签/未导入筛选、列表网格切换、完整详情预览栏与导入即读闭环）。
 IconReward.tsx: 原生时间线驱动图标回弹和纸屑。提供选用、稍后与重试。
 SocialEveryInfraTab.tsx: 在社交源设置中填写密钥、测试连接和查询余额。
 WeReadSendModal.tsx: 原生微信读书网页扫码登录（含验证码与过期续传）及流式三阶段传书弹窗。

@@ -9,6 +9,7 @@ import { sipApi } from "../api/client";
 import { selectChannel } from "./appStore";
 import type {
   InstalledPluginV2,
+  PluginCatalogItem,
   PluginMarketplaceTab,
   PluginRegistryEntry,
   PluginRegistrySource,
@@ -279,8 +280,90 @@ export function openPluginSettings(plugin: InstalledPluginV2) {
   pluginSettingsTarget.set(plugin);
 }
 
-export function openPluginCatalog(plugin: InstalledPluginV2) {
-  pluginCatalogTarget.set(plugin);
+export interface PluginCatalogTrailCrumb {
+  path: string;
+  label: string;
+}
+
+export interface PluginCatalogSession {
+  trail: PluginCatalogTrailCrumb[];
+  forwardStack: PluginCatalogTrailCrumb[][];
+  rootFolders: PluginCatalogItem[];
+  items: PluginCatalogItem[];
+  pageTitle: string;
+  pageSubtitle: string;
+  hasMore: boolean;
+  nextCursor: string | null;
+  query: string;
+  searchActive: boolean;
+  searchLabel: string;
+  selectedId: string | null;
+  activeTag: string;
+  onlyUnimported: boolean;
+  layoutMode: "list" | "grid";
+  importedBooks: Record<string, string>;
+  loaded: boolean;
+}
+
+export const pluginCatalogSessions = signal<Record<string, PluginCatalogSession>>({});
+
+export function createEmptyCatalogSession(rootPath: string, rootLabel: string): PluginCatalogSession {
+  return {
+    trail: [{ path: rootPath, label: rootLabel }],
+    forwardStack: [],
+    rootFolders: [],
+    items: [],
+    pageTitle: rootLabel,
+    pageSubtitle: "",
+    hasMore: false,
+    nextCursor: null,
+    query: "",
+    searchActive: false,
+    searchLabel: "",
+    selectedId: null,
+    activeTag: "all",
+    onlyUnimported: false,
+    layoutMode: "list",
+    importedBooks: {},
+    loaded: false,
+  };
+}
+
+export function getPluginCatalogSession(
+  pluginId: string,
+  rootPath: string,
+  rootLabel: string,
+): PluginCatalogSession {
+  return pluginCatalogSessions()[pluginId] ?? createEmptyCatalogSession(rootPath, rootLabel);
+}
+
+export function patchPluginCatalogSession(
+  pluginId: string,
+  rootPath: string,
+  rootLabel: string,
+  updater: (prev: PluginCatalogSession) => PluginCatalogSession,
+): PluginCatalogSession {
+  let nextSession!: PluginCatalogSession;
+  pluginCatalogSessions.update((map) => {
+    const prev = map[pluginId] ?? createEmptyCatalogSession(rootPath, rootLabel);
+    nextSession = updater(prev);
+    return { ...map, [pluginId]: nextSession };
+  });
+  return nextSession;
+}
+
+export function getInstalledPluginById(pluginId: string): InstalledPluginV2 | null {
+  return installedPlugins().find((p) => p.manifest.id === pluginId) ?? null;
+}
+
+export function openPluginCatalog(plugin: InstalledPluginV2, opts?: { path?: string }) {
+  pluginCatalogTarget.set(null);
+  void selectChannel({
+    mode: "plugin-catalog",
+    pluginId: plugin.manifest.id,
+    path: opts?.path,
+    label: plugin.manifest.name,
+  });
 }
 
 export function upsertInstalledLocal(updated: InstalledPluginV2) {

@@ -63,6 +63,7 @@ function destination(ch: ChannelSelection) {
     case "media": return ["media", ch.collection, ch.showId];
     case "book-reader": return ["book-reader", ch.bookId];
     case "x_bookmarks": return ["x_bookmarks", ch.folder];
+    case "plugin-catalog": return ["plugin-catalog", ch.pluginId];
     default: return [ch.mode];
   }
 }

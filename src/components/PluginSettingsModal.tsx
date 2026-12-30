@@ -1,7 +1,7 @@
 /**
  * [INPUT]: pluginStore (pluginSettingsTarget, upsertInstalledLocal, pluginUsageHint), sipApi (savePluginSettings, testCommunityPlugin, pluginSettingOptions, pickLocalFolder, discoverObsidianVaults), SipDialog, SipButton, Icons
  * [OUTPUT]: exports PluginSettingsModal — declarative settings form renderer for sip-plugin/v2.2 with Obsidian vault auto-detection chips, Picker-First directory fields, multi-select pills, tags chip input, dynamic option refresh, masked secret inputs, inline validation, usage guidance, Save & Close flow, and Test Connection proximity feedback
- * [POS]: Modal dialog opened from PluginMarketplaceView, SettingsPluginsPanel, PluginDeepLinkModal, or PluginCatalogBrowserModal
+ * [POS]: Modal dialog opened from PluginMarketplaceView, SettingsPluginsPanel, PluginDeepLinkModal, or PluginCatalogView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { effect, Scroll, signal, Text, View } from "nsh";

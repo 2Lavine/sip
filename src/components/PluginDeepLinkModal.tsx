@@ -1,7 +1,7 @@
 /**
  * [INPUT]: pluginStore (pendingPluginDeepLink, loadPluginMarketplace, openPluginSettings, upsertInstalledLocal), sipApi (previewCommunityPlugin, installCommunityPlugin, addPluginRegistry, refreshPluginRegistries), notify, SipDialog, SipButton, Icons
  * [OUTPUT]: exports PluginDeepLinkModal — handles sip://install-plugin and sip://add-registry deep links with full Permissions Audit, SHA-256 verification, explicit consent, and seamless handoff to PluginSettingsModal
- * [POS]: Global modal mounted inside SipShell alongside PluginSettingsModal and PluginCatalogBrowserModal
+ * [POS]: Global modal mounted inside SipShell alongside PluginSettingsModal
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { effect, signal, Text, View } from "nsh";

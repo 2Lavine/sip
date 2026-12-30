@@ -81,7 +81,8 @@ import {
   runningActivityCount,
 } from "../store/activity";
 import { SipSpinner } from "./SipArt";
-import { History, Ico, Layers } from "./Icons";
+import { BookOpen, History, Ico, Layers } from "./Icons";
+import { enabledCatalogPlugins, openPluginCatalog, openPluginSettings } from "../store/pluginStore";
 import { openHistoryHub } from "../store/historyStore";
 import type { BrowseDirection } from "../store/navigation";
 import { SidebarHeader } from "./SidebarHeader";
@@ -1108,6 +1109,39 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                     }
                     onPress={() => void selectChannel({ mode: "walk", label: t("nav.walk") })}
                   />
+                </If>
+                <If when={enabledCatalogPlugins().length > 0}>
+                  <Each of={enabledCatalogPlugins()}>
+                    {(plugin) => (
+                      <NavRow
+                        testID={`sidebar-plugin-catalog-${plugin().manifest.id}`}
+                        label={plugin().manifest.name}
+                        icon={BookOpen}
+                        active={() => {
+                          const ch = activeChannel();
+                          return ch.mode === "plugin-catalog" && ch.pluginId === plugin().manifest.id;
+                        }}
+                        onContextMenu={(e) =>
+                          void Menu.popup(
+                            [
+                              { label: t("plugins.configure"), onSelect: () => openPluginSettings(plugin()) },
+                              {
+                                label: t("plugins.title"),
+                                onSelect: () =>
+                                  void selectChannel({
+                                    mode: "plugins",
+                                    tab: "installed",
+                                    label: t("plugins.title"),
+                                  }),
+                              },
+                            ],
+                            e.pagePosition,
+                          )
+                        }
+                        onPress={() => openPluginCatalog(plugin())}
+                      />
+                    )}
+                  </Each>
                 </If>
               </View>
             </If>

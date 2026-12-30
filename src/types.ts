@@ -2731,6 +2731,7 @@ export type ChannelSelection =
   | { mode: "plugins"; tab?: PluginMarketplaceTab; category?: string; label: string }
   | { mode: "comics"; pluginId?: string; label: string }
   | { mode: "comic-reader"; label: string }
+  | { mode: "plugin-catalog"; pluginId: string; path?: string; label: string }
   | { mode: "settings"; section?: SettingsSectionId; subTab?: string; label: string };
 
 // ── Desktop Community Plugin Marketplace (sip-plugin/v2.2) ───────────────────
@@ -2890,6 +2891,16 @@ export interface PluginExecutionResult {
   elapsedMs: number;
 }
 
+export interface PluginCatalogBreadcrumb {
+  label: string;
+  path: string;
+}
+
+export interface PluginCatalogMetaField {
+  label: string;
+  value: string;
+}
+
 export interface PluginCatalogItem {
   id: string;
   name: string;
@@ -2903,11 +2914,39 @@ export interface PluginCatalogItem {
   downloadUrl?: string;
   coverUrl?: string;
   subtitle?: string;
+  summary?: string;
+  reason?: string;
   language?: string;
   badge?: string;
   tags?: string[];
   year?: number;
   formats?: string[];
+  publishedAt?: string;
+  stats?: string;
+  webUrl?: string;
+  itemCount?: number;
+  meta?: PluginCatalogMetaField[];
+}
+
+export interface PluginCatalogBreadcrumb {
+  label: string;
+  path: string;
+}
+
+export interface PluginCatalogMetaField {
+  label: string;
+  value: string;
+}
+
+export interface PluginCatalogListData {
+  path?: string;
+  title?: string;
+  subtitle?: string;
+  layout?: "auto" | "editorial" | "grid" | "shelf";
+  breadcrumbs?: PluginCatalogBreadcrumb[];
+  items: PluginCatalogItem[];
+  hasMore?: boolean;
+  nextCursor?: string | null;
 }
 
 export interface PluginRunLogEntry {

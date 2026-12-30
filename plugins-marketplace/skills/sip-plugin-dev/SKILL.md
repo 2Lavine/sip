@@ -54,9 +54,12 @@ description: 开发、测试、打包并提交 Sip（细品）桌面端社区插
 - `exporter`：`exportItem(ctx, item)`、`exportBatch(ctx, { items })`
   - `item` 字段：`{ kind, id, title, url, author, tags, quoteOrig, quoteZh, note, markdown, highlights }`
 - `catalog`：`catalogList(ctx, { path?, cursor? })`、`catalogSearch(ctx, { query, page?, cursor? })`、`catalogResolveDownload(ctx, { id, name? })`
-  - `CatalogItem` 支持可选富化字段：`coverUrl`、`subtitle`、`language`、`badge`、`tags`、`year`、`formats`，以及分页 `hasMore`、`nextCursor`。
+  - `catalogList` / `catalogSearch` 返回 `{ path, title?, subtitle?, breadcrumbs?: [{ label, path }], items: [...], hasMore?, nextCursor? }`，其中 `title` 与 `breadcrumbs` 用于全幅工作台顶部面包屑与标题，避免向用户暴露内部路径 ID。
+  - `CatalogItem` 支持可选富化字段：`coverUrl`、`subtitle`、`summary`、`reason`、`language`、`badge`、`tags`、`year`、`formats`、`publishedAt`、`stats`、`webUrl`、`itemCount`、`meta: [{ label, value }]`，以及分页 `hasMore`、`nextCursor`。Sip 会在全幅工作台的右侧详情栏完整展示这些内容并提供「导入并立即阅读」闭环。
 - `feed`：`feedFetchItems(ctx, { cursor?, limit? })` → `{ feedTitle?, groupName?, siteUrl?, avatarUrl?, items: [{ id, title, url, author?, summary?, html?, markdown?, image?, audioUrl?, videoUrl?, tags?, publishedAt? }], nextCursor? }`
+  - Sip 会自动创建/维护虚拟订阅源 `sip-plugin://<pluginId>`，接入「全部订阅」和定时/手动刷新，并按确定性 `id` 去重入库。
 - `importer`：`importBatch(ctx, { cursor?, limit? })` → `{ feedTitle?, groupName?, articles: [...], highlights: [...], nextCursor?, hasMore }`
+  - Sip 按确定性 ID 与 `externalId` 幂等写入文章、收藏和知识本划线，自动保存游标实现增量同步。
 - `sync`：`syncPush(ctx, payload)`、`syncPull(ctx, payload)`
 - `comic`（v2.2）：
   - `comicBrowse(ctx, { page?, category?, sort?, filters? })` → `{ items, hasMore?, nextCursor?, defaultHeaders? }`
