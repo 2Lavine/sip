@@ -27,7 +27,9 @@
   <a href="https://github.com/joeseesun/sip/releases/download/v0.5.12/Sip-macos-x86_64.dmg"><strong>macOS Intel ↓</strong></a>　·　
   <a href="https://sip.qiaomu.ai/download/#windows"><strong>Windows x64 ↓</strong></a>　·　
   <a href="https://sip.qiaomu.ai/download/#linux"><strong>Linux x64 预览版 ↓</strong></a>　·　
-  <a href="https://sip.qiaomu.ai/download/#homebrew"><strong>Homebrew</strong></a>
+  <a href="https://sip.qiaomu.ai/download/#homebrew"><strong>Homebrew</strong></a>　·　
+  <a href="https://testflight.apple.com/join/33MzMYcD"><strong>iOS TestFlight ↗</strong></a>　·　
+  <a href="https://sip.qiaomu.ai/download/#android"><strong>Android APK ↓</strong></a>
 </p>
 
 <p align="center">
@@ -263,7 +265,14 @@ brew install --cask joeseesun/tap/sip
 - **Linux x64 AppImage** · [下载 · Download](https://github.com/joeseesun/sip/releases/download/v0.5.12/Sip-0.5.12-linux-x86_64.AppImage) · [SHA-256](https://github.com/joeseesun/sip/releases/download/v0.5.12/Sip-0.5.12-linux-x86_64.AppImage.sha256)
 
 <!-- /sip:appimage -->
+- **iOS（iPhone / iPad · TestFlight 公测）**：需要 iOS 15.0+。先在 App Store 安装 [Apple TestFlight](https://apps.apple.com/app/testflight/id899247664)，再用手机扫描下方二维码或点击 [加入 iOS TestFlight 公测](https://testflight.apple.com/join/33MzMYcD) 安装，后续更新由 TestFlight 自动推送。
+- **Android（手机 / 平板 / 墨水屏）**：前往 [官网下载页](https://sip.qiaomu.ai/download/#android) 下载标准版或墨水屏专版签名 APK。
 - **零配置上手**：首次打开即可在「今日细品」体验离线 **「初见细品」** 30 秒高光示例，或在「电子书架」离线阅读随附的 **6 本公版书**（无需配置 AI Key）。需要离线语音转写时再按需下载模型。
+
+<p align="center">
+  <img src="docs/images/ios-testflight-qr.png" width="168" alt="Sip 细品 iOS TestFlight 公测二维码"><br>
+  <sub>iPhone / iPad 相机扫码加入 TestFlight（iOS 15.0+） · <a href="https://sip.qiaomu.ai/download/#ios">官网下载页</a></sub>
+</p>
 
 <details>
 <summary>核对安装包 SHA-256 与自动更新</summary>
@@ -422,6 +431,8 @@ Sip 自有代码使用 [AGPL-3.0-only](LICENSE)。第三方组件、字体、书
 **Sip brings RSS, podcasts, videos, social feeds, local Markdown folders, and ebooks onto one native desktop reading desk.** [Visit the website](https://sip.qiaomu.ai/) or download the notarized macOS DMG for [Apple Silicon](https://github.com/joeseesun/sip/releases/download/v0.5.12/Sip-macos-arm64.dmg) (macOS 14+) or [Intel](https://github.com/joeseesun/sip/releases/download/v0.5.12/Sip-macos-x86_64.dmg), or grab the latest **Windows x86_64** build from [GitHub Releases](https://github.com/joeseesun/sip/releases/latest). Drag Sip to Applications on Mac. All six bundled starter books work offline with no AI key required.
 
 **Install.** On macOS 14+, run `brew install --cask joeseesun/tap/sip`. For [Windows x64](https://sip.qiaomu.ai/en/download/#windows) and [Ubuntu 24.04 x64 preview](https://sip.qiaomu.ai/en/download/#linux), verify SHA-256 and extract the archive. Run `Sip.exe` or `./Sip`. On Linux, install GStreamer codec plugins (`gst-libav` / `gst-plugins-bad` / `gst-plugins-ugly`) for YouTube/HLS/MP4 playback — see the [Linux runtime, video hardware decode & stability guide](docs/LINUX.md). Linux updates are manual. On Windows, keep Sip in a dedicated writable folder, separate from personal files. Builds with the automatic download switch in Settings download stable updates in the background, prefer smaller patches when available, and install on exit or restart. Older builds need one manual upgrade first.
+
+**Mobile (iOS & Android).** Join the [iOS TestFlight public beta](https://testflight.apple.com/join/33MzMYcD) on iPhone and iPad (iOS 15.0+; install [Apple TestFlight](https://apps.apple.com/app/testflight/id899247664) first, or scan the QR code on [sip.qiaomu.ai/en/download/#ios](https://sip.qiaomu.ai/en/download/#ios)). For Android phones, tablets, and E-Ink readers, download the signed APK from [sip.qiaomu.ai/en/download/#android](https://sip.qiaomu.ai/en/download/#android).
 
 **Export an A4 PDF on Windows or macOS.** Choose **Export as A4 PDF** from the article menu or export a Deep Read, Guide, Q&A, or transcript. Deep Read and Guide share a font. Q&A uses its own font. Articles and transcripts use their respective fonts and your English font preference. Code stays monospaced. Sip numbers duplicate titles in Downloads. On Windows, PDF export and explainer videos use [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/).
 
