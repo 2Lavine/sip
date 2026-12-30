@@ -1,6 +1,6 @@
 /**
  * [INPUT]: desktopFiles 提供本机路径或文件操作文案。depends on AudioPlayer and signal from "nsh", sipApi from ../api/client, unifiedSettings and sipSettings from ../store/appStore, ttsCatalog, and ttsText
- * [OUTPUT]: Pokka 首句直接播放，后续短句后台预读。语音使用改写副本，实播短句保留原文。 M5 依据实测生成时长和倍速串行预读。exports singleton sipTts (SipTtsController), TtsSessionMeta, TtsSessionActions, and onBeforeTtsStart hook providing single-active-session coordination, persistent cross-page session metadata/actions with detachCallbacks/attachCallbacks/updateSessionMeta, chapter-level language detection, pronunciation normalization, sleep timer (minutes / endOfChapter), Now Playing hook, LRU audio caching, concurrent deduplication, adaptive prefetching (1 cloud / 3 local), live rate adjustment, progress polling, paused seeking, and lossless voice audition/preview
+ * [OUTPUT]: exports singleton sipTts (SipTtsController), TtsSessionMeta, TtsSessionActions, TtsSpan, isOfflineTtsEngine, buildWindowRange, and onBeforeTtsStart hook providing single-active-session coordination, offline stitched window playback across all offline models (local/system/macos/neutts/m5) with exact sentence spans, double-buffered preloaded AudioPlayer, sequential single-flight prefetching, 60ms span polling, window-local instant seeking, persistent cross-page session metadata/actions with detachCallbacks/attachCallbacks/updateSessionMeta, sleep timer, Now Playing hook, LRU caching, live rate adjustment, and lossless voice audition/preview
  * [POS]: Central TTS playback controller shared by BookReaderWorkspace, DeepReader, ArticleReader, and TtsVoicePopover
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -106,8 +106,76 @@ interface SavedPreviewSession {
   callbacks?: TtsOwnerCallbacks;
 }
 
+export interface TtsSpan {
+  index: number;
+  start: number;
+  end: number;
+}
+
+interface TtsWindowEntry {
+  url: string;
+  seconds: number;
+  spans: TtsSpan[];
+}
+
+interface ActiveWindowState {
+  startIdx: number;
+  endIdx: number;
+  spans: TtsSpan[];
+  profileKey: string;
+}
+
+interface PreloadedWindowState {
+  gen: number;
+  startIdx: number;
+  endIdx: number;
+  spans: TtsSpan[];
+  url: string;
+  profileKey: string;
+  player: AudioPlayer;
+}
+
 const MAX_AUDIO_CACHE = 120;
+const MAX_WINDOW_CACHE = 60;
+const MAX_WINDOW_SENTENCES = 4;
+const MAX_WINDOW_CHARS = 220;
 const PREVIEW_OWNER_ID = "__tts_preview__";
+
+export function isOfflineTtsEngine(engine: string): boolean {
+  return (
+    engine === "local" ||
+    engine === "system" ||
+    engine === "macos" ||
+    engine === "neutts" ||
+    engine === "m5"
+  );
+}
+
+export function buildWindowRange(
+  list: ReadonlyArray<Pick<TtsItem, "text">>,
+  startIdx: number,
+  isFirstWindow: boolean,
+  offline: boolean
+): { startIdx: number; endIdx: number; texts: string[] } {
+  if (!list[startIdx]) {
+    return { startIdx, endIdx: startIdx - 1, texts: [] };
+  }
+  if (!offline || isFirstWindow) {
+    return { startIdx, endIdx: startIdx, texts: [list[startIdx].text] };
+  }
+  const texts: string[] = [];
+  let totalChars = 0;
+  let endIdx = startIdx - 1;
+  for (let i = startIdx; i < list.length && texts.length < MAX_WINDOW_SENTENCES; i++) {
+    const t = list[i].text;
+    const len = t.length;
+    if (texts.length > 0 && totalChars + len > MAX_WINDOW_CHARS) break;
+    texts.push(t);
+    totalChars += len;
+    endIdx = i;
+  }
+  return { startIdx, endIdx, texts };
+}
 
 const beforeStartListeners = new Set<(ownerId: string) => void>();
 
@@ -161,6 +229,11 @@ export class SipTtsController {
   private m5Cost = 0;
   private cache = new Map<string, string>();
   private pending = new Map<string, Promise<string>>();
+  private windowCache = new Map<string, TtsWindowEntry>();
+  private windowPending = new Map<string, Promise<TtsWindowEntry>>();
+  private activeWindow: ActiveWindowState | null = null;
+  private preloaded: PreloadedWindowState | null = null;
+  private prefetchingWindowKey: string | null = null;
   private callbacks: TtsOwnerCallbacks | undefined;
   private progressKey: string | undefined;
   private fingerprint: string | undefined;
@@ -179,6 +252,16 @@ export class SipTtsController {
     this.rate.set(initialRate());
   }
 
+  private profileKey(profile: TtsProfile): string {
+    return JSON.stringify([
+      profile.engine,
+      profile.voice,
+      profile.engine === "m5" ? "0718f4d8-tn2" : profile.model || "",
+      profile.resource || "",
+      profile.baseUrl || "",
+    ]);
+  }
+
   private cacheKey(profile: TtsProfile, text: string): string {
     return JSON.stringify([
       profile.engine,
@@ -190,12 +273,25 @@ export class SipTtsController {
     ]);
   }
 
+  private windowCacheKey(profile: TtsProfile, texts: string[]): string {
+    return JSON.stringify([this.profileKey(profile), ...texts]);
+  }
+
   private setCache(key: string, fileUrl: string): void {
     if (this.cache.has(key)) this.cache.delete(key);
     this.cache.set(key, fileUrl);
     if (this.cache.size > MAX_AUDIO_CACHE) {
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) this.cache.delete(oldest);
+    }
+  }
+
+  private setWindowCache(key: string, entry: TtsWindowEntry): void {
+    if (this.windowCache.has(key)) this.windowCache.delete(key);
+    this.windowCache.set(key, entry);
+    if (this.windowCache.size > MAX_WINDOW_CACHE) {
+      const oldest = this.windowCache.keys().next().value;
+      if (oldest !== undefined) this.windowCache.delete(oldest);
     }
   }
 
@@ -209,22 +305,57 @@ export class SipTtsController {
 
   private startProgressPolling(gen: number, audio: AudioPlayer): void {
     this.stopProgressPolling();
-    if (!this.callbacks?.onProgress) return;
+    const win = this.activeWindow;
+    const multiSpan = Boolean(win && win.spans.length > 1);
+    if (!this.callbacks?.onProgress && !multiSpan) return;
     this.progressInterval = setInterval(() => {
       if (gen !== this.generation || this.player !== audio || this.state() !== "playing") {
         this.stopProgressPolling();
         return;
       }
       const anyAudio = audio as unknown as { currentTime?: number; duration?: number };
-      const dur = Number(anyAudio.duration);
       const cur = Number(anyAudio.currentTime);
-      if (!Number.isFinite(dur) || dur <= 0 || !Number.isFinite(cur) || cur < 0) return;
+      if (!Number.isFinite(cur) || cur < 0) return;
+
+      const activeWin = this.activeWindow;
+      if (activeWin && activeWin.spans.length > 1) {
+        let localIdx = activeWin.spans.length - 1;
+        for (let i = 0; i < activeWin.spans.length; i++) {
+          if (cur < activeWin.spans[i].end) {
+            localIdx = i;
+            break;
+          }
+        }
+        const span = activeWin.spans[localIdx];
+        const globalIdx = activeWin.startIdx + localIdx;
+        if (globalIdx !== this.index()) {
+          this.index.set(globalIdx);
+          this.recordProgress(globalIdx, false, false);
+          this.syncNowPlaying("playing");
+          this.lastReportedProgress = -1;
+          const item = this.items()[globalIdx];
+          if (item) void this.callbacks?.onSegment?.(item, globalIdx);
+        }
+        if (this.callbacks?.onProgress) {
+          const spanDur = Math.max(0.05, span.end - span.start);
+          const ratio = Math.max(0, Math.min(1, (cur - span.start) / spanDur));
+          if (Math.abs(ratio - this.lastReportedProgress) >= 0.04 || ratio === 0) {
+            this.lastReportedProgress = ratio;
+            this.callbacks.onProgress(ratio);
+          }
+        }
+        return;
+      }
+
+      if (!this.callbacks?.onProgress) return;
+      const dur = Number(anyAudio.duration);
+      if (!Number.isFinite(dur) || dur <= 0) return;
       const ratio = Math.max(0, Math.min(1, cur / dur));
       if (Math.abs(ratio - this.lastReportedProgress) >= 0.04 || ratio === 0) {
         this.lastReportedProgress = ratio;
-        this.callbacks?.onProgress?.(ratio);
+        this.callbacks.onProgress(ratio);
       }
-    }, 200);
+    }, 60);
   }
 
   private syncNowPlaying(state: "playing" | "paused" | "stopped"): void {
@@ -291,9 +422,24 @@ export class SipTtsController {
     return this.cache.has(this.cacheKey(profile, spokenText));
   }
 
-  private releasePlayer(): void {
+  private disposePreloaded(): void {
+    const pre = this.preloaded;
+    this.preloaded = null;
+    this.prefetchingWindowKey = null;
+    if (pre) {
+      try {
+        pre.player.pause();
+        pre.player.dispose();
+      } catch {
+        // ignore dispose errors
+      }
+    }
+  }
+
+  private releaseActivePlayer(): void {
     this.clearContinuationLoadTimer();
     this.stopProgressPolling();
+    this.activeWindow = null;
     const old = this.player;
     this.player = null;
     if (old) {
@@ -304,6 +450,11 @@ export class SipTtsController {
         // ignore dispose errors
       }
     }
+  }
+
+  private releasePlayer(): void {
+    this.releaseActivePlayer();
+    this.disposePreloaded();
   }
 
   private pickDefaultSystemVoice(): string {
@@ -373,6 +524,125 @@ export class SipTtsController {
 
     this.pending.set(key, promise);
     return promise;
+  }
+
+  private async synthesizeWindow(profile: TtsProfile, texts: string[]): Promise<TtsWindowEntry> {
+    if (texts.length === 1 || !isOfflineTtsEngine(profile.engine)) {
+      const url = await this.synthesizeOne(profile, texts[0]);
+      return { url, seconds: 0, spans: [{ index: 0, start: 0, end: 0 }] };
+    }
+    const spokenTexts = texts.map((t) => {
+      const normalized = normalizeSpeechPronunciation(t, {
+        isEnglishDocument: this.documentIsEnglish,
+      });
+      return speechPlan(normalized, profile.engine).spoken;
+    });
+    const key = this.windowCacheKey(profile, spokenTexts);
+    const cached = this.windowCache.get(key);
+    if (cached) return cached;
+    const inflight = this.windowPending.get(key);
+    if (inflight) return inflight;
+
+    const system = profile.engine === "macos" || profile.engine === "system";
+    const resolvedVoice = profile.voice || (system ? this.pickDefaultSystemVoice() : "");
+    const started = Date.now();
+
+    const promise = sipApi
+      .synthesizeBookTtsWindow({
+        texts: spokenTexts,
+        engine: system ? SYSTEM_TTS_ENGINE : profile.engine,
+        voice: resolvedVoice,
+        // Always synthesize at 1.0x so live AudioPlayer.rate changes scale pauses proportionally and share cache
+        rate: 1.0,
+        protocol: profile.protocol,
+        model: profile.engine === "m5" ? "0718f4d8-tn2" : profile.model,
+        baseUrl: profile.baseUrl,
+        resource: profile.resource,
+      })
+      .then((res) => {
+        if (profile.engine === "m5" && res.seconds && res.seconds > 0) {
+          const elapsed = (Date.now() - started) / 1000;
+          if (elapsed > 0.1) {
+            const ratio = Math.min(2, elapsed / res.seconds);
+            this.m5Cost = this.m5Cost ? this.m5Cost * 0.65 + ratio * 0.35 : ratio;
+          }
+        }
+        const rawPath = res.filePath || res.path;
+        if (!rawPath) throw new Error("没有生成音频");
+        const url = toFileUrl(rawPath);
+        const spans =
+          Array.isArray(res.spans) && res.spans.length === spokenTexts.length
+            ? res.spans
+            : [{ index: 0, start: 0, end: Number(res.seconds) || 0 }];
+        const entry: TtsWindowEntry = {
+          url,
+          seconds: Number(res.seconds) || 0,
+          spans,
+        };
+        this.setWindowCache(key, entry);
+        return entry;
+      })
+      .finally(() => {
+        if (this.windowPending.get(key) === promise) this.windowPending.delete(key);
+      });
+
+    this.windowPending.set(key, promise);
+    return promise;
+  }
+
+  private prefetchNextWindow(gen: number, prof: TtsProfile, nextStartIdx: number): void {
+    if (this.ownerId() === PREVIEW_OWNER_ID) return;
+    const list = this.items();
+    if (!list[nextStartIdx]) return;
+    const offline = isOfflineTtsEngine(prof.engine);
+    const range = buildWindowRange(list, nextStartIdx, false, offline);
+    if (!range.texts.length) return;
+    const profKey = this.profileKey(prof);
+    const inflightKey = `${gen}:${profKey}:${range.startIdx}:${range.endIdx}`;
+    if (
+      this.preloaded &&
+      this.preloaded.gen === gen &&
+      this.preloaded.profileKey === profKey &&
+      this.preloaded.startIdx === range.startIdx &&
+      this.preloaded.endIdx === range.endIdx
+    ) {
+      return;
+    }
+    if (this.prefetchingWindowKey === inflightKey) return;
+    this.prefetchingWindowKey = inflightKey;
+
+    void this.synthesizeWindow(prof, range.texts)
+      .then((entry) => {
+        if (this.prefetchingWindowKey === inflightKey) {
+          this.prefetchingWindowKey = null;
+        }
+        if (gen !== this.generation || this.ownerId() === PREVIEW_OWNER_ID) return;
+        if (this.profileKey(this.profile()) !== profKey) return;
+        if (this.activeWindow && range.startIdx !== this.activeWindow.endIdx + 1) return;
+        if (
+          this.preloaded &&
+          this.preloaded.gen === gen &&
+          this.preloaded.startIdx === range.startIdx
+        ) {
+          return;
+        }
+        this.disposePreloaded();
+        const nextPlayer = new AudioPlayer(entry.url, { rate: this.rate() });
+        this.preloaded = {
+          gen,
+          startIdx: range.startIdx,
+          endIdx: range.endIdx,
+          spans: entry.spans,
+          url: entry.url,
+          profileKey: profKey,
+          player: nextPlayer,
+        };
+      })
+      .catch(() => {
+        if (this.prefetchingWindowKey === inflightKey) {
+          this.prefetchingWindowKey = null;
+        }
+      });
   }
 
   /**
@@ -508,21 +778,100 @@ export class SipTtsController {
     }
 
     notifyBeforeTtsStart(opts.ownerId);
-    void this.playCurrent(this.generation);
+    void this.playCurrent(this.generation, { isFirstWindow: true });
   }
 
-  // 一次只提交一个未命中的段落。跳段或换音色后不再排入旧任务。
-  private async bufferM5(gen: number, from: number, count: number): Promise<void> {
-    const items = this.items();
-    for (let i = from; i < from + count && i < items.length; i++) {
-      if (gen !== this.generation || this.state() === "paused" || this.profile().engine !== "m5") break;
-      try { await this.synthesizeOne(this.profile(), items[i].text); } catch { break; }
+  private async activateWindowPlayer(
+    gen: number,
+    audio: AudioPlayer,
+    prof: TtsProfile,
+    startIdx: number,
+    endIdx: number,
+    spans: TtsSpan[]
+  ): Promise<void> {
+    const profKey = this.profileKey(prof);
+    this.player = audio;
+    this.activeWindow = { startIdx, endIdx, spans, profileKey: profKey };
+    this.index.set(startIdx);
+    this.recordProgress(startIdx, false, false);
+
+    // Trigger highlighting non-blockingly so playback starts immediately.
+    const startItem = this.items()[startIdx];
+    if (startItem) void this.callbacks?.onSegment?.(startItem, startIdx);
+
+    audio.rate = this.rate();
+    audio.on("end", () => {
+      if (gen !== this.generation || this.player !== audio) return;
+      const nextIdx = endIdx + 1;
+      const pre = this.preloaded;
+      if (
+        pre &&
+        pre.gen === gen &&
+        pre.profileKey === profKey &&
+        pre.startIdx === nextIdx
+      ) {
+        this.preloaded = null;
+        this.releaseActivePlayer();
+        void this.activateWindowPlayer(
+          gen,
+          pre.player,
+          prof,
+          pre.startIdx,
+          pre.endIdx,
+          pre.spans
+        );
+        return;
+      }
+      this.index.set(nextIdx);
+      void this.playCurrent(gen, { continuation: true, isFirstWindow: false });
+    });
+    audio.on("error", (err) => {
+      if (gen !== this.generation || this.player !== audio) return;
+      this.releasePlayer();
+      this.state.set("error");
+      this.error.set(err?.message || "音频播放失败");
+    });
+
+    if (this.state() === "paused") return;
+    try {
+      await audio.play();
+    } catch (e) {
+      if (gen !== this.generation || this.player !== audio) return;
+      this.releasePlayer();
+      this.state.set("error");
+      this.error.set(String(e instanceof Error ? e.message : e));
+      return;
+    }
+    if (gen !== this.generation || this.player !== audio) {
+      try {
+        audio.dispose();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (this.state() === "paused") {
+      audio.pause();
+      return;
+    }
+
+    this.state.set("playing");
+    this.syncNowPlaying("playing");
+    this.startProgressPolling(gen, audio);
+    this.recordRecentVoice(prof);
+
+    // Single-flight sequential prefetch for the next window across all engines.
+    if (this.ownerId() !== PREVIEW_OWNER_ID) {
+      this.prefetchNextWindow(gen, prof, endIdx + 1);
     }
   }
 
-  private async playCurrent(gen: number, opts?: { continuation?: boolean }): Promise<void> {
+  private async playCurrent(
+    gen: number,
+    opts?: { continuation?: boolean; isFirstWindow?: boolean }
+  ): Promise<void> {
     if (gen !== this.generation) return;
-    this.releasePlayer();
+    this.releaseActivePlayer();
     this.error.set(null);
     this.deferred = false;
 
@@ -530,6 +879,7 @@ export class SipTtsController {
     const idx = this.index();
     const item = list[idx];
     if (!item) {
+      this.disposePreloaded();
       if (this.sleepMode() === "endOfChapter") {
         this.setSleepTimer("off");
         this.callbacks?.onClearHighlight?.();
@@ -555,7 +905,25 @@ export class SipTtsController {
     }
 
     const prof = this.profile();
-    const cached = this.hasCachedAudio(prof, item.text);
+    const activeOwner = this.ownerId();
+    const offline = isOfflineTtsEngine(prof.engine) && activeOwner !== PREVIEW_OWNER_ID;
+    const isFirst = Boolean(opts?.isFirstWindow);
+    const range = buildWindowRange(list, idx, isFirst, offline);
+    const cached =
+      range.texts.length === 1
+        ? this.hasCachedAudio(prof, range.texts[0])
+        : this.windowCache.has(
+            this.windowCacheKey(
+              prof,
+              range.texts.map((t) =>
+                speechPlan(
+                  normalizeSpeechPronunciation(t, { isEnglishDocument: this.documentIsEnglish }),
+                  prof.engine
+                ).spoken
+              )
+            )
+          );
+
     if (opts?.continuation) {
       if (!cached) {
         this.continuationLoadTimer = setTimeout(() => {
@@ -568,73 +936,23 @@ export class SipTtsController {
     } else {
       this.state.set("loading");
     }
-    const activeOwner = this.ownerId();
     if (activeOwner) notifyBeforeTtsStart(activeOwner);
     this.recordProgress(idx, false, false);
 
     try {
-      const start = Date.now();
-      const url = await this.synthesizeOne(prof, item.text);
+      const winEntry = await this.synthesizeWindow(prof, range.texts);
       this.clearContinuationLoadTimer();
       if (gen !== this.generation) return;
 
-      const pressure = this.m5Cost * this.rate();
-      if (prof.engine === "m5" && activeOwner !== PREVIEW_OWNER_ID && Date.now() - start > 250) {
-        // 只在首播或缓存耗尽时补缓冲。命中缓存的连续句立即播放。
-        const lead = pressure >= 1.25 ? 2 : pressure >= 0.85 ? 1 : 0;
-        await this.bufferM5(gen, idx + 1, lead);
-        if (gen !== this.generation) return;
-      }
-      // Pre-warm next sentence on local models at faster playback rates
-      if (prof.engine === "local" && prof.model !== "pokka" && this.rate() > 1 && list[idx + 1]) {
-        await this.synthesizeOne(prof, list[idx + 1].text).catch(() => {});
-        if (gen !== this.generation) return;
-      }
-
-
-      const audio = new AudioPlayer(url, { rate: this.rate() });
-      this.player = audio;
-      audio.on("end", () => {
-        if (gen !== this.generation || this.player !== audio) return;
-        this.index.set(idx + 1);
-        void this.playCurrent(gen, { continuation: true });
-      });
-      audio.on("error", (err) => {
-        if (gen !== this.generation || this.player !== audio) return;
-        this.releasePlayer();
-        this.state.set("error");
-        this.error.set(err?.message || "音频播放失败");
-      });
-
-      if (this.state() === "paused") return;
-      await audio.play();
-      if (gen !== this.generation || this.player !== audio) {
-        audio.dispose();
-        return;
-      }
-      if (this.state() === "paused") {
-        audio.pause();
-        return;
-      }
-
-      this.state.set("playing");
-      await this.callbacks?.onSegment?.(item,idx);
-      if (gen !== this.generation || this.player !== audio || this.state() !== "playing") return;
-      this.syncNowPlaying("playing");
-      this.startProgressPolling(gen, audio);
-      this.recordRecentVoice(prof);
-
-      // Adaptive speculative prefetch: 3 ahead for local models, 1 ahead for cloud/edge/macos
-      if (this.ownerId() !== PREVIEW_OWNER_ID) {
-        if (prof.engine === "m5") {
-          void this.bufferM5(gen, idx + 1, pressure >= 0.9 ? 4 : 2);
-          return;
-        }
-        const ahead = prof.engine === "local" ? 3 : 1;
-        for (let offset = 1; offset <= ahead && list[idx + offset]; offset++) {
-          void this.synthesizeOne(prof, list[idx + offset].text).catch(() => {});
-        }
-      }
+      const audio = new AudioPlayer(winEntry.url, { rate: this.rate() });
+      await this.activateWindowPlayer(
+        gen,
+        audio,
+        prof,
+        range.startIdx,
+        range.endIdx,
+        winEntry.spans
+      );
     } catch (e) {
       this.clearContinuationLoadTimer();
       if (gen !== this.generation) return;
@@ -646,12 +964,57 @@ export class SipTtsController {
 
   /**
    * Seeks to a sentence index. Preserves paused state unless forcePlay is true.
+   * Performs an instant zero-rebuild seek when the target sentence is inside the active stitched window.
    */
   seek(targetIndex: number, opts?: { forcePlay?: boolean }): void {
     const list = this.items();
     if (!list.length || !Number.isFinite(targetIndex)) return;
     const clamped = Math.max(0, Math.min(list.length - 1, Math.trunc(targetIndex)));
     const keepPaused = !opts?.forcePlay && this.state() === "paused";
+
+    const activeWin = this.activeWindow;
+    if (
+      activeWin &&
+      this.player &&
+      !this.deferred &&
+      this.state() !== "error" &&
+      clamped >= activeWin.startIdx &&
+      clamped <= activeWin.endIdx
+    ) {
+      const localIdx = clamped - activeWin.startIdx;
+      const span = activeWin.spans[localIdx];
+      if (span) {
+        let seeked = false;
+        try {
+          this.player.seek(span.start);
+          seeked = true;
+        } catch {
+          // fall through to window rebuild below
+        }
+        if (seeked) {
+          this.index.set(clamped);
+          this.error.set(null);
+          this.lastReportedProgress = -1;
+          this.recordProgress(clamped, false, false);
+          const item = list[clamped];
+          if (item) void this.callbacks?.onSegment?.(item, clamped);
+          if (!keepPaused && this.state() === "paused") {
+            const activeOwner = this.ownerId();
+            if (activeOwner) notifyBeforeTtsStart(activeOwner);
+            const gen = this.generation;
+            this.state.set("playing");
+            this.syncNowPlaying("playing");
+            this.startProgressPolling(gen, this.player);
+            void this.player.play().catch((err) => {
+              if (gen !== this.generation) return;
+              this.state.set("error");
+              this.error.set(String(err?.message || err));
+            });
+          }
+          return;
+        }
+      }
+    }
 
     this.generation++;
     this.releasePlayer();
@@ -666,7 +1029,7 @@ export class SipTtsController {
       if (item) void this.callbacks?.onSegment?.(item, clamped);
     } else {
       this.deferred = false;
-      void this.playCurrent(this.generation);
+      void this.playCurrent(this.generation, { isFirstWindow: true });
     }
   }
 
@@ -710,7 +1073,7 @@ export class SipTtsController {
       if (activeOwner) notifyBeforeTtsStart(activeOwner);
       if (this.deferred || !this.player) {
         this.deferred = false;
-        void this.playCurrent(this.generation);
+        void this.playCurrent(this.generation, { isFirstWindow: true });
         return;
       }
       const gen = this.generation;
@@ -730,6 +1093,9 @@ export class SipTtsController {
     this.rate.set(clamped);
     if (this.player) {
       this.player.rate = clamped;
+    }
+    if (this.preloaded) {
+      this.preloaded.player.rate = clamped;
     }
   }
 
@@ -769,7 +1135,7 @@ export class SipTtsController {
       this.deferred = true;
       this.state.set("paused");
     } else if (this.state() === "playing" || this.state() === "loading" || this.state() === "error") {
-      void this.playCurrent(this.generation);
+      void this.playCurrent(this.generation, { isFirstWindow: true });
     } else {
       this.index.set(idx);
     }

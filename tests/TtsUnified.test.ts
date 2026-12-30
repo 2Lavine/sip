@@ -19,6 +19,10 @@ import {
   ttsPreviewTextForVoice,
 } from "../src/utils/ttsCatalog";
 import {
+  buildWindowRange,
+  isOfflineTtsEngine,
+} from "../src/utils/ttsController";
+import {
   articleSpeechBlocks, chunkingForEngine,
   cleanHtmlForSpeech,
   cleanMarkdownForSpeech,
@@ -95,14 +99,60 @@ test("matchSpeechRanges handles title prefix, whitespace variance, and avoids sh
   expect(plain.slice(ranges[3]!.start, ranges[3]!.end)).toBe("第一段介绍。");
 });
 
-test("adaptive chunking splits local model into shorter clauses and cloud into full sentences", () => {
-  const text =
-    "这是一段很长的中文句子，包含多个逗号分句，用来验证本机离线模型是否会被拆成更短的分句，从而降低首字延迟。";
-  const localChunks = splitSpeechSentences(text, chunkingForEngine("local"));
-  const edgeChunks = splitSpeechSentences(text, chunkingForEngine("edge"));
-  expect(localChunks.length).toBeGreaterThan(edgeChunks.length);
-  expect(localChunks.every((c) => c.length <= 40)).toBe(true);
-  expect(edgeChunks.length).toBe(1);
+test("adaptive chunking preserves full clauses across all offline models and respects max lengths", () => {
+  const shortText =
+    "这是一段中文句子，包含多个逗号分句，用来验证本机离线模型会保留完整句子的自然韵律。";
+  const longText = "甲".repeat(150) + "。";
+  for (const engine of ["local", "neutts", "m5"] as const) {
+    expect(splitSpeechSentences(shortText, chunkingForEngine(engine)).length).toBe(1);
+    const chunks = splitSpeechSentences(longText, chunkingForEngine(engine));
+    expect(chunks.length).toBe(2);
+    expect(chunks.every((c) => c.length <= 120)).toBe(true);
+  }
+  expect(splitSpeechSentences(shortText, chunkingForEngine("edge")).length).toBe(1);
+});
+
+test("buildWindowRange opens instantly on first offline sentence then stitches up to 4 sentences or 220 chars", () => {
+  for (const offline of ["local", "system", "macos", "neutts", "m5"]) {
+    expect(isOfflineTtsEngine(offline)).toBe(true);
+  }
+  expect(isOfflineTtsEngine("edge")).toBe(false);
+  expect(isOfflineTtsEngine("doubao")).toBe(false);
+
+  const items = [
+    { text: "第一句。" },
+    { text: "第二句。" },
+    { text: "第三句。" },
+    { text: "第四句。" },
+    { text: "第五句。" },
+    { text: "第六句。" },
+  ];
+  expect(buildWindowRange(items, 0, true, true)).toEqual({
+    startIdx: 0,
+    endIdx: 0,
+    texts: ["第一句。"],
+  });
+  expect(buildWindowRange(items, 1, false, true)).toEqual({
+    startIdx: 1,
+    endIdx: 4,
+    texts: ["第二句。", "第三句。", "第四句。", "第五句。"],
+  });
+  expect(buildWindowRange(items, 1, false, false)).toEqual({
+    startIdx: 1,
+    endIdx: 1,
+    texts: ["第二句。"],
+  });
+
+  const longItems = [
+    { text: "字".repeat(130) },
+    { text: "词".repeat(120) },
+    { text: "短句。" },
+  ];
+  expect(buildWindowRange(longItems, 0, false, true)).toEqual({
+    startIdx: 0,
+    endIdx: 0,
+    texts: [longItems[0].text],
+  });
 });
 
 test("extractArticleSpeechSentences handles long articles beyond 900 chars without truncation", () => {
@@ -232,7 +282,8 @@ test("NeuTTS 本机可用时排首位。保留显式选择，切换时使用独�
   expect(TTS_VOICE_CATALOG.neutts.voices.map(v => v.id)).toEqual(["wei", "mei", "hao"]);
   expect(ttsVoiceId("neutts", "joe")).toBe("wei");
   expect(getTtsModelOptions("neutts", "").length).toBe(0);
-  expect(chunkingForEngine("neutts").maxLength).toBe(62);
+  expect(chunkingForEngine("neutts").maxLength).toBe(120);
+  expect(chunkingForEngine("neutts").clauses).toBe(false);
   using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
   await app.waitFor("text:saved:edge/zh-CN-YunxiNeural");
   await app.press("id:tts-engine-neutts");
@@ -251,8 +302,8 @@ test("M5 使用手机端五个预设，不把版本号暴露成模型选项", ()
   expect(new Set(voices.map(v => v.label)).size).toBe(5);
   expect(getTtsModelOptions("m5", "0718f4d8").length).toBe(0);
   expect(ttsPreviewTextForVoice("m5", "joe")).toBe("傍晚，雨停了。我沿着河边的小路，走进一家旧书店。");
-  expect(chunkingForEngine("m5").maxLength).toBe(62);
-  expect(chunkingForEngine("m5").clauses).toBe(true);
+  expect(chunkingForEngine("m5").maxLength).toBe(120);
+  expect(chunkingForEngine("m5").clauses).toBe(false);
 });
 
 test("Mac 已有设置保持原样，手动选择 M5 后逐个试听并保存五个音色", async () => {
@@ -306,7 +357,7 @@ test("双语按段号匹配重复原文，缺译文不向语音服务发送原�
   expect(zh.rows.map(r=>r.block)).toEqual([0,0,2,2]);
   expect(zh.rows.map(r=>r.text).join("")).toBe("你好。再见。你好。再见。");
   expect(articleSpeechBlocks(blocks,{},false,"m5").rows.map(r=>r.text)).toEqual(blocks.map(b=>b.plainText));
-  expect(splitSpeechSentences("价格1,299元，增长12.5%。",chunkingForEngine("m5"))).toEqual(["价格1,299元，","增长12.5%。"]);
+  expect(splitSpeechSentences("价格1,299元，增长12.5%。",chunkingForEngine("m5"))).toEqual(["价格1,299元，增长12.5%。"]);
 });
 
 test("云端推荐顺序、配置入口和 DeepSeek 音色", async () => {

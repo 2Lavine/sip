@@ -201,19 +201,31 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
         speakWithBrowser(myEpoch, lines.slice(index).join(" "), lines.slice(index));
       }
     };
+    let nextPromise: Promise<{ ok: true; clip: Awaited<ReturnType<typeof options.speak>> } | { ok: false; error: unknown }> | null = null;
+    const startFetch = (idx: number) =>
+      idx < lines.length
+        ? options.speak(lines[idx]).then(
+            (clip) => ({ ok: true as const, clip }),
+            (error: unknown) => ({ ok: false as const, error }),
+          )
+        : null;
+
     for (let i = 0; i < lines.length; i += 1) {
       if (myEpoch !== epoch) return;
       emit({ status: "loading", mode, currentIndex: i + 1, total: lines.length, modelLabel });
-      let clip;
-      try {
-        clip = await options.speak(lines[i]);
-      } catch (error) {
-        if (myEpoch !== epoch) return;
+      const fetched = await (nextPromise ?? startFetch(i)!);
+      nextPromise = null;
+      if (myEpoch !== epoch) return;
+      if (!fetched.ok) {
         cleanupAudio();
-        failure(i, error);
+        failure(i, fetched.error);
         return;
       }
-      if (myEpoch !== epoch) return;
+      const clip = fetched.clip;
+      // Pipeline exactly 1 sentence ahead while the current clip plays.
+      if (i + 1 < lines.length) {
+        nextPromise = startFetch(i + 1);
+      }
 
       const played = await new Promise<boolean>((resolve) => {
         try {

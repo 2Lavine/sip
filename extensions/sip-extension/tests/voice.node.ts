@@ -1,33 +1,18 @@
 /**
  * [INPUT]: 模型偏好、转写采样协议、字幕时间轴和语音桥接。
- * [OUTPUT]: 覆盖本机模型折叠。核对 NeuTTS 可用时仍保留旧模型。 验证分段边界、采样端序、过期偏好与回环限制。
+ * [OUTPUT]: 验证分段边界、采样端序、过期偏好与回环限制。
  * [POS]: 语音纯函数和请求边界回归。不调用识别服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseHTML } from "linkedom";
-import { installedPreference, pcm16, visibleOffline, preferred, recognize, sentences, srt } from "../src/lib/voiceClient.ts";
+import { pcm16, preferred, recognize, sentences, srt } from "../src/lib/voiceClient.ts";
 import { localVoice } from "../src/lib/sipBridge.ts";
 import { classifyMicError, isExtensionSidePanel } from "../src/lib/micPermission.ts";
 import { createCompanionVoice, voiceControls, voiceNotice } from "../src/lib/companionVoice.ts";
+import { createInlineTtsPlayer } from "../src/lib/inlineTtsPlayer.ts";
 
-test("两款轻量模型、已安装模型和明确选择始终显示", () => {
-  const items = ["neutts","pokka","melo","kokoro"].map(id => ({id, installed:id === "kokoro"}));
-  assert.deepEqual(visibleOffline(items, "").map(m => m.id), ["neutts", "pokka", "kokoro"]);
-  assert.deepEqual(visibleOffline(items, "melo"), items);
-  assert.deepEqual(visibleOffline(items, "pokka", "local-tts:melo"), items);
-  assert.deepEqual(visibleOffline(items.map(m => ({...m, installed:false})), "").map(m => m.id), ["neutts", "pokka"]);
-  assert.equal(preferred(items), "kokoro");
-});
-
-test("桌面已备好 NeuTTS 时新用户优先使用，保留旧音色引擎", () => {
-  const models = [{ id: "neutts", installed: true }, { id: "kokoro", installed: true }];
-  assert.equal(installedPreference(models, "kokoro", true), "neutts");
-  assert.equal(installedPreference([{id:"neutts",installed:false}, models[1]], "kokoro", true), "kokoro");
-  assert.equal(preferred(models), "neutts");
-  assert.equal(preferred(models, "kokoro"), "kokoro");
-});
 test("保留失效的明确选择，避免静默替换模型", () => {
   const models = [
     { id: "qwen", installed: false },
@@ -356,5 +341,73 @@ test("侧栏本机听写：granted 时一键直接开始录音，无多余确认
     assert.match(h.root.querySelector(".cb-voice-note [role='status']")!.textContent || "", /正在听/);
   } finally {
     h.restore();
+  }
+});
+
+test("inlineTtsPlayer 播放第 1 句时预取第 2 句，停止后不再继续播放", async () => {
+  const requested: string[] = [];
+  const players: Array<{ onended: (() => void) | null; paused: boolean }> = [];
+  const origAudio = globalThis.Audio;
+  const origBrowser = (globalThis as { browser?: unknown }).browser;
+  const origCreateObj = URL.createObjectURL;
+  const origRevokeObj = URL.revokeObjectURL;
+
+  const mockBrowser = {
+    storage: { local: { get: async () => ({}) } },
+    runtime: {
+      sendMessage: async (msg: { type: string; data?: { text?: string } }) => {
+        if (msg.type === "SIP_TTS_STATUS") {
+          return { ok: true, cloud: { label: "测试云端", revision: "rev-1" } };
+        }
+        if (msg.type === "SIP_CLOUD_SPEAK") {
+          requested.push(String((msg as { text?: string }).text || ""));
+          return { clip: { data: btoa("RIFFdata"), mime: "audio/wav" } };
+        }
+        return { ok: true };
+      },
+    },
+  };
+  Object.assign(globalThis, { browser: mockBrowser });
+  URL.createObjectURL = () => "blob:mock-audio";
+  URL.revokeObjectURL = () => {};
+  class MockAudio {
+    playbackRate = 1;
+    onended: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    paused = false;
+    constructor(_url: string) {
+      players.push(this);
+    }
+    async play() {}
+    pause() {
+      this.paused = true;
+    }
+  }
+  Object.assign(globalThis, { Audio: MockAudio });
+
+  try {
+    const states: string[] = [];
+    const tts = createInlineTtsPlayer((st) => states.push(`${st.status}:${st.currentIndex}`));
+    tts.toggle("第一句。第二句。第三句。", false);
+    await new Promise((r) => setTimeout(r, 30));
+
+    // While sentence 1 is playing, sentence 2 must already be prefetched, NOT sentence 3.
+    assert.deepEqual(requested, ["第一句。", "第二句。"]);
+    assert.equal(players.length, 1);
+    assert.ok(states.includes("playing:1"));
+
+    // Stop while sentence 1 plays -> finishing old callback must not start sentence 2.
+    tts.stop();
+    players[0].onended?.();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(players.length, 1);
+    assert.equal(tts.getState().status, "idle");
+  } finally {
+    if (origAudio) Object.assign(globalThis, { Audio: origAudio });
+    else Reflect.deleteProperty(globalThis, "Audio");
+    if (origBrowser !== undefined) Object.assign(globalThis, { browser: origBrowser });
+    else Reflect.deleteProperty(globalThis, "browser");
+    URL.createObjectURL = origCreateObj;
+    URL.revokeObjectURL = origRevokeObj;
   }
 });

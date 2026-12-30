@@ -2264,6 +2264,24 @@ export const sipApi = {
     resource?: string;
   }) => rpc<{ filePath?: string; path?: string; mime?: string; seconds?: number }>("/books/tts-synthesize", payload),
 
+  synthesizeBookTtsWindow: (payload: {
+    texts: string[];
+    engine?: string;
+    voice?: string;
+    rate?: number;
+    protocol?: string;
+    model?: string;
+    baseUrl?: string;
+    resource?: string;
+  }) =>
+    rpc<{
+      filePath?: string;
+      path?: string;
+      seconds?: number;
+      spans?: Array<{ index: number; start: number; end: number }>;
+      mime?: string;
+    }>("/books/tts-synthesize-window", payload),
+
   // ── For You Local Privacy-First Recommender & Behavior Signals ─────────────
   getRecommendFeed: (params?: {
     limit?: number;

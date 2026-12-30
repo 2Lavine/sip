@@ -11,6 +11,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 use subcast_core::{asr, db, local_tts};
 
 static AUDIO: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+static TTS_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 static DOWNLOAD: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 pub(super) async fn dispatch(state: &Arc<SipState>, action: &str, bytes: &[u8]) -> Reply {
@@ -176,7 +177,7 @@ async fn request(state: &Arc<SipState>, action: &str, v: &Value) -> Result<Value
         "install" => install(state, model),
         "recognize" => recognize(state, model, field("pcm")).await,
         "speak" => {
-            let _slot = AUDIO.try_acquire().context("语音引擎正忙，请稍后重试")?;
+            let _slot = TTS_SLOT.acquire().await.context("语音引擎不可用")?;
             let text = field("text");
             ensure!(
                 (model == "neutts" || local_tts::supported_model(model)) && (1..=240).contains(&text.chars().count()),

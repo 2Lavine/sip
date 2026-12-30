@@ -355,10 +355,10 @@ export function matchSpeechRanges(
 }
 
 export function chunkingForEngine(engine: string): { maxLength: number; clauses: boolean } {
-  if (engine === "neutts" || engine === "m5") return { maxLength: 62, clauses: true };
-  return engine === "local"
-    ? { maxLength: 40, clauses: true }
-    : { maxLength: 96, clauses: false };
+  if (engine === "local" || engine === "neutts" || engine === "m5") {
+    return { maxLength: 120, clauses: false };
+  }
+  return { maxLength: 96, clauses: false };
 }
 
 export function splitSpeechSentences(

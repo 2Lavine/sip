@@ -3248,6 +3248,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .block_on(crate::book_ocr::ocr_pdf_page(&state, book_id, page, prefetch))?
         }
         "/books/tts-synthesize" => state.rt.block_on(book_tools::synthesize_book_tts(&state, &payload))?,
+        "/books/tts-synthesize-window" => state.rt.block_on(book_tools::synthesize_book_tts_window(&state, &payload))?,
         // ── Legado 3.0 Book Sources (XIU2/Yuedu Compatible) ──────────────────
         "/books/sources/list" => crate::book_source::rpc_list_sources(&state)?,
         "/books/sources/sniff" => crate::book_source::rpc_sniff_json(&payload),
