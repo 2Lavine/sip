@@ -1,7 +1,7 @@
 /**
  * [INPUT]: providerKeys 选择服务的密钥入口。desktopFiles 提供本机路径或文件操作文案。recognition 读取本机默认模型。SIP_ACCENT 提供品牌橙。SettingsSegmentedTabs 与 SettingsSecretField 提供子标签切换与已保存密钥安全态。depends on nsh primitives (AudioPlayer, cleanup, computed, effect, signal, Text, View), Input from "nsh/base", sipApi, appStore, ttsCatalog (TTS_VOICE_CATALOG, persistTtsProfile, ttsPreviewTextForVoice), Icons, SipArt (SipSpinner), SipButton, SipTooltip
  * [OUTPUT]: 下载或导入 NeuTTS 后启用。倍速交给播放器。 所有引擎共用朗读高亮偏好。 DeepSeek 和 M5 试听只在播放器应用倍速。exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
- * [POS]: 本机模型选择与下载交给 LocalVoiceModels。Mounted as Settings › 语音与朗读 inside SettingsView
+ * [POS]: 本机模型选择、下载与删除交给 LocalVoiceModels。Mounted as Settings › 语音与朗读 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { LocalVoiceModels } from "./LocalVoiceModels";
@@ -818,7 +818,12 @@ export function SettingsTtsSection() {
         }} />
         <If when={!!unifiedSettings()?.localTts?.supported || !!unifiedSettings()?.ttsPresets.some(p => p.id === "neutts")}>
           <LocalVoiceModels current={() => selectedEngine() === "local" ? localModel() : selectedEngine()}
-            select={selectLocal} />
+            select={selectLocal} removed={(id) => {
+              if (selectedEngine() === "local" ? localModel() === id : selectedEngine() === id) {
+                pickEngine("system");
+                localModel.set("");
+              }
+            }} />
         </If>
         {/* Engine Chips */}
         <View class="flex-row flex-wrap gap-1.5">

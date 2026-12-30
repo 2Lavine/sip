@@ -1,6 +1,6 @@
 /**
  * [INPUT]: sipApi 报告下载状态。ttsCatalog 保存已校验的本机声音。
- * [OUTPUT]: 一键下载、暂停续传、失败重试与可选文件导入。
+ * [OUTPUT]: 同步本机安装状态。支持一键下载、暂停续传、失败重试与可选文件导入。
  * [POS]: 设置和朗读弹窗共享进度。关闭弹窗后仍保存用户选择。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,7 @@ async function install() {
     const current = unifiedSettings();
     if (!current) return;
     const activate = initial === choice();
-    unifiedSettings.set({ ...current, ttsPresets: settings.ttsPresets });
+    unifiedSettings.set({ ...current, neuttsInstalled: settings.neuttsInstalled, ttsPresets: settings.ttsPresets });
     if (!activate) return;
     const services = current.subcast.ttsServices as Record<string, {voice?: string}> | undefined;
     const voice = ttsVoiceId("neutts", services?.neutts?.voice || preset.voice);

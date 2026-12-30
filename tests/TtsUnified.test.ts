@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on expect, test from "nsh/test", ttsText, and ttsCatalog
- * [OUTPUT]: 校验推荐、已安装、折叠与跨模型试听。核对 NeuTTS 下载后启用、显式选择和首次切换。 核对 DeepSeek 复用、音色、开通链接和推荐顺序。验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
+ * [OUTPUT]: 验证管理列表、删除确认、重试与重新下载。校验推荐、已安装、折叠与跨模型试听。核对 NeuTTS 下载后启用、显式选择和首次切换。 核对 DeepSeek 复用、音色、开通链接和推荐顺序。验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
  * [POS]: Automated regression suite guarding Sip's unified read-aloud TTS architecture
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -217,6 +217,75 @@ test("ttsPreviewTextForVoice picks concise Chinese or English sample text by voi
   expect(ttsPreviewTextForVoice("edge", "zh-CN-YunxiNeural")).toBe(TTS_PREVIEW_ZH);
   expect(ttsPreviewTextForVoice("edge", "en-US-AriaNeural")).toBe(TTS_PREVIEW_EN);
   expect(ttsPreviewTextForVoice("elevenlabs", "6WwXjDDEMyNmFG95zycZ")).toBe(TTS_PREVIEW_EN);
+});
+
+test("取消后保留模型，确认后只删除目标并允许重新下载", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:tts-local-manage");
+  expect(app.shows("id:tts-remove-pokka")).toBe(false);
+  await app.press("id:tts-local-manage");
+  await app.waitFor("id:tts-remove-pokka");
+  await app.press("id:tts-remove-pokka");
+  await app.press("id:tts-remove-cancel");
+  expect(app.shows("id:tts-remove-pokka")).toBe(true);
+  expect(app.shows("text:task:/0")).toBe(true);
+  await app.press("id:tts-remove-pokka");
+  await app.press("id:tts-remove-confirm");
+  await app.waitFor("text:task:delete/pokka/0");
+  expect(app.shows("id:tts-remove-pokka")).toBe(false);
+  expect(app.shows("id:tts-remove-kokoro")).toBe(true);
+  expect(app.shows("text:saved:edge/zh-CN-YunxiNeural")).toBe(true);
+  await app.press("id:tts-local-manage");
+  await app.press("id:tts-local-pokka");
+  await app.waitFor("text:task:start/pokka/1");
+});
+
+test("退出管理后清空待确认项，删完最后一个模型恢复选择界面", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:tts-local-manage");
+  await app.press("id:tts-local-manage");
+  await app.press("id:tts-remove-pokka");
+  await app.press("id:tts-local-manage");
+  await app.press("id:tts-local-manage");
+  expect(app.shows("id:tts-remove-confirm")).toBe(false);
+  for (const id of ["neutts", "kokoro", "pokka"]) {
+    await app.press("id:tts-remove-" + id);
+    await app.press("id:tts-remove-confirm");
+    await app.waitFor("text:task:delete/" + id + "/0");
+  }
+  await app.waitFor("id:tts-local-pokka");
+  expect(app.shows("id:tts-local-manage")).toBe(false);
+});
+
+test("删除当前本机模型后使用系统朗读，不自动选择其他模型", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:tts-local-pokka");
+  await app.press("id:tts-local-pokka");
+  await app.waitFor("text:protocol:local");
+  await app.press("id:tts-local-manage");
+  await app.press("id:tts-remove-pokka");
+  await app.press("id:tts-remove-confirm");
+  await app.waitFor("text:protocol:system");
+  expect(app.shows("id:tts-remove-kokoro")).toBe(true);
+});
+
+test("删除 NeuTTS 失败可重试，成功后恢复下载入口", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:tts-engine-neutts");
+  await app.press("id:tts-engine-neutts");
+  await app.waitFor("text:saved:neutts/wei");
+  await app.press("id:damaged");
+  await app.press("id:tts-local-manage");
+  await app.press("id:tts-remove-neutts");
+  await app.press("id:tts-remove-confirm");
+  await app.waitFor("text:task:delete/neutts/0");
+  expect(app.shows("id:tts-remove-confirm")).toBe(true);
+  await app.press("id:damaged");
+  await app.press("id:tts-remove-confirm");
+  await app.waitFor("id:neu-download");
+  await app.waitFor("text:protocol:system");
+  await app.press("id:tts-local-manage");
+  expect(app.shows("id:tts-engine-neutts")).toBe(false);
 });
 
 test("旧模型下载和取消不改写当前朗读偏好", async () => {

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 以 DeepSeek 转写密钥模拟云端就绪。合成的 Mac 设置数据和五音色测试包目录。
- * [OUTPUT]: 暴露当前朗读模型。模拟 NeuTTS 下载前后的预设变化。 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
+ * [OUTPUT]: 暴露当前朗读模型。模拟逐项删除。模拟 NeuTTS 下载前后的预设变化。 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
  * [POS]: TtsUnified 直接挂载真实设置面板。不读用户偏好，不产生声音。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -12,12 +12,14 @@ import { sipApi } from "../src/api/client";
 import { SettingsTtsSection } from "../src/components/SettingsVoicePanel";
 import { activeTasks, sipSettings, unifiedSettings } from "../src/store/appStore";
 import { applySipUiLanguage } from "../src/utils/i18n";
+import { resolveActiveTtsProfile } from "../src/utils/ttsCatalog";
 import type { UnifiedSettings } from "../src/types";
 
 applySipUiLanguage("zh-CN");
 const data: UnifiedSettings = {
   sip: sipSettings(), providers: [], asrPresets: [], localModels: [],
   subcast: { ttsEngine: "edge", ttsVoice: "zh-CN-YunxiNeural" },
+  neuttsSupported: true, neuttsInstalled: true,
   localTts: { supported:true, runtime:true, models:[
     { id:"pokka", installed:true, bytes:142299969 },
     { id:"melo", installed:false, bytes:191135262 },
@@ -42,6 +44,19 @@ sipApi.neuTransfer = async (action) => ({
 });
 const preview = signal("");
 const action = signal("");
+sipApi.listSystemVoices = async () => ({ voices: [] });
+sipApi.deleteLocalVoice = async id => {
+  const current = unifiedSettings()!;
+  action.set("delete/" + id);
+  if (damaged) throw new Error("delete failed");
+  return {
+    ...current,
+    neuttsInstalled: id !== "neutts" && current.neuttsInstalled,
+    ttsPresets: current.ttsPresets.filter(p => id !== "neutts" || p.id !== "neutts"),
+    localTts: { ...current.localTts!, models: current.localTts!.models.map(m =>
+      m.id === id ? { ...m, installed: false } : m) },
+  };
+};
 sipApi.downloadLocalVoice = async id => {
   action.set("start/" + id);
   return { taskId: "local-tts:" + id };
@@ -68,6 +83,7 @@ mount(() => (
   <Window id="main" title="Sip" defaultSize={{ width: 880, height: 740 }}>
     <View class="flex-1 gap-2">
       <Text>{`saved:${unifiedSettings()?.subcast.ttsEngine}/${unifiedSettings()?.subcast.ttsVoice}`}</Text>
+      <Text>{`protocol:${resolveActiveTtsProfile().protocol}`}</Text>
       <Text>{`highlight:${unifiedSettings()?.subcast.sipSpeechHighlight !== false}`}</Text>
       <Text>{`model:${(unifiedSettings()?.subcast.ttsServices as {local?: {model?: string}} | undefined)?.local?.model ?? ""}`}</Text>
       <Text>{`task:${action()}/${activeTasks().length}`}</Text>

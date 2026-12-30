@@ -187,7 +187,7 @@
   },
   "release0511": {
     "assistant": "Learning Assistant adds external MCP & interactive app cards, guided Teach-Me-Deeply lessons, a collapsible explore bar (Daily Surprise, A Letter to Me), calmer tool-call disclosures, and deeper self-awareness.",
-    "audio": "Article, ebook, and deep-read narration now use the global floating player for continuous playback, with unified desktop subtitles and highlight toggles.",
+    "audio": "Article, ebook, and deep-read narration now use the global floating player for continuous playback, with unified desktop subtitles and highlight toggles. You can delete downloaded offline models in narration settings.",
     "backup": "Adds automatic local backup with one-click restore, plus click/wheel ebook page turns and smoother trackpad scrolling.",
     "sync": "Hardens cross-device WebDAV sync, adds rich social post syncing and direct WeChat image links, and fixes podcast cover and show sync.",
     "media": "Curated podcasts play audio first inside Sip with in-app preview retry and synced subscription list states."
@@ -426,6 +426,12 @@
     "story_blocks": "Seven pieces light up the S at night."
   },
   "offlineVoice": {
+    "installed": "Downloaded models",
+    "manage": "Manage",
+    "done": "Done",
+    "remove": "Delete",
+    "confirmRemove": "Delete %{label} from this device? You can download it again.",
+    "removeFailed": "Could not delete the model. Please try again.",
     "hint": "Offline reading · Choose one model",
     "more": "More",
     "less": "Show less",
