@@ -855,6 +855,8 @@
     "showStatsDesc": "閱讀時長、熱力圖與學習畫像",
     "showSocialTitle": "社群動態",
     "showSocialDesc": "在側欄與探索頁顯示動態流",
+    "showHistoryTitle": "最近瀏覽",
+    "showHistoryDesc": "在側欄探索發現下方顯示最近瀏覽",
     "streamStyleTitle": "資訊流清單樣式",
     "showThumbnailsTitle": "顯示縮圖",
     "showThumbnailsDesc": "在項目右側顯示封面或首圖",

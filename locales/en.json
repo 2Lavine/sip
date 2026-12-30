@@ -855,6 +855,8 @@
     "showStatsDesc": "Reading time, heatmap & learning profile",
     "showSocialTitle": "Social Streams",
     "showSocialDesc": "Show social feeds in Sidebar and Discover",
+    "showHistoryTitle": "History",
+    "showHistoryDesc": "Show History below Discover in the sidebar",
     "streamStyleTitle": "Stream List Style",
     "showThumbnailsTitle": "Show Thumbnails",
     "showThumbnailsDesc": "Display cover or lead image on the right side of items",

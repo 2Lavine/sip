@@ -313,6 +313,8 @@ pub struct SipSettings {
     // Customizable Sidebar Sections
     #[serde(default = "default_true")]
     pub show_discover: bool,
+    #[serde(default)]
+    pub show_history: bool,
     #[serde(default = "default_true")]
     pub show_for_you: bool,
     #[serde(default = "default_true")]
@@ -516,6 +518,7 @@ impl Default for SipSettings {
             max_width: default_max_width(),
             show_images: true,
             show_discover: true,
+            show_history: false,
             show_for_you: true,
             show_assistant: true,
             show_walk: true,
@@ -6112,7 +6115,9 @@ fn sip_settings_sidebar_visibility_roundtrip() -> Result<()> {
     let db = RssDb::open(&dir)?;
 
     let mut s = db.get_sip_settings();
+    assert!(!s.show_history);
     s.show_discover = false;
+    s.show_history = true;
     s.show_for_you = false;
     s.show_walk = false;
     s.show_featured = false;
@@ -6139,6 +6144,7 @@ fn sip_settings_sidebar_visibility_roundtrip() -> Result<()> {
 
     let loaded = db.get_sip_settings();
     assert!(!loaded.show_discover);
+    assert!(loaded.show_history);
     assert!(!loaded.show_for_you);
     assert!(!loaded.show_walk);
     assert!(!loaded.show_featured);

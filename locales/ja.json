@@ -855,6 +855,8 @@
     "showStatsDesc": "読書時間・ヒートマップ・学習プロファイル",
     "showSocialTitle": "タイムライン",
     "showSocialDesc": "サイドバーと見つけるに SNS ストリームを表示",
+    "showHistoryTitle": "履歴",
+    "showHistoryDesc": "サイドバーの「見つける」の下に履歴を表示",
     "streamStyleTitle": "ストリーム一覧スタイル",
     "showThumbnailsTitle": "サムネイルを表示",
     "showThumbnailsDesc": "記事や投稿の右側にカバー画像または先頭画像を表示",

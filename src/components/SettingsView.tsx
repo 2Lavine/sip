@@ -130,8 +130,8 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
     subTab: "layout",
     target: "sidebar",
     title: "侧栏栏目",
-    desc: "笔记、生词本、学习统计、X 书签与社交动态开关",
-    keywords: "sidebar modules highlights vocab stats social 侧栏 金句 笔记 生词 统计 书房 X 书签 动态",
+    desc: "笔记、生词本、学习统计、X 书签、社交动态与最近浏览开关",
+    keywords: "sidebar modules highlights vocab stats social history recent 侧栏 金句 笔记 生词 统计 书房 X 书签 动态 最近浏览 浏览记录 履歴",
   },
   {
     section: "reading",

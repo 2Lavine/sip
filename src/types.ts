@@ -1237,6 +1237,7 @@ export interface SipSettings {
   maxWidth: number;
   showImages: boolean;
   showDiscover?: boolean;
+  showHistory?: boolean;
   showForYou?: boolean;
   showAssistant?: boolean;
   showWalk?: boolean;

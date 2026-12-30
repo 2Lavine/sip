@@ -855,6 +855,8 @@
     "showStatsDesc": "阅读时长、热力图与学习画像",
     "showSocialTitle": "社交动态",
     "showSocialDesc": "在侧栏与发现页显示动态流",
+    "showHistoryTitle": "最近浏览",
+    "showHistoryDesc": "在侧栏探索发现下方显示最近浏览",
     "streamStyleTitle": "信息流列表样式",
     "showThumbnailsTitle": "显示缩略图",
     "showThumbnailsDesc": "在条目右侧显示封面或首图",

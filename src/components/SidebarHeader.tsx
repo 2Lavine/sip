@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SipShell 提供栏目的后退与前进。XiaowaiLogo 提供顶部小歪主助理入口。SipIconButton 统一按钮提示与可访问名称。
- * [OUTPUT]: SidebarHeader 显示小歪入口（sidebar-xiaowai）、字标、访问记录、折叠开关和全局搜索入口。
+ * [OUTPUT]: SidebarHeader 显示小歪入口（sidebar-xiaowai）、字标、后退/前进、折叠开关和全局搜索入口。
  * [POS]: 侧栏固定区域。检索与命令复用 CommandModal，频道筛选留在列表。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,8 +9,7 @@ import { activeChannel, commandOpen, previewSession, readerReturnStack, settings
 import { backTarget, forwardTarget, type BrowseDirection } from "../store/navigation";
 import { resolveFontFamily } from "../utils/fonts";
 import { resolvedUiLocale, t } from "../utils/i18n";
-import { openHistoryHub } from "../store/historyStore";
-import { ChevronLeft, ChevronRight, History, Ico, PanelLeftClose, Search } from "./Icons";
+import { ChevronLeft, ChevronRight, Ico, PanelLeftClose, Search } from "./Icons";
 import { SipIconButton } from "./SipChrome";
 import { isMacPlatform, SipTooltip } from "./SipTooltip";
 import { XiaowaiLogo } from "./XiaowaiLogo";
@@ -62,11 +61,6 @@ export function SidebarHeader(props: {
           <SipIconButton testID="sidebar-forward" icon={ChevronRight} iconSize={17}
             tooltip={() => next() ? t("nav.forwardTo", { label: next()! }) : t("nav.forward")}
             tooltipShortcut="Mod+]" disabled={() => !next()} onPress={() => props.navigate("forward")} />
-          <SipIconButton testID="sidebar-history" icon={History} iconSize={15.5}
-            active={() => activeChannel().mode === "history"}
-            tooltip={() => t("nav.visitHistory")}
-            tooltipShortcut="Mod+Y"
-            onPress={() => void openHistoryHub()} />
           <SipIconButton testID="sidebar-collapse-btn" icon={PanelLeftClose} iconSize={15}
             tooltip={() => t("common.collapseSidebar")} tooltipShortcut="[" onPress={props.collapse} />
         </View>

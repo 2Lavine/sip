@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PluginArtwork 绘制用户所选插件图标。NavAccent 只在新选中栏目时滑入底色。updaterPhase 切换更新操作，进度条独立刷新。书架拖入与主面板共用入库逻辑。savedTotal 汇总本地收藏数。SidebarHeader 与 XiaowaiLogo 承载顶部小歪主助理入口、字标、搜索与栏目历史。appStore 提供栏目开关与明暗/主题切换函数。SidebarSubscriptions 承担「订阅」区（跨模态分组、四维排序、拖拽重排、来源分支与多本地 Obsidian 文件夹）。SIP_THEMES 提供四套主题快捷菜单。SipTooltip 提供折叠导航栏与顶部/底部图标的自定义提示。
- * [OUTPUT]: 抽屉编辑完成后返回原面板。折叠栏顶部 24pt 标志与展开栏顶部 22pt 标志均作为小歪主助理入口（sidebar-xiaowai-rail / sidebar-xiaowai），既有当前助理头像与点击行为保持不变。导航行公开选中状态与名称。覆盖列表时只关闭侧栏，不改变常规折叠偏好。提供订阅列表共用的滚动视口。探索发现和电子书架分列两组。电子书架隐藏角标。剪藏与导入通过 `isClipsHubChannel` 高亮并右键直达全部/文章/音视频。Sidebar 提供每日阅读、可折叠「书房」（电子书架/剪藏与导入/收藏/知识本/随机漫步）、独立可折叠「插件」分组（右上角 `+` 直达插件市场与折叠箭头，容纳已固定插件与 Kubai 动态 `blocks` 图标的「插件市场」入口）、订阅区委托及精简左下角（设置/编辑侧栏/后台任务/明暗切换，已移除底部插件图标）。语言决定字标。
+ * [OUTPUT]: 抽屉编辑完成后返回原面板。折叠栏顶部 24pt 标志与展开栏顶部 22pt 标志均作为小歪主助理入口（sidebar-xiaowai-rail / sidebar-xiaowai），既有当前助理头像与点击行为保持不变。导航行公开选中状态与名称。覆盖列表时只关闭侧栏，不改变常规折叠偏好。提供订阅列表共用的滚动视口。探索发现和电子书架分列两组。「最近浏览」默认隐藏，开启后位于探索发现下方并使用 Kubai 动态 `history` 图标。电子书架隐藏角标。剪藏与导入通过 `isClipsHubChannel` 高亮并右键直达全部/文章/音视频。Sidebar 提供每日阅读、可折叠「书房」（电子书架/剪藏与导入/收藏/知识本/随机漫步）、独立可折叠「插件」分组（右上角 `+` 直达插件市场与折叠箭头，容纳已固定插件与 Kubai 动态 `blocks` 图标的「插件市场」入口）、订阅区委托及精简左下角（设置/编辑侧栏/后台任务/明暗切换，已移除底部插件图标）。语言决定字标。
  * [POS]: SipShell 左栏。书架接收文件拖入。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -82,7 +82,7 @@ import {
 } from "../store/activity";
 import { SipSpinner } from "./SipArt";
 import { PluginPortrait } from "./PluginArtwork";
-import { ChevronDown, ChevronRight, History, Ico, Plus } from "./Icons";
+import { ChevronDown, ChevronRight, Ico, Plus } from "./Icons";
 import {
   openPluginCatalog,
   openPluginSettings,
@@ -379,14 +379,6 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                 active={() => commandOpen()}
                 onPress={() => commandOpen.set(true)}
               />
-              <RailIconBtn
-                testID="sidebar-collapsed-history-btn"
-                icon={History}
-                label={t("nav.visitHistory")}
-                shortcut="Mod+Y"
-                active={() => activeChannel().mode === "history"}
-                onPress={() => void openHistoryHub()}
-              />
             </View>
           </View>
 
@@ -445,6 +437,16 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                 label={t("nav.discover")}
                 active={() => activeChannel().mode === "discover"}
                 onPress={() => openDiscoverPage()}
+              />
+            </If>
+            <If when={isSidebarModuleVisible(sipSettings(), "history")}>
+              <RailIconBtn
+                testID="sidebar-collapsed-history-btn"
+                kubai="history"
+                label={t("nav.visitHistory")}
+                shortcut="Mod+Y"
+                active={() => activeChannel().mode === "history"}
+                onPress={() => void openHistoryHub()}
               />
             </If>
             <If when={hasVisibleTopNav(sipSettings()) && hasVisibleStudySection(sipSettings())}>
@@ -714,6 +716,17 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                       })
                     }
                   />
+                  <SidebarEditCheckRow
+                    testID="sidebar-edit-history"
+                    label={t("nav.visitHistory")}
+                    kubai="history"
+                    checked={() => isSidebarModuleVisible(sipSettings(), "history")}
+                    onToggle={() =>
+                      void updateSipTypography({
+                        showHistory: !isSidebarModuleVisible(sipSettings(), "history"),
+                      })
+                    }
+                  />
                 </View>
 
                 <View class="gap-0.5">
@@ -951,6 +964,24 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                       )
                     }
                     onPress={() => openDiscoverPage()}
+                  />
+                </If>
+                <If when={isSidebarModuleVisible(sipSettings(), "history")}>
+                  <NavRow
+                    testID="sidebar-history-btn"
+                    label={() => t("nav.visitHistory")}
+                    kubai="history"
+                    active={() => activeChannel().mode === "history"}
+                    onContextMenu={(e) =>
+                      void Menu.popup(
+                        [
+                          { label: "从侧栏隐藏", onSelect: () => void hideSidebarModule("history") },
+                          { label: "编辑侧栏…", onSelect: enterSidebarEditMode },
+                        ],
+                        e.pagePosition
+                      )
+                    }
+                    onPress={() => void openHistoryHub()}
                   />
                 </If>
               </View>

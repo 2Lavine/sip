@@ -1105,6 +1105,7 @@ fn apply_sip_settings_patch(state: &SipState, args: &Value) -> Result<(Value, Va
     bool_setting!("showAssistant", show_assistant);
     bool_setting!("showWalk", show_walk);
     bool_setting!("showDiscover", show_discover);
+    bool_setting!("showHistory", show_history);
     bool_setting!("showBookshelf", show_bookshelf);
     bool_setting!("showClips", show_clips);
     bool_setting!("showSaved", show_saved);
@@ -1301,6 +1302,7 @@ pub(super) fn execute_assistant_tool(
                     "showAssistant": s.show_assistant,
                     "showWalk": s.show_walk,
                     "showDiscover": s.show_discover,
+                    "showHistory": s.show_history,
                     "showBookshelf": s.show_bookshelf,
                     "showClips": s.show_clips,
                     "showSaved": s.show_saved,

@@ -162,6 +162,7 @@ const DEFAULT_SIP_SETTINGS: SipSettings = {
   maxWidth: 740,
   showImages: true,
   showDiscover: true,
+  showHistory: false,
   showForYou: true,
   showAssistant: true,
   showWalk: true,

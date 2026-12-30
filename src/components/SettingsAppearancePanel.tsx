@@ -176,6 +176,17 @@ export function SettingsAppearanceSection(props: { editSidebar: () => void }) {
                       }
                     }}
                   />
+                  <SettingsSwitchRow
+                    testID="toggle-show-history"
+                    borderedTop
+                    title={t("appearance.showHistoryTitle")}
+                    desc={t("appearance.showHistoryDesc")}
+                    checked={() => Boolean(s().showHistory)}
+                    onToggle={() => {
+                      const next = !Boolean(s().showHistory);
+                      void updateSipTypography({ showHistory: next });
+                    }}
+                  />
                 </View>
               </View>
             </View>

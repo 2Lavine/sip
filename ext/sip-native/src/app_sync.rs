@@ -2091,6 +2091,7 @@ pub(crate) const SYNCED_SETTINGS_ALLOWLIST: &[&str] = &[
     "maxWidth",
     "showImages",
     "showDiscover",
+    "showHistory",
     "showForYou",
     "showWalk",
     "showFeatured",
