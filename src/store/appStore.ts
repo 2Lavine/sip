@@ -4852,6 +4852,26 @@ export function syncEpisodeProgressResult(
   }
 }
 
+export async function toggleEpisodeWatched(
+  ep: Pick<MediaEpisode, "id" | "videoId" | "progress" | "duration" | "watchedOverride">
+): Promise<boolean> {
+  const currentlyWatched = isEpisodeWatched(ep);
+  const nextWatched: "done" | "unseen" = currentlyWatched ? "unseen" : "done";
+  const isVideo = Boolean(ep.videoId);
+  try {
+    const res = await sipApi.setEpisodeWatched(ep.id, nextWatched);
+    syncEpisodeProgressResult(ep.id, res.progress ?? ep.progress ?? 0, res);
+    const label = isVideo
+      ? (nextWatched === "done" ? "已标为已看" : "已标为未看")
+      : (nextWatched === "done" ? "已标为已听完" : "已标为未听");
+    notify(label);
+    return true;
+  } catch (e) {
+    notify(`更新状态失败：${String(e)}`, "error");
+    return false;
+  }
+}
+
 export async function markShowAllWatched(showId: string, label: string, isVideo = false) {
   try {
     const res = await sipApi.markShowWatched(showId);

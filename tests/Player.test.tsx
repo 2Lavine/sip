@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 中文界面断言指定 zh-CN。Player.tsx 的视频窗口及转写模型清单。
- * [OUTPUT]: 核对字幕跟随、滚轮与校准时间。核对单集菜单对齐、分组与导出入口。验证视频只展示画面叠加开关，隐藏音频和桌面字幕开关。验证无译文时仅开放原文导出。验证万行双语轨换源、滚动、搜索、引用、校订和导出。验证恢复和切回字幕。验证引擎重选、暂停、继续、停止、全屏往返、独立倍速、精读跳句与模型选择。
+ * [OUTPUT]: 核对字幕跟随、滚轮与校准时间。核对单集菜单顶部标为已看/未看切换、对齐、分组与导出入口。验证视频只展示画面叠加开关，隐藏音频和桌面字幕开关。验证无译文时仅开放原文导出。验证万行双语轨换源、滚动、搜索、引用、校订和导出。验证恢复和切回字幕。验证引擎重选、暂停、继续、停止、全屏往返、独立倍速、精读跳句与模型选择。
  * [POS]: 覆盖原生播放器入口，不访问视频站点。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -45,6 +45,8 @@ test("单集更多按播放、字幕、导出分组，导出打开字幕面板",
   await app.waitFor("id:episode-more");
   await app.press("id:episode-more");
   await app.waitFor("text:播放队列与定时停止");
+  await app.waitFor("id:episode-menu-watched");
+  expect(app.shows("text:标为已看")).toBe(true);
   const queue = app.layout("text:播放队列与定时停止")!;
   const source = app.layout("text:字幕来源与补译")!;
   const copy = app.layout("text:复制完整字幕文稿")!;
@@ -53,6 +55,10 @@ test("单集更多按播放、字幕、导出分组，导出打开字幕面板",
   expect(source.y).toBeGreaterThan(app.layout("text:节目章节")!.y);
   expect(copy.y).toBeGreaterThan(source.y);
   expect(app.layout("text:导出字幕")!.y).toBeGreaterThan(copy.y);
+  await app.press("id:episode-menu-watched");
+  await app.waitFor("text:已标为已看");
+  await app.press("id:episode-more");
+  await app.waitFor("text:标为未看");
   await app.press("text:导出字幕");
   await app.waitFor("id:study-export");
   expect(app.shows("id:popup-content")).toBe(false);
