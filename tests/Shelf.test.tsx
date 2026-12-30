@@ -8,6 +8,7 @@ import { open, test, expect, type LayoutTreeNode } from "nsh/test";
 import { DEFAULT_BOOK_APPEARANCE, getLegadoBookBlockReason, SUPPORTED_BOOK_EXTENSIONS } from "../src/store/bookStore";
 import { isNewBook, notesWidth, resumeCardCount, shelfLayout } from "../src/components/shelfLayout";
 import { bookPositionLabel } from "../src/components/BookReaderWorkspace";
+import { cleanWeReadTitle } from "../src/components/WeReadChartsPanel";
 import {
   enableNetBookSourcesWithPasscode,
   isNetBookSourcesEnabled,
@@ -346,6 +347,20 @@ test("WebDAV 未配置时不打扰顶栏，配置同步后顶栏仍保持精简�
   await app.press("id:webdav-browser-close");
 });
 
+test("点击 iCloud / 本地云盘卡片可打开弹层并保留 folder 模式与指引", async () => {
+  using app = await open("./Shelf.tsx", { platform: "macos" });
+  await app.setViewport(1150, 800);
+  await app.press("id:bookshelf-import-more-btn");
+  await app.waitFor("id:shelf-webdav-menu");
+  await app.press("id:shelf-webdav-menu");
+  await app.waitFor("id:webdav-mode-folder");
+  await app.press("id:webdav-mode-folder");
+  await app.waitFor("id:webdav-connect-dialog");
+  await app.waitFor("id:webdav-pick-folder");
+  await app.waitFor("id:webdav-folder-hint");
+  await app.press("id:webdav-connect-cancel");
+});
+
 test("发现好书默认隐藏乔木书库与盗版链接，换词后只接受当前请求", async () => {
   using app = await open("./Shelf.tsx", { platform: "macos", locale: "zh-CN" });
   await app.setViewport(1080, 680);
@@ -440,6 +455,60 @@ test("实验功能开启乔木书库后显示入口并保障换词竞态安全",
   await app.waitFor("id:book-search-retry");
   await app.clear(field);
   expect(app.shows("id:book-search-retry")).toBe(false);
+});
+
+test("cleanWeReadTitle 清理尾部版次与影视原著括号", () => {
+  expect(cleanWeReadTitle("三体全集（全三册）")).toBe("三体全集");
+  expect(cleanWeReadTitle("美顺与长生（刘浩存、黄轩主演同名影视原著）")).toBe("美顺与长生");
+  expect(cleanWeReadTitle("股票大作手回忆录（丁圣元注疏版）")).toBe("股票大作手回忆录");
+  expect(cleanWeReadTitle("置身事内")).toBe("置身事内");
+  expect(cleanWeReadTitle("（修订版）")).toBe("（修订版）");
+});
+
+test("发现图书支持免登录微信读书六榜、分页、详情联搜与匿名检索重试", async () => {
+  using app = await open("./Shelf.tsx", { platform: "macos", locale: "zh-CN" });
+  await app.setViewport(1080, 760);
+  await app.waitFor("id:shelf-discover");
+  await app.press("id:shelf-discover");
+  await app.waitFor("id:pick-feature");
+  // 默认古腾堡页签不应触发微信读书榜单请求
+  await app.waitFor("text:微信榜请求 0");
+
+  await app.press("id:discover-tab-weread");
+  await app.waitFor("id:wr-item-0");
+  await app.waitFor("text:三体全集（全三册）");
+  expect(app.texts().some((t) => t.includes("推荐值 93.0%"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("5000 人在读"))).toBe(true);
+
+  // 分页加载更多
+  await app.press("id:wr-more");
+  await app.waitFor("text:置身事内");
+
+  // 展开内联详情并验证一键清理副标联搜跨书库
+  await app.press("id:wr-item-0");
+  await app.waitFor("id:wr-search-libraries");
+  expect(app.shows("text:科幻巨著")).toBe(true);
+  await app.press("id:wr-search-libraries");
+  await app.waitFor("id:discover-search-back");
+  await app.waitFor("text:书目 三体全集");
+
+  // 返回浏览并切换到微信读书，测试分类切换与匿名搜索失败重试
+  await app.press("id:discover-search-back");
+  await app.waitFor("id:discover-tab-weread");
+  await app.press("id:discover-tab-weread");
+  await app.waitFor("id:wr-cat-rising");
+  await app.press("id:wr-cat-rising");
+  await app.waitFor("text:飙升榜示例书");
+
+  const field = "id:discover-book-query";
+  await app.type(field, "offline");
+  await app.waitFor("id:wr-do-search");
+  await app.press("id:wr-do-search");
+  await app.waitFor("id:wr-retry");
+  await app.press("id:wr-retry");
+  await app.waitFor("text:微信搜索 offline");
+  await app.press("id:wr-clear-search");
+  await app.waitFor("text:飙升榜示例书");
 });
 
 test("实验功能开启自定义网络书源后显示入口", async () => {

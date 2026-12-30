@@ -8,6 +8,7 @@ import { highlightsForSource, highlightById } from "../store/knowledge";
 import { sipButtonTransition, sipColorTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { speechHighlight } from "../utils/ttsCatalog";
 import { backTarget } from "../store/navigation";
+import { enabledExportersFor } from "../store/pluginStore";
 import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import { SelectionBar, selectionAction } from "./SelectionTools";
@@ -229,6 +230,11 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   } | null = null;
   let dirtyProgress = false;
   let unflushedSeconds = 0;
+  let requestedPdfFullForBookId = "";
+  let pendingReaderPoint: {
+    key: string;
+    payload: { stamp: number; fraction: number; page: number; before: string; quote: string; after: string };
+  } | null = null;
   let videoChapterId = 0;
   const pendingVideoChapters = new Map<number, { bookId: string; resolve: (text: string) => void }>();
   let pendingChapterResolver: ((text: string) => void) | null = null;
@@ -622,6 +628,14 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       if (includeSeconds) unflushedSeconds = 0;
       return null;
     }
+    const pointToFlush = pendingReaderPoint;
+    pendingReaderPoint = null;
+    if (pointToFlush) {
+      void sipApi
+        .readerPoint({ book: pointToFlush.key, save: pointToFlush.payload })
+        .catch(() => notify(t("readerV2.failure")));
+    }
+
     const sec = includeSeconds ? unflushedSeconds : 0;
     const shouldSave = dirtyProgress || sec > 0;
     dirtyProgress = false;
@@ -707,6 +721,8 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     };
     dirtyProgress = false;
     unflushedSeconds = 0;
+    requestedPdfFullForBookId = "";
+    pendingReaderPoint = null;
     bookmarks.set(d.bookmarks);
     chats.set(d.chats);
     currentCfi.set(d.book.lastCfi || "");
@@ -805,15 +821,18 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     const pdf = isPdf();
     const open = inspectorVisible() && inspectorTab() === "ai";
     const curKind = aiContext()?.kind;
+    const curBookId = openedBookId;
     if (
       pdf &&
       open &&
       webViewReady &&
-      openedBookId &&
+      curBookId &&
+      requestedPdfFullForBookId !== curBookId &&
       curKind !== "pdfFull" &&
       curKind !== "pdfFullTrimmed" &&
       curKind !== "selection"
     ) {
+      requestedPdfFullForBookId = curBookId;
       postToCanvas({ type: "extractAiContext", mode: "pdfFull" });
     }
   });
@@ -984,8 +1003,15 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           })
           .catch(() => {});
       }
-      const mode = msg.isPdf && inspectorVisible() && inspectorTab() === "ai" ? "pdfFull" : "page";
-      postToCanvas({ type: "extractAiContext", mode });
+      const wantPdfFull = Boolean(msg.isPdf && inspectorVisible() && inspectorTab() === "ai");
+      if (wantPdfFull && openedBookId) {
+        if (requestedPdfFullForBookId !== openedBookId) {
+          requestedPdfFullForBookId = openedBookId;
+          postToCanvas({ type: "extractAiContext", mode: "pdfFull" });
+        }
+      } else {
+        postToCanvas({ type: "extractAiContext", mode: "page" });
+      }
       return;
     }
     if (type === "relocate") {
@@ -1009,9 +1035,19 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         readerMoves++;
         const k=book()?.fileHash;
         const quote=String(msg.visibleText||"").trim().slice(0,64).replace(/[\uD800-\uDBFF]$/,"");
-        if(k && (isPdf()||quote))void sipApi.readerPoint({book:k,save:{
-          stamp:Date.now(),fraction:Math.min(1,Math.max(0,frac)),page:isPdf()?Math.max(1,pg):0,before:"",quote,after:""
-        }}).catch(()=>notify(t("readerV2.failure")));
+        if(k && (isPdf()||quote)) {
+          pendingReaderPoint = {
+            key: k,
+            payload: {
+              stamp: Date.now(),
+              fraction: Math.min(1, Math.max(0, frac)),
+              page: isPdf() ? Math.max(1, pg) : 0,
+              before: "",
+              quote,
+              after: "",
+            },
+          };
+        }
       }
       currentCfi.set(cfi);
       currentFraction.set(frac);
@@ -3097,6 +3133,30 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                     void exportBookNoteToFolder();
                   }}
                 />
+                <Each of={enabledExportersFor("book_notes")}>
+                  {(plugin) => (
+                    <MoreMenuItem
+                      icon={FolderSync}
+                      label={() => plugin().manifest.name}
+                      onPress={async () => {
+                        overflowOpen.set(false);
+                        const b = book();
+                        if (!b) return;
+                        const p = plugin();
+                        try {
+                          const res = await sipApi.runPluginExport({
+                            pluginId: p.manifest.id,
+                            targetKind: "book_notes",
+                            targetId: b.id,
+                          });
+                          notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${p.manifest.name}`);
+                        } catch (e) {
+                          notify(`导出失败：${String(e)}`, "error");
+                        }
+                      }}
+                    />
+                  )}
+                </Each>
                 <If when={isPdf()}>
                   <MoreMenuDivider />
                   <MoreMenuItem icon={Eye}

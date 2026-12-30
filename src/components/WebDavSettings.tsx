@@ -4,7 +4,7 @@
  * [POS]: 极简多端云同步面板（零下拉、全弹层）：主视图仅展示活跃云盘状态卡（含显眼的「切换云盘」「立即同步」「查看详情」）、2×2 四大类同步内容卡片、以及独立的「电子书目录」区；连接/切换/断开与同步明细全部走 SipDialog 弹层。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { cleanup, Clipboard, effect, openUrl, signal, Text, View } from "nsh";
+import { cleanup, Clipboard, effect, lifecycle, openUrl, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
 import { notify } from "../store/appStore";
@@ -174,6 +174,7 @@ function presetLabel(id: string): string {
 
 function shortenPath(p: string): string {
   return p
+    .replace(/^\/Users\/[^/]+\/Library\/Mobile Documents\/iCloud~ai~qiaomu~sip\/Documents\/?/, "iCloud 云盘 / Sip")
     .replace(/^\/Users\/[^/]+\/Library\/Mobile Documents\/com~apple~CloudDocs/, "iCloud 云盘")
     .replace(/^\/Users\/[^/]+/, "~");
 }
@@ -214,19 +215,36 @@ function parseSyncDetails(raw: string): string[] {
 }
 
 export function useWebDavSync() {
+  let lastAutoAttempt = 0;
+  const maybeSync = () => {
+    const st = webDavStatus();
+    if (!st?.configured || !st.config.enabled || !st.config.autoSync || webDavSyncing()) return;
+    const isFolder = st.config.mode === "folder";
+    const minInterval = isFolder ? 30_000 : 180_000;
+    const now = Date.now();
+    if (now - lastAutoAttempt < minInterval) return;
+    lastAutoAttempt = now;
+    void syncWebDavNow(false);
+  };
+
   const first = setTimeout(() => {
     void reloadWebDavStatus().then((st) => {
       if (st?.configured && st.config.enabled && st.config.autoSync) {
+        lastAutoAttempt = Date.now();
         void syncWebDavNow(false);
       }
     });
   }, 8000);
-  const interval = setInterval(() => {
-    const st = webDavStatus();
-    if (st?.configured && st.config.enabled && st.config.autoSync) {
-      void syncWebDavNow(false);
+  // 本地云盘（iCloud / 坚果云等）走 30 秒轻量检查，WebDAV 保持 180 秒。
+  const interval = setInterval(maybeSync, 30_000);
+  let prevState = lifecycle();
+  effect(() => {
+    const cur = lifecycle();
+    if (cur === "active" && prevState !== "active") {
+      maybeSync();
     }
-  }, 180_000);
+    prevState = cur;
+  });
   cleanup(() => {
     clearTimeout(first);
     clearInterval(interval);
@@ -262,17 +280,19 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
   const dialogFeedback = signal<{ ok: boolean; text: string } | null>(null);
   const inlineError = signal("");
 
-  function hydrateFromStatus(st = webDavStatus()) {
+  function hydrateFromStatus(st = webDavStatus(), preserveMode = false) {
     if (!st) return;
     const detected = st.detectedFolders ?? [];
-    const nextMode: BookSyncMode = st.configured
-      ? st.config.mode === "folder"
-        ? "folder"
-        : "webdav"
-      : detected.length > 0
-        ? "folder"
-        : "webdav";
-    mode.set(nextMode);
+    if (!preserveMode) {
+      const nextMode: BookSyncMode = st.configured
+        ? st.config.mode === "folder"
+          ? "folder"
+          : "webdav"
+        : detected.length > 0
+          ? "folder"
+          : "webdav";
+      mode.set(nextMode);
+    }
     if (st.config.localFolder) {
       localFolder.set(st.config.localFolder);
       localFolderLabel.set(st.config.localFolderLabel || "云盘文件夹");
@@ -321,7 +341,7 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
     const st = webDavStatus();
     if (!st || hydrated()) return;
     hydrated.set(true);
-    hydrateFromStatus(st);
+    hydrateFromStatus(st, connectDialogOpen());
   });
 
   const activePreset = () => PRESETS.find((p) => p.id === preset()) ?? PRESETS[0];
@@ -340,8 +360,11 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
     return group.keys.some((k) => Boolean(cur[k]));
   }
 
+  const selectedDetectedFolder = () =>
+    detectedFolders().find((f) => f.path === localFolder()) ?? null;
+
   function openConnectDialog(initialMode?: BookSyncMode) {
-    hydrateFromStatus();
+    hydrateFromStatus(webDavStatus(), Boolean(initialMode));
     if (initialMode) mode.set(initialMode);
     rooms.set(null);
     confirmDisconnect.set(false);
@@ -1051,6 +1074,17 @@ export function WebDavSettings(props: { inDialog?: boolean }) {
                   onPress={() => void pickCustomSyncFolder()}
                 />
               </View>
+              <If when={Boolean(selectedDetectedFolder()) || Boolean(localFolder())}>
+                <Text testID="webdav-folder-hint" class="text-[11.5px] leading-[17px] text-muted-foreground">
+                  {selectedDetectedFolder()?.id === "icloud_container" ||
+                  localFolder().includes("iCloud~ai~qiaomu~sip")
+                    ? "Mac 与 iPhone / iPad 自动共享专属 iCloud 容器，无需手选目录。"
+                    : selectedDetectedFolder()?.id === "icloud" ||
+                        localFolder().includes("com~apple~CloudDocs")
+                      ? "iPhone / iPad 在「跨端同步 → iCloud 云盘」选同一文件夹即可自动互通。"
+                      : "其他设备连接同一同步文件夹即可自动双向合并。"}
+                </Text>
+              </If>
             </View>
           </If>
 

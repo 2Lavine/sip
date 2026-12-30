@@ -72,6 +72,8 @@ import type {
   ExternalBookCandidate,
   InstalledBookPlugin,
   OpdsCatalog,
+  WeReadCatalogCategory,
+  WeReadCatalogPage,
   WeReadUploadAccount,
   WeReadUploadQrPoll,
   WeReadUploadQrStart,
@@ -1804,6 +1806,12 @@ export const sipApi = {
   hackerbooksToggleList: (workId: string, listKind: "want" | "read") =>
     rpc<{ want: string[]; read: string[] }>("/books/discovery/list-toggle", { workId, listKind }),
 
+  wereadCatalog: (
+    params:
+      | { action: "list"; category: WeReadCatalogCategory; offset?: number }
+      | { action: "search"; query: string; offset?: number }
+  ) => rpc<WeReadCatalogPage>("/books/discovery/weread-catalog", params),
+
   bookAliases: (query: string) =>
     rpc<{ aliases: string[] }>("/books/discovery/aliases", { query }),
 
@@ -3294,4 +3302,168 @@ export const sipApi = {
 
   relaunchAfterRestore: () =>
     rpc<{ relaunched: boolean }>("/backup/relaunch"),
+
+  // ── Desktop Community Plugin Marketplace (sip-plugin/v2) ─────────────────
+  browsePluginMarketplace: (payload?: { query?: string; category?: string; sort?: string }) =>
+    rpc<{
+      safeMode: import("../types").PluginSafeModeState;
+      registries: import("../types").PluginRegistrySource[];
+      entries: import("../types").PluginRegistryEntry[];
+      installed: import("../types").InstalledPluginV2[];
+      installedCount: number;
+    }>("/plugins/marketplace", payload ?? {}),
+
+  setPluginSafeMode: (safeMode: boolean) =>
+    rpc<import("../types").PluginSafeModeState>("/plugins/safe-mode/set", { safeMode }),
+
+  listInstalledPlugins: () =>
+    rpc<{ plugins: import("../types").InstalledPluginV2[] }>("/plugins/installed"),
+
+  refreshPluginRegistries: () =>
+    rpc<{
+      safeMode: import("../types").PluginSafeModeState;
+      registries: import("../types").PluginRegistrySource[];
+      entries: import("../types").PluginRegistryEntry[];
+      installed: import("../types").InstalledPluginV2[];
+      installedCount: number;
+    }>("/plugins/registries/refresh"),
+
+  addPluginRegistry: (payload: { name: string; url: string; statsUrl?: string }) =>
+    rpc<{ registries: import("../types").PluginRegistrySource[] }>("/plugins/registries/add", payload),
+
+  togglePluginRegistry: (id: string, enabled: boolean) =>
+    rpc<{ registries: import("../types").PluginRegistrySource[] }>("/plugins/registries/toggle", { id, enabled }),
+
+  removePluginRegistry: (id: string) =>
+    rpc<{ registries: import("../types").PluginRegistrySource[] }>("/plugins/registries/remove", { id }),
+
+  recordPluginView: (pluginId: string) =>
+    rpc<{ ok: boolean; pluginId: string; views: number; installs: number; readme?: string | null }>("/plugins/view", { pluginId }),
+
+  previewCommunityPlugin: (payload: { pluginId?: string; localPath?: string; manifestUrl?: string; expectedSha256?: string }) =>
+    rpc<import("../types").PluginValidationReport>("/plugins/preview", payload),
+
+  validateLocalPlugin: (localPath: string) =>
+    rpc<import("../types").PluginValidationReport>("/plugins/validate-local", { localPath }),
+
+  installCommunityPlugin: (payload: { pluginId?: string; localPath?: string; manifestUrl?: string; expectedSha256?: string; consentAndEnable?: boolean }) =>
+    rpc<import("../types").InstalledPluginV2>("/plugins/install", payload),
+
+  updateCommunityPlugin: (id: string) =>
+    rpc<import("../types").InstalledPluginV2>("/plugins/update", { id }),
+
+  uninstallCommunityPlugin: (id: string) =>
+    rpc<{ ok: boolean; id: string }>("/plugins/uninstall", { id }),
+
+  toggleCommunityPlugin: (id: string, enabled: boolean) =>
+    rpc<import("../types").InstalledPluginV2>("/plugins/toggle", { id, enabled }),
+
+  savePluginSettings: (id: string, settings: Record<string, unknown>, secrets: Record<string, string>) =>
+    rpc<import("../types").InstalledPluginV2>("/plugins/settings/save", { id, settings, secrets }),
+
+  testCommunityPlugin: (id: string) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/test", { id }),
+
+  runPluginExport: (payload: { pluginId: string; targetKind: "article" | "highlight" | "highlights_batch" | "book_notes"; targetId?: string; item?: Record<string, unknown> }) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/export", payload),
+
+  listPluginCatalog: (id: string, path = "/", cursor?: string) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/list", { id, path, cursor }),
+
+  searchPluginCatalog: (id: string, query: string, page = 1) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/search", { id, query, page }),
+
+  importPluginCatalogItem: (id: string, itemId: string, fileName: string) =>
+    rpc<Record<string, unknown>>("/plugins/catalog/import", { id, itemId, fileName }),
+
+  fetchPluginFeed: (id: string, cursor?: string) =>
+    rpc<{
+      ok: boolean;
+      feedId: string;
+      feedTitle: string;
+      fetched: number;
+      added: number;
+      nextCursor?: string | null;
+      message: string;
+      logs: string[];
+      elapsedMs: number;
+    }>("/plugins/feed/fetch", { id, cursor }),
+
+  runPluginImport: (id: string, resetCursor = false) =>
+    rpc<{
+      ok: boolean;
+      feedId: string;
+      articlesFetched: number;
+      articlesAdded: number;
+      highlightsImported: number;
+      hasMore: boolean;
+      nextCursor?: string | null;
+      message: string;
+      logs: string[];
+      elapsedMs: number;
+    }>("/plugins/import/run", { id, resetCursor }),
+
+  runPluginSync: (id: string, payload?: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/sync", { id, payload: payload ?? {} }),
+
+  getPluginAgentPrompt: (scenario: string, idea: string) =>
+    rpc<{ prompt: string }>("/plugins/agent-prompt", { scenario, idea }),
+
+  // ── sip-plugin/v2.2 extended endpoints ───────────────────────────────────
+  pluginComicBrowse: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/browse", req),
+
+  pluginComicSearch: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/search", req),
+
+  pluginComicDetail: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/detail", req),
+
+  pluginComicPages: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/comic/pages", req),
+
+  pluginComicProgressSave: (req: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/progress/save", req),
+
+  pluginComicProgressGet: (req: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/progress/get", req),
+
+  pluginComicProgressList: (req?: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/progress/list", req ?? {}),
+
+  pluginComicDownloadCbz: (req: Record<string, unknown>) =>
+    rpc<Record<string, unknown>>("/plugins/comic/chapter/download-cbz", req),
+
+  getCbzManifest: (bookId: string) =>
+    rpc<import("../types").CbzManifestResponse>("/books/cbz/manifest", { bookId }),
+
+  pluginTranslateBatch: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/translator/translate", req),
+
+  pluginLookupTerm: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/translator/lookup", req),
+
+  pluginAssistantTools: (pluginId?: string) =>
+    rpc<{ tools?: import("../types").PluginAssistantTool[] }>(
+      "/plugins/assistant/tools",
+      pluginId ? { pluginId } : {},
+    ),
+
+  pluginAssistantCall: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/assistant/call", req),
+
+  pluginHookTransform: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/hook/transform", req),
+
+  pluginHookEvent: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/hook/event", req),
+
+  pluginSettingOptions: (req: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/settings/options", req),
+
+  pluginRunLogs: (req?: Record<string, unknown>) =>
+    rpc<{ logs?: import("../types").PluginRunLogEntry[] }>("/plugins/logs", req ?? {}),
+
+  pluginInstallLocalDir: (dirPath: string) =>
+    rpc<import("../types").InstalledPluginV2>("/plugins/install-local", { dirPath }),
 };

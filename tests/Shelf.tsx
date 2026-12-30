@@ -94,6 +94,78 @@ sipApi.getBookDetail=async id=>({
 globalThis.fetch=async url=>new Response('x',{status:(String(url).endsWith('/book/local0')||String(url).endsWith('/book/from-opds'))?206:404})
 let loads = 0;
 let visits = 0;
+const wrCalls = signal(0);
+let wrOfflineOnce = true;
+sipApi.wereadCatalog = async (params) => {
+  wrCalls.update((n) => n + 1);
+  if (params.action === "search") {
+    if (params.query === "offline" && wrOfflineOnce) {
+      wrOfflineOnce = false;
+      throw new Error("微信读书暂时无法访问");
+    }
+    return {
+      items: [
+        {
+          id: "wr-s-1",
+          title: "微信搜索 " + params.query,
+          author: "搜索作者",
+          cover: "",
+          intro: "匿名搜索命中简介",
+          category: "社科",
+          rating: 880,
+          readingCount: 321,
+          publisher: "测试出版社",
+          rank: 1,
+        },
+      ],
+      hasMore: false,
+      nextOffset: 1,
+      total: 1,
+    };
+  }
+  const offset = params.offset ?? 0;
+  if (offset > 0) {
+    return {
+      items: [
+        {
+          id: "330002",
+          title: "置身事内",
+          author: "兰小欢",
+          cover: "",
+          intro: "中国政府与经济发展",
+          category: "经济理财",
+          rating: 910,
+          readingCount: 2800,
+          publisher: "上海人民出版社",
+          rank: 2,
+        },
+      ],
+      hasMore: false,
+      nextOffset: offset + 1,
+      total: 2,
+    };
+  }
+  const isRising = params.category === "rising";
+  return {
+    items: [
+      {
+        id: isRising ? "330101" : "330001",
+        title: isRising ? "飙升榜示例书" : "三体全集（全三册）",
+        author: isRising ? "新锐作者" : "刘慈欣",
+        cover: "",
+        intro: isRising ? "飙升榜测试简介" : "科幻巨著",
+        category: isRising ? "文学" : "文学-科幻",
+        rating: isRising ? 895 : 930,
+        readingCount: isRising ? 1500 : 5000,
+        publisher: isRising ? "人民文学出版社" : "重庆出版社",
+        rank: 1,
+      },
+    ],
+    hasMore: !isRising,
+    nextOffset: 1,
+    total: isRising ? 1 : 2,
+  };
+};
 sipApi.hackerbooksFetch = async (kind) => ({
   data: kind === "books" ? [
     { id: "OL1W", t: "静态书目 " + ++loads, q: 1, a: [] },
@@ -417,6 +489,7 @@ mount(() => (
       testID="reads"
     >
       <Text>读取 {stats()}</Text>
+      <Text testID="wr-calls">微信榜请求 {wrCalls()}</Text>
       <Text>{weReadBooks()[0]?.localBookId||''}</Text>
     </View>
     <Text>

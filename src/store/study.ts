@@ -34,6 +34,111 @@ export function playbackTime(at:number,t?:Timing){
   }
   return Math.max(0,at+last.playStart-last.refStart+offset);
 }
+export function toContentTime(playSec:number,t?:Timing){
+  const pieces=t?.map?.pieces??[];
+  const offset=t?.offset??0;
+  const raw=playSec-offset;
+  const last=pieces[pieces.length-1];
+  if(!last)return Math.max(0,raw);
+  for(let i=0;i<pieces.length;i++){
+    const p=pieces[i];
+    const pEnd=p.playStart+(p.refEnd-p.refStart);
+    if(raw<pEnd)return Math.max(0,p.refStart+(i===0?raw-p.playStart:Math.max(0,raw-p.playStart)));
+  }
+  return Math.max(0,raw-(last.playStart-last.refStart));
+}
+function normalizePiece(refStart:number,refEnd:number,playStart:number):Piece{
+  const rs=Number.isFinite(refStart)?refStart:0;
+  const re=Math.max(rs+0.1,Number.isFinite(refEnd)?refEnd:rs+60);
+  if(playStart<0){
+    const shift=-playStart;
+    return {refStart:rs+shift,refEnd:Math.max(rs+shift+0.1,re),playStart:0};
+  }
+  return {refStart:Math.max(0,rs),refEnd:Math.max(Math.max(0,rs)+0.1,re),playStart};
+}
+export function effectiveOffset(t?:Timing,atRefSec?:number){
+  const base=t?.offset??0;
+  const pieces=t?.map?.pieces??[];
+  if(!pieces.length)return base;
+  if(atRefSec!==undefined){
+    for(const p of pieces){
+      if(atRefSec<p.refEnd)return (p.playStart-p.refStart)+base;
+    }
+    const last=pieces[pieces.length-1];
+    return (last.playStart-last.refStart)+base;
+  }
+  const first=pieces[0];
+  return (first.playStart-first.refStart)+base;
+}
+export function formatOffset(sec:number){
+  if(!Number.isFinite(sec)||Math.abs(sec)<0.05)return "0.0s";
+  const rounded=Math.round(sec*100)/100;
+  const sign=rounded>0?"+":"";
+  return `${sign}${rounded}s`;
+}
+export function anchorTimeMap(t:Timing|undefined,refStart:number,playSec:number,totalDuration:number):{method:"manual";pieces:Piece[]}{
+  const end=Math.max(refStart+60,Number.isFinite(totalDuration)&&totalDuration>0?totalDuration:refStart+600);
+  const existing=t?.map?.pieces??[];
+  const legacy=t?.offset??0;
+  const basePieces:Piece[]=existing.length
+    ? existing.map(p=>normalizePiece(p.refStart,p.refEnd,p.playStart+legacy))
+    : (Math.abs(legacy)>=0.05?[normalizePiece(0,end,legacy)]:[]);
+  const targetOff=Math.round((playSec-refStart)*1000)/1000;
+  if(!basePieces.length && Math.abs(targetOff)<0.05){
+    return {method:"manual",pieces:[]};
+  }
+  const kept:Piece[]=[];
+  for(const p of basePieces){
+    if(p.refStart<refStart-1.0){
+      const clippedEnd=Math.min(p.refEnd,refStart);
+      if(clippedEnd>p.refStart+0.5){
+        kept.push(normalizePiece(p.refStart,clippedEnd,p.playStart));
+      }
+    }
+  }
+  const newPlay=Math.max(0,playSec);
+  const newRef=newPlay-(playSec-refStart);
+  const anchored=normalizePiece(
+    Math.max(kept.length?kept[kept.length-1].refEnd:0,newRef),
+    Math.max(end,(kept.length?kept[kept.length-1].refEnd:0)+1.0),
+    newPlay,
+  );
+  // Ensure exact target offset on the anchored piece when there is no conflict.
+  const exactAnchored=targetOff>=0
+    ? normalizePiece(Math.max(kept.length?kept[kept.length-1].refEnd:0,refStart),Math.max(end,refStart+1),Math.max(kept.length?kept[kept.length-1].refEnd:0,refStart)+targetOff)
+    : normalizePiece(Math.max(kept.length?kept[kept.length-1].refEnd:0,-targetOff),Math.max(end,-targetOff+1),0);
+  const tail=kept.length?exactAnchored:anchored;
+  return {method:"manual",pieces:[...kept,targetOff<0&&!kept.length?exactAnchored:tail]};
+}
+export function nudgeTimeMap(t:Timing|undefined,deltaSecs:number,totalDuration:number):{method:"manual";pieces:Piece[]}{
+  const end=Math.max(60,Number.isFinite(totalDuration)&&totalDuration>0?totalDuration:600);
+  const existing=t?.map?.pieces??[];
+  const legacy=t?.offset??0;
+  if(!existing.length){
+    const nextOff=Math.round((legacy+deltaSecs)*1000)/1000;
+    if(Math.abs(nextOff)<0.05)return {method:"manual",pieces:[]};
+    return {
+      method:"manual",
+      pieces:[nextOff>=0
+        ? normalizePiece(0,end,nextOff)
+        : normalizePiece(-nextOff,Math.max(end,-nextOff+1),0)],
+    };
+  }
+  const pieces=existing.map(p=>{
+    const prevOff=p.playStart-p.refStart+legacy;
+    const nextOff=Math.round((prevOff+deltaSecs)*1000)/1000;
+    if(nextOff>=0)return normalizePiece(p.refStart,p.refEnd,p.refStart+nextOff);
+    const rs=Math.max(p.refStart,-nextOff);
+    const re=Math.max(rs+0.1,p.refEnd);
+    return {refStart:rs,refEnd:re,playStart:0};
+  });
+  if(pieces.every(p=>Math.abs(p.playStart-p.refStart)<0.05)){
+    return {method:"manual",pieces:[]};
+  }
+  return {method:"manual",pieces};
+}
+export const alignBarOpen=signal(false);
+export const autoAlignState=signal<{episodeId:string;status:"checking"|"aligned"|"same"|"manual"|"unknown"|"failed";method?:string;offsetSecs?:number;piecesCount?:number}|null>(null);
 export function timedLines(d:EpisodeDetail|null){
   const lines=d?.transcript?.segments??[], t=d?.study;
   if(!t?.offset&&!t?.map?.pieces?.length)return lines;

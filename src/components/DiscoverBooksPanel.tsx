@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 助理的选版动作显式提交书名。可从微信书目带入书名。所选版本交给 shelfHost 校验。BookEditionResults 展示跨库合并版本。GutenbergShelf 首屏展示编辑书单与荐语。离线书目入口跟在书格后。bookEditions 关联同书号的荐语。公版书目按需安装。bookSearch 共享简繁别名与按需补搜。BookSearchState 按书源隔离查询与反馈。depends on nsh primitives (Clipboard, Image, openUrl, Scroll, computed, effect, signal, Text, View, InputRef), Input from "nsh/base", sipApi, appStore, bookStore, hackerBooks, labs (isQiaomuEbookEnabled), DiscoverNetSourcesTab, Icons, SipButton, SipSpinner
- * [OUTPUT]: exports DiscoverBooksPanel — search-first unified book discovery panel with hero search bar, clipboard book-source import banner, scoped multi-source search results (user-added Legado network sources, Project Gutenberg public-domain EPUBs, Hacker Books rankings/HN reviews, and Labs-gated Qiaomu Ebook Library), and clean browse tabs
+ * [OUTPUT]: exports DiscoverBooksPanel — search-first unified book discovery panel with hero search bar, clipboard book-source import banner, scoped multi-source search results (user-added Legado network sources, Project Gutenberg public-domain EPUBs, Hacker Books rankings/HN reviews, and Labs-gated Qiaomu Ebook Library), and clean browse tabs (including on-demand WeReadChartsPanel)
  * [POS]: 书架内的「发现好书」与全局发现页共用书源和搜索。详情在书目下展开。导航由宿主提供。BookSourceManagerModal 由 SipShell 统一挂载。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -45,6 +45,7 @@ import type {
 import { isNetBookSourcesEnabled, isQiaomuEbookEnabled } from "../utils/labs";
 import { BookSearchState, createBookSearch } from "./BookSearchState";
 import { DiscoverNetSourcesTab, NetSearchResultsPanel } from "./DiscoverNetSourcesTab";
+import { WeReadChartsPanel } from "./WeReadChartsPanel";
 import {
   ExternalBookResultsSection,
   type ExternalSearchBucket,
@@ -477,7 +478,8 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
     aiGutenberg.set([]);
     extraNames.set([]);
     aiBusy.set(false);
-    if (!bookPluginsLoaded()) await reloadBookPlugins();
+    // 每次检索重读插件列表：命令行或 MCP 装好、停用的插件无需重启即可生效。
+    await reloadBookPlugins();
     if (ver !== extSearchVersion || sharedQuery().trim() !== q) return;
     const enabledPlugins = onlyCatalogs ? [] : bookPlugins().filter((p) => p.enabled);
     // 已保存的古腾堡预设复用同屏的本地结果，保留用户配置。
@@ -1645,6 +1647,7 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
                 [
                   { id: "gutenberg" as const, label: t("gutenbergShelf.tab"), badge: () => "" },
                   { id: "hackerbooks" as const, label: "精选书单", badge: () => "" },
+                  { id: "weread" as const, label: "微信读书", badge: () => "" },
                   ...(netSourcesVisible()
                     ? [
                         {
@@ -1834,6 +1837,22 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
                 {renderHbRows()}
               </If>
             </View>
+          </If>
+
+          {/* ── BROWSE 1.5: 微信读书榜单 (免登录公开榜单) ────────────────── */}
+          <If when={sourceTab() === "weread"}>
+            <WeReadChartsPanel
+              query={sharedQuery}
+              onClearQuery={() => setQuery("")}
+              onSearchLibraries={(term, scope) => {
+                setQuery(term);
+                runUnifiedSearch(scope ?? "all");
+              }}
+              netSourcesVisible={netSourcesVisible}
+              hasNetSources={() => bookSourceSummary().total > 0}
+              qiaomuVisible={qiaomuVisible}
+              onOpenSourceManager={openSourceManager}
+            />
           </If>
 
           {/* ── BROWSE 2: 网络书源 (Labs-gated) ────────────────────────────── */}

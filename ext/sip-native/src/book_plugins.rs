@@ -389,17 +389,77 @@ fn get_opds_password(state: &SipState, id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// 从访达或 Dock 启动的 macOS 应用只继承 `/usr/bin:/bin:/usr/sbin:/sbin`，
+/// Homebrew、pipx、cargo、go 装的命令行工具都不在里面，所以在 PATH 之后补查常见目录。
+fn binary_search_dirs(path_var: Option<std::ffi::OsString>, home: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = path_var
+        .map(|v| std::env::split_paths(&v).collect())
+        .unwrap_or_default();
+    if cfg!(unix) {
+        if let Some(home) = home {
+            for rel in [".local/bin", "bin", ".cargo/bin", "go/bin"] {
+                dirs.push(home.join(rel));
+            }
+        }
+        for abs in ["/opt/homebrew/bin", "/usr/local/bin"] {
+            dirs.push(PathBuf::from(abs));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    dirs.retain(|d| !d.as_os_str().is_empty() && seen.insert(d.clone()));
+    dirs
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        return path
+            .metadata()
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false);
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+#[cfg(unix)]
+fn plugin_exec_path(
+    bin: &str,
+    path_var: Option<std::ffi::OsString>,
+    home: Option<PathBuf>,
+) -> Option<std::ffi::OsString> {
+    let mut dirs = binary_search_dirs(path_var, home);
+    if let Some(parent) = Path::new(bin).parent() {
+        if !parent.as_os_str().is_empty() && !dirs.iter().any(|d| d == parent) {
+            dirs.push(parent.to_path_buf());
+        }
+    }
+    std::env::join_paths(dirs).ok()
+}
+
 fn find_binary_in_path(binary_name: &str) -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
+    find_binary_in_dirs(
+        binary_name,
+        &binary_search_dirs(std::env::var_os("PATH"), std::env::var_os("HOME").map(PathBuf::from)),
+    )
+}
+
+fn find_binary_in_dirs(binary_name: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
     let exe_names = if cfg!(windows) && !binary_name.to_ascii_lowercase().ends_with(".exe") {
         vec![format!("{binary_name}.exe"), binary_name.to_string()]
     } else {
         vec![binary_name.to_string()]
     };
-    for dir in std::env::split_paths(&path_var) {
+    for dir in dirs {
         for name in &exe_names {
             let cand = dir.join(name);
-            if cand.is_file() {
+            if is_executable_file(&cand) {
                 return Some(cand);
             }
         }
@@ -757,6 +817,14 @@ fn looks_like_auth_error(text: &str) -> bool {
 
 async fn run_plugin_cmd(bin: &str, args: &[String], timeout_secs: u64) -> Result<(bool, String, String)> {
     let mut cmd = crate::desktop_process::async_command(bin);
+    #[cfg(unix)]
+    if let Some(path) = plugin_exec_path(
+        bin,
+        std::env::var_os("PATH"),
+        std::env::var_os("HOME").map(PathBuf::from),
+    ) {
+        cmd.env("PATH", path);
+    }
     cmd.args(args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1831,6 +1899,64 @@ pub async fn opds_download(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_plugin_binary_outside_gui_path() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let bin_dir = home.path().join(".local/bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let exec_bin = bin_dir.join("demo-book-cli");
+        std::fs::write(&exec_bin, b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&exec_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let non_exec_bin = bin_dir.join("non-exec-cli");
+        std::fs::write(&non_exec_bin, b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&non_exec_bin, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let gui_path = std::ffi::OsString::from("/usr/bin:/bin:/usr/sbin:/sbin");
+        let dirs = binary_search_dirs(Some(gui_path), Some(home.path().to_path_buf()));
+        assert_eq!(dirs.first(), Some(&PathBuf::from("/usr/bin")));
+        assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+        assert_eq!(find_binary_in_dirs("demo-book-cli", &dirs), Some(exec_bin));
+        assert_eq!(find_binary_in_dirs("non-exec-cli", &dirs), None);
+        assert_eq!(find_binary_in_dirs("missing-book-cli", &dirs), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn plugin_exec_path_includes_common_dirs_and_binary_parent() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let custom_dir = tempfile::tempdir().unwrap();
+        let script = custom_dir.path().join("print-path.sh");
+        std::fs::write(&script, b"#!/bin/sh\nprintf '%s' \"$PATH\"\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let gui_path = std::ffi::OsString::from("/usr/bin:/bin:/usr/sbin:/sbin");
+        let merged = plugin_exec_path(
+            &script.to_string_lossy(),
+            Some(gui_path),
+            Some(home.path().to_path_buf()),
+        )
+        .unwrap();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&merged).collect();
+        assert_eq!(dirs.first(), Some(&PathBuf::from("/usr/bin")));
+        assert!(dirs.contains(&home.path().join(".local/bin")));
+        assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+        assert!(dirs.contains(&custom_dir.path().to_path_buf()));
+        let unique: std::collections::HashSet<_> = dirs.iter().collect();
+        assert_eq!(unique.len(), dirs.len());
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (ok, stdout, stderr) = rt
+            .block_on(run_plugin_cmd(&script.to_string_lossy(), &[], 10))
+            .unwrap();
+        assert!(ok, "stderr: {stderr}");
+        let child_dirs: Vec<PathBuf> = std::env::split_paths(&stdout).collect();
+        assert!(child_dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+        assert!(child_dirs.contains(&custom_dir.path().to_path_buf()));
+    }
 
     #[test]
     fn normalizes_deep_link_and_github_blob_url() {

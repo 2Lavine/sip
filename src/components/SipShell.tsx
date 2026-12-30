@@ -125,6 +125,13 @@ import { LearningAssistantView } from "./LearningAssistantView";
 import { watchXiaowai } from "../store/xiaowai";
 import { loadAssistantState, startAssistantHeartbeatLoop } from "../store/assistant";
 import { KnowledgeHub } from "./KnowledgeHub";
+import { PluginCatalogBrowserModal } from "./PluginCatalogBrowserModal";
+import { PluginDeepLinkModal } from "./PluginDeepLinkModal";
+import { PluginMarketplaceView } from "./PluginMarketplaceView";
+import { ComicBrowserView } from "./ComicBrowserView";
+import { ComicReaderView } from "./ComicReaderView";
+import { PluginSettingsModal } from "./PluginSettingsModal";
+import { refreshInstalledPluginsQuietly } from "../store/pluginStore";
 import { openHistoryHub, selectedHistoryKey } from "../store/historyStore";
 import { ReadingHistoryPane } from "./ReadingHistoryPane";
 import { SipEmptyState } from "./SipEmptyState";
@@ -231,6 +238,7 @@ export function SipShell(props: PosterOptions = {}) {
     void initSavedAppearance();
     void initSavedUiLanguage();
     void bootstrapApp();
+    void refreshInstalledPluginsQuietly();
   }
 
   const magicClip = signal<ClassifiedClipboardUrl | null>(null);
@@ -546,6 +554,9 @@ export function SipShell(props: PosterOptions = {}) {
       m === "recommend" ||
       m === "assistant" ||
       m === "books" ||
+      m === "plugins" ||
+      m === "comics" ||
+      m === "comic-reader" ||
       m === "settings"
     );
   };
@@ -1277,6 +1288,15 @@ export function SipShell(props: PosterOptions = {}) {
         <If when={activeChannel().mode === "highlights" || activeChannel().mode === "vocab" || activeChannel().mode === "stats"}>
           <KnowledgeHub />
         </If>
+        <If when={activeChannel().mode === "plugins"}>
+          <PluginMarketplaceView />
+        </If>
+        <If when={activeChannel().mode === "comics"}>
+          <ComicBrowserView />
+        </If>
+        <If when={activeChannel().mode === "comic-reader"}>
+          <ComicReaderView />
+        </If>
         <If when={activeChannel().mode === "books"}>
           <BookshelfView register={finder => { shelfFinder = finder; }} />
         </If>
@@ -1326,6 +1346,9 @@ export function SipShell(props: PosterOptions = {}) {
       <KindleSendModal />
       <WeReadSendModal />
       <BookPluginManagerModal />
+      <PluginSettingsModal />
+      <PluginCatalogBrowserModal />
+      <PluginDeepLinkModal />
       <WebDavBrowserModal />
       <BookSourceManagerModal />
       <BookMetaScraperModal />

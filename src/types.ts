@@ -1502,6 +1502,7 @@ export type SettingsPrimarySectionId =
   | "ai"
   | "voice"
   | "integrations"
+  | "plugins"
   | "general"
   | "shortcuts"
   | "about";
@@ -2014,6 +2015,34 @@ export interface BookLookupResponse {
   original?: string;
   translation?: string;
   sentence?: string;
+}
+
+export type WeReadCatalogCategory =
+  | "all"
+  | "rising"
+  | "newbook"
+  | "newrating_publish"
+  | "newrating_potential_publish"
+  | "hot_search";
+
+export interface WeReadCatalogBook {
+  id: string;
+  title: string;
+  author: string;
+  cover: string;
+  intro: string;
+  category: string;
+  rating: number;
+  readingCount: number;
+  publisher: string;
+  rank: number;
+}
+
+export interface WeReadCatalogPage {
+  items: WeReadCatalogBook[];
+  hasMore: boolean;
+  nextOffset: number;
+  total: number;
 }
 
 export interface HackerBookEntry {
@@ -2700,7 +2729,231 @@ export type ChannelSelection =
   | { mode: "media"; fromWalk?: boolean; showId?: string; collection?: "link" | "local" | "imported"; label: string }
   | { mode: "highlights"; label: string }
   | { mode: "vocab"; wordId?: string; label: string }
+  | { mode: "plugins"; tab?: PluginMarketplaceTab; category?: string; label: string }
+  | { mode: "comics"; pluginId?: string; label: string }
+  | { mode: "comic-reader"; label: string }
   | { mode: "settings"; section?: SettingsSectionId; subTab?: string; label: string };
+
+// ── Desktop Community Plugin Marketplace (sip-plugin/v2.2) ───────────────────
+export type PluginMarketplaceTab = "browse" | "installed" | "build" | "registries";
+export type PluginRuntime = "recipe" | "js-sandbox" | "cli-json";
+export type PluginCapability =
+  | "exporter"
+  | "catalog"
+  | "feed"
+  | "importer"
+  | "sync"
+  | "comic"
+  | "translator"
+  | "assistant_tool"
+  | "hook";
+export type PluginFsScope = "none" | "user-picked-dir";
+export type PluginSettingFieldKind =
+  | "string"
+  | "url"
+  | "number"
+  | "textarea"
+  | "secret"
+  | "directory"
+  | "boolean"
+  | "select"
+  | "multi-select"
+  | "tags";
+
+export interface PluginPermissions {
+  domains: string[];
+  localNetwork: boolean;
+  fs: PluginFsScope;
+  secrets: string[];
+  dataScopes: string[];
+}
+
+export interface PluginSettingOption {
+  value: string;
+  label: string;
+}
+
+export interface PluginSettingFieldSpec {
+  key: string;
+  label: string;
+  description: string;
+  kind: PluginSettingFieldKind;
+  required?: boolean;
+  default?: unknown;
+  placeholder?: string;
+  options?: PluginSettingOption[];
+  dynamicOptionsAction?: string;
+}
+
+export interface PluginManifestV2 {
+  schemaVersion: number;
+  protocolVersion?: string;
+  minSipVersion?: string;
+  fundingUrl?: string;
+  hookEvents?: string[];
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+  version: string;
+  author: string;
+  license: string;
+  homepage: string;
+  repository: string;
+  category: string;
+  runtime: PluginRuntime;
+  entry: string;
+  capabilities: PluginCapability[];
+  exportTargets: string[];
+  mobileCompatible: boolean;
+  tags: string[];
+  permissions: PluginPermissions;
+  settingsSchema: PluginSettingFieldSpec[];
+}
+
+export interface PluginRegistryEntry {
+  id: string;
+  protocolVersion?: string;
+  minSipVersion?: string;
+  fundingUrl?: string;
+  hookEvents?: string[];
+  name: string;
+  tagline: string;
+  description: string;
+  version: string;
+  author: string;
+  repository: string;
+  homepage: string;
+  license: string;
+  category: string;
+  runtime: PluginRuntime;
+  capabilities: PluginCapability[];
+  exportTargets: string[];
+  mobileCompatible: boolean;
+  permissions: PluginPermissions;
+  manifestUrl: string;
+  scriptUrl?: string | null;
+  sha256: string;
+  updatedAt: string;
+  tags: string[];
+  officialStarter?: boolean;
+  registryId: string;
+  registryName: string;
+  views: number;
+  installs: number;
+}
+
+export interface PluginRegistrySource {
+  id: string;
+  name: string;
+  url: string;
+  statsUrl?: string | null;
+  enabled: boolean;
+  builtin: boolean;
+  lastSyncedAt?: number | null;
+  lastError?: string | null;
+  pluginCount: number;
+}
+
+export interface InstalledPluginV2 {
+  manifest: PluginManifestV2;
+  enabled: boolean;
+  installedAt: number;
+  updatedAt: number;
+  sourceKind: string;
+  sourceRef: string;
+  sha256: string;
+  hasUpdate: boolean;
+  latestVersion?: string | null;
+  settings: Record<string, unknown>;
+  configuredSecrets: string[];
+  lastStatus?: string | null;
+}
+
+export interface PluginSafeModeState {
+  safeMode: boolean;
+  consentedAt?: number | null;
+}
+
+export interface PluginValidationReport {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  sha256: string;
+  manifest?: PluginManifestV2 | null;
+  scriptBytes: number;
+}
+
+export interface PluginExecutionResult {
+  ok: boolean;
+  data: Record<string, unknown>;
+  logs: string[];
+  elapsedMs: number;
+}
+
+export interface PluginCatalogItem {
+  id: string;
+  name: string;
+  isFolder: boolean;
+  path?: string;
+  size?: string;
+  format?: string;
+  supported?: boolean;
+  author?: string;
+  description?: string;
+  downloadUrl?: string;
+  coverUrl?: string;
+  subtitle?: string;
+  language?: string;
+  badge?: string;
+  tags?: string[];
+  year?: number;
+  formats?: string[];
+}
+
+export interface PluginRunLogEntry {
+  ts?: number;
+  timestamp?: number;
+  pluginId: string;
+  action: string;
+  durationMs: number;
+  ok: boolean;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface PluginAssistantTool {
+  pluginId: string;
+  pluginName?: string;
+  name: string;
+  title?: string;
+  description?: string;
+  inputHint?: string;
+}
+
+export interface PluginTermLookupResult {
+  term?: string;
+  summary?: string;
+  phonetic?: string;
+  definitions?: string[];
+  examples?: string[];
+  message?: string;
+}
+
+export interface CbzManifestPage {
+  index: number;
+  name: string;
+  url: string;
+  width?: number;
+  height?: number;
+}
+
+export interface CbzManifestResponse {
+  bookId: string;
+  title?: string;
+  pageCount: number;
+  pages: CbzManifestPage[];
+}
 
 // ── Personal Learning Assistant (Personas, Layered Memory & Heartbeat) ───────
 export type AssistantReplyLength = "concise" | "balanced" | "detailed";

@@ -2,6 +2,8 @@
 > L2 | Parent: ../AGENTS.md
 
 ShelfPlan.test.ts: 验证跨筛选去重、撤销、重读及解除关联。
+PluginMarketplaceFixture.tsx: 桌面端社区插件市场无副作用内存夹具。
+PluginMarketplace.test.tsx: 验证安全模式闸门、分类筛选、权限核对弹窗、安装配置、AI 写插件与自定义插件源增删流程。
 BookNarration.test.mjs: 用合成章节核对连续朗读、末章和跳转失败。
 BookAdvice.test.ts: 检查题材、可读范围、语言、同名异作与追问。
 KnowledgeTooltips.tsx: 用合成的译图笔记切换知识本宽度。

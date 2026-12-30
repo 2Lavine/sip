@@ -1,6 +1,6 @@
 /**
  * [INPUT]: videoPlayback 管理活跃视频停止与内嵌销毁。mediaReading 按单集选择音频或视频。mediaContextMenu 为播放页和右键菜单生成同一分 P 链接。MoreMenu 统一图标、文字与快捷键。SavedBookmark 仅在当前条目收到收藏回执后播放。sipWorkspaceMotion 统一专注与换栏过渡。AudioSubtitles 复用播放器时间和句子跳转。mediaReading 决定可见标签和专注状态。MediaFocusBar 复用原播放器。 desktopPlatform 决定本机文件定位文案。appStore 按单集提交收藏并公开写入状态。workspaceLayout 提供播放列宽。listeningSession 控制精听与队列。StudyDialog 操作字幕和时间轴。subtitleAt 定位当前句。Popup 在根层显示菜单。SipTooltip 提供播放器与顶栏按钮自定义悬停提示。WalkView 提供漫步返回按钮。SIP_ACCENT 提供品牌橙。youtubePlayer 提供 YouTube 内嵌桥接与原生流容灾。depends on nsh primitives (AudioPlayer, Video, WebView, Clipboard, openUrl), mediaSurface 与 PlaybackControls, appStore, bookStore (bookServer), Splitter, MediaCompanionPanel, MediaTranscriptBody, Icons, SipPixelFriend
- * [OUTPUT]: 拖动时预览校准后的字幕。正式稿到达后再自动翻译。换位不改变栏宽。专注时保留同一播放会话。 播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别反馈音频与原生视频播放失败。在暂停、切集与卸载时强制落盘未满 45 秒的收听/观看心跳，杜绝短时段精听漏记。exports MediaWorkspace 视频点按、全屏、节目倍速与逐句跳转 with official YouTube embed-first playback (6s prewarm, 20s start/buffer watchdogs, chrome-free shield), 3-tier native stream failover with mid-play stall watchdog & pre-expiry renewal, in-video bilingual subtitle overlay, zero-reload native fullscreen, draggable split ratio, and collapsible companion panel
+ * [OUTPUT]: 拖动时预览校准后的字幕。正式稿到达后再自动翻译。换位不改变栏宽。专注时保留同一播放会话。 播放器和字幕栏共享最小宽度。右括号键切换字幕栏。分别反馈音频与原生视频播放失败。在暂停、切集与卸载时强制落盘未满 45 秒的收听/观看心跳，杜绝短时段精听漏记。单集更多菜单顶部支持双向标为已看/未看或已听完/未听。exports MediaWorkspace 视频点按、全屏、节目倍速与逐句跳转 with official YouTube embed-first playback (6s prewarm, 20s start/buffer watchdogs, chrome-free shield), 3-tier native stream failover with mid-play stall watchdog & pre-expiry renewal, in-video bilingual subtitle overlay, zero-reload native fullscreen, draggable split ratio, and collapsible companion panel
  * [POS]: SipShell 音视频工作区。主窗口和桌面字幕共用播放会话、跳转、静音与倍速。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -10,7 +10,9 @@ import { t } from "../utils/i18n";
 import { StudyDialog } from "./StudyDialog";
 import { LookupSentence, wordCardsEnabled, wordCardVisible, type WordSource } from "./WordCard";
 import { listeningSession } from "../store/listening";
-import { playbackTime,timedLines,upNext,pane,editLine,playhead,findTick,finding,loopLine } from "../store/study";
+import { alignBarOpen,autoAlignState,effectiveOffset,formatOffset,playbackTime,timedLines,upNext,pane,editLine,playhead,findTick,finding,loopLine } from "../store/study";
+import { polishEpisodeTranscript } from "../utils/cuePolish";
+import { needsSentencing } from "../utils/cueSentencing";
 import { sipWorkspaceMotion, sipButtonTransition, sipColorTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
@@ -72,7 +74,9 @@ import { MEDIA_RATES, RateMenu, SeekBar, VolumeMenu } from "./PlaybackControls";
 import { sipApi } from "../api/client";
 import {
   activeEpisodeDetail as sourceDetail,
+  applyEpisodeStudyDetail,
   savingEpisodeFavorite as favSaving,
+  selectedEpisodeId,
   toggleEpisodeFavorite,
   activeTasks,
   cardDeckNavTick,
@@ -94,6 +98,7 @@ import {
   sidebarVisible,
   sipSettings,
   syncEpisodeProgressResult,
+  toggleEpisodeWatched,
   transcriptFetchErrors,
   translateActiveEpisode,
   translatedTitles,
@@ -107,7 +112,7 @@ import {
   resolveEnglishFontSize,
   resolveFontFamily,
 } from "../utils/fonts";
-import { formatClock, formatDuration, formatRelativeTime } from "../utils/format";
+import { formatClock, formatDuration, formatRelativeTime, isEpisodeWatched } from "../utils/format";
 import { resolveWatchUrl as videoWatchUrl, showEpisodeMediaContextMenu } from "../utils/mediaContextMenu";
 import { normalizeSubColor } from "../utils/subtitleColors";
 import { isLiveGap, pieceAt, segmentProgress, wrapCjkLines } from "../utils/subtitlePieces";
@@ -120,8 +125,10 @@ import { openYouTubeLogin } from "./YouTubeLoginDialog";
 const isBiliVideoId = (vid?: string | null): boolean => Boolean(vid && vid.startsWith("bili:"));
 const isTedVideoId = (vid?: string | null): boolean => Boolean(vid && vid.startsWith("ted:"));
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Circle,
   Copy,
   Cpu,
   Ellipsis,
@@ -144,6 +151,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  SlidersHorizontal,
   Subtitles,
   Tv,
 } from "./Icons";
@@ -224,6 +232,69 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       pendingChatFocus.set(null);
     }
   });
+  let lastAutoAlignKey = "";
+  let autoAlignTimer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => { if (autoAlignTimer !== undefined) { clearTimeout(autoAlignTimer); autoAlignTimer = undefined; } });
+  effect(() => {
+    const det = activeEpisodeDetail();
+    const epId = det?.episode.id ?? "";
+    const rev = det?.study?.revision ?? "";
+    const segCount = det?.transcript?.segments.length ?? 0;
+    if (!epId || segCount < 5) return;
+    const key = `${epId}:${rev}`;
+    if (key === lastAutoAlignKey) return;
+    // Skip if already manually calibrated.
+    const existingMethod = det?.study?.map?.method;
+    if (existingMethod === "manual" || (det?.study?.offset ?? 0) !== 0) {
+      lastAutoAlignKey = key;
+      return;
+    }
+    lastAutoAlignKey = key;
+    if (autoAlignTimer !== undefined) clearTimeout(autoAlignTimer);
+    autoAlignTimer = setTimeout(() => {
+      autoAlignTimer = undefined;
+      if (untracked(() => activeEpisodeDetail()?.episode.id) !== epId) return;
+      autoAlignState.set({ episodeId: epId, status: "checking" });
+      void sipApi
+        .study<{
+          status: "aligned" | "same" | "manual" | "unknown" | "failed";
+          method?: string;
+          offsetSecs?: number;
+          piecesCount?: number;
+          detail?: any;
+        }>(epId, "auto_align", { at: untracked(() => currentTime()) })
+        .then((res) => {
+          if (selectedEpisodeId() !== epId) return;
+          autoAlignState.set({
+            episodeId: epId,
+            status: res.status,
+            method: res.method,
+            offsetSecs: res.offsetSecs,
+            piecesCount: res.piecesCount,
+          });
+          if (res.status === "aligned" && res.detail) {
+            applyEpisodeStudyDetail(res.detail);
+            const methodText =
+              res.method === "vad"
+                ? "声学匹配"
+                : res.method === "fingerprint"
+                  ? "声纹匹配"
+                  : res.method === "probe"
+                    ? "识别对齐"
+                    : "自动校准";
+            const off = res.offsetSecs ?? 0;
+            const pieceHint = (res.piecesCount ?? 0) > 1 ? ` · ${res.piecesCount} 段` : "";
+            notify(`已自动对齐 ${formatOffset(off)}${pieceHint}（${methodText}）`);
+          }
+        })
+        .catch(() => {
+          if (autoAlignState()?.episodeId === epId) {
+            autoAlignState.set({ episodeId: epId, status: "unknown" });
+          }
+        });
+    }, 1200);
+  });
+
   effect(() => {
     const epId = activeEpisodeDetail()?.episode.id;
     const req = pendingMediaCompanionTab();
@@ -2781,6 +2852,31 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                     class="p-1.5 gap-0.5"
                     style={{ width: 232 }}
                   >
+                    <If
+                      when={isEpisodeWatched(det().episode)}
+                      else={
+                        <MoreMenuItem
+                          testID="episode-menu-watched"
+                          icon={CheckCircle2}
+                          label={() => t(det().episode.videoId ? "moreMenu.watched" : "moreMenu.listened")}
+                          onPress={() => {
+                            moreMenuOpen.set(false);
+                            void toggleEpisodeWatched(det().episode);
+                          }}
+                        />
+                      }
+                    >
+                      <MoreMenuItem
+                        testID="episode-menu-watched"
+                        icon={Circle}
+                        label={() => t(det().episode.videoId ? "moreMenu.unwatched" : "moreMenu.unlistened")}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          void toggleEpisodeWatched(det().episode);
+                        }}
+                      />
+                    </If>
+                    <MoreMenuDivider />
                     <MoreMenuItem icon={ListMusic} label={t("moreMenu.queue")}
                       onPress={() => { moreMenuOpen.set(false); editLine.set(null); pane.set("播放"); }} />
                     <MoreMenuItem icon={LayoutList} label={t("moreMenu.chapters")}
@@ -2811,6 +2907,61 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                     <MoreMenuDivider />
                     <MoreMenuItem icon={Subtitles} label={t("moreMenu.subtitles")}
                       onPress={() => { moreMenuOpen.set(false); editLine.set(null); pane.set("字幕"); }} />
+                    <If when={Boolean(det().transcript)}>
+                      <MoreMenuItem
+                        icon={SlidersHorizontal}
+                        label={() => {
+                          const off = effectiveOffset(det().study);
+                          return Math.abs(off) >= 0.05 ? `校准字幕时间 (${formatOffset(off)})` : "校准字幕时间";
+                        }}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          panelOpen.set(true);
+                          activeTab.set("transcript");
+                          alignBarOpen.set(true);
+                        }}
+                      />
+                      <MoreMenuItem
+                        icon={Feather}
+                        label={() => needsSentencing(det().transcript?.segments ?? []) ? "AI 优化标点与断句（推荐）" : "AI 优化标点与断句"}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          panelOpen.set(true);
+                          activeTab.set("transcript");
+                          void polishEpisodeTranscript(det());
+                        }}
+                      />
+                    </If>
+                    <If when={Boolean(det().episode.videoId)}>
+                      <MoreMenuItem
+                        icon={Subtitles}
+                        label="切换 YouTube 字幕轨"
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          editLine.set(null);
+                          pane.set("字幕");
+                        }}
+                      />
+                      <If when={Boolean(det().transcript) && !(det().transcript?.source ?? "").startsWith("youtube")}>
+                        <MoreMenuItem
+                          icon={RotateCcw}
+                          label="切回官方 YouTube 字幕"
+                          onPress={() => {
+                            moreMenuOpen.set(false);
+                            const curId = det().episode.id;
+                            const curRev = det().study?.revision;
+                            void sipApi
+                              .study<any>(curId, "restore_youtube", { revision: curRev })
+                              .then((updated) => {
+                                if (selectedEpisodeId() !== curId) return;
+                                applyEpisodeStudyDetail(updated);
+                                notify("已切回官方 YouTube 字幕，可在菜单中恢复上一版");
+                              })
+                              .catch((e) => notify(String(e).replace(/^Error:\s*/, "") || "未找到官方字幕"));
+                          }}
+                        />
+                      </If>
+                    </If>
                     <MoreMenuItem icon={Cpu}
                       label={t("moreMenu.transcribe")}
                       onPress={() => {

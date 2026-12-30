@@ -87,6 +87,7 @@ import {
   supportsRecommendedSort,
   toggleArticleBookmark,
   toggleArticleRead,
+  toggleEpisodeWatched,
   toggleSidebarPin,
   retranslateTitles,
   translatedTitles,
@@ -1161,7 +1162,19 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                         const isLocal = item.origin === "local" || item.guid.startsWith("local:");
                         const isSingle = item.showId === "single";
                         const inQueue = upNext().some((e) => e.id === item.id);
-                        const groups: MenuItem[][] = [];
+                        const watched = isEpisodeWatched(item);
+                        const isVideo = Boolean(item.videoId);
+                        const groups: MenuItem[][] = [
+                          [
+                            {
+                              label: isVideo
+                                ? t(watched ? "moreMenu.unwatched" : "moreMenu.watched")
+                                : t(watched ? "moreMenu.unlistened" : "moreMenu.listened"),
+                              symbol: watched ? "circle" : "checkmark.circle",
+                              onSelect: () => void toggleEpisodeWatched(item),
+                            },
+                          ],
+                        ];
 
                         // Group 1: Queue
                         const queueGroup: MenuItem[] = [];

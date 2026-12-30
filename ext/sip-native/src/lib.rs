@@ -109,6 +109,7 @@ mod mcp_handlers;
 mod mcp_omni;
 pub mod mcp_server;
 pub mod origin_guard;
+pub mod plugins;
 pub mod rearview;
 #[cfg(test)]
 mod perf_baseline;
@@ -147,6 +148,7 @@ mod social_filter;
 pub mod stats;
 mod weibo;
 pub mod wechat_mp;
+mod weread_catalog;
 mod weread_policy;
 pub mod state;
 mod desktop_files;

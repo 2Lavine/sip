@@ -33,6 +33,10 @@ sipApi.saveSettings=async patch=>{
   return settings={...settings,...patch};
 };
 sipApi.setEpisodeProgress=async()=>({ok:true});
+sipApi.setEpisodeWatched=async(id,watched)=>{
+  episode.watchedOverride=watched;
+  return {ok:true,episodeId:id,showId:episode.showId,progress:episode.progress,duration:episode.duration,watchedOverride:watched,isWatched:watched==="done",unplayed:watched==="done"?0:1};
+};
 let stage="";
 let download: TaskStatus | null = null;
 sipApi.videoDownloadOptions=async()=>({

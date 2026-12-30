@@ -72,6 +72,8 @@ import {
   restoreStarterLibrary,
 } from "../store/bookStore";
 import { showImportedBook } from "./shelfSession";
+import { enabledComicPlugins } from "../store/pluginStore";
+import { openComicBrowser } from "../store/comicStore";
 import { restartToApplyUpdate, updaterPhase, updaterState } from "../store/updater";
 import {
   failedActivityCount,
@@ -79,7 +81,7 @@ import {
   runningActivityCount,
 } from "../store/activity";
 import { SipSpinner } from "./SipArt";
-import { History, Ico } from "./Icons";
+import { History, Ico, Layers } from "./Icons";
 import { openHistoryHub } from "../store/historyStore";
 import type { BrowseDirection } from "../store/navigation";
 import { SidebarHeader } from "./SidebarHeader";
@@ -401,6 +403,16 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                   activeChannel().mode === "books" || activeChannel().mode === "book-reader"
                 }
                 onPress={() => openBookshelf("all")}
+              />
+            </If>
+            <If when={enabledComicPlugins().length > 0}>
+              <RailIconBtn
+                kubai="book"
+                label={t("plugins.comicsNav")}
+                active={() =>
+                  activeChannel().mode === "comics" || activeChannel().mode === "comic-reader"
+                }
+                onPress={() => openComicBrowser()}
               />
             </If>
             <If when={isSidebarModuleVisible(sipSettings(), "clips")}>
@@ -946,6 +958,18 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                     </View>
                   </If>
                 </If>
+                <If when={enabledComicPlugins().length > 0}>
+                  <NavRow
+                    testID="sidebar-comics-btn"
+                    label={t("plugins.comicsNav")}
+                    kubai="book"
+                    active={() => {
+                      const ch = activeChannel();
+                      return ch.mode === "comics" || ch.mode === "comic-reader";
+                    }}
+                    onPress={() => openComicBrowser()}
+                  />
+                </If>
                 <If when={isSidebarModuleVisible(sipSettings(), "clips")}>
                   <NavRow
                     testID="sidebar-clips-btn"
@@ -1217,6 +1241,21 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                 }
                 accentBadge
                 onPress={() => openSettingsPage(availableUpdate() ? "about" : settingsSection())}
+              />
+            </View>
+            <View
+              testID="sidebar-plugins-btn"
+              onPress={() => void selectChannel({ mode: "plugins", tab: "browse", label: t("plugins.title") })}
+              tooltip={<SipTooltip label={() => t("plugins.title")} placement="top" align="end" />}
+              role="button"
+              accessibilityLabel={t("plugins.title")}
+              style={{ width: 28, height: 28, cursor: "pointer", flexShrink: 0 }}
+              class="rounded-lg border border-transparent hover:bg-accent active:opacity-75 items-center justify-center"
+            >
+              <Ico
+                icon={Layers}
+                size={14.5}
+                class={activeChannel().mode === "plugins" ? SIP_ACCENT.icon : "text-muted-foreground"}
               />
             </View>
             <View

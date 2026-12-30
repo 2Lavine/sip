@@ -3529,7 +3529,10 @@ export async function selectChannel(
     next.mode === "stats" ||
     next.mode === "assistant" ||
     next.mode === "books" ||
-    next.mode === "book-reader"
+    next.mode === "book-reader" ||
+    next.mode === "plugins" ||
+    next.mode === "comics" ||
+    next.mode === "comic-reader"
   ) {
     streamLoading.set(false);
     return;
@@ -3724,7 +3727,13 @@ export async function loadCurrentStream(remoteRefresh: boolean, preserveArticleI
     return;
   }
   const ch = activeChannel();
-  if (ch.mode === "discover" || ch.mode === "walk") {
+  if (
+    ch.mode === "discover" ||
+    ch.mode === "walk" ||
+    ch.mode === "plugins" ||
+    ch.mode === "comics" ||
+    ch.mode === "comic-reader"
+  ) {
     return;
   }
   if (ch.mode === "highlights") {
@@ -4848,6 +4857,26 @@ export function syncEpisodeProgressResult(
     mediaShows.update((list) =>
       list.map((s) => (s.id === sid ? { ...s, unplayed: nextUnplayed } : s))
     );
+  }
+}
+
+export async function toggleEpisodeWatched(
+  ep: Pick<MediaEpisode, "id" | "videoId" | "progress" | "duration" | "watchedOverride">
+): Promise<boolean> {
+  const currentlyWatched = isEpisodeWatched(ep);
+  const nextWatched: "done" | "unseen" = currentlyWatched ? "unseen" : "done";
+  const isVideo = Boolean(ep.videoId);
+  try {
+    const res = await sipApi.setEpisodeWatched(ep.id, nextWatched);
+    syncEpisodeProgressResult(ep.id, res.progress ?? ep.progress ?? 0, res);
+    const label = isVideo
+      ? (nextWatched === "done" ? "已标为已看" : "已标为未看")
+      : (nextWatched === "done" ? "已标为已听完" : "已标为未听");
+    notify(label);
+    return true;
+  } catch (e) {
+    notify(`更新状态失败：${String(e)}`, "error");
+    return false;
   }
 }
 

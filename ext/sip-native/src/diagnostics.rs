@@ -341,8 +341,29 @@ fn probe_linux_gstreamer_codecs() -> LinuxGstreamerProbe {
     probe_linux_gstreamer_plugin_files(&default_linux_gstreamer_plugin_dirs())
 }
 
+pub(crate) fn evaluate_windows_updater(result: Result<(), String>) -> DiagnosticCheck {
+    match result {
+        Ok(()) => DiagnosticCheck {
+            id: "windows_updater".into(),
+            label: "Windows 增量自动更新".into(),
+            status: "ok".into(),
+            code: None,
+            summary: "程序目录独立可写，支持增量差分自动更新".into(),
+            detail: "已核验程序目录与数据目录隔离，未发现混放个人文件。".into(),
+        },
+        Err(reason) => DiagnosticCheck {
+            id: "windows_updater".into(),
+            label: "Windows 增量自动更新".into(),
+            status: "warn".into(),
+            code: None,
+            summary: "当前安装目录不支持应用内自动更新".into(),
+            detail: reason,
+        },
+    }
+}
+
 pub fn run_diagnostics(state: &SipState) -> DiagnosticsReport {
-    let mut checks = Vec::with_capacity(7);
+    let mut checks = Vec::with_capacity(8);
 
     // 1. Database health
     let db_check = {
@@ -517,6 +538,14 @@ pub fn run_diagnostics(state: &SipState) -> DiagnosticsReport {
     {
         let gst_probe = probe_linux_gstreamer_codecs();
         checks.push(evaluate_linux_gstreamer_codecs(&gst_probe));
+    }
+
+    // 8. Windows incremental auto-updater directory safety check
+    #[cfg(windows)]
+    {
+        checks.push(evaluate_windows_updater(
+            crate::desktop_release::diagnose_windows_replace(state),
+        ));
     }
 
     let ok = checks.iter().all(|c| c.status != "error");
@@ -695,5 +724,22 @@ libav:  avdec_aac: AAC decoder
         assert_eq!(check.status, "warn");
         assert_eq!(check.code, Some(SipErrorCode::MediaCodecMissing));
         assert!(check.detail.contains("gstreamer1.0-libav"));
+    }
+
+    #[test]
+    fn windows_updater_diagnostic_reports_ok_and_warn() {
+        let ok = evaluate_windows_updater(Ok(()));
+        assert_eq!(ok.id, "windows_updater");
+        assert_eq!(ok.label, "Windows 增量自动更新");
+        assert_eq!(ok.status, "ok");
+        assert_eq!(ok.code, None);
+        assert_eq!(ok.summary, "程序目录独立可写，支持增量差分自动更新");
+
+        let warn = evaluate_windows_updater(Err("程序目录包含未知条目：笔记.txt".into()));
+        assert_eq!(warn.id, "windows_updater");
+        assert_eq!(warn.status, "warn");
+        assert_eq!(warn.code, None);
+        assert_eq!(warn.summary, "当前安装目录不支持应用内自动更新");
+        assert!(warn.detail.contains("笔记.txt"));
     }
 }

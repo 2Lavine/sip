@@ -1231,6 +1231,18 @@ pub async fn search_wechat_articles(
     ))
 }
 
+#[derive(Debug)]
+enum BestBlogsSubscribeOutcome {
+    NotInCatalog,
+    Subscribed(PersonalFeed, usize),
+    FetchFailed { name: String, error: String },
+}
+
+fn format_bestblogs_fetch_error(name: &str, error: &str) -> String {
+    format!("公众号「{name}」已收录在免费精选库，但暂时无法读取订阅源：{error}")
+}
+
+/// Attempts zero-cost subscription via the embedded BestBlogs WeChat RSS catalog.
 async fn try_subscribe_bestblogs_free(
     state: &SipState,
     nickname: &str,
@@ -1238,25 +1250,36 @@ async fn try_subscribe_bestblogs_free(
     group_name: Option<&str>,
     handle_hint: Option<String>,
     avatar_hint: Option<String>,
-) -> Option<(PersonalFeed, usize)> {
-    let (matched_name, rss_url) = crate::discovery::lookup_bestblogs_wechat_by_name(nickname)?;
-    let resp = state
-        .http()
-        .get(&rss_url)
-        .header("User-Agent", DESKTOP_UA)
-        .timeout(Duration::from_secs(10))
-        .send()
-        .await
-        .ok()?;
-    if !resp.status().is_success() {
-        return None;
-    }
-    let body = resp.text().await.ok()?;
+) -> BestBlogsSubscribeOutcome {
+    let Some((matched_name, rss_url)) = crate::discovery::lookup_bestblogs_wechat_by_name(nickname)
+    else {
+        return BestBlogsSubscribeOutcome::NotInCatalog;
+    };
+    let body = match crate::rss_api::fetch_feed_text(state, &rss_url).await {
+        Ok(text) => text,
+        Err(e) => {
+            return BestBlogsSubscribeOutcome::FetchFailed {
+                name: matched_name,
+                error: e.to_string(),
+            };
+        }
+    };
     let feed_id = format!("feed:{}", sha256_short(&rss_url.to_lowercase()));
     let (parsed_title, site_url, articles) =
-        parse_feed_xml(&feed_id, &rss_url, &matched_name, &body).ok()?;
+        match parse_feed_xml(&feed_id, &rss_url, &matched_name, &body) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                return BestBlogsSubscribeOutcome::FetchFailed {
+                    name: matched_name,
+                    error: e.to_string(),
+                };
+            }
+        };
     if articles.is_empty() {
-        return None;
+        return BestBlogsSubscribeOutcome::FetchFailed {
+            name: matched_name,
+            error: "订阅源暂无文章内容".to_string(),
+        };
     }
     let final_title = custom_title
         .map(str::trim)
@@ -1264,7 +1287,7 @@ async fn try_subscribe_bestblogs_free(
         .map(String::from)
         .unwrap_or_else(|| {
             if !matched_name.is_empty() {
-                matched_name
+                matched_name.clone()
             } else {
                 parsed_title
             }
@@ -1289,9 +1312,19 @@ async fn try_subscribe_bestblogs_free(
         latest_published_ts: articles.iter().map(|a| a.published_ts).max().unwrap_or(0),
     };
     let mut db = state.rss_db.lock();
-    db.upsert_personal_feed(&feed).ok()?;
-    db.upsert_articles(&articles).ok()?;
-    Some((feed, count))
+    if let Err(e) = db.upsert_personal_feed(&feed) {
+        return BestBlogsSubscribeOutcome::FetchFailed {
+            name: matched_name,
+            error: e.to_string(),
+        };
+    }
+    if let Err(e) = db.upsert_articles(&articles) {
+        return BestBlogsSubscribeOutcome::FetchFailed {
+            name: matched_name,
+            error: e.to_string(),
+        };
+    }
+    BestBlogsSubscribeOutcome::Subscribed(feed, count)
 }
 
 /// Direct one-step subscribe by exact WeChat Official Account name (or ghid/biz/avatar):
@@ -1309,8 +1342,9 @@ pub async fn subscribe_wechat_by_name(
         return Err(anyhow!("请输入微信公众号名称"));
     }
 
-    // Track 1: Free BestBlogs 375-feed lookup (0 cost, zero external probe when unmatched)
-    if let Some(res) = try_subscribe_bestblogs_free(
+    // Track 1: Free BestBlogs catalog lookup (0 cost, zero external probe when unmatched)
+    let mut bestblogs_err: Option<(String, String)> = None;
+    match try_subscribe_bestblogs_free(
         state,
         clean_name,
         Some(clean_name),
@@ -1323,7 +1357,11 @@ pub async fn subscribe_wechat_by_name(
     )
     .await
     {
-        return Ok(res);
+        BestBlogsSubscribeOutcome::Subscribed(feed, count) => return Ok((feed, count)),
+        BestBlogsSubscribeOutcome::FetchFailed { name, error } => {
+            bestblogs_err = Some((name, error));
+        }
+        BestBlogsSubscribeOutcome::NotInCatalog => {}
     }
 
     let provisional_id = format!("feed:wechat-tmp:{}", sha256_short(clean_name));
@@ -1348,6 +1386,9 @@ pub async fn subscribe_wechat_by_name(
         Some(list) => list,
         None => {
             if get_dajiala_credentials(state).is_none() {
+                if let Some((matched_name, err)) = bestblogs_err {
+                    return Err(anyhow!("{}", format_bestblogs_fetch_error(&matched_name, &err)));
+                }
                 if let Some(e) = native_err {
                     return Err(e);
                 }
@@ -1355,7 +1396,18 @@ pub async fn subscribe_wechat_by_name(
                     "该公众号未收录在免费精选库中，请前往「设置 › 社交平台 › 公众号」扫码登录微信公众平台或配置极致了 API Key"
                 ));
             }
-            fetch_mp_articles_dajiala(state, &provisional_id, clean_name, None, ghid_hint).await?
+            match fetch_mp_articles_dajiala(state, &provisional_id, clean_name, None, ghid_hint).await {
+                Ok(list) => list,
+                Err(e) => {
+                    if let Some((matched_name, bb_err)) = bestblogs_err {
+                        return Err(anyhow!(
+                            "{}；备选渠道也失败：{e}",
+                            format_bestblogs_fetch_error(&matched_name, &bb_err)
+                        ));
+                    }
+                    return Err(e);
+                }
+            }
         }
     };
 
@@ -1586,8 +1638,11 @@ pub async fn subscribe_wechat_url(
     } else {
         let _permit = WECHAT_CIRCUIT.start_request().await?;
         let html = fetch_feed_text(state, trimmed).await.map_err(|error| {
+            let msg = error.to_string();
             if error.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::status)
                 == Some(reqwest::StatusCode::TOO_MANY_REQUESTS)
+                || msg.contains("（429）")
+                || msg.contains("HTTP 429")
             {
                 WECHAT_CIRCUIT.block("微信公众平台触发频控（HTTP 429）".into())
             } else {
@@ -1599,8 +1654,9 @@ pub async fn subscribe_wechat_url(
         })?
     };
 
-    // Track 1: Free BestBlogs 375-feed catalog lookup by nickname (0 cost, no rss.t5t6.com / bridge probe)
-    if let Some(res) = try_subscribe_bestblogs_free(
+    // Track 1: Free BestBlogs catalog lookup by nickname (0 cost, no rss.t5t6.com / bridge probe)
+    let mut bestblogs_err: Option<(String, String)> = None;
+    match try_subscribe_bestblogs_free(
         state,
         &meta.nickname,
         custom_title,
@@ -1610,7 +1666,11 @@ pub async fn subscribe_wechat_url(
     )
     .await
     {
-        return Ok(res);
+        BestBlogsSubscribeOutcome::Subscribed(feed, count) => return Ok((feed, count)),
+        BestBlogsSubscribeOutcome::FetchFailed { name, error } => {
+            bestblogs_err = Some((name, error));
+        }
+        BestBlogsSubscribeOutcome::NotInCatalog => {}
     }
 
     let has_dajiala = get_dajiala_credentials(state).is_some();
@@ -1629,7 +1689,7 @@ pub async fn subscribe_wechat_url(
         None
     };
 
-    let articles = if has_dajiala {
+    let articles_res = if has_dajiala {
         fetch_mp_articles_dajiala(
             state,
             &feed_id,
@@ -1637,9 +1697,20 @@ pub async fn subscribe_wechat_url(
             article_url_opt,
             meta.user_name.as_deref(),
         )
-        .await?
+        .await
     } else {
-        fetch_mp_articles_native(state, &feed_id, &final_title, &meta.biz, 5).await?
+        fetch_mp_articles_native(state, &feed_id, &final_title, &meta.biz, 5).await
+    };
+    let articles = match articles_res {
+        Ok(list) => list,
+        Err(e) => {
+            if !has_dajiala && get_wechat_mp_credentials(state).is_none() {
+                if let Some((matched_name, bb_err)) = bestblogs_err {
+                    return Err(anyhow!("{}", format_bestblogs_fetch_error(&matched_name, &bb_err)));
+                }
+            }
+            return Err(e);
+        }
     };
     let now = chrono::Utc::now().timestamp_millis();
     let count = articles.len();
@@ -2021,6 +2092,25 @@ mod tests {
         assert_eq!(second.len(), 1);
         assert_eq!(second[0].id, first[0].id);
         assert_eq!(second[0].link, first[0].link);
+    }
+
+    #[test]
+    fn bestblogs_missing_account_returns_not_in_catalog_and_formats_fetch_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = crate::test_state::make_test_state(dir.path());
+        let outcome = state.rt.block_on(try_subscribe_bestblogs_free(
+            &state,
+            "肯定不存在的测试公众号-xyz-99999",
+            None,
+            None,
+            None,
+            None,
+        ));
+        assert!(matches!(outcome, BestBlogsSubscribeOutcome::NotInCatalog));
+        let msg = format_bestblogs_fetch_error("猫笔刀", "连接订阅源超时，请检查网络或代理后重试");
+        assert!(msg.contains("猫笔刀"));
+        assert!(msg.contains("已收录在免费精选库"));
+        assert!(msg.contains("连接订阅源超时"));
     }
 
 }

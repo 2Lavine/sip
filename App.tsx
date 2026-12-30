@@ -4,11 +4,12 @@
  * [POS]: Application entry module referenced by nsh.json
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { mount } from "nsh";
+import { mount, UrlScheme } from "nsh";
 import { Application, Window, type WindowRef } from "nsh/desktop";
 import { platform } from "os";
 import { sipApi } from "./src/api/client";
 import { updateIcons } from "./src/store/appIcons";
+import { handleSipPluginDeepLink } from "./src/store/pluginStore";
 import { SipShell } from "./src/components/SipShell";
 
 const os = platform();
@@ -18,6 +19,11 @@ let mainWindow: WindowRef | undefined;
 if (isMac) {
   Application.on("reopen", () => mainWindow?.focus());
 }
+
+UrlScheme.on("open", ({ url }) => {
+  mainWindow?.focus();
+  handleSipPluginDeepLink(url);
+});
 
 // Hiding the last macOS window keeps warm sessions available. Only a
 // real quit asks the native host to release the agent pool.

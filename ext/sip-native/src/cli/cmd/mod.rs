@@ -11,6 +11,7 @@ pub mod hub;
 pub mod manage;
 pub mod ops;
 pub mod pipe;
+pub mod plugin;
 pub mod process;
 pub mod search;
 
@@ -114,6 +115,11 @@ pub enum Commands {
         #[arg(long, default_value = "claude")]
         format: String,
     },
+    /// Develop, validate, test, install, pack, and publish Sip community plugins (sip-plugin/v2)
+    Plugin {
+        #[command(subcommand)]
+        command: plugin::PluginCommand,
+    },
     /// Run Sip MCP server over stdio
     Mcp(ops::McpArgs),
     /// Direct JSON-RPC call into any Sip native router endpoint
@@ -163,6 +169,7 @@ pub async fn dispatch(
         Commands::Vocab { command } => export::run_vocab(state, command, out).await,
         Commands::Cap { command } => ops::run_cap(state, command, out).await,
         Commands::Skill { .. } => Ok(()),
+        Commands::Plugin { command } => plugin::dispatch(command, state, out).await,
         Commands::Mcp(args) => ops::run_mcp(state, args).await,
         Commands::Rpc(args) => ops::run_rpc(args, out).await,
         Commands::Doctor(args) => ops::run_doctor(state, args, out),

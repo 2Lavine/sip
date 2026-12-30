@@ -49,6 +49,7 @@ fn main() {
         "macos_embedding",
         "macos_app_icon",
         "macos_safari",
+        "macos_icloud",
         "macos_microphone",
         "macos_pdf",
         "macos_video_render",

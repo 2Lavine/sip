@@ -30,3 +30,5 @@ extensions/sip-extension/safari-app/build/
 extensions/sip-extension/safari-app/DerivedData/
 extensions/sip-extension/.dev-cache/
 extensions/sip-extension/.tsbuildinfo
+
+.wrangler/

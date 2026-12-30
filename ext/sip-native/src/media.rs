@@ -1184,9 +1184,10 @@ pub async fn fetch_official_or_shared_transcript(
         .map(|(t, _)| t.episode_id.clone())
         .unwrap_or_else(|| resolve_episode_id(state, &eid).unwrap_or(eid.clone()));
 
-    let (shared_g, shared_art, (has_qiaomu_deep, has_qiaomu_guide)) = tokio::join!(
+    let (shared_g, shared_art, _shared_ch, (has_qiaomu_deep, has_qiaomu_guide)) = tokio::join!(
         ops::shared_guide(&state.subcast, &final_eid, Some("zh-CN")),
         ops::shared_article(&state.subcast, &final_eid, Some("zh-CN")),
+        ops::shared_chapters(&state.subcast, &final_eid, Some("zh-CN")),
         hydrate_qiaomu_deep_and_guide(state, &final_eid)
     );
     let has_shared_guide = matches!(shared_g, Ok(Some(_))) || has_qiaomu_guide;

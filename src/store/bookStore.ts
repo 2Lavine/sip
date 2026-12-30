@@ -176,7 +176,7 @@ export const bookSourceSummary = signal<LegadoSourceSummary>({ total: 0, fast: 0
 export const bookSourcesLoaded = signal(false);
 export const sourceManagerOpen = signal(false);
 export const pendingSourceImport = signal<LegadoSourceImportPreview | null>(null);
-export const discoverBookTab = signal<"hackerbooks" | "gutenberg" | "qiaomu" | "net">("gutenberg");
+export const discoverBookTab = signal<"hackerbooks" | "weread" | "gutenberg" | "qiaomu" | "net">("gutenberg");
 export const shelfDiscoverOpen = signal(false);
 export const pendingNetSourceSearch = signal<string | null>(null);
 export const hasSerialBooks = computed(() => books().some((b) => b.format === "legado"));

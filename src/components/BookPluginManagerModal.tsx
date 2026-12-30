@@ -9,7 +9,7 @@ import { t } from "../utils/i18n";
 import { Clipboard, effect, openUrl, Picker, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
-import { notify } from "../store/appStore";
+import { notify, selectChannel } from "../store/appStore";
 import {
   bookPlugins,
   opdsCatalogs,
@@ -26,6 +26,7 @@ import {
   ExternalLink,
   FolderOpen,
   Ico,
+  Layers,
   RefreshCw,
   Search,
   Terminal,
@@ -470,6 +471,17 @@ export function BookPluginManagerModal() {
     shelfDiscoverOpen.set(true);
   }
 
+  function openMarketplaceFromBookModal(targetTab: "browse" | "build", category?: string) {
+    pluginManagerOpen.set(false);
+    shelfDiscoverOpen.set(false);
+    void selectChannel({
+      mode: "plugins",
+      tab: targetTab,
+      category,
+      label: t("plugins.title"),
+    });
+  }
+
   return (
     <If when={pluginManagerOpen()}>
       <SipDialog
@@ -541,8 +553,37 @@ export function BookPluginManagerModal() {
         <Scroll class="flex-1" contentStyle={{ padding: 18, gap: 14 }}>
           {/* ── TAB 1: EXTERNAL CLI-JSON PLUGINS ───────────────────────────── */}
           <If when={tab() === "plugins"}>
+            <View class="rounded-xl border border-border bg-card p-3.5 gap-2.5">
+              <View class="flex-row items-center gap-2">
+                <Ico icon={Layers} size={15} class="text-sip-accent" />
+                <Text class="text-[13px] font-semibold text-foreground">
+                  内置社区插件市场（推荐）
+                </Text>
+              </View>
+              <Text class="text-[12px] leading-[18px] text-muted-foreground">
+                连接 OpenList / AList 网盘、OPDS 书库，或将阅读内容导出到 Obsidian / Notion，可直接在 Sip 内置的社区插件市场浏览并一键安装，也支持让 AI Agent 一句话生成新插件（sip-plugin/v2）。
+              </Text>
+              <View class="flex-row flex-wrap items-center gap-2">
+                <SipButton
+                  testID="book-modal-open-plugin-market"
+                  label="打开书库插件市场"
+                  icon={Layers}
+                  size="sm"
+                  variant="primary"
+                  onPress={() => openMarketplaceFromBookModal("browse", "catalog")}
+                />
+                <SipButton
+                  label="AI 写插件"
+                  icon={Code2}
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => openMarketplaceFromBookModal("build")}
+                />
+              </View>
+            </View>
+
             <Text class="text-[11.5px] leading-[17px] text-muted-foreground">
-              Sip 本身不内置、不托管任何第三方书库程序或内容源。您可以主动导入符合 sip-book-plugin/v1 协议的清单链接或本地 JSON 文件，连接外部命令行书库工具。
+              下方仅用于导入第三方命令行书库工具清单（sip-book-plugin/v1）。Sip 不托管任何第三方盗版或私有书库内容，所有外部来源均由你自行授权添加。
             </Text>
 
             <View class="rounded-xl border border-border bg-muted p-3.5 gap-2.5">
@@ -1142,6 +1183,29 @@ export function BookPluginManagerModal() {
 
           {/* ── TAB 3: OFFLINE DEVELOPER & USER GUIDE ──────────────────────── */}
           <If when={tab() === "guide"}>
+            <View class="rounded-xl border border-border bg-card p-4 gap-2.5">
+              <View class="flex-row items-center justify-between gap-2">
+                <Text class="text-[13.5px] font-semibold text-foreground">
+                  两种插件协议怎么选？
+                </Text>
+                <SipButton
+                  label="前往 AI 写插件"
+                  icon={Layers}
+                  size="xs"
+                  variant="primary"
+                  onPress={() => openMarketplaceFromBookModal("build")}
+                />
+              </View>
+              <View class="gap-1.5">
+                <Text class="text-[12px] leading-[18px] text-muted-foreground">
+                  • 社区插件市场（sip-plugin/v2，推荐）：内置在 Sip 中，沙箱运行无需命令行环境；覆盖网盘/书库浏览、文章与划线导出及自定义源，可在「AI 写插件」里复制一句话给 Agent 自动编写并上架。
+                </Text>
+                <Text class="text-[12px] leading-[18px] text-muted-foreground">
+                  • 命令行书库插件（sip-book-plugin/v1）：适合把已有的本机命令行搜书/下载工具（输出 JSON）接入电子书架联搜，即下方指南所介绍的协议。
+                </Text>
+              </View>
+            </View>
+
             <View class="rounded-xl border border-border bg-card p-4 gap-2.5">
               <View class="flex-row items-center justify-between gap-2">
                 <Text class="text-[13.5px] font-semibold text-foreground">
