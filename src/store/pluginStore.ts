@@ -130,6 +130,57 @@ export const marketplaceAuthorFilter = signal<string>("");
 export const marketplaceQuery = signal<string>("");
 export const marketplaceSort = signal<"installs" | "views" | "recent">("installs");
 
+export const PLUGIN_SIDEBAR_VISIBLE_KEY = "_sidebarVisible";
+export const PLUGIN_SIDEBAR_NAME_KEY = "_sidebarName";
+
+export function supportsSidebarPin(plugin: InstalledPluginV2): boolean {
+  const caps = plugin.manifest.capabilities ?? [];
+  return caps.includes("catalog") || caps.includes("comic") || caps.includes("feed");
+}
+
+export function isPluginShownInSidebar(plugin: InstalledPluginV2): boolean {
+  if (!plugin.enabled || pluginSafeMode().safeMode || !supportsSidebarPin(plugin)) {
+    return false;
+  }
+  const custom = plugin.settings?.[PLUGIN_SIDEBAR_VISIBLE_KEY];
+  if (typeof custom === "boolean") return custom;
+  const caps = plugin.manifest.capabilities ?? [];
+  // Catalog and comic plugins pin to Sidebar by default; feed plugins opt in via settings.
+  return caps.includes("catalog") || caps.includes("comic");
+}
+
+export function pluginDisplayName(plugin: InstalledPluginV2): string {
+  const custom = plugin.settings?.[PLUGIN_SIDEBAR_NAME_KEY];
+  if (typeof custom === "string" && custom.trim()) {
+    return custom.trim();
+  }
+  return plugin.manifest.name;
+}
+
+export function canLaunchPluginDirectly(plugin: InstalledPluginV2): boolean {
+  if (!plugin.enabled || pluginSafeMode().safeMode) return false;
+  const caps = plugin.manifest.capabilities ?? [];
+  return caps.includes("catalog") || caps.includes("comic") || caps.includes("feed");
+}
+
+export async function updatePluginSidebarPrefs(
+  plugin: InstalledPluginV2,
+  patch: { visible?: boolean; name?: string },
+): Promise<InstalledPluginV2> {
+  const nextSettings: Record<string, unknown> = { ...(plugin.settings ?? {}) };
+  if (typeof patch.visible === "boolean") {
+    nextSettings[PLUGIN_SIDEBAR_VISIBLE_KEY] = patch.visible;
+  }
+  if (patch.name !== undefined) {
+    const clean = patch.name.trim();
+    if (clean) nextSettings[PLUGIN_SIDEBAR_NAME_KEY] = clean;
+    else delete nextSettings[PLUGIN_SIDEBAR_NAME_KEY];
+  }
+  const updated = await sipApi.savePluginSettings(plugin.manifest.id, nextSettings, {});
+  upsertInstalledLocal(updated);
+  return updated;
+}
+
 export const enabledCatalogPlugins = computed(() =>
   pluginSafeMode().safeMode
     ? []
@@ -138,11 +189,31 @@ export const enabledCatalogPlugins = computed(() =>
       ),
 );
 
+export const sidebarCatalogPlugins = computed(() =>
+  enabledCatalogPlugins().filter(isPluginShownInSidebar),
+);
+
 export const enabledComicPlugins = computed(() =>
   pluginSafeMode().safeMode
     ? []
     : installedPlugins().filter(
         (p) => p.enabled && p.manifest.capabilities.includes("comic"),
+      ),
+);
+
+export const sidebarComicPlugins = computed(() =>
+  enabledComicPlugins().filter(isPluginShownInSidebar),
+);
+
+export const sidebarFeedPlugins = computed(() =>
+  pluginSafeMode().safeMode
+    ? []
+    : installedPlugins().filter(
+        (p) =>
+          p.enabled &&
+          p.manifest.capabilities.includes("feed") &&
+          !p.manifest.capabilities.includes("catalog") &&
+          isPluginShownInSidebar(p),
       ),
 );
 
@@ -364,7 +435,7 @@ export function openPluginCatalog(plugin: InstalledPluginV2, opts?: { path?: str
     mode: "plugin-catalog",
     pluginId: plugin.manifest.id,
     path: opts?.path,
-    label: plugin.manifest.name,
+    label: pluginDisplayName(plugin),
   });
 }
 

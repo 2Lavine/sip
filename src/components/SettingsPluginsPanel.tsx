@@ -14,14 +14,18 @@ import {
   disableCommunityPlugins,
   enableCommunityPlugins,
   installedPlugins,
+  isPluginShownInSidebar,
   loadPluginMarketplace,
   openPluginCatalog,
   openPluginSettings,
   pluginConfiguredSummary,
+  pluginDisplayName,
   pluginRegistries,
   pluginSafeMode,
   pluginUsageHint,
   refreshInstalledPluginsQuietly,
+  supportsSidebarPin,
+  updatePluginSidebarPrefs,
   upsertInstalledLocal,
 } from "../store/pluginStore";
 import type { InstalledPluginV2, PluginRunLogEntry } from "../types";
@@ -445,7 +449,12 @@ export function SettingsPluginsPanel() {
                   <View class="flex-row flex-wrap items-start justify-between gap-3">
                     <View class="flex-1 min-w-[200px] gap-1">
                       <View class="flex-row flex-wrap items-center gap-2">
-                        <Text class="text-[14px] font-semibold text-foreground">{p().manifest.name}</Text>
+                        <Text class="text-[14px] font-semibold text-foreground">{pluginDisplayName(p())}</Text>
+                        <If when={pluginDisplayName(p()) !== p().manifest.name}>
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("plugins.sidebar.originalName", { name: p().manifest.name })}
+                          </Text>
+                        </If>
                         <Text class="text-[11.5px] text-muted-foreground">v{p().manifest.version}</Text>
                         <Text class="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
                           {runtimeTierLabel(p().manifest.runtime)}
@@ -543,6 +552,31 @@ export function SettingsPluginsPanel() {
                               : t("plugins.runImportNow")
                           }
                           onPress={() => void handleRunImport(p())}
+                        />
+                      </If>
+                      <If when={supportsSidebarPin(p()) && p().enabled && !pluginSafeMode().safeMode}>
+                        <SipButton
+                          testID={`settings-sidebar-toggle-${p().manifest.id}`}
+                          variant="ghost"
+                          label={() =>
+                            isPluginShownInSidebar(p())
+                              ? t("plugins.sidebar.pinnedBadge")
+                              : t("plugins.sidebar.pinToSidebar")
+                          }
+                          onPress={() => {
+                            const next = !isPluginShownInSidebar(p());
+                            void updatePluginSidebarPrefs(p(), { visible: next })
+                              .then(() =>
+                                notify(
+                                  next
+                                    ? t("plugins.sidebar.pinnedBadge")
+                                    : t("plugins.sidebar.hiddenToast", {
+                                        name: pluginDisplayName(p()),
+                                      }),
+                                ),
+                              )
+                              .catch((e) => notify(String(e), "error"));
+                          }}
                         />
                       </If>
                       <SipButton

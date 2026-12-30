@@ -2579,6 +2579,32 @@
       "installedBadge": "%{count} installed",
       "openMarket": "Open Marketplace",
       "openBuild": "Build with AI"
+    },
+    "openPlugin": "Open",
+    "openPluginFull": "Open Plugin",
+    "installedBadge": "Installed",
+    "officialBadge": "Official",
+    "syncableShort": "Syncable",
+    "spotlightKicker": "Featured",
+    "aiStudioKicker": "AI Studio",
+    "aiStudioTitle": "Need a custom plugin? Build it with one prompt",
+    "aiStudioDesc": "Zero coding required — validated in Sip's sandbox and ready to install.",
+    "aiStudioCta": "Build one",
+    "installMenu": "Install",
+    "runImportShort": "Import",
+    "sidebar": {
+      "sectionTitle": "Sidebar & Display",
+      "showInSidebar": "Show in Sidebar",
+      "showInSidebarDesc": "Pin to your left Library sidebar for one-click access.",
+      "displayNameLabel": "Display Name",
+      "displayNamePlaceholder": "Leave blank to use: %{name}",
+      "displayNameDesc": "Short label shown in the Sidebar and top header (e.g. Papers).",
+      "pinnedBadge": "Pinned",
+      "pinToSidebar": "Pin to Sidebar",
+      "hideFromSidebar": "Hide from Sidebar",
+      "renameAndConfig": "Rename & Settings…",
+      "hiddenToast": "Hidden “%{name}” from Sidebar. Re-enable anytime in plugin settings.",
+      "originalName": "Original: %{name}"
     }
   }
 }

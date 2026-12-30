@@ -9,10 +9,16 @@ import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
 import { notify } from "../store/appStore";
 import {
+  isPluginShownInSidebar,
+  PLUGIN_SIDEBAR_NAME_KEY,
+  PLUGIN_SIDEBAR_VISIBLE_KEY,
+  pluginDisplayName,
   pluginSettingsTarget,
   pluginUsageHint,
+  supportsSidebarPin,
   upsertInstalledLocal,
 } from "../store/pluginStore";
+import { SipSwitch } from "./SipMotion";
 import type { PluginSettingFieldSpec, PluginSettingOption } from "../types";
 import { t } from "../utils/i18n";
 import { SIP_ACCENT } from "../utils/tokens";
@@ -60,6 +66,13 @@ export function PluginSettingsModal() {
       return;
     }
     const init: Record<string, unknown> = {};
+    // Preserve host-managed underscore-prefixed preferences (e.g. sidebar pin & custom display name).
+    for (const [k, v] of Object.entries(target.settings ?? {})) {
+      if (k.startsWith("_")) init[k] = v;
+    }
+    if (supportsSidebarPin(target) && typeof init[PLUGIN_SIDEBAR_VISIBLE_KEY] !== "boolean") {
+      init[PLUGIN_SIDEBAR_VISIBLE_KEY] = isPluginShownInSidebar(target);
+    }
     let wantsVaultDiscovery = false;
     for (const field of target.manifest.settingsSchema) {
       if (isVaultDirectoryField(target.manifest.id, field)) {
@@ -261,7 +274,7 @@ export function PluginSettingsModal() {
         );
         notify(
           t("plugins.settings.savedWithHint", {
-            name: updated.manifest.name,
+            name: pluginDisplayName(updated),
             hint,
           }),
         );
@@ -316,7 +329,7 @@ export function PluginSettingsModal() {
             onClose={() => pluginSettingsTarget.set(null)}
             testID="plugin-settings-dialog"
             width={580}
-            title={t("plugins.settings.title", { name: target.manifest.name })}
+            title={t("plugins.settings.title", { name: pluginDisplayName(target) })}
             subtitle={target.manifest.tagline || target.manifest.description}
           >
             <Scroll class="flex-col" style={{ maxHeight: 460 }}>
@@ -328,6 +341,54 @@ export function PluginSettingsModal() {
                     {usageHint}
                   </Text>
                 </View>
+
+                <If when={supportsSidebarPin(target)}>
+                  <View class="rounded-xl border border-border bg-card p-3.5 gap-3">
+                    <Text class="text-[12px] font-semibold text-foreground/85">
+                      {t("plugins.sidebar.sectionTitle")}
+                    </Text>
+
+                    <View class="flex-row items-center justify-between gap-3">
+                      <View class="flex-1 min-w-0 gap-0.5">
+                        <Text class="text-[13px] font-medium text-foreground">
+                          {t("plugins.sidebar.showInSidebar")}
+                        </Text>
+                        <Text class="text-[11.5px] text-muted-foreground leading-snug">
+                          {t("plugins.sidebar.showInSidebarDesc")}
+                        </Text>
+                      </View>
+                      <SipSwitch
+                        testID="plugin-sidebar-visible-switch"
+                        checked={() => Boolean(formValues()[PLUGIN_SIDEBAR_VISIBLE_KEY])}
+                        onToggle={() =>
+                          updateField(
+                            PLUGIN_SIDEBAR_VISIBLE_KEY,
+                            !Boolean(formValues()[PLUGIN_SIDEBAR_VISIBLE_KEY]),
+                          )
+                        }
+                        accessibilityLabel={t("plugins.sidebar.showInSidebar")}
+                      />
+                    </View>
+
+                    <View class="gap-1.5 pt-2 border-t border-border/60">
+                      <Text class="text-[12.5px] font-medium text-foreground">
+                        {t("plugins.sidebar.displayNameLabel")}
+                      </Text>
+                      <Input
+                        testID="plugin-sidebar-name-input"
+                        value={String(formValues()[PLUGIN_SIDEBAR_NAME_KEY] ?? "")}
+                        onChange={(e) => updateField(PLUGIN_SIDEBAR_NAME_KEY, e.value)}
+                        placeholder={t("plugins.sidebar.displayNamePlaceholder", {
+                          name: target.manifest.name,
+                        })}
+                        class="px-3 py-1.5 rounded-lg border border-border bg-background text-[13px] text-foreground"
+                      />
+                      <Text class="text-[11.5px] text-muted-foreground leading-snug">
+                        {t("plugins.sidebar.displayNameDesc")}
+                      </Text>
+                    </View>
+                  </View>
+                </If>
 
                 <Each of={schema}>
                   {(field) => {

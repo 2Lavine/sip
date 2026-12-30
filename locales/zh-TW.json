@@ -2579,6 +2579,32 @@
       "installedBadge": "已安裝 %{count} 個",
       "openMarket": "開啟外掛市場",
       "openBuild": "AI 寫外掛"
+    },
+    "openPlugin": "開啟",
+    "openPluginFull": "開啟外掛",
+    "installedBadge": "已安裝",
+    "officialBadge": "官方",
+    "syncableShort": "可同步",
+    "spotlightKicker": "精選推薦",
+    "aiStudioKicker": "AI 創作工坊",
+    "aiStudioTitle": "沒有現成外掛？用一句話讓 AI 幫你寫",
+    "aiStudioDesc": "無需寫程式碼，自動校驗安全權限並直接安裝到 Sip。",
+    "aiStudioCta": "開始創作",
+    "installMenu": "安裝外掛",
+    "runImportShort": "匯入",
+    "sidebar": {
+      "sectionTitle": "側欄與顯示",
+      "showInSidebar": "在左側欄顯示",
+      "showInSidebarDesc": "固定到左側「書房」欄，點擊即可直接進入。",
+      "displayNameLabel": "前台顯示名稱",
+      "displayNamePlaceholder": "留空使用預設名稱：%{name}",
+      "displayNameDesc": "自訂顯示在左側欄和頂欄的簡短名稱（如「論文庫」）。",
+      "pinnedBadge": "側欄已顯示",
+      "pinToSidebar": "固定到側欄",
+      "hideFromSidebar": "從側欄隱藏",
+      "renameAndConfig": "自訂名稱與設定…",
+      "hiddenToast": "已從側欄隱藏「%{name}」，可在外掛設定中重新開啟",
+      "originalName": "原名：%{name}"
     }
   }
 }

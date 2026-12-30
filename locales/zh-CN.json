@@ -2579,6 +2579,32 @@
       "installedBadge": "已安装 %{count} 个",
       "openMarket": "打开插件市场",
       "openBuild": "AI 写插件"
+    },
+    "openPlugin": "打开",
+    "openPluginFull": "打开插件",
+    "installedBadge": "已安装",
+    "officialBadge": "官方",
+    "syncableShort": "可同步",
+    "spotlightKicker": "精选推荐",
+    "aiStudioKicker": "AI 创作工坊",
+    "aiStudioTitle": "没有现成插件？用一句话让 AI 帮你写",
+    "aiStudioDesc": "无需写代码，自动校验安全权限并直接安装到 Sip。",
+    "aiStudioCta": "开始创作",
+    "installMenu": "安装插件",
+    "runImportShort": "导入",
+    "sidebar": {
+      "sectionTitle": "侧栏与显示",
+      "showInSidebar": "在左侧栏显示",
+      "showInSidebarDesc": "固定到左侧「书房」栏，点击即可直接进入。",
+      "displayNameLabel": "前台显示名称",
+      "displayNamePlaceholder": "留空使用默认名称：%{name}",
+      "displayNameDesc": "自定义显示在左侧栏和顶栏的简短名称（如「论文库」）。",
+      "pinnedBadge": "侧栏已显示",
+      "pinToSidebar": "固定到侧栏",
+      "hideFromSidebar": "从侧栏隐藏",
+      "renameAndConfig": "自定义名称与设置…",
+      "hiddenToast": "已从侧栏隐藏「%{name}」，可在插件设置中重新开启",
+      "originalName": "原名：%{name}"
     }
   }
 }

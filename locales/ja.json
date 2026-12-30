@@ -2579,6 +2579,32 @@
       "installedBadge": "%{count} 件導入済み",
       "openMarket": "市場を開く",
       "openBuild": "AI で作成"
+    },
+    "openPlugin": "開く",
+    "openPluginFull": "プラグインを開く",
+    "installedBadge": "導入済み",
+    "officialBadge": "公式",
+    "syncableShort": "同期可",
+    "spotlightKicker": "注目",
+    "aiStudioKicker": "AI スタジオ",
+    "aiStudioTitle": "欲しいプラグインがない？一言で AI が作成",
+    "aiStudioDesc": "コード不要。サンドボックスで安全検証して Sip にそのまま導入できます。",
+    "aiStudioCta": "作成する",
+    "installMenu": "導入",
+    "runImportShort": "取込",
+    "sidebar": {
+      "sectionTitle": "サイドバーと表示",
+      "showInSidebar": "サイドバーに表示",
+      "showInSidebarDesc": "左の「書庫」欄に固定してワンクリックで開けます。",
+      "displayNameLabel": "表示名",
+      "displayNamePlaceholder": "空欄で既定名を使用：%{name}",
+      "displayNameDesc": "サイドバーとヘッダーに出る短い名前（例：論文庫）。",
+      "pinnedBadge": "表示中",
+      "pinToSidebar": "サイドバーに固定",
+      "hideFromSidebar": "サイドバーから隠す",
+      "renameAndConfig": "名前変更と設定…",
+      "hiddenToast": "「%{name}」をサイドバーから隠しました。設定から再表示できます。",
+      "originalName": "元の名前：%{name}"
     }
   }
 }

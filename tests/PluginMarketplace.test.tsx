@@ -162,3 +162,35 @@ test("目录插件全幅工作台：集合卡片、面包屑前进后退、详�
   await app.press("id:catalog-forward-btn");
   await app.waitFor("id:catalog-item-gh-pdf:GPT1.pdf");
 });
+
+test("发现市场直开已安装插件、自定义前台显示名称与侧栏显隐开关", async () => {
+  using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1240, 820);
+
+  await app.waitFor("id:plugin-marketplace-view");
+  await app.press("id:plugins-enable-safe-mode-btn");
+  for (let i = 0; i < 20 && app.shows("id:plugins-safe-mode-card"); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+
+  // Install catalog plugin and stay on Discover tab -> direct Open button appears.
+  await app.press("id:plugin-install-openlist-opds-catalog");
+  await app.waitFor("id:plugin-open-openlist-opds-catalog");
+
+  // Open settings directly from the card gear button, customize display name & toggle sidebar pin.
+  await app.press("id:plugin-config-openlist-opds-catalog");
+  await app.waitFor("id:plugin-settings-dialog");
+  await app.waitFor("id:plugin-sidebar-visible-switch");
+  await app.waitFor("id:plugin-sidebar-name-input");
+  await app.type("id:plugin-sidebar-name-input", "论文库");
+  await app.press("id:plugin-save-btn");
+  for (let i = 0; i < 20 && app.shows("id:plugin-settings-dialog"); i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+
+  // Card immediately reflects custom display name and opens directly into PluginCatalogView.
+  await app.waitFor("text:论文库");
+  await app.press("id:plugin-open-openlist-opds-catalog");
+  await app.waitFor("id:plugin-catalog-view");
+  await app.waitFor("text:论文库");
+});

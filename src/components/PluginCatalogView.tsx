@@ -42,6 +42,7 @@ import {
   openPluginCatalog,
   openPluginSettings,
   patchPluginCatalogSession,
+  pluginDisplayName,
   pluginsLoaded,
   type PluginCatalogSession,
   type PluginCatalogTrailCrumb,
@@ -180,7 +181,7 @@ export function PluginCatalogView(props: {
   });
 
   const rootPath = computed(() => getRootPath(plugin()));
-  const rootLabel = computed(() => plugin()?.manifest.name ?? "");
+  const rootLabel = computed(() => (plugin() ? pluginDisplayName(plugin()!) : ""));
 
   const session = computed<PluginCatalogSession>(() => {
     const id = channelPluginId();
@@ -268,7 +269,7 @@ export function PluginCatalogView(props: {
   ) {
     const seq = ++reqSeq;
     const rPath = getRootPath(targetPlugin);
-    const rLabel = targetPlugin.manifest.name;
+    const rLabel = pluginDisplayName(targetPlugin);
     const pid = targetPlugin.manifest.id;
     const append = Boolean(opts?.append && opts?.cursor);
 
@@ -282,13 +283,21 @@ export function PluginCatalogView(props: {
       const parsed = extractListPayload(res.data);
       const isRoot = path === rPath || path === "/";
       const fallbackTitle = opts?.label || humanizeCatalogPath(path, rLabel);
-      const pageTitle = parsed.rawTitle || (isRoot ? rLabel : fallbackTitle);
+      const hasCustomDisplayName =
+        pluginDisplayName(targetPlugin) !== targetPlugin.manifest.name;
+      const pageTitle =
+        isRoot && hasCustomDisplayName
+          ? rLabel
+          : parsed.rawTitle || (isRoot ? rLabel : fallbackTitle);
       const hasMore = Boolean(parsed.hasMore || parsed.nextCursor);
 
       patchPluginCatalogSession(pid, rPath, rLabel, (prev) => {
         let nextTrail: PluginCatalogTrailCrumb[];
-        if (parsed.breadcrumbs.length > 0) {
-          nextTrail = parsed.breadcrumbs.map((b) => ({ path: b.path, label: b.label }));
+        if (!isRoot && parsed.breadcrumbs.length > 0) {
+          nextTrail = parsed.breadcrumbs.map((b, i) => ({
+            path: b.path,
+            label: i === 0 ? rLabel : b.label,
+          }));
         } else if (opts?.trail) {
           nextTrail = opts.trail;
         } else if (isRoot) {
@@ -997,7 +1006,7 @@ export function PluginCatalogView(props: {
                             : "font-medium text-muted-foreground"
                         }`}
                       >
-                        {crumb().label || rootLabel()}
+                        {index() === 0 ? rootLabel() : crumb().label || rootLabel()}
                       </Text>
                     </View>
                   </View>

@@ -30,6 +30,7 @@ import {
   highlights,
   importLocalMediaViaPicker,
   mediaCollections,
+  notify,
   obsidianSources,
   openClipsHub,
   openDiscoverPage,
@@ -72,7 +73,6 @@ import {
   restoreStarterLibrary,
 } from "../store/bookStore";
 import { showImportedBook } from "./shelfSession";
-import { enabledComicPlugins } from "../store/pluginStore";
 import { openComicBrowser } from "../store/comicStore";
 import { restartToApplyUpdate, updaterPhase, updaterState } from "../store/updater";
 import {
@@ -81,8 +81,16 @@ import {
   runningActivityCount,
 } from "../store/activity";
 import { SipSpinner } from "./SipArt";
-import { BookOpen, History, Ico, Layers } from "./Icons";
-import { enabledCatalogPlugins, openPluginCatalog, openPluginSettings } from "../store/pluginStore";
+import { BookOpen, History, Ico, Layers, Rss } from "./Icons";
+import {
+  openPluginCatalog,
+  openPluginSettings,
+  pluginDisplayName,
+  sidebarCatalogPlugins,
+  sidebarComicPlugins,
+  sidebarFeedPlugins,
+  updatePluginSidebarPrefs,
+} from "../store/pluginStore";
 import { openHistoryHub } from "../store/historyStore";
 import type { BrowseDirection } from "../store/navigation";
 import { SidebarHeader } from "./SidebarHeader";
@@ -406,16 +414,33 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                 onPress={() => openBookshelf("all")}
               />
             </If>
-            <If when={enabledComicPlugins().length > 0}>
+            <If when={sidebarComicPlugins().length > 0}>
               <RailIconBtn
                 kubai="book"
-                label={t("plugins.comicsNav")}
+                label={
+                  sidebarComicPlugins().length === 1
+                    ? pluginDisplayName(sidebarComicPlugins()[0])
+                    : t("plugins.comicsNav")
+                }
                 active={() =>
                   activeChannel().mode === "comics" || activeChannel().mode === "comic-reader"
                 }
                 onPress={() => openComicBrowser()}
               />
             </If>
+            <Each of={sidebarCatalogPlugins()}>
+              {(plugin) => (
+                <RailIconBtn
+                  icon={BookOpen}
+                  label={pluginDisplayName(plugin())}
+                  active={() => {
+                    const ch = activeChannel();
+                    return ch.mode === "plugin-catalog" && ch.pluginId === plugin().manifest.id;
+                  }}
+                  onPress={() => openPluginCatalog(plugin())}
+                />
+              )}
+            </Each>
             <If when={isSidebarModuleVisible(sipSettings(), "clips")}>
               <RailIconBtn
                 kubai="inbox-arrow-down"
@@ -959,14 +984,55 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                     </View>
                   </If>
                 </If>
-                <If when={enabledComicPlugins().length > 0}>
+                <If when={sidebarComicPlugins().length > 0}>
                   <NavRow
                     testID="sidebar-comics-btn"
-                    label={t("plugins.comicsNav")}
+                    label={() =>
+                      sidebarComicPlugins().length === 1
+                        ? pluginDisplayName(sidebarComicPlugins()[0])
+                        : t("plugins.comicsNav")
+                    }
                     kubai="book"
                     active={() => {
                       const ch = activeChannel();
                       return ch.mode === "comics" || ch.mode === "comic-reader";
+                    }}
+                    onContextMenu={(e) => {
+                      const first = sidebarComicPlugins()[0];
+                      void Menu.popup(
+                        [
+                          ...(first
+                            ? [
+                                {
+                                  label: t("plugins.sidebar.renameAndConfig"),
+                                  onSelect: () => openPluginSettings(first),
+                                },
+                                {
+                                  label: t("plugins.sidebar.hideFromSidebar"),
+                                  onSelect: () =>
+                                    void updatePluginSidebarPrefs(first, { visible: false }).then(() =>
+                                      notify(
+                                        t("plugins.sidebar.hiddenToast", {
+                                          name: pluginDisplayName(first),
+                                        }),
+                                      ),
+                                    ),
+                                },
+                                { type: "separator" as const },
+                              ]
+                            : []),
+                          {
+                            label: t("plugins.title"),
+                            onSelect: () =>
+                              void selectChannel({
+                                mode: "plugins",
+                                tab: "installed",
+                                label: t("plugins.title"),
+                              }),
+                          },
+                        ],
+                        e.pagePosition,
+                      );
                     }}
                     onPress={() => openComicBrowser()}
                   />
@@ -1110,12 +1176,12 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                     onPress={() => void selectChannel({ mode: "walk", label: t("nav.walk") })}
                   />
                 </If>
-                <If when={enabledCatalogPlugins().length > 0}>
-                  <Each of={enabledCatalogPlugins()}>
+                <If when={sidebarCatalogPlugins().length > 0}>
+                  <Each of={sidebarCatalogPlugins()}>
                     {(plugin) => (
                       <NavRow
                         testID={`sidebar-plugin-catalog-${plugin().manifest.id}`}
-                        label={plugin().manifest.name}
+                        label={() => pluginDisplayName(plugin())}
                         icon={BookOpen}
                         active={() => {
                           const ch = activeChannel();
@@ -1124,7 +1190,22 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                         onContextMenu={(e) =>
                           void Menu.popup(
                             [
-                              { label: t("plugins.configure"), onSelect: () => openPluginSettings(plugin()) },
+                              {
+                                label: t("plugins.sidebar.renameAndConfig"),
+                                onSelect: () => openPluginSettings(plugin()),
+                              },
+                              {
+                                label: t("plugins.sidebar.hideFromSidebar"),
+                                onSelect: () =>
+                                  void updatePluginSidebarPrefs(plugin(), { visible: false }).then(() =>
+                                    notify(
+                                      t("plugins.sidebar.hiddenToast", {
+                                        name: pluginDisplayName(plugin()),
+                                      }),
+                                    ),
+                                  ),
+                              },
+                              { type: "separator" },
                               {
                                 label: t("plugins.title"),
                                 onSelect: () =>
@@ -1139,6 +1220,63 @@ export function Sidebar(props: { width?: number; onDismiss?: () => void; navigat
                           )
                         }
                         onPress={() => openPluginCatalog(plugin())}
+                      />
+                    )}
+                  </Each>
+                </If>
+                <If when={sidebarFeedPlugins().length > 0}>
+                  <Each of={sidebarFeedPlugins()}>
+                    {(plugin) => (
+                      <NavRow
+                        testID={`sidebar-plugin-feed-${plugin().manifest.id}`}
+                        label={() => pluginDisplayName(plugin())}
+                        icon={Rss}
+                        active={() => {
+                          const ch = activeChannel();
+                          return (
+                            ch.mode === "personal" &&
+                            ch.feedId === `plugin-${plugin().manifest.id}`
+                          );
+                        }}
+                        onContextMenu={(e) =>
+                          void Menu.popup(
+                            [
+                              {
+                                label: t("plugins.sidebar.renameAndConfig"),
+                                onSelect: () => openPluginSettings(plugin()),
+                              },
+                              {
+                                label: t("plugins.sidebar.hideFromSidebar"),
+                                onSelect: () =>
+                                  void updatePluginSidebarPrefs(plugin(), { visible: false }).then(() =>
+                                    notify(
+                                      t("plugins.sidebar.hiddenToast", {
+                                        name: pluginDisplayName(plugin()),
+                                      }),
+                                    ),
+                                  ),
+                              },
+                              { type: "separator" },
+                              {
+                                label: t("plugins.title"),
+                                onSelect: () =>
+                                  void selectChannel({
+                                    mode: "plugins",
+                                    tab: "installed",
+                                    label: t("plugins.title"),
+                                  }),
+                              },
+                            ],
+                            e.pagePosition,
+                          )
+                        }
+                        onPress={() =>
+                          void selectChannel({
+                            mode: "personal",
+                            feedId: `plugin-${plugin().manifest.id}`,
+                            label: pluginDisplayName(plugin()),
+                          })
+                        }
                       />
                     )}
                   </Each>
