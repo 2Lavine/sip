@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome 生产包与可延迟响应的浏览器接口。
-[OUTPUT]: 记录弹窗导航到主按钮就绪、首次内容绘制的时间。检查慢响应期间的操作。
+[OUTPUT]: 记录弹窗导航到主按钮就绪、首次内容绘制的时间。检查慢响应期间的操作与本机朗读选择。
 [POS]: 用临时 Chromium 加载原版弹窗资源。隔离连接、朗读和网页探测，不访问真实账户。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -34,7 +34,7 @@ window.browser = {
     sendMessage: async m => {
       calls.push(m.type);
       if(m.type === 'SIP_STATUS') { await pause(delay); return {connected:true}; }
-      if(m.type === 'SIP_TTS_STATUS') { await pause(delay/2); return {configured:true}; }
+      if(m.type === 'SIP_TTS_STATUS') { await pause(delay/2); return {ok:true,configured:true}; }
       if(m.type === 'SIP_GET_SETTINGS') return {selectionActionMode:"instant"};
       return {};
     }
@@ -84,6 +84,7 @@ def run(extension, delay, count, baseline):
             expect(page.locator('button[data-mode=bilingual]')).to_be_visible()
             if i == count - 1:
                 expect(page.locator(".conn-dot.ok")).to_be_visible()
+                expect(page.locator("[data-voice-action]")).to_contain_text("本机")
                 expect(page.locator('button[data-mode=bilingual]')).to_be_visible()
                 expect(page.locator('[data-open-tab=vocab]')).to_contain_text("6")
                 assert page.evaluate("calls.filter(x=>x==='TOGGLE_BILINGUAL').length") == 1

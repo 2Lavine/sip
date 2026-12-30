@@ -118,11 +118,19 @@ macOS 的 `Alt` 是 `Option`。在浏览器处于前台时使用快捷键。Chro
 
 ## 语音与朗读
 
-在扩展设置中打开「视频字幕与语音 → 朗读（TTS）」。默认使用本机。点「配置云端」，选择服务、填写 API Key、选择模型和音色。可先试听，再点「保存并使用」。插件可单独朗读，无需运行桌面端。
+在普通文章页打开扩展弹窗，点击「朗读这一页」。没有连接桌面端也没启用云端服务时，入口会标注「浏览器」，无需 API Key。浏览器阻止自动播放时，在网页朗读面板点「开始播放」。开启网页双语后，入口变为「双语朗读」。选文可在划词卡内朗读，英文短词保留词典发音。
 
-- 云端选项包括豆包语音、DeepSeek、小米 MiMo、通义千问、OpenAI、硅基流动、MiniMax、ElevenLabs 和自定义 OpenAI 兼容服务。自定义服务填写 HTTPS 基址或完整的 `/audio/speech` 地址。本机回环地址可用 HTTP。更换地址需要重填密钥。
+[查看弹窗入口](../../docs/images/extension-read-aloud.png)
+
+在扩展设置的「视频字幕与语音 → 朗读（TTS）」中选择服务和默认语速。
+
+![浏览器语音设置](../../docs/images/extension-browser-voice.png)
+
+- 选择「浏览器语音（免密钥）」后，即使连接了桌面端也会使用浏览器语音。扩展按句指定语言，实际音色取决于浏览器和系统。部分语音可能联网。缺少对应语言时，可安装系统语音包或切换服务。
+- 点「配置云端」可填写 API Key、选择模型和音色。可先试听，再点「保存并使用」。Microsoft Azure Speech 需要[语音资源密钥和区域代码](https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech)，如 `eastasia`。可选晓晓、云希等音色，额度和费用以 [Azure 定价](https://azure.microsoft.com/pricing/details/cognitive-services/speech-services/)为准。
+
+- 其他云端选项包括豆包语音、DeepSeek、小米 MiMo、通义千问、OpenAI、硅基流动、MiniMax、ElevenLabs 和自定义 OpenAI 兼容服务。自定义服务填写 HTTPS 基址或完整的 `/audio/speech` 地址。本机回环地址可用 HTTP。更换地址需要重填密钥。
 - 每家服务保留一份配置。密钥保存在本浏览器扩展的 IndexedDB，不随通用设置导出。试听向服务发送示例句。启用后，每次主动朗读会逐段发送文字，服务商可能计费。切回「本机 Sip」可停止后续云端请求，编辑时可删除配置。
-- 选好服务后，在普通网页的扩展弹窗点击「朗读这一页」。开启网页双语后，入口变为「双语朗读」。选文可在划词卡内朗读，英文短词保留原词典发音。
 
 本机模式需启动 Sip。桌面端须提供 `localVoice`。选择识别和朗读模型。未安装时点击下载并确认。已安装的模型由桌面和插件共用，插件单独记住选择。模型、运行程序与识别组件首次下载需要网络。
 
@@ -157,7 +165,7 @@ npm run chrome:ctl status # 零冷启控制常驻浏览器（status / reload / o
 npm run build:chrome:fast # esbuild 增量构建 Chrome MV3（热重构 ~12ms）
 npm run test:watch        # Node 单测监听模式
 npm run test:e2e:changed  # 按 git 改动文件精准并行跑受影响的 Chrome E2E（默认仅失败截屏）
-npm run test:e2e          # 多核并行跑全量 9 项 Chrome E2E（加 -- --evidence <dir> 输出完整截图）
+npm run test:e2e          # 多核并行跑全量 Chrome E2E（加 -- --evidence <dir> 输出完整截图）
 npm run test:fast         # 并行跑单测 + 增量 typecheck + E2E
 ```
 
@@ -169,7 +177,7 @@ npm run test:fast         # 并行跑单测 + 增量 typecheck + E2E
 python3 -m playwright install chromium
 npm run build:chrome
 SIP_EXT_EVIDENCE="$(mktemp -d)" python3 tests/icons_e2e.py
-SIP_EXT_EVIDENCE="$(mktemp -d)" python3 tests/local_voice_e2e.py
+python3 scripts/run-e2e.py --only browser_tts,cloud_tts,local_voice --evidence "$(mktemp -d)"
 python3 tests/companion_voice_e2e.py --extension .output/chrome-mv3 --evidence "$(mktemp -d)"
 python3 tests/toolbar_pin_e2e.py --extension .output/chrome-mv3 --evidence "$(mktemp -d)"
 python3 tests/reading_e2e.py --extension .output/chrome-mv3 --evidence "$(mktemp -d)"

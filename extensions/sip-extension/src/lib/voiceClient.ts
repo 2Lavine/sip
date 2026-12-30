@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 后台云端朗读状态、扩展本机偏好、桌面模型清单和浏览器音频。
- * [OUTPUT]: NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
+ * [OUTPUT]: 区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
  * [POS]: Pokka 与 NeuTTS 在播放器变速。伴读、文件转写、字幕和朗读共用的语音协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -61,6 +61,7 @@ export async function voiceOptions(kind: "asr" | "tts") {
 export interface TtsStatus {
   ok: boolean;
   configured?: boolean;
+  browser?: boolean;
   cloud?: { label: string; revision: string } | null;
   error?: string;
 }
@@ -70,12 +71,15 @@ export function clipUrl(clip: AudioClip) {
   return URL.createObjectURL(new Blob([bytes], { type: clip.mime }));
 }
 
-export async function readingVoice() {
-  const { cloud, ok, error } = await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
+export async function readingVoice(browserOnly = false) {
+  const { cloud, browser, ok, error }: TtsStatus = browserOnly
+    ? { ok: true, browser: true }
+    : await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
   if (!ok) throw new Error(error || "请重新打开朗读设置");
-  if (cloud) {
+  if (browser || cloud) {
     const { voiceRate } = await loadSettings();
     const rate = voiceRate && voiceRate >= 0.5 && voiceRate <= 2 ? voiceRate : 1;
+    if (!cloud) return { mode: "browser" as const, label: "浏览器语音", rate };
     return {
       mode: "cloud" as const, label: cloud.label, rate, playbackRate: rate,
       async speak(text: string) {

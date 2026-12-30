@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 当前网页、选文或用户选取的文件。voiceClient 提供本机和云端朗读。
- * [OUTPUT]: 展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
+ * [OUTPUT]: 浏览器语音按句朗读正文与双语译文。展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
  * [POS]: 用封闭影子树隔离网页控件。本地文件只在扩展页读取。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { browserSpeech } from "./browserSpeech.ts";
 import {
   clipUrl,
   readingVoice,
@@ -146,7 +147,7 @@ function panel(title: string, full = false) {
 }
 
 let reader: ReturnType<typeof panel> | undefined;
-export function readLocal(kind: string, selected?: string) {
+export function readLocal(kind: string, selected?: string, browserOnly = false) {
   reader?.close();
   const ui = (reader = panel(kind === "both" ? "双语朗读" : kind === "selection" ? "朗读选文" : "朗读正文"));
   const text =
@@ -163,6 +164,7 @@ export function readLocal(kind: string, selected?: string) {
     ui.meter.hidden = true;
     return;
   }
+  let speech: ReturnType<typeof browserSpeech> | undefined;
   const player = new Audio();
   let src = "";
   let pos = 0;
@@ -173,27 +175,30 @@ export function readLocal(kind: string, selected?: string) {
     if (src) URL.revokeObjectURL(src);
     src = "";
   }
-  ui.cleanup(release);
+  ui.cleanup(() => { speech?.stop(); release(); });
   ui.note.textContent = "正在准备朗读…";
-  const retry = () => readLocal(kind, text);
+  const retry = () => readLocal(kind, text, browserOnly);
   const failed = (e: unknown) => {
     release();
     ui.problem(e, retry);
   };
+  const blocked = () => {
+    paused = true;
+    toggle.textContent = "开始播放";
+    ui.note.textContent = "浏览器需要点击后播放";
+  };
   const play = () =>
     void player.play().catch((e) => {
       if (!ui.active() || paused) return;
-      if (e.name === "NotAllowedError") {
-        paused = true;
-        toggle.textContent = "开始播放";
-        ui.note.textContent = "浏览器需要点击后播放";
-      } else failed(new Error("此页无法播放语音"));
+      if (e.name === "NotAllowedError") blocked();
+      else failed(new Error("此页无法播放语音"));
     });
   const toggle = ui.button(
     "暂停",
     () => {
       paused = !paused;
       toggle.textContent = paused ? "继续" : "暂停";
+      if (speech) return paused ? speech.pause() : speech.resume();
       if (paused) player.pause();
       else if (ready) play();
     },
@@ -201,11 +206,10 @@ export function readLocal(kind: string, selected?: string) {
   );
   ui.button("停止", ui.close);
   void (async () => {
-    const options = await readingVoice();
-    async function next() {
-      if (!ui.active()) return;
-      ready = false;
-      release();
+    const options = await readingVoice(browserOnly);
+    if (!ui.active()) return;
+    function progress(index: number) {
+      pos = index;
       ui.meter.value = pos / lines.length;
       if (pos === lines.length) {
         ui.note.textContent = "朗读完成";
@@ -214,16 +218,24 @@ export function readLocal(kind: string, selected?: string) {
         return;
       }
       ui.body.textContent = lines[pos];
-      ui.note.textContent =
-        pos +
-        1 +
-        " / " +
-        lines.length +
-        "　" +
-        options.label +
-        " · " +
-        options.rate +
-        " ×";
+      ui.note.textContent = `${pos + 1} / ${lines.length}　${options.label} · ${options.rate} ×`;
+    }
+    if (options.mode === "browser") {
+      speech = browserSpeech(lines, options.rate, {
+        progress,
+        ended: () => progress(lines.length),
+        failed: message => failed(new Error(message)),
+        blocked,
+      });
+      if (!paused) speech.play();
+      return;
+    }
+    const next = async () => {
+      if (!ui.active()) return;
+      ready = false;
+      release();
+      progress(pos);
+      if (pos === lines.length) return;
       const clip = await options.speak(lines[pos]);
       if (!ui.active()) return;
       src = clipUrl(clip);
@@ -231,7 +243,7 @@ export function readLocal(kind: string, selected?: string) {
       player.playbackRate = options.playbackRate;
       ready = true;
       if (!paused) play();
-    }
+    };
     player.onended = () => {
       pos++;
       void next().catch(failed);

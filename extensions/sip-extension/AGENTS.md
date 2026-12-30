@@ -1,7 +1,7 @@
 # extensions/sip-extension/
 > L2 | Parent: ../AGENTS.md
 
-README.md: 构建和安装双端扩展，说明悬浮球的开启和恢复、听写权限、按键、剪藏与跨书库复习。
+README.md: 说明免密钥朗读、Azure Speech、双端扩展的构建和安装，说明悬浮球的开启和恢复、听写权限、按键、剪藏与跨书库复习。
 package.json: 固定 markdown-it、highlight.js 与 pinyin-pro。声明扩展版本、Safari 构建修订号以及 Chrome、Safari 和 Node 测试入口。
 package-lock.json: 锁定 npm ci 的依赖版本和完整性摘要。
 tsconfig.json: 继承 WXT 类型，允许运行时导入 TypeScript 测试依赖。
@@ -26,7 +26,7 @@ scripts/chrome-dev.mjs: 常驻隔离 Chromium + 内置 Mock Sip 桥接/夹具服
 scripts/chrome-ctl.mjs: 零冷启直连常驻 Chromium 的控制 CLI（status / reload / open / eval / screenshot / stop）。
 scripts/workbench.mjs: 启动 Vite HMR UI 工作台（默认 5179 端口），直接挂载真实 UI 模块实现 ~50ms 热更新。
 scripts/run-e2e.mjs: 自动定位 Playwright Python、按需增量快构并调度 run-e2e.py（支持 --unit 并行单测）。
-scripts/run-e2e.py: 多进程并行运行 13 项隔离 Chromium E2E（含 youtube 与 x_tools），默认仅失败截屏，支持 --changed / --only / --evidence。
+scripts/run-e2e.py: 多进程并行运行 14 项隔离 Chromium E2E（含浏览器和云端朗读），默认仅失败截屏，支持 --changed / --only / --evidence。
 workbench/: 悬浮球直达设置预览。UI HMR 热更新工作台（mockRuntime.ts、index.html、main.ts、popup.html、options.html），不进入扩展产物。
 tests/e2e_harness.py: failure-only 按需截屏补丁与动态代理 Chromium 复用池（PooledBrowser）。
 tests/shortcuts.node.ts: 验证 macOS/Windows 自定义快捷键录制解析（含 Option 死键保护）、匹配、冲突检测、格式化、规范化与恢复默认判定。
@@ -41,7 +41,8 @@ scripts/sip-ext-appex.entitlements: Safari 扩展签名权限。
 safari-app/: [原生宿主](safari-app/AGENTS.md)。 Safari 宿主和扩展的 Xcode 工程。扩展按相对路径读取 WXT 产物。
 tests/study_e2e.py: 使用隔离的桌面进程与回环模型夹具，实测原句讲解、对读、临时选文、后台唤醒和原句定位。
 tests/voice.node.ts: 检查模型折叠和旧选择。核对 NeuTTS 可用时仍保留旧模型。 核对采样端序、分段、回环地址与下载权限。
-tests/cloudTts.node.ts: 验证各服务的鉴权、请求、音频与错误边界。
+tests/browser_tts_e2e.py: 在 Chromium 内容脚本中模拟浏览器语音，验证未配对朗读、手势重试、双语、选文与播放控制。
+tests/cloudTts.node.ts: 验证 Azure SSML 和各服务的鉴权、请求、音频与错误边界。
 tests/cloud_tts_e2e.py: 用回环接口验证试听、后台唤醒、正文、双语、选文和密钥隔离。
 tests/local_voice_e2e.py: 通过模拟任务验证无字幕启动、失败重试、取消和时间轴回填。
 tests/translationLayout.node.ts: 验证推文空行、网页换行、分批还原、缺译重试和笔记快照。
@@ -59,7 +60,7 @@ tests/safari_companion_e2e.py: WebKit 加载 Safari 产物。核对 B 站入口�
 tests/companion.node.ts: 核对记忆快捷操作和手动引用。验证抽屉换边时保留草稿。驱动侧栏和伴读按钮。验证对读与单句上下文隔离。核对抽屉的封闭影子树。验证跨页草稿、迟到应答、重试和笔记回链。
 tests/youtubeTimeline.node.ts: 验证分屏、词级时间、译轨、单集链接和剪藏回执。
 tests/popupModel.node.ts: 核对快捷键缺失判定与只提示一次。
-tests/popup_startup_e2e.py: 在隔离 Chromium 测量弹窗首屏绘制和按钮就绪。验证慢连接时立即翻译。
+tests/popup_startup_e2e.py: 在隔离 Chromium 测量弹窗首屏绘制和按钮就绪。验证慢连接时立即翻译和本机朗读入口。
 tests/player_alignment.py: 两端共用 B 站普通和全屏控制栏。对比三枚按钮的中心坐标。
 tests/xTools.node.ts: 验证 X 账号规范化、昵称 / 账号 / 备注 / 拼音检索、互动去重与删除后不再收录、置顶排序、计数格式、传播速度与同龄对比，以及钩子只读和暂停。
 tests/x_tools_e2e.py: 拦截 x.com 请求加载本地夹具，实测浏览量两路补显、点赞收录、@ 按钮与 @@ 拼音插入、传播表现详情、开关即时生效和设置页通讯录。

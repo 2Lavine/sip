@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 网页正文、浏览器选区、键鼠事件和本地偏好。
- * [OUTPUT]: 悬浮球可打开网页工具设置。右键临时打开操作条或按选文检索，不改变拖选偏好。固定时轻按 Shift 只更新卡片。选区与 Shift 段落共用笔记卡。轻按 Shift 翻译选文，无选区时按住 300 毫秒才翻译段落，横向滚轮和组合键取消。右键加工不预取译文。Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
+ * [OUTPUT]: 转发弹窗明确选择的浏览器朗读。悬浮球可打开网页工具设置。右键临时打开操作条或按选文检索，不改变拖选偏好。固定时轻按 Shift 只更新卡片。选区与 Shift 段落共用笔记卡。轻按 Shift 翻译选文，无选区时按住 300 毫秒才翻译段落，横向滚轮和组合键取消。右键加工不预取译文。Chrome 双击单词独立查词。悬停设置只控制图片按钮。右键译图仍遵守网站开关。换页和网站停用时清除固定卡片。YouTube 视频按单集剪藏。剪藏优先使用站点已核对的摘要、正文范围与首发信息。核对来源后定位指定划线。划词操作条默认关闭，支持开启操作条或即刻译，并响应 Alt+T / Alt+Q / Alt+Enter 选区快捷键与伴读引用。按用户设置和本页临时选择挂载悬浮球。
  * [POS]: 页面入口。注入所有框架：子框架保留划词、双击查词、Shift 和整页翻译；悬浮球、划线同步、剪藏、伴读抽屉与标签状态应答只在顶层。顶层本地切换翻译后经 SIP_RELAY_DISPLAY_MODE 把绝对状态同步给子框架。划词操作条关闭时，新装用户首次拖选外文显示一次用法提示。停用的网站不向伴读窗交付正文。换页优先监听 Navigation API，轮询只作兜底且后台标签暂停。伴读抽屉经懒加载门面在首次打开时加载，Chrome 由后台注入分包。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1027,7 +1027,7 @@ export default defineContentScript({
           const ok=!isDisabledOnHost() && msg.url===location.href;
           if (ok) {
             if (msg.action==="media") ytSubs.transcribe();
-            else readLocal(String(msg.action));
+            else readLocal(String(msg.action), undefined, msg.browserVoice === true);
           }
           return reply(sendResponse,{ok});
         }

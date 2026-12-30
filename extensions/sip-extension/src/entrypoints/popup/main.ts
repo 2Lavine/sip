@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage 直读本地设置。videoPlayerMount 识别播放页。工具栏固定状态、扩展连接状态、当前标签、页面语言探测、本地偏好与多倍率图标。
- * [OUTPUT]: 快捷键缺失在弹窗只提示一次，Sip 内自定义过的不算缺失。先显示可用操作。异步补齐连接、朗读和页面信息。操作条预览保留末项。Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
+ * [OUTPUT]: 没有桌面或云端服务时显示浏览器朗读。快捷键缺失在弹窗只提示一次，Sip 内自定义过的不算缺失。先显示可用操作。异步补齐连接、朗读和页面信息。操作条预览保留末项。Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
  * [POS]: 工具栏弹窗入口。保留打开弹窗时的标签编号供伴读、剪藏与语音使用；低频设置统一去完整设置页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -539,11 +539,13 @@ function render(): void {
   let menuHtml = "";
 
   const cloudReader = readerStatus?.cloud?.label;
-  const readRow = (status.connected && (settings.voiceTts || readerStatus?.configured)) || cloudReader ? `
-    <button type="button" class="menu-row" data-voice-action="${tabState.bilingualActive ? "both" : "page"}">
+  const desktopReader = !cloudReader && !readerStatus?.browser && (settings.voiceTts || readerStatus?.configured);
+  const useBrowser = !cloudReader && !(desktopReader && status.connected);
+  const readRow = readerStatus?.ok && !(desktopReader && checkingConnection) ? `
+    <button type="button" class="menu-row" data-browser-voice="${useBrowser}" data-voice-action="${tabState.bilingualActive ? "both" : "page"}">
       <span class="mr-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg></span>
       <span class="mr-label">${tabState.bilingualActive ? "双语朗读" : "朗读这一页"}</span>
-      <span class="mr-meta">${escapeHtml(cloudReader || "本机")}</span>
+      <span class="mr-meta">${escapeHtml(cloudReader || (useBrowser ? "浏览器" : "本机"))}</span>
     </button>` : "";
 
   if (scene === "disabled") {
@@ -1111,7 +1113,7 @@ function bindEvents(hiddenRules: string[]): void {
       }
       const action = btn.dataset.voiceAction!;
       const response = (await tabs
-        .sendMessage(sourceTabId, { type: "LOCAL_VOICE", action, url: tabState.url })
+        .sendMessage(sourceTabId, { type: "LOCAL_VOICE", action, url: tabState.url, browserVoice: btn.dataset.browserVoice === "true" })
         .catch(() => null)) as { ok: boolean } | null;
       if (response?.ok) window.close();
       else showMsg("请刷新原网页，确认已在此网站启用 Sip", true);
@@ -1311,9 +1313,11 @@ async function init(): Promise<void> {
       }).catch(() => {});
     }
   });
+  // 只有普通网页可以接收朗读操作，浏览器内部页不刷新朗读菜单。
+  if (!location) return;
   void sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" }).then(tts => {
     readerStatus = tts;
-    if (tts.configured || tts.cloud?.label) refresh();
+    refresh();
   }).catch(() => {});
 }
 

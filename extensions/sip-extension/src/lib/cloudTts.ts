@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Sip 与 Subcast 的语音预设，用户在扩展设置页确认的服务和密钥。
- * [OUTPUT]: 校验服务目的地，将单段文字合成为带格式的音频。错误不携带请求或响应正文。
+ * [OUTPUT]: Azure Speech 使用区域端点和转义后的 SSML。校验服务目的地，将单段文字合成为带格式的音频。错误不携带请求或响应正文。
  * [POS]: 仅供设置页试听和后台合成。播放端负责倍速，避免重复变速。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -35,6 +35,12 @@ export const presets: Record<string, TtsPreset> = {
     models: ["qwen3-tts-flash", "qwen-tts-latest"],
     voices: ["Cherry", "Ethan", "Chelsie", "Serena", "Dylan", "Jada", "Sunny"],
     labels: ["芊悦 Cherry", "晨煦 Ethan", "千雪 Chelsie", "苏瑶 Serena", "晓东 Dylan", "阿珍 Jada", "晴儿 Sunny"],
+  },
+  azure: {
+    name: "Microsoft Azure Speech", url: azureEndpoint("eastasia"),
+    models: ["eastasia", "southeastasia", "eastus", "westus", "westeurope"],
+    voices: ["zh-CN-XiaoxiaoNeural", "zh-CN-YunxiNeural", "zh-TW-HsiaoChenNeural", "zh-HK-HiuMaanNeural", "en-US-JennyNeural", "ja-JP-NanamiNeural"],
+    labels: ["晓晓 · 普通话", "云希 · 普通话", "曉臻 · 台湾华语", "曉曼 · 粤语", "Jenny · 英语", "Nanami · 日语"],
   },
   openai: { name: "OpenAI", url: "https://api.openai.com/v1/audio/speech", ...openAI },
   siliconflow: {
@@ -80,6 +86,12 @@ export function customEndpoint(value: string) {
   return base.endsWith("/audio/speech") ? base : base + "/audio/speech";
 }
 
+// The model field holds the Speech resource region, never a user-supplied host.
+export function azureEndpoint(region: string) {
+  if (!/^[a-z][a-z0-9]{1,39}$/.test(region)) throw new SpeechError("请填写 Azure 语音资源的区域代码");
+  return `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`;
+}
+
 export function validateProfile(p: CloudProfile) {
   if (!Object.hasOwn(presets, p.id)) throw new SpeechError("请选择朗读服务");
   if (!p.key && p.id !== "custom") throw new SpeechError("请填写 API Key");
@@ -87,6 +99,10 @@ export function validateProfile(p: CloudProfile) {
   if (!p.model && p.id !== "deepseek") throw new SpeechError("请填写模型名称");
   if (!p.voice || p.voice === "." || p.voice === "..") throw new SpeechError("请填写音色 ID");
   if (p.id === "custom") customEndpoint(p.url);
+  if (p.id === "azure") {
+    azureEndpoint(p.model);
+    if (!/^[a-z]{2,3}-[A-Z]{2}-[a-zA-Z0-9-]+$/.test(p.voice)) throw new SpeechError("请检查 Azure 音色 ID");
+  }
   return p;
 }
 
@@ -95,6 +111,15 @@ function requestFor(p: CloudProfile, text: string) {
   const url = presets[id].url;
   const auth: Record<string, string> = key ? { Authorization: "Bearer " + key } : {};
   switch (id) {
+    case "azure": {
+      const lang = voice.split("-").slice(0, 2).join("-");
+      const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return {
+        url: azureEndpoint(model),
+        auth: { "Ocp-Apim-Subscription-Key": key, "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3" },
+        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${voice}">${escaped}</voice></speak>`,
+      };
+    }
     case "doubao":
       return { url, auth: { "X-Api-Key": key, "X-Api-Resource-Id": model, "X-Api-Request-Id": crypto.randomUUID() },
         body: { req_params: { text, speaker: voice, audio_params: { format: "mp3", sample_rate: 24000 } } } };
@@ -202,8 +227,9 @@ export async function synthesize(p: CloudProfile, text: string, cancel?: AbortSi
   const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout;
   try {
     const response = await checkedFetch(url, {
-      method: "POST", headers: { "Content-Type": "application/json", ...auth } as HeadersInit,
-      body: JSON.stringify(body), signal,
+      method: "POST",
+      headers: { "Content-Type": typeof body === "string" ? "application/ssml+xml" : "application/json", ...auth } as HeadersInit,
+      body: typeof body === "string" ? body : JSON.stringify(body), signal,
     });
     return await responseAudio(p.id, response, signal);
   } catch (error) {

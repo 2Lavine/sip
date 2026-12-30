@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome 生产包。可选 --changed / --only / --evidence / --workers / --all。
-[OUTPUT]: 多进程并行运行隔离 Chromium E2E 回归（含 X 增强夹具），默认仅失败截屏，输出耗时汇总表。
+[OUTPUT]: 多进程并行运行隔离 Chromium E2E 回归（含浏览器朗读和 X 增强夹具），默认仅失败截屏，输出耗时汇总表。
 [POS]: 全量 Chrome E2E 回归调度器，把串行冷启压缩到 1 轮并行时间。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -22,6 +22,7 @@ ALL_SUITES = [
     "icons",
     "local_voice",
     "cloud_tts",
+    "browser_tts",
     "companion_voice",
     "companion_stream",
     "reading",
@@ -36,6 +37,7 @@ ALL_SUITES = [
 SUITE_ARGS = {
     "toolbar_pin": ("tests/toolbar_pin_e2e.py", "cli_ext_ev"),
     "icons": ("tests/icons_e2e.py", "cli_ext_ev"),
+    "browser_tts": ("tests/browser_tts_e2e.py", "env_ev"),
     "cloud_tts": ("tests/cloud_tts_e2e.py", "env_ev"),
     "local_voice": ("tests/local_voice_e2e.py", "env_ev"),
     "companion_voice": ("tests/companion_voice_e2e.py", "cli_ext_ev"),
@@ -89,8 +91,8 @@ def detect_changed_suites() -> tuple[list[str], str]:
     selected = set()
     reasons = []
     for f in files:
-        if "tts" in f.lower() or "voice" in f.lower() or "options/" in f or "popup" in f:
-            selected.add("cloud_tts")
+        if "browserSpeech" in f or "tts" in f.lower() or "voice" in f.lower() or "options/" in f or "popup" in f:
+            selected.update(["cloud_tts", "browser_tts"])
             reasons.append(f)
         if "toolbarPin" in f or "toolbar_pin" in f or "welcome" in f or "popup" in f:
             selected.add("toolbar_pin")

@@ -1,12 +1,12 @@
 /**
  * [INPUT]: cloudTts 的预设与试听接口，cloudTtsStore 的独立配置，设置页默认语速。
- * [OUTPUT]: 选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
+ * [OUTPUT]: 提供免密钥浏览器语音和 Azure Speech。选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
  * [POS]: 设置页独立对话框。主界面刷新不丢失输入，密钥不进入通用偏好或导出文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { escapeHtml as esc } from "../../lib/companionPresentation.ts";
 import { clipUrl } from "../../lib/voiceClient.ts";
-import { customEndpoint, presets, synthesize, validateProfile, type CloudProfile } from "../../lib/cloudTts.ts";
+import { azureEndpoint, customEndpoint, presets, synthesize, validateProfile, type CloudProfile } from "../../lib/cloudTts.ts";
 import { readTtsState, type TtsState } from "../../lib/cloudTtsStore.ts";
 
 let state: TtsState = { active: "", revision: "", profiles: {} };
@@ -18,8 +18,8 @@ export async function loadTtsSettings() {
   } catch { unavailable = true; }
 }
 
-export function cloudEnabled() {
-  return Boolean(state.active);
+export function usesDesktopVoice() {
+  return !state.active;
 }
 
 function option(value: string, label: string, selected: boolean) {
@@ -30,14 +30,17 @@ export function serviceRow() {
   const active = state.profiles[state.active];
   const preset = active && presets[active.id];
   const voice = active && (preset.labels?.[preset.voices.indexOf(active.voice)] || active.voice);
+  const endpoint = active && (active.id === "azure" ? azureEndpoint(active.model) : active.url || preset.url);
   const desc = unavailable ? "无法读取配置，请重新打开设置页。" : active
-    ? [active.model, voice, "文字将发送至 " + new URL(active.url || preset.url).hostname].filter(Boolean).join(" · ")
-    : "本机使用 Sip 桌面端。云端朗读无需连接桌面端。";
+    ? [active.model, voice, "文字将发送至 " + new URL(endpoint).hostname].filter(Boolean).join(" · ")
+    : state.active === "browser" ? "无需密钥或桌面端。音色由浏览器和系统提供，部分语音可能联网。"
+    : "本机使用 Sip 桌面端。未连接时可在弹窗使用浏览器语音。";
   return `<div class="item tts-service">
     <div class="item-info"><span class="item-label">朗读服务</span><span class="item-desc">${esc(desc)}</span></div>
     <div class="item-ctrl">
       <select class="select" aria-label="朗读服务" id="ttsService" ${unavailable ? "disabled" : ""}>
-        ${option("", "本机 Sip", !active)}
+        ${option("", "本机 Sip", !state.active)}
+        ${option("browser", "浏览器语音（免密钥）", state.active === "browser")}
         ${Object.keys(state.profiles).map(id => option(id, id === "custom" ? "云端 · 自定义" : "云端 · " + presets[id].name, id === state.active)).join("")}
         ${option("add", "添加云端服务…", false)}
       </select>
@@ -139,7 +142,8 @@ function edit(initial: string, rate: number, save: (update: (data: TtsState) => 
       <div class="opt-field"><label for="ttsKey">API Key${id === "custom" ? "（可选）" : ""}</label>
         <input id="ttsKey" class="input" type="password" autocomplete="new-password" placeholder="${saved?.key ? "已保存，留空保留原密钥" : "填写此服务的 API Key"}">
       </div>
-      ${preset.models.length ? choice("ttsModel", id === "doubao" ? "资源 ID" : "朗读模型", preset.models, saved?.model || preset.models[0]) : ""}
+      ${preset.models.length ? choice("ttsModel", id === "azure" ? "语音资源区域" : id === "doubao" ? "资源 ID" : "朗读模型", preset.models, saved?.model || preset.models[0]) : ""}
+      ${id === "azure" ? '<span class="opt-hint">使用 Azure Speech 资源的密钥和区域代码（如 eastasia）。其他区域请选择「自定义」。</span>' : ""}
       ${choice("ttsVoice", "朗读音色", preset.voices, saved?.voice || preset.voices[0], preset.labels)}`;
     remove.hidden = !saved;
     for (const select of el("ttsFields").querySelectorAll("select")) {

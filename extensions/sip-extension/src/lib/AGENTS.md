@@ -3,11 +3,12 @@
 
 xTools/: X（Twitter）增强。contacts.ts 纯逻辑通讯录与昵称 / 账号 / 备注 / 拼音检索；contactStore.ts 仅后台运行，串行落盘并用 pinyin-pro 生成检索串；dom.ts 读取登录账号、帖子与计数；viewCounts.ts 补显浏览量；momentum.ts 本机计算传播表现；mentionPicker.ts 发帖框 @ 选择器与经 X 粘贴处理插入；interactions.ts 在按钮翻转或回复框清空后才收录联系人。
 toolbarPin.ts: 读取 Chrome 固定状态。仅首装打开指南。跳过后首次成功使用时排入一次提醒。
-cloudTts.ts: 按服务生成单段请求。校验音频与下载地址。清除错误正文。
+browserSpeech.ts: 逐句选择 Web Speech 语言，控制语速、暂停、恢复和取消，处理自动播放受限。
+cloudTts.ts: 按服务生成单段请求，支持 Azure 区域端点和 SSML。校验音频与下载地址。清除错误正文。
 cloudTtsStore.ts: 在扩展源 IndexedDB 保存各服务配置。后台逐段核对版本。
 voiceClient.ts: 过滤未下载的旧模型。NeuTTS 安装后生效，桌面合成，浏览器调速。 为每次朗读固定服务和语速。读取模型偏好，按静音切分采样，维护字幕绝对时间并导出 SRT。
 popupModel.ts: 判定缺失的核心快捷键，同一批缺失只提示一次，Sip 内自定义过的不算缺失。纯逻辑页面中/外文判定、方案 1 弹窗场景推导与人话文案映射。
-voicePanel.ts: 在来源页控制本机与云端朗读和本机转写。独立扩展页读取用户选取的文件。
+voicePanel.ts: 在来源页控制浏览器、本机与云端朗读和本机转写。独立扩展页读取用户选取的文件。
 localMic.ts: 录音结束后交给本机识别，支持实时音量电平与原始 DOMException 回调。取消或切页时释放设备与音频节点。
 micPermission.ts: Safari 指向网站和系统权限。统一检测浏览器与系统级麦克风权限状态，分类错误并给出侧栏授权弹窗、Chrome 设置或系统隐私页等就近修复动作。
 selectionHint.ts: 划词操作条关闭时，新装用户首次拖选外文显示一次 Shift 与双击用法，可一键开启操作条。不抢焦点。
@@ -30,7 +31,7 @@ cardControls.ts: 选区、译图与划线卡共用焦点、输入边线和明暗
 floatingCard.ts: 共用标题栏、图钉和关闭。拖动、按键和调整尺寸共用视口约束。
 imageOverlay.ts: 复用按钮键盘焦点。悬停开关只控制按钮，关闭时不监听鼠标移动。右键译图独立可用。译图结果支持原位更新。保留图钉并隔离迟到回执。只在保存成功后确认。
 selectionAnchor.ts: 整段与双语摘录共用前后文。自动触发上限为 600。显式加工与 Shift 沿用 8192 的摘录上限。用原文选区钩住重复引文。把同段译文选区还原为整段原文锚点。
-inlineTtsPlayer.ts: 选区卡内联朗读控制器。使用所选朗读服务。仅本机模式回退浏览器 speechSynthesis，提供播放/暂停/进度/停止而不弹出悬浮窗。
+inlineTtsPlayer.ts: 选区卡内联朗读控制器。使用所选朗读服务。浏览器模式和本机模式的回退共用 browserSpeech，提供播放/暂停/进度/停止而不弹出悬浮窗。
 selectionEngineChoice.ts: 支持 Bob 式多引擎并行勾选与持久化。对比避开本次引擎和实际来源。只有显式保存会改划词默认。
 selectionMenu.ts: 字号与快捷提示词共用卡内菜单。约束高度，支持方向键、首尾跳转和焦点返回。
 selectionNote.ts: 按原文语言显示保存提示。按选文位置保留本页草稿。首次提交原文、已有译文与笔记，重复保存前核对旧批注。
