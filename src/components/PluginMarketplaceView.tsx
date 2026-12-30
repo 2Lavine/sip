@@ -324,7 +324,7 @@ export function PluginMarketplaceView() {
       await loadPluginMarketplace();
       notify(`已安装：${entry.name}`);
       if (inst.manifest.settingsSchema.length > 0) {
-        openPluginSettings(inst);
+        openPluginSettings(inst, { modal: true });
       }
     } catch (e) {
       notify(String(e), "error");
@@ -428,7 +428,7 @@ export function PluginMarketplaceView() {
       await loadPluginMarketplace();
       notify(`已安装本地插件：${inst.manifest.name}`);
       if (inst.manifest.settingsSchema.length > 0) {
-        openPluginSettings(inst);
+        openPluginSettings(inst, { modal: true });
       }
     } catch (e) {
       notify(e instanceof Error ? e.message : String(e), "error");

@@ -2595,16 +2595,27 @@
     "sidebar": {
       "sectionTitle": "Sidebar & Display",
       "showInSidebar": "Show in Sidebar",
-      "showInSidebarDesc": "Pin to your left Library sidebar for one-click access.",
+      "showInSidebarDesc": "Pin to the left Library rail",
       "displayNameLabel": "Display Name",
-      "displayNamePlaceholder": "Leave blank to use: %{name}",
-      "displayNameDesc": "Short label shown in the Sidebar and top header (e.g. Papers).",
+      "displayNamePlaceholder": "Default: %{name}",
+      "displayNameDesc": "Short label for Sidebar & header",
       "pinnedBadge": "Pinned",
       "pinToSidebar": "Pin to Sidebar",
       "hideFromSidebar": "Hide from Sidebar",
       "renameAndConfig": "Rename & Settings…",
       "hiddenToast": "Hidden “%{name}” from Sidebar. Re-enable anytime in plugin settings.",
       "originalName": "Original: %{name}"
+    },
+    "settingsPage": {
+      "navGroup": "Installed Plugins",
+      "optionsSection": "Options",
+      "permissionsSection": "Permissions & Source",
+      "saveChanges": "Save changes",
+      "saved": "Saved",
+      "enabledLabel": "Enabled",
+      "noOptionsHint": "No additional options for this plugin.",
+      "selectPlaceholder": "Select…",
+      "viewRepo": "Repository"
     }
   }
 }

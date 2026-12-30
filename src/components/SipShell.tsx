@@ -131,7 +131,10 @@ import { PluginMarketplaceView } from "./PluginMarketplaceView";
 import { ComicBrowserView } from "./ComicBrowserView";
 import { ComicReaderView } from "./ComicReaderView";
 import { PluginSettingsModal } from "./PluginSettingsModal";
-import { refreshInstalledPluginsQuietly } from "../store/pluginStore";
+import {
+  refreshInstalledPluginsQuietly,
+  registerPluginSettingsPageOpener,
+} from "../store/pluginStore";
 import { openHistoryHub, selectedHistoryKey } from "../store/historyStore";
 import { ReadingHistoryPane } from "./ReadingHistoryPane";
 import { SipEmptyState } from "./SipEmptyState";
@@ -240,6 +243,10 @@ export function SipShell(props: PosterOptions = {}) {
     void bootstrapApp();
     void refreshInstalledPluginsQuietly();
   }
+  registerPluginSettingsPageOpener((plugin) => {
+    openSettingsPage("plugins", `plugin:${plugin.manifest.id}`);
+  });
+  cleanup(() => registerPluginSettingsPageOpener(null));
 
   const magicClip = signal<ClassifiedClipboardUrl | null>(null);
   let lastMagicClipUrl = "";

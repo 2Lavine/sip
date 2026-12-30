@@ -13,7 +13,9 @@ import {
   returnFromSettings,
   settingsReturnTarget,
   settingsSection,
+  settingsSubTab,
 } from "../store/appStore";
+import { installedPlugins, pluginDisplayName } from "../store/pluginStore";
 import type { SettingsPrimarySectionId } from "../types";
 import { SHOW_XHS_UI_ENTRY } from "../utils/socialMeta";
 import { t } from "../utils/i18n";
@@ -48,6 +50,7 @@ import { SettingsFeedsSection } from "./SettingsFeedsPanel";
 import { SettingsIntegrationsPanel } from "./SettingsIntegrationsPanel";
 import { SettingsObsidianSection } from "./SettingsObsidianPanel";
 import { SettingsPluginsPanel } from "./SettingsPluginsPanel";
+import { pluginCategoryVisual, PluginSettingsForm } from "./PluginSettingsForm";
 import { SettingsReadingSection } from "./SettingsReadingPanel";
 import { SettingsShortcutsPanel } from "./SettingsShortcutsPanel";
 import { SettingsSocialPanel } from "./SettingsSocialPanel";
@@ -487,11 +490,31 @@ export function SettingsView(props: {
   const rows = new Map<number, ViewRef>();
   const mac = platform.os === "macos";
   const desktop = mac || platform.os === "windows";
-  const searchHits = computed(() => {
+  const activePluginSettingId = computed(() => {
+    if (settingsSection() !== "plugins") return null;
+    const sub = settingsSubTab();
+    return sub.startsWith("plugin:") ? sub.slice("plugin:".length) : null;
+  });
+  const activePluginSetting = computed(() => {
+    const id = activePluginSettingId();
+    if (!id) return null;
+    return installedPlugins().find((p) => p.manifest.id === id) ?? null;
+  });
+  const searchHits = computed<SearchEntry[]>(() => {
     const q = searchQuery().trim().toLowerCase();
     if (!q) return [];
     const tokens = q.split(/\s+/).filter(Boolean);
-    return SETTINGS_SEARCH_INDEX.filter(item => {
+    const dynamicPluginEntries: SearchEntry[] = installedPlugins().map((p) => {
+      const display = pluginDisplayName(p);
+      return {
+        section: "plugins",
+        subTab: `plugin:${p.manifest.id}`,
+        title: display,
+        desc: `v${p.manifest.version} · ${p.manifest.author}`,
+        keywords: `${display} ${p.manifest.name} ${p.manifest.id} ${p.manifest.author} ${p.manifest.tagline} plugin 插件`,
+      };
+    });
+    return [...SETTINGS_SEARCH_INDEX, ...dynamicPluginEntries].filter(item => {
       if (item.macOnly && !mac) return false;
       if (item.desktopOnly && !desktop) return false;
       const hay = `${item.title} ${item.desc} ${item.keywords}`.toLowerCase();
@@ -566,7 +589,27 @@ export function SettingsView(props: {
           </View>
           <Text class="text-[13px] text-muted-foreground">{t("settings.title")}</Text>
           <Ico icon={ChevronRight} size={13} class="text-muted-foreground" />
-          <Text testID="settings-current" class="text-[15px] font-semibold text-foreground line-clamp-1">{currentMeta().label()}</Text>
+          <If
+            when={activePluginSetting() !== null}
+            else={
+              <Text testID="settings-current" class="text-[15px] font-semibold text-foreground line-clamp-1">{currentMeta().label()}</Text>
+            }
+          >
+            <View class="flex-row items-center gap-2 min-w-0">
+              <View
+                role="button"
+                onPress={() => { navigateSettings("plugins", ""); content.show(); }}
+                style={{ cursor: "pointer" }}
+                class="rounded-md px-1 -mx-1 hover:bg-accent"
+              >
+                <Text class="text-[13px] text-muted-foreground">{t("settings.nav.plugins")}</Text>
+              </View>
+              <Ico icon={ChevronRight} size={13} class="text-muted-foreground" />
+              <Text testID="settings-current" class="text-[15px] font-semibold text-foreground line-clamp-1">
+                {pluginDisplayName(activePluginSetting()!)}
+              </Text>
+            </View>
+          </If>
         </View>
         <If when={() => Boolean(settingsReturnTarget())}>
           <View
@@ -678,7 +721,9 @@ export function SettingsView(props: {
             >
               <Each of={NAV_ITEMS}>
                 {(item) => {
-                  const active = () => settingsSection() === item().id;
+                  const active = () =>
+                    settingsSection() === item().id &&
+                    !(item().id === "plugins" && activePluginSettingId());
                   return (
                     <View>
                       <If when={Boolean(item().groupTitle)}>
@@ -691,7 +736,10 @@ export function SettingsView(props: {
                       </If>
                       <View
                         testID={`settings-nav-${item().id}`}
-                        onPress={() => { navigateSettings(item().id); content.show(); }}
+                        onPress={() => {
+                          navigateSettings(item().id, item().id === "plugins" ? "" : undefined);
+                          content.show();
+                        }}
                         role="button" accessibilityLabel={item().label()}
                         accessibilityState={{ selected: active() }}
                         style={{ height: 35, cursor: "pointer" }}
@@ -720,6 +768,52 @@ export function SettingsView(props: {
                   );
                 }}
               </Each>
+              <If when={installedPlugins().length > 0}>
+                <View class="pt-3">
+                  <Text class="px-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground">
+                    {t("plugins.settingsPage.navGroup")}
+                  </Text>
+                  <Each of={installedPlugins()}>
+                    {(plugin) => {
+                      const active = () => activePluginSettingId() === plugin().manifest.id;
+                      const vis = () => pluginCategoryVisual(plugin().manifest.category);
+                      return (
+                        <View
+                          testID={`settings-nav-plugin-${plugin().manifest.id}`}
+                          onPress={() => {
+                            navigateSettings("plugins", `plugin:${plugin().manifest.id}`);
+                            content.show();
+                          }}
+                          role="button"
+                          accessibilityLabel={pluginDisplayName(plugin())}
+                          accessibilityState={{ selected: active() }}
+                          style={{ height: 34, cursor: "pointer", opacity: plugin().enabled ? 1 : 0.6 }}
+                          class={
+                            active()
+                              ? "flex-row items-center gap-2.5 rounded-lg bg-sip-dot/10 border border-transparent px-3 active:opacity-80"
+                              : "flex-row items-center gap-2.5 rounded-lg border border-transparent px-3 hover:bg-accent active:opacity-80"
+                          }
+                        >
+                          <Ico
+                            icon={vis().icon}
+                            size={13.5}
+                            class={active() ? SIP_ACCENT.text : "text-muted-foreground"}
+                          />
+                          <Text
+                            class={
+                              active()
+                                ? "text-[12.5px] font-semibold text-foreground line-clamp-1 flex-1"
+                                : "text-[12.5px] text-foreground/80 line-clamp-1 flex-1"
+                            }
+                          >
+                            {pluginDisplayName(plugin())}
+                          </Text>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </View>
+              </If>
             </If>
           </Scroll>
         </View>
@@ -755,7 +849,19 @@ export function SettingsView(props: {
               <SettingsIntegrationsPanel />
             </If>
             <If when={settingsSection() === "plugins"}>
-              <SettingsPluginsPanel />
+              <If
+                when={activePluginSetting() !== null}
+                else={<SettingsPluginsPanel />}
+              >
+                <PluginSettingsForm
+                  plugin={() => activePluginSetting()!}
+                  mode="page"
+                  onUninstalled={() => {
+                    navigateSettings("plugins", "");
+                    content.show();
+                  }}
+                />
+              </If>
             </If>
             <If when={settingsSection() === "general"}>
               <SettingsGeneralSection />

@@ -2594,17 +2594,28 @@
     "runImportShort": "匯入",
     "sidebar": {
       "sectionTitle": "側欄與顯示",
-      "showInSidebar": "在左側欄顯示",
-      "showInSidebarDesc": "固定到左側「書房」欄，點擊即可直接進入。",
-      "displayNameLabel": "前台顯示名稱",
-      "displayNamePlaceholder": "留空使用預設名稱：%{name}",
-      "displayNameDesc": "自訂顯示在左側欄和頂欄的簡短名稱（如「論文庫」）。",
+      "showInSidebar": "顯示在側欄",
+      "showInSidebarDesc": "固定到左側「書房」",
+      "displayNameLabel": "顯示名稱",
+      "displayNamePlaceholder": "預設：%{name}",
+      "displayNameDesc": "自訂側欄與頂欄短名稱",
       "pinnedBadge": "側欄已顯示",
       "pinToSidebar": "固定到側欄",
       "hideFromSidebar": "從側欄隱藏",
       "renameAndConfig": "自訂名稱與設定…",
       "hiddenToast": "已從側欄隱藏「%{name}」，可在外掛設定中重新開啟",
       "originalName": "原名：%{name}"
+    },
+    "settingsPage": {
+      "navGroup": "已安裝外掛",
+      "optionsSection": "外掛選項",
+      "permissionsSection": "權限與來源",
+      "saveChanges": "儲存變更",
+      "saved": "已儲存",
+      "enabledLabel": "啟用",
+      "noOptionsHint": "此外掛沒有額外設定項。",
+      "selectPlaceholder": "請選擇…",
+      "viewRepo": "檢視儲存庫"
     }
   }
 }

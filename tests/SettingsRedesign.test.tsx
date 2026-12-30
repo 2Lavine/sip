@@ -525,3 +525,24 @@ test("设置 › 插件独立入口并能从真实 SipShell 打开全宽社区�
   expect(app.shows("text:暂无内容")).toBe(false);
   expect(app.shows("text:选一篇文章开始阅读")).toBe(false);
 });
+
+test("已安装插件在设置侧栏拥有独立设置页（侧栏开关、显示名称、Switch/Segmented/Dropdown 表单）", async () => {
+  using app = await open("./SettingsRedesign.tsx", { locale: "zh-CN", width: 1280, height: 820 });
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-nav-plugin-demo-papers");
+  await app.press("id:settings-nav-plugin-demo-papers");
+  await app.waitFor("id:plugin-settings-page");
+  await app.waitFor("id:plugin-sidebar-visible-switch");
+  await app.waitFor("id:plugin-sidebar-name-input");
+  await app.waitFor("id:plugin-toggle-bilingual");
+  await app.waitFor("id:plugin-select-defaultView");
+  await app.waitFor("text:15 篇");
+  await app.waitFor("text:30 篇");
+  await app.waitFor("id:plugin-save-btn");
+
+  // Open custom dropdown for 4+ options select
+  await app.press("id:plugin-select-defaultView");
+  await app.waitFor("id:plugin-select-opt-defaultView-hf:daily");
+  await app.press("id:plugin-select-opt-defaultView-hf:daily");
+  await app.waitFor("text:今日热榜");
+});

@@ -8,6 +8,7 @@ import { mount, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 import { sipApi, type AppIconId } from "../src/api/client";
 import { setAppUiLanguage } from "../src/store/appStore";
+import { installedPlugins, pluginSafeMode } from "../src/store/pluginStore";
 import { pendingIcon } from "../src/store/appIcons";
 import { SipShell } from "../src/components/SipShell";
 import type { LocalAgentInfo, UnifiedSettings } from "../src/types";
@@ -184,6 +185,78 @@ sipApi.runAgentUpdate = async (kind) => {
 sipApi.getAgentPoolStatus = async () => ({ pools: [], maxConcurrency: 3 });
 
 void setAppUiLanguage("zh-CN");
+const DEMO_PLUGIN = {
+  manifest: {
+    schemaVersion: 2,
+    id: "demo-papers",
+    name: "全学科经典与前沿论文库",
+    tagline: "每日热榜与经典论文",
+    description: "desc",
+    version: "1.1.1",
+    author: "林砚舟",
+    license: "MIT",
+    homepage: "",
+    repository: "https://github.com/joeseesun/linyan-sip-plugins",
+    category: "catalog",
+    runtime: "js-sandbox" as const,
+    entry: "main.js",
+    capabilities: ["catalog" as const],
+    exportTargets: [],
+    mobileCompatible: true,
+    tags: [],
+    permissions: { domains: ["*"], localNetwork: false, fs: "none" as const, secrets: [], dataScopes: [] },
+    settingsSchema: [
+      { key: "bilingual", label: "双语标题与简介", description: "自动翻译标题与摘要", kind: "boolean" as const, default: true },
+      {
+        key: "defaultView",
+        label: "默认首页",
+        description: "默认打开栏目",
+        kind: "select" as const,
+        default: "",
+        options: [
+          { value: "", label: "精选总览" },
+          { value: "hf:daily", label: "今日热榜" },
+          { value: "five", label: "5 星必读" },
+          { value: "sec", label: "AI 十大专题" },
+        ],
+      },
+      {
+        key: "maxResults",
+        label: "单页数量",
+        description: "每页加载篇数",
+        kind: "select" as const,
+        default: "20",
+        options: [
+          { value: "15", label: "15 篇" },
+          { value: "20", label: "20 篇" },
+          { value: "30", label: "30 篇" },
+        ],
+      },
+    ],
+  },
+  enabled: true,
+  installedAt: 1700000000,
+  updatedAt: 1700000000,
+  sourceKind: "registry",
+  sourceRef: "https://sip-plugins.qiaomu.ai/registry.json",
+  sha256: "abc",
+  hasUpdate: false,
+  settings: { bilingual: true, defaultView: "", maxResults: "20" },
+  configuredSecrets: [],
+};
+pluginSafeMode.set({ safeMode: false, consentedAt: 1700000000 });
+installedPlugins.set([DEMO_PLUGIN]);
+sipApi.browsePluginMarketplace = async () => ({
+  safeMode: { safeMode: false, consentedAt: 1700000000 },
+  registries: [],
+  entries: [],
+  installed: [DEMO_PLUGIN],
+  installedCount: 1,
+});
+sipApi.savePluginSettings = async (_id, settings) => ({
+  ...DEMO_PLUGIN,
+  settings,
+});
 mount(() => (
   <Window id="main" title="Sip" defaultSize={{ width: 1380, height: 860 }} titleBar={{ style: "hidden", height: 36 }}>
     <SipShell />

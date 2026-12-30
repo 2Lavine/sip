@@ -2595,16 +2595,27 @@
     "sidebar": {
       "sectionTitle": "サイドバーと表示",
       "showInSidebar": "サイドバーに表示",
-      "showInSidebarDesc": "左の「書庫」欄に固定してワンクリックで開けます。",
+      "showInSidebarDesc": "左の「書庫」欄に固定",
       "displayNameLabel": "表示名",
-      "displayNamePlaceholder": "空欄で既定名を使用：%{name}",
-      "displayNameDesc": "サイドバーとヘッダーに出る短い名前（例：論文庫）。",
+      "displayNamePlaceholder": "既定：%{name}",
+      "displayNameDesc": "サイドバーとヘッダーの短縮名",
       "pinnedBadge": "表示中",
       "pinToSidebar": "サイドバーに固定",
       "hideFromSidebar": "サイドバーから隠す",
       "renameAndConfig": "名前変更と設定…",
       "hiddenToast": "「%{name}」をサイドバーから隠しました。設定から再表示できます。",
       "originalName": "元の名前：%{name}"
+    },
+    "settingsPage": {
+      "navGroup": "導入済みプラグイン",
+      "optionsSection": "オプション",
+      "permissionsSection": "権限とソース",
+      "saveChanges": "変更を保存",
+      "saved": "保存済み",
+      "enabledLabel": "有効",
+      "noOptionsHint": "追加の設定項目はありません。",
+      "selectPlaceholder": "選択…",
+      "viewRepo": "リポジトリ"
     }
   }
 }

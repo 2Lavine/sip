@@ -94,7 +94,7 @@ export function PluginDeepLinkModal() {
       });
       notify(`已安装：${inst.manifest.name}`);
       if (inst.manifest.settingsSchema.length > 0) {
-        openPluginSettings(inst);
+        openPluginSettings(inst, { modal: true });
       }
     } catch (err) {
       actionError.set(err instanceof Error ? err.message : String(err));

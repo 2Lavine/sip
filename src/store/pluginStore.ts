@@ -347,8 +347,28 @@ export async function refreshInstalledPluginsQuietly() {
   }
 }
 
-export function openPluginSettings(plugin: InstalledPluginV2) {
+let pluginSettingsPageOpener: ((plugin: InstalledPluginV2) => void) | null = null;
+
+export function registerPluginSettingsPageOpener(
+  opener: ((plugin: InstalledPluginV2) => void) | null,
+) {
+  pluginSettingsPageOpener = opener;
+}
+
+export function openPluginSettings(
+  plugin: InstalledPluginV2,
+  opts?: { modal?: boolean },
+) {
+  if (!opts?.modal && pluginSettingsPageOpener) {
+    pluginSettingsTarget.set(null);
+    pluginSettingsPageOpener(plugin);
+    return;
+  }
   pluginSettingsTarget.set(plugin);
+}
+
+export function openPluginSettingsPage(plugin: InstalledPluginV2) {
+  openPluginSettings(plugin, { modal: false });
 }
 
 export interface PluginCatalogTrailCrumb {

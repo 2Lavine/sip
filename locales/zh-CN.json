@@ -2594,17 +2594,28 @@
     "runImportShort": "导入",
     "sidebar": {
       "sectionTitle": "侧栏与显示",
-      "showInSidebar": "在左侧栏显示",
-      "showInSidebarDesc": "固定到左侧「书房」栏，点击即可直接进入。",
-      "displayNameLabel": "前台显示名称",
-      "displayNamePlaceholder": "留空使用默认名称：%{name}",
-      "displayNameDesc": "自定义显示在左侧栏和顶栏的简短名称（如「论文库」）。",
+      "showInSidebar": "显示在侧栏",
+      "showInSidebarDesc": "固定到左侧「书房」",
+      "displayNameLabel": "显示名称",
+      "displayNamePlaceholder": "默认：%{name}",
+      "displayNameDesc": "自定义侧栏与顶栏短名称",
       "pinnedBadge": "侧栏已显示",
       "pinToSidebar": "固定到侧栏",
       "hideFromSidebar": "从侧栏隐藏",
       "renameAndConfig": "自定义名称与设置…",
       "hiddenToast": "已从侧栏隐藏「%{name}」，可在插件设置中重新开启",
       "originalName": "原名：%{name}"
+    },
+    "settingsPage": {
+      "navGroup": "已安装插件",
+      "optionsSection": "插件选项",
+      "permissionsSection": "权限与来源",
+      "saveChanges": "保存更改",
+      "saved": "已保存",
+      "enabledLabel": "启用",
+      "noOptionsHint": "此插件没有额外配置项。",
+      "selectPlaceholder": "请选择…",
+      "viewRepo": "查看仓库"
     }
   }
 }
