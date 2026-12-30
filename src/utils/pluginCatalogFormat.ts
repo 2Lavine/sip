@@ -62,9 +62,9 @@ export function normalizeCatalogItem(item: PluginCatalogItem): NormalizedCatalog
   let summary = (item.summary || item.description || "").trim();
   let reason = (item.reason || "").trim();
   let badge = (item.badge || "").trim();
-  let publishedAt = (item.publishedAt || "").trim();
+  let publishedAt = (item.publishedAt || (item.year ? String(item.year) : "")).trim();
   let stats = (item.stats || "").trim();
-  const formatLabel = (item.format || "").trim().toUpperCase();
+  const formatLabel = (item.format || item.formats?.[0] || "").trim().toUpperCase();
   const webUrl = (item.webUrl || "").trim();
   const coverUrl = (item.coverUrl || "").trim();
   const meta = Array.isArray(item.meta)
@@ -72,6 +72,9 @@ export function normalizeCatalogItem(item: PluginCatalogItem): NormalizedCatalog
     : [];
 
   const collectedTags: string[] = Array.isArray(item.tags) ? item.tags.slice() : [];
+  if (item.language && item.language.trim()) {
+    collectedTags.push(item.language.trim());
+  }
   const authorSegments: string[] = [];
 
   // Backward-compat: extract leading "[5★] " badge from legacy titles

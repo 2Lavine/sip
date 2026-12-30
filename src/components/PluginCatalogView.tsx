@@ -283,7 +283,7 @@ export function PluginCatalogView(props: {
       const isRoot = path === rPath || path === "/";
       const fallbackTitle = opts?.label || humanizeCatalogPath(path, rLabel);
       const pageTitle = parsed.rawTitle || (isRoot ? rLabel : fallbackTitle);
-      const pageSubtitle = parsed.rawSubtitle || "";
+      const hasMore = Boolean(parsed.hasMore || parsed.nextCursor);
 
       patchPluginCatalogSession(pid, rPath, rLabel, (prev) => {
         let nextTrail: PluginCatalogTrailCrumb[];
@@ -321,11 +321,12 @@ export function PluginCatalogView(props: {
           rootFolders: nextRootFolders,
           items: nextItems,
           pageTitle,
-          pageSubtitle,
-          hasMore: parsed.hasMore,
+          pageSubtitle: parsed.rawSubtitle || "",
+          hasMore,
           nextCursor: parsed.nextCursor,
           searchActive: false,
           searchLabel: "",
+          searchPage: 1,
           selectedId: nextSelectedId,
           activeTag: append ? prev.activeTag : "all",
           loaded: true,
@@ -342,7 +343,7 @@ export function PluginCatalogView(props: {
     }
   }
 
-  async function runSearch(rawQuery?: string) {
+  async function runSearch(rawQuery?: string, page = 1, append = false) {
     const p = plugin();
     if (!p) return;
     const q = (rawQuery ?? session().query).trim();
@@ -355,31 +356,37 @@ export function PluginCatalogView(props: {
     const pid = p.manifest.id;
     const rPath = getRootPath(p);
     const rLabel = p.manifest.name;
-    loading.set(true);
+    if (append) loadingMore.set(true);
+    else loading.set(true);
     error.set(null);
     patchSession((prev) => ({ ...prev, query: q }));
     try {
-      const res = await sipApi.searchPluginCatalog(pid, q, 1);
+      const res = await sipApi.searchPluginCatalog(pid, q, page);
       if (seq !== reqSeq || channelPluginId() !== pid) return;
       const parsed = extractListPayload(res.data);
+      const hasMore = Boolean(parsed.hasMore || parsed.nextCursor);
       patchPluginCatalogSession(pid, rPath, rLabel, (prev) => ({
         ...prev,
-        items: parsed.rawItems,
+        items: append ? [...prev.items, ...parsed.rawItems] : parsed.rawItems,
         pageTitle: parsed.rawTitle || t("plugins.catalog.searchResultTitle", { query: q }),
         pageSubtitle: parsed.rawSubtitle || "",
-        hasMore: parsed.hasMore,
+        hasMore,
         nextCursor: parsed.nextCursor,
         searchActive: true,
         searchLabel: q,
-        selectedId: null,
-        activeTag: "all",
+        searchPage: page,
+        selectedId: append ? prev.selectedId : null,
+        activeTag: append ? prev.activeTag : "all",
         loaded: true,
       }));
     } catch (e) {
       if (seq !== reqSeq) return;
       error.set(e instanceof Error ? e.message : String(e));
     } finally {
-      if (seq === reqSeq) loading.set(false);
+      if (seq === reqSeq) {
+        loading.set(false);
+        loadingMore.set(false);
+      }
     }
   }
 
@@ -510,8 +517,13 @@ export function PluginCatalogView(props: {
 
   function loadMore() {
     const p = plugin();
+    if (!p || loadingMore() || !session().hasMore) return;
+    if (session().searchActive && session().searchLabel) {
+      void runSearch(session().searchLabel, (session().searchPage || 1) + 1, true);
+      return;
+    }
     const cursor = session().nextCursor;
-    if (!p || !cursor || loadingMore()) return;
+    if (!cursor) return;
     const cur = currentCrumb();
     void fetchDirectory(p, cur.path, {
       label: cur.label,
@@ -1718,12 +1730,17 @@ export function PluginCatalogView(props: {
                 </If>
 
                 {/* Pagination Footer */}
-                <If when={session().hasMore && Boolean(session().nextCursor)}>
+                <If when={session().hasMore}>
                   <View class="items-center pt-2">
                     <SipButton
+                      testID="catalog-load-more"
                       variant="secondary"
                       loading={loadingMore}
-                      label={t("plugins.catalog.loadMore")}
+                      label={() =>
+                        loadingMore()
+                          ? t("plugins.catalog.loadingMore")
+                          : t("plugins.catalog.loadMore")
+                      }
                       onPress={loadMore}
                     />
                   </View>

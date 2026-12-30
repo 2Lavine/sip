@@ -297,6 +297,7 @@ export interface PluginCatalogSession {
   query: string;
   searchActive: boolean;
   searchLabel: string;
+  searchPage: number;
   selectedId: string | null;
   activeTag: string;
   onlyUnimported: boolean;
@@ -320,6 +321,7 @@ export function createEmptyCatalogSession(rootPath: string, rootLabel: string): 
     query: "",
     searchActive: false,
     searchLabel: "",
+    searchPage: 1,
     selectedId: null,
     activeTag: "all",
     onlyUnimported: false,
