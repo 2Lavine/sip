@@ -486,13 +486,36 @@ pub async fn run_sync_v2(
     if !own_hashes.contains_key("__manifest_written__") {
         ensure_v2_dirs(client, &device_id).await?;
         own_hashes.insert("__media_dir_v1__".to_string(), "1".to_string());
-    } else if !own_hashes.contains_key("__media_dir_v1__") {
-        client.ensure_dir(V2_MEDIA_DIR).await?;
-        own_hashes.insert("__media_dir_v1__".to_string(), "1".to_string());
+        own_hashes.insert("__content_dirs_v1__".to_string(), "1".to_string());
+    } else {
+        if !own_hashes.contains_key("__media_dir_v1__") {
+            client.ensure_dir(V2_MEDIA_DIR).await?;
+            own_hashes.insert("__media_dir_v1__".to_string(), "1".to_string());
+        }
+        if (scopes.transcripts || scopes.clips) && !own_hashes.contains_key("__content_dirs_v1__") {
+            if scopes.transcripts {
+                client.ensure_dir(V2_TRANSCRIPTS_DIR).await?;
+            }
+            if scopes.clips {
+                client.ensure_dir(V2_CLIPS_DIR).await?;
+            }
+            own_hashes.insert("__content_dirs_v1__".to_string(), "1".to_string());
+        }
     }
 
     // Discover remote devices under `_sip/v2/devices/`.
-    let device_entries = client.propfind(V2_DEVICES_DIR, "1").await?;
+    let device_entries = match client.propfind(V2_DEVICES_DIR, "1").await {
+        Ok(list) => list,
+        Err(first_err) => {
+            let msg = format!("{first_err:#}");
+            if msg.contains("404") || msg.contains("409") || msg.contains("找不到") {
+                ensure_v2_dirs(client, &device_id).await?;
+                client.propfind(V2_DEVICES_DIR, "1").await?
+            } else {
+                return Err(first_err);
+            }
+        }
+    };
     let mut peer_manifests: Vec<(String, DeviceManifest, Option<String>)> = Vec::new();
     for entry in device_entries {
         if !entry.is_dir {

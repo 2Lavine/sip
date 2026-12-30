@@ -1430,8 +1430,8 @@ impl WebDavClient {
                 Some(bytes.clone()),
             )
             .await?;
-        // Auto-create missing parent directories if server replies 409 Conflict on PUT (e.g. Nutstore).
-        if resp.status() == StatusCode::CONFLICT {
+        // Auto-create missing parent directories if server replies 409 Conflict (Nutstore) or 404 Not Found (Nextcloud/SabreDAV).
+        if matches!(resp.status(), StatusCode::CONFLICT | StatusCode::NOT_FOUND) {
             let _ = self.ensure_root_dir().await;
             if let Some((parent, _)) = rel_path.rsplit_once('/') {
                 if !parent.trim().is_empty() {
@@ -1502,7 +1502,7 @@ impl WebDavClient {
         };
 
         let mut resp = send_once().await?;
-        if resp.status() == StatusCode::CONFLICT {
+        if matches!(resp.status(), StatusCode::CONFLICT | StatusCode::NOT_FOUND) {
             drop(_permit);
             let _ = self.ensure_root_dir().await;
             if let Some((parent, _)) = rel_path.rsplit_once('/') {

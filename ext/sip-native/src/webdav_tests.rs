@@ -2921,3 +2921,88 @@ fn webdav_client_preserves_raw_gzip_bytes_and_sync_v2_breaks_deadlock() {
     assert!(feeds_a.contains("https://example.org/from-a.xml"));
     assert!(feeds_a.contains("https://example.org/from-b.xml"));
 }
+
+#[test]
+fn webdav_put_creates_missing_parent_dir_on_nextcloud_404() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let created = Arc::new(Mutex::new(BTreeSet::<String>::new()));
+        let uploaded = Arc::new(Mutex::new(BTreeMap::<String, Vec<u8>>::new()));
+        let created_srv = created.clone();
+        let uploaded_srv = uploaded.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let created_c = created_srv.clone();
+                let uploaded_c = uploaded_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut tmp = [0u8; 4096];
+                    let header_end = loop {
+                        let n = match sock.read(&mut tmp).await {
+                            Ok(n) if n > 0 => n,
+                            _ => return,
+                        };
+                        buf.extend_from_slice(&tmp[..n]);
+                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            break pos + 4;
+                        }
+                    };
+                    let headers = String::from_utf8_lossy(&buf[..header_end]).to_string();
+                    let mut lines = headers.lines();
+                    let req = lines.next().unwrap_or("");
+                    let mut parts = req.split_whitespace();
+                    let method = parts.next().unwrap_or("");
+                    let path = parts.next().unwrap_or("/");
+                    let cl: usize = lines
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.trim().eq_ignore_ascii_case("content-length").then(|| v.trim().parse().ok()).flatten()
+                        })
+                        .unwrap_or(0);
+                    let mut body = buf[header_end..].to_vec();
+                    while body.len() < cl {
+                        let n = match sock.read(&mut tmp).await {
+                            Ok(n) if n > 0 => n,
+                            _ => return,
+                        };
+                        body.extend_from_slice(&tmp[..n]);
+                    }
+                    body.truncate(cl);
+                    let norm = path.trim_end_matches('/').to_string();
+                    let resp = match method {
+                        "MKCOL" => {
+                            created_c.lock().insert(norm);
+                            "HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        }
+                        "PUT" => {
+                            let parent = norm.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+                            if parent == "/dav" || created_c.lock().contains(parent) {
+                                uploaded_c.lock().insert(norm, body);
+                                "HTTP/1.1 201 Created\r\nETag: \"ok-1\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            } else {
+                                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            }
+                        }
+                        _ => "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    };
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        let client = WebDavClient::new(&format!("http://{addr}/dav"), "", "", "").unwrap();
+        let etag = client
+            .put_bytes("_sip/v2/blobs/clips/test.gz", b"payload".to_vec(), "application/gzip")
+            .await
+            .unwrap();
+        assert_eq!(etag.as_deref(), Some("\"ok-1\""));
+        assert_eq!(
+            uploaded.lock().get("/dav/_sip/v2/blobs/clips/test.gz").map(Vec::as_slice),
+            Some(b"payload".as_slice())
+        );
+        assert!(created.lock().contains("/dav/_sip/v2/blobs/clips"));
+    });
+}

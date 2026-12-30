@@ -215,10 +215,9 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
       { id: "eleven_turbo_v2_5", label: "Turbo v2.5" },
     ],
     voices: [
-      { id: "JBFqnCBsd6RMkjVDRZzb", label: "George（沉稳英式男声）" },
-      { id: "EXAVITQu4vr4xnSDxMaL", label: "Sarah（柔和自然女声）" },
-      { id: "IKne3meq5aSn9XLyUdCD", label: "Charlie（自然澳洲男声）" },
-      { id: "21m00Tcm4TlvDq8ikWAM", label: "Rachel（经典叙事女声）" },
+      { id: "6WwXjDDEMyNmFG95zycZ", label: "Eldrin（沉稳英式男声）" },
+      { id: "OZ0L6eISlOejga3XjDFt", label: "Talia（柔和自然女声）" },
+      { id: "jSuBIjxMKhqIfb0wCK1F", label: "Baxter（自然澳洲男声）" },
     ],
   },
   neutts: {
@@ -338,10 +337,9 @@ export const TTS_PREVIEW_ZH = "你好，这是细品朗读试听，慢下来，�
 export const TTS_PREVIEW_EN = "Hello, welcome to Sip. Slow down and savor every great idea.";
 
 const ENGLISH_VOICE_IDS = new Set([
-  "JBFqnCBsd6RMkjVDRZzb",
-  "EXAVITQu4vr4xnSDxMaL",
-  "IKne3meq5aSn9XLyUdCD",
-  "21m00Tcm4TlvDq8ikWAM",
+  "6WwXjDDEMyNmFG95zycZ",
+  "OZ0L6eISlOejga3XjDFt",
+  "jSuBIjxMKhqIfb0wCK1F",
 ]);
 
 export function ttsPreviewTextForVoice(engine: string, voice: string): string {

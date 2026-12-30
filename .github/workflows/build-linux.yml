@@ -111,12 +111,14 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag == ''
         id: identity
         run: python3 -B scripts/check-build-cache.py key package
+      - name: Configure portable x86 SIMD for whisper.cpp
+        run: echo "CMAKE_PROJECT_INCLUDE_BEFORE=${GITHUB_WORKSPACE}/scripts/cmake/ggml-portable-x86.cmake" >> "$GITHUB_ENV"
       - name: Restore verified NSH executables
         id: native
         if: steps.identity.outputs.key != ''
         uses: actions/cache@v4
         with:
-          key: sip-native-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_VERSION }}-${{ steps.identity.outputs.key }}
+          key: sip-native-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_VERSION }}-${{ steps.identity.outputs.key }}
           path: |
             .nsh/rust-describe/Cargo.lock
             .nsh/rust-describe/.built

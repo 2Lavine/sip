@@ -106,7 +106,7 @@ pub const TTS_PRESETS: &[TtsServicePreset] = &[
     TtsServicePreset { id: "edge", name: "Edge 在线语音", group: "cloud", protocol: "edge", base_url: "", model: "", voice: "zh-CN-YunxiNeural", resource: None, needs_key: false },
     TtsServicePreset { id: "siliconflow", name: "硅基流动", group: "cloud", protocol: "openai", base_url: "https://api.siliconflow.cn/v1", model: "FunAudioLLM/CosyVoice2-0.5B", voice: "anna", resource: None, needs_key: true },
     TtsServicePreset { id: "minimax", name: "MiniMax", group: "cloud", protocol: "minimax", base_url: "https://api.minimaxi.com/v1", model: "speech-02-hd", voice: "male-qn-qingse", resource: None, needs_key: true },
-    TtsServicePreset { id: "elevenlabs", name: "ElevenLabs", group: "cloud", protocol: "elevenlabs", base_url: "https://api.elevenlabs.io/v1", model: "eleven_multilingual_v2", voice: "JBFqnCBsd6RMkjVDRZzb", resource: None, needs_key: true },
+    TtsServicePreset { id: "elevenlabs", name: "ElevenLabs", group: "cloud", protocol: "elevenlabs", base_url: "https://api.elevenlabs.io/v1", model: "eleven_multilingual_v2", voice: "6WwXjDDEMyNmFG95zycZ", resource: None, needs_key: true },
     TtsServicePreset { id: "custom", name: "其他（OpenAI 兼容）", group: "cloud", protocol: "openai", base_url: "http://127.0.0.1:8880/v1", model: "tts-1", voice: "alloy", resource: None, needs_key: false },
 ];
 // i18n-ignore-end

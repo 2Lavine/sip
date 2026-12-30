@@ -619,7 +619,7 @@ async fn elevenlabs_tts(req: &TtsRequest, text: &str, rate: f64) -> Result<Vec<u
     let key = require_key(req)?;
     let base = req.base_url.as_deref().map(str::trim).filter(|s| !s.is_empty())
         .unwrap_or("https://api.elevenlabs.io/v1").trim_end_matches('/');
-    let voice = if req.voice.trim().is_empty() { "JBFqnCBsd6RMkjVDRZzb" } else { req.voice.trim() };
+    let voice = if req.voice.trim().is_empty() { "6WwXjDDEMyNmFG95zycZ" } else { req.voice.trim() };
     let model = req.model.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("eleven_multilingual_v2");
     let url = format!("{base}/text-to-speech/{}", urlencoding::encode(voice));
     let resp = net::client().post(&url)

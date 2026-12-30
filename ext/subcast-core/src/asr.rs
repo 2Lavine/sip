@@ -79,11 +79,16 @@ pub fn list_models(data: &Path) -> Vec<ModelInfo> {
             "paraformer" => format!("Paraformer（{label}）"),
             _ => format!("Whisper {label}"),
         };
+        let note = if is_legacy_sensevoice_file(&name) {
+            "旧版格式可能与当前 CrispASR 不兼容，如转写报错请下载上方「SenseVoice Small（超快中英）」".into()
+        } else {
+            String::new()
+        };
         out.push(ModelInfo {
             id: format!("file:{name}"),
             name: display_name,
             size_mb,
-            note: String::new(),
+            note,
             installed: path.is_file(),
             from: Some(linked_from(&path).unwrap_or_else(|| "本机".into())),
         });
@@ -102,6 +107,12 @@ pub fn resolve(data: &Path, id: &str) -> Option<Resolved> {
     if name.contains('/') || name.contains('\\') || name.contains("..") { return None; }
     let engine = engine_of(name)?;
     Some(Resolved { id: id.into(), engine, path: models_dir(data).join(name) })
+}
+
+/// Old SubCast SenseVoice exports (`SenseVoiceSmall-Q8_0.gguf`, etc.) miss tensors required by CrispASR v0.8+.
+fn is_legacy_sensevoice_file(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with("sensevoicesmall") && n.ends_with(".gguf")
 }
 
 /// whisper.cpp ggml files and Qwen3-ASR / SenseVoice / Paraformer GGUF files, by name.
@@ -289,7 +300,7 @@ fn adopt_found_inner(data: &Path) {
         let Some(engine) = engine_of(&name) else { continue };
         let real = src.canonicalize().unwrap_or(src.clone());
         let dest = dir.join(&name);
-        if dest.exists() || !looks_like_model(&real, engine) { continue; }
+        if dest.exists() || is_legacy_sensevoice_file(&name) || !looks_like_model(&real, engine) { continue; }
         // llama.cpp-style Qwen3-ASR comes as two files (the audio encoder in an mmproj file); CrispASR needs the
         // single-file GGUF, so those (Cap's, for one) can't be used.
         if engine == "qwen3" && real.parent().and_then(|d| std::fs::read_dir(d).ok()).is_some_and(|rd| rd.flatten().any(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("mmproj"))) {
@@ -3489,6 +3500,15 @@ mod crisp_stream_tests {
             "whisper_vad_segments_from_probs: Final speech segments after filtering: 3"
         ));
         assert!(!is_crispasr_no_speech_line("error: failed to load model"));
+    }
+
+    #[test]
+    fn legacy_sensevoice_file_is_detected() {
+        use super::is_legacy_sensevoice_file;
+        assert!(is_legacy_sensevoice_file("SenseVoiceSmall-Q8_0.gguf"));
+        assert!(is_legacy_sensevoice_file("sensevoicesmall-q4_k.gguf"));
+        assert!(!is_legacy_sensevoice_file("sensevoice-small-q4_k.gguf"));
+        assert!(!is_legacy_sensevoice_file("qwen3-asr-0.6b-q4_k.gguf"));
     }
 
     #[test]

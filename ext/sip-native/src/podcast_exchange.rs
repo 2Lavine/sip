@@ -362,12 +362,29 @@ pub async fn run(state: &SipState, client: &SyncTransport, lessons: bool) -> Res
     let own = device(&state.subcast.db.lock())?;
     let mut r = Receipt::default();
     let mut prior = None;
+    let _ = client.ensure_root_dir().await?;
     for dir in ["_sip", "_sip/v2", FOLDER] {
         client.listening_guard(dir)?;
         client.ensure_dir(dir).await?;
     }
     let mut paths = Vec::new();
-    for entry in client.propfind(FOLDER, "1").await? {
+    let entries = match client.propfind(FOLDER, "1").await {
+        Ok(list) => list,
+        Err(first_err) => {
+            let msg = format!("{first_err:#}");
+            if msg.contains("404") || msg.contains("409") || msg.contains("找不到") {
+                let _ = client.ensure_root_dir().await?;
+                for dir in ["_sip", "_sip/v2", FOLDER] {
+                    client.listening_guard(dir)?;
+                    client.ensure_dir(dir).await?;
+                }
+                client.propfind(FOLDER, "1").await?
+            } else {
+                return Err(first_err);
+            }
+        }
+    };
+    for entry in entries {
         if entry.is_dir {
             continue;
         }

@@ -74,6 +74,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Configure portable x86 SIMD for whisper.cpp
+        shell: pwsh
+        run: |
+          $cmake = ($env:GITHUB_WORKSPACE -replace '\\', '/') + '/scripts/cmake/ggml-portable-x86.cmake'
+          "CMAKE_PROJECT_INCLUDE_BEFORE=$cmake" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Identify native inputs
         if: matrix.task != 'layout' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag == ''
         id: identity
@@ -83,7 +89,7 @@ jobs:
         if: matrix.task == 'package' && steps.identity.outputs.key != ''
         uses: actions/cache@v4
         with: &programs
-          key: sip-native-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_VERSION }}-${{ steps.identity.outputs.key }}
+          key: sip-native-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_VERSION }}-${{ steps.identity.outputs.key }}
           path: |
             .nsh/rust-describe/Cargo.lock
             .nsh/rust-describe/.built

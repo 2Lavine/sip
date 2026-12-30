@@ -51,8 +51,8 @@ export const presets: Record<string, TtsPreset> = {
   elevenlabs: {
     name: "ElevenLabs", url: "https://api.elevenlabs.io/v1/text-to-speech/",
     models: ["eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5"],
-    voices: ["JBFqnCBsd6RMkjVDRZzb", "21m00Tcm4TlvDq8ikWAM", "EXAVITQu4vr4xnSDxMaL"],
-    labels: ["George", "Rachel", "Sarah"],
+    voices: ["6WwXjDDEMyNmFG95zycZ", "OZ0L6eISlOejga3XjDFt", "jSuBIjxMKhqIfb0wCK1F"],
+    labels: ["Eldrin", "Talia", "Baxter"],
   },
   custom: { name: "自定义（OpenAI 兼容）", url: "", ...openAI },
 };
