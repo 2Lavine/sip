@@ -170,7 +170,7 @@
   "release0514": {
     "gallery": "プラグイン市場の特集にイラストを追加。画面幅に応じた一覧を分類、作者、キーワードで絞り込めます。",
     "icons": "153 種のイラストや Lucide アイコンを設定。サイコロで背景を比較したり、Agent に任せたりできます。",
-    "papers": "論文庫に特集ページを追加。論文の検索、おすすめ理由の確認、本棚への追加ができます。"
+    "papers": "論文庫に特集ページと二言語の人気ランキングを追加しました。待機はいつでも終了でき、更新中も論文を読めます。"
   },
   "release0513": {
     "marketplace": "Agent 優先のコミュニティプラグイン市場（セーフモード、閲覧・導入統計、AI での作成支援、分散レジストリ）を内蔵し、Notion / Obsidian エクスポートと OpenList / OPDS 書庫ブラウザを同梱しました。",
@@ -2611,6 +2611,14 @@
     "paperLine": "話題の研究から名著まで。",
     "paperHint": "中国語・英語で論文を検索",
     "paperTopics": "テーマから探す",
+    "paperFetchDaily": "Hugging Face から今日の論文を取得中",
+    "paperFetch": "%{title}を開いています",
+    "paperQuery": "「%{query}」を検索中",
+    "paperUpdating": "%{seconds} 秒経過 · 更新中も下の論文を読めます",
+    "paperSlow": "%{seconds} 秒経過 · 翻訳には時間がかかります。他の項目も閲覧できます。",
+    "paperWaiting": "%{seconds} 秒経過 · 戻ると待機を終了します",
+    "paperStop": "待機を終了",
+    "paperCount": "論文 %{count} 件",
     "paperDaily": "今日の AI 論文",
     "paperCore": "必読の名著",
     "paperSeries": "AI 特集",

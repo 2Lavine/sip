@@ -1,6 +1,7 @@
 # assets/
 > L2 | Parent: ../AGENTS.md
 
+- plugin-daily.webp — 纸山日出。热榜按内容宽度裁切。
 - plugin-observatory.jpg — 论文市场封面和论文首页的天文台。
 - plugin-studio.jpg — 黑猫与打字机。引导打开 AI 写插件。
 - plugin-portraits.webp — 首批九枚图标。五张图集每格 128 像素。顺序与 icons.json 的 sip 项一致。

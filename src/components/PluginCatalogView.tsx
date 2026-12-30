@@ -1,9 +1,10 @@
 /**
- * [INPUT]: PaperLibrary 提供论文首页和短标题。pluginStore (pluginCatalogSessions, enabledCatalogPlugins, getInstalledPluginById, openPluginCatalog, openPluginSettings, loadPluginMarketplace), bookStore (books, reloadBooks, openBookReader, openBookshelf), appStore (activeChannel, sidebarVisible, notify, selectChannel, takeBrowseStep), pluginCatalogFormat, SipButton, SipChrome (SipIconButton), SipArt (SipSpinner), SipTooltip, Popup, Icons
+ * [INPUT]: PaperJournal 绘制热榜、列表与等待反馈。PaperLibrary 提供论文首页和短标题。pluginStore (pluginCatalogSessions, enabledCatalogPlugins, getInstalledPluginById, openPluginCatalog, openPluginSettings, loadPluginMarketplace), bookStore (books, reloadBooks, openBookReader, openBookshelf), appStore (activeChannel, sidebarVisible, notify, selectChannel, takeBrowseStep), pluginCatalogFormat, SipButton, SipChrome (SipIconButton), SipArt (SipSpinner), SipTooltip, Popup, Icons
  * [OUTPUT]: exports PluginCatalogView & CatalogFinder — full-canvas Obsidian-grade catalog workspace with clickable breadcrumbs, Back/Forward history, persistent quick-nav collection strip, tag/unimported filtering, list/grid switch, untruncated right detail inspector, and direct Import & Read flow into BookReader
  * [POS]: Full-width Studio view inside SipShell when activeChannel().mode === "plugin-catalog"
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { DailyCover, PaperList, PaperWait } from "./PaperJournal";
 import { PaperLibrary, paperTopic } from "./PaperLibrary";
 import { PAPER_CATALOG } from "./PluginArtwork";
 import {
@@ -161,9 +162,39 @@ export function PluginCatalogView(props: {
   const switcherAnchor = popupAnchor();
   let searchInputRef: InputRef | null = null;
   let reqSeq = 0;
+  const pendingPaper = signal<{ path: string; label: string; since: number } | null>(null);
+  let retryPaper: (() => void) | null = null;
+
+  function stopWait() {
+    ++reqSeq;
+    pendingPaper.set(null);
+    loading.set(false);
+    loadingMore.set(false);
+    error.set(null);
+    retryPaper = null;
+  }
+
+  // 同一插件实例共享在途请求。成功结果只在本次浏览中保留五分钟。
+  type DailyRequest = { plugin: InstalledPluginV2; until: number; task: ReturnType<typeof sipApi.listPluginCatalog> };
+  let dailyMemo: DailyRequest | undefined;
+  function requestDaily(p: InstalledPluginV2, force = false) {
+    if (dailyMemo?.plugin === p && (!dailyMemo.until || (!force && dailyMemo.until > Date.now()))) {
+      return dailyMemo.task;
+    }
+    const task = sipApi.listPluginCatalog(p.manifest.id, "hf:daily");
+    const memo: DailyRequest = { plugin: p, until: 0, task };
+    dailyMemo = memo;
+    const discard = () => { if (dailyMemo === memo) dailyMemo = undefined; };
+    void task.then(res => {
+      if (res.ok && extractListPayload(res.data).rawItems.length) memo.until = Date.now() + 300_000;
+      else discard();
+    }, discard);
+    return task;
+  }
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   cleanup(() => {
+    ++reqSeq;
     if (copiedTimer) clearTimeout(copiedTimer);
   });
 
@@ -196,7 +227,7 @@ export function PluginCatalogView(props: {
     return tr[tr.length - 1] ?? { path: rootPath(), label: rootLabel() };
   });
 
-  const canGoBack = computed(() => session().trail.length > 1 || session().searchActive);
+  const canGoBack = computed(() => !!pendingPaper() || session().trail.length > 1 || session().searchActive);
   const canGoForward = computed(() => session().forwardStack.length > 0);
   const paneWidth = signal(windowSize().width || 1240);
   const isWideForInspector = computed(() => paneWidth() >= 880);
@@ -226,6 +257,10 @@ export function PluginCatalogView(props: {
   const paperHome = computed(() => paper() && !session().searchActive &&
     currentCrumb().path === rootPath() && allFileItems().length === 0 &&
     allFolders().some(folder => paperTopic(folder).source !== ""));
+  const daily = () => paper() && !session().searchActive && currentCrumb().path === "hf:daily";
+  const showDaily = () => pendingPaper() ? pendingPaper()?.path === "hf:daily" : daily();
+  const keepDaily = () => daily() && pendingPaper()?.path === "hf:daily" && session().items.length > 0;
+  const blocking = () => loading() && !keepDaily();
   const topTags = computed(() => extractTopTags(session().items, 6));
 
   const visibleFileItems = computed(() => {
@@ -271,6 +306,7 @@ export function PluginCatalogView(props: {
       trail?: PluginCatalogTrailCrumb[];
       preserveForward?: boolean;
       cursor?: string;
+      force?: boolean;
       append?: boolean;
     },
   ) {
@@ -280,12 +316,18 @@ export function PluginCatalogView(props: {
     const pid = targetPlugin.manifest.id;
     const append = Boolean(opts?.append && opts?.cursor);
 
+    retryPaper = null;
+    pendingPaper.set(pid === PAPER_CATALOG && !append ? {
+      path, since: Date.now(), label: path === "hf:daily" ? t("plugins.paperFetchDaily")
+        : t("plugins.paperFetch", { title: opts?.label || rLabel }),
+    } : null);
     if (append) loadingMore.set(true);
     else loading.set(true);
     error.set(null);
 
     try {
-      const res = await sipApi.listPluginCatalog(pid, path, opts?.cursor);
+      const res = await (pid === PAPER_CATALOG && path === "hf:daily" && !opts?.cursor
+        ? requestDaily(targetPlugin, opts?.force) : sipApi.listPluginCatalog(pid, path, opts?.cursor));
       if (seq !== reqSeq || channelPluginId() !== pid) return;
       const parsed = extractListPayload(res.data);
       const isRoot = path === rPath || path === "/";
@@ -349,10 +391,12 @@ export function PluginCatalogView(props: {
         };
       });
     } catch (e) {
-      if (seq !== reqSeq) return;
+      if (seq !== reqSeq || channelPluginId() !== pid) return;
+      if (pid === PAPER_CATALOG) retryPaper = () => void fetchDirectory(targetPlugin, path, opts);
       error.set(e instanceof Error ? e.message : String(e));
     } finally {
       if (seq === reqSeq) {
+        pendingPaper.set(null);
         loading.set(false);
         loadingMore.set(false);
       }
@@ -372,6 +416,10 @@ export function PluginCatalogView(props: {
     const pid = p.manifest.id;
     const rPath = getRootPath(p);
     const rLabel = p.manifest.name;
+    retryPaper = null;
+    pendingPaper.set(pid === PAPER_CATALOG && !append ? {
+      path: "@search", since: Date.now(), label: t("plugins.paperQuery", { query: q }),
+    } : null);
     if (append) loadingMore.set(true);
     else loading.set(true);
     error.set(null);
@@ -396,10 +444,12 @@ export function PluginCatalogView(props: {
         loaded: true,
       }));
     } catch (e) {
-      if (seq !== reqSeq) return;
+      if (seq !== reqSeq || channelPluginId() !== pid) return;
+      if (pid === PAPER_CATALOG) retryPaper = () => void runSearch(q, page, append);
       error.set(e instanceof Error ? e.message : String(e));
     } finally {
       if (seq === reqSeq) {
+        pendingPaper.set(null);
         loading.set(false);
         loadingMore.set(false);
       }
@@ -453,6 +503,7 @@ export function PluginCatalogView(props: {
   }
 
   function goBack() {
+    if (pendingPaper()) return stopWait();
     const p = plugin();
     if (!p) {
       const prevPoint = takeBrowseStep("back");
@@ -514,6 +565,7 @@ export function PluginCatalogView(props: {
       label: cur.label,
       trail: session().trail,
       preserveForward: true,
+      force: true,
     });
   }
 
@@ -613,6 +665,7 @@ export function PluginCatalogView(props: {
   props.register?.({
     focusSearch: () => searchInputRef?.focus(),
     cancel: () => {
+      if (pendingPaper()) { stopWait(); return true; }
       if (selectedItem()) {
         patchSession((prev) => ({ ...prev, selectedId: null }));
         return true;
@@ -646,6 +699,7 @@ export function PluginCatalogView(props: {
     const reqPath = channelRequestedPath();
     const key = `${p.manifest.id}::${reqPath ?? ""}`;
     if (key === lastLoadedKey) return;
+    if (lastLoadedKey) stopWait();
     lastLoadedKey = key;
     const s = getPluginCatalogSession(p.manifest.id, getRootPath(p), p.manifest.name);
     if (reqPath && reqPath !== s.trail[s.trail.length - 1]?.path) {
@@ -1013,7 +1067,7 @@ export function PluginCatalogView(props: {
                             : "font-medium text-muted-foreground"
                         }`}
                       >
-                        {index() === 0 ? rootLabel() : crumb().label || rootLabel()}
+                        {index() === 0 ? rootLabel() : paper() && crumb().path === "hf:daily" ? "Hugging Face" : crumb().label || rootLabel()}
                       </Text>
                     </View>
                   </View>
@@ -1156,7 +1210,7 @@ export function PluginCatalogView(props: {
 
       <If when={Boolean(plugin())}>
         {/* Persistent Quick-Nav Collection Strip */}
-        <If when={!paperHome() && session().rootFolders.length > 0}>
+        <If when={(!paperHome() || !!pendingPaper()) && session().rootFolders.length > 0}>
           <View
             testID="catalog-quick-nav"
             class="border-b border-border bg-background/85 px-5 py-2 shrink-0"
@@ -1177,14 +1231,14 @@ export function PluginCatalogView(props: {
                   }}
                   style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
                   class={`px-3 py-1 rounded-full shrink-0 ${
-                    !session().searchActive && currentCrumb().path === rootPath()
+                    !pendingPaper() && !session().searchActive && currentCrumb().path === rootPath()
                       ? "bg-foreground text-background"
                       : "bg-muted/60 text-foreground/80 hover:bg-accent"
                   }`}
                 >
                   <Text
                     class={`text-[12px] font-medium ${
-                      !session().searchActive && currentCrumb().path === rootPath()
+                      !pendingPaper() && !session().searchActive && currentCrumb().path === rootPath()
                         ? "text-background"
                         : "text-foreground/80"
                     }`}
@@ -1196,7 +1250,7 @@ export function PluginCatalogView(props: {
                 <Each of={session().rootFolders}>
                   {(folder) => {
                     const fPath = () => folder().path || folder().id;
-                    const active = () =>
+                    const active = () => pendingPaper() ? pendingPaper()?.path === fPath() :
                       !session().searchActive &&
                       (currentCrumb().path === fPath() ||
                         session().trail.some((c) => c.path === fPath()));
@@ -1232,14 +1286,21 @@ export function PluginCatalogView(props: {
         <View class="flex-1 min-h-0 flex-row relative overflow-hidden">
           {/* Left / Center Browse Pane */}
           <View class="flex-1 min-w-0 flex-col">
-            <If when={!paperHome()}>
+            <If when={showDaily()}>
+              <View class="px-6 pt-4 shrink-0"><DailyCover /></View>
+            </If>
+            <If when={!paperHome() && !(paper() && blocking())}>
             <View class="px-6 pt-4 pb-3 flex-row items-end justify-between gap-4 flex-wrap shrink-0">
               <View class="gap-1 flex-1 min-w-[200px]">
                 <View class="flex-row items-center gap-2 flex-wrap">
-                  <Text class="text-[19px] font-semibold tracking-tight text-foreground">
-                    {session().pageTitle || rootLabel()}
-                  </Text>
-                  <If when={!loading() && session().items.length > 0}>
+                  <If when={daily()} else={
+                    <Text class="text-[19px] font-semibold tracking-tight text-foreground">{session().pageTitle || rootLabel()}</Text>
+                  }>
+                    <Text class="text-[13px] font-medium text-muted-foreground tabular-nums">
+                      {t("plugins.paperCount", { count: visibleFileItems().length })}
+                    </Text>
+                  </If>
+                  <If when={!daily() && !loading() && session().items.length > 0}>
                     <View class="px-2 py-0.5 rounded-full bg-muted">
                       <Text class="text-[11px] text-muted-foreground tabular-nums">
                         {t("plugins.catalog.count", {
@@ -1262,7 +1323,7 @@ export function PluginCatalogView(props: {
                     </View>
                   </If>
                 </View>
-                <If when={Boolean(session().pageSubtitle)}>
+                <If when={!daily() && Boolean(session().pageSubtitle)}>
                   <Text class="text-[12.5px] leading-[18px] text-muted-foreground">
                     {session().pageSubtitle}
                   </Text>
@@ -1373,12 +1434,6 @@ export function PluginCatalogView(props: {
             {/* Scrollable Body */}
             <Scroll class="flex-1 min-h-0">
               <View class="px-6 pb-8 gap-5">
-                <If when={paperHome() && !loading()}>
-                  <PaperLibrary folders={allFolders} width={paneWidth} enter={enterFolder}
-                    title={() => rootLabel() === plugin()?.manifest.name ? t("plugins.paperTitle") : rootLabel()}
-                    query={() => session().query} change={query => patchSession(prev => ({ ...prev, query }))}
-                    input={ref => { searchInputRef = ref; }} submit={() => void runSearch()} />
-                </If>
                 {/* Error State */}
                 <If when={error() !== null}>
                   <View class="p-4 rounded-xl bg-destructive/10 gap-3">
@@ -1389,7 +1444,8 @@ export function PluginCatalogView(props: {
                         size="sm"
                         icon={RefreshCw}
                         label={t("plugins.catalog.retry")}
-                        onPress={refreshCurrent}
+                        testID="catalog-retry"
+                        onPress={() => (retryPaper ?? refreshCurrent)()}
                       />
                       <SipButton
                         variant="ghost"
@@ -1405,8 +1461,18 @@ export function PluginCatalogView(props: {
                   </View>
                 </If>
 
+                <If when={paperHome() && !loading()}>
+                  <PaperLibrary folders={allFolders} width={paneWidth} enter={enterFolder}
+                    title={() => rootLabel() === plugin()?.manifest.name ? t("plugins.paperTitle") : rootLabel()}
+                    query={() => session().query} change={query => patchSession(prev => ({ ...prev, query }))}
+                    input={ref => { searchInputRef = ref; }} submit={() => void runSearch()} />
+                </If>
                 {/* Loading State */}
-                <If when={loading()}>
+                <If when={!!pendingPaper()}>
+                  <PaperWait since={() => pendingPaper()?.since ?? Date.now()} label={() => pendingPaper()?.label || ""}
+                    compact={keepDaily} stop={stopWait} />
+                </If>
+                <If when={loading() && !pendingPaper()}>
                   <View class="items-center justify-center py-20 gap-3">
                     <SipSpinner size={22} />
                     <Text class="text-[13px] text-muted-foreground">
@@ -1514,7 +1580,7 @@ export function PluginCatalogView(props: {
                 </If>
 
                 {/* File / Paper / Book Items */}
-                <If when={!loading() && visibleFileItems().length > 0}>
+                <If when={!blocking() && visibleFileItems().length > 0}>
                   <View class="gap-2.5">
                     <If when={allFolders().length > 0}>
                       <Text class="text-[11.5px] font-semibold text-muted-foreground">
@@ -1525,10 +1591,10 @@ export function PluginCatalogView(props: {
                     <If
                       when={session().layoutMode === "grid"}
                       else={
-                        /* Editorial List Mode */
+                        <If when={paper()} else={
                         <View class="gap-2">
                           <Each of={visibleFileItems()}>
-                            {(item, rank) => {
+                            {(item) => {
                               const norm = () => normalizedMap()[item().id] ?? normalizeCatalogItem(item());
                               const matched = () => matchedBookMap()[item().id] ?? null;
                               const isSelected = () => session().selectedId === item().id;
@@ -1560,17 +1626,11 @@ export function PluginCatalogView(props: {
                                     <If
                                       when={Boolean(norm().coverUrl)}
                                       else={
-                                        <If when={paper()} else={
                                         <View class="w-[40px] h-[50px] rounded-md bg-muted border border-border/60 items-center justify-center shrink-0 mt-0.5">
                                           <Text class="text-[10px] font-semibold text-muted-foreground">
                                             {norm().formatLabel || "DOC"}
                                           </Text>
-                                        </View>}>
-                                          <View class="items-center gap-1 pt-0.5 shrink-0" style={{ width: 32 }}>
-                                            <Text class="text-[18px] font-semibold text-muted-foreground tabular-nums">{String(rank() + 1).padStart(2, "0")}</Text>
-                                            <Text class="text-[10px] font-medium text-muted-foreground">{norm().formatLabel}</Text>
-                                          </View>
-                                        </If>
+                                        </View>
                                       }
                                     >
                                       <Image
@@ -1582,7 +1642,7 @@ export function PluginCatalogView(props: {
 
                                     <View class="flex-1 min-w-0 gap-1">
                                       <View class="flex-row items-start gap-2">
-                                        <Text style={{ fontSize: paper() ? 16 : 14, lineHeight: paper() ? 23 : 20 }} class="font-semibold text-foreground line-clamp-2 flex-1 min-w-0">
+                                        <Text style={{ fontSize: 14, lineHeight: 20 }} class="font-semibold text-foreground line-clamp-2 flex-1 min-w-0">
                                           {norm().title}
                                         </Text>
                                         <If when={Boolean(norm().badge)}>
@@ -1663,6 +1723,17 @@ export function PluginCatalogView(props: {
                             }}
                           </Each>
                         </View>
+                        }>
+                          <PaperList items={visibleFileItems}
+                            normal={item => normalizedMap()[item.id] ?? normalizeCatalogItem(item)}
+                            rank={item => allFileItems().indexOf(item) + 1}
+                            selected={item => session().selectedId === item.id}
+                            busy={item => importingId() === item.id || openingReaderId() === item.id}
+                            saved={item => !!matchedBookMap()[item.id]}
+                            inspect={item => patchSession(prev => ({ ...prev, selectedId: item.id }))}
+                            open={item => { const book = matchedBookMap()[item.id]; if (book) void openBookReader(book.id); }}
+                            add={item => void importItem(item, false)} />
+                        </If>
                       }
                     >
                       {/* Card Grid Mode */}
@@ -1761,7 +1832,7 @@ export function PluginCatalogView(props: {
                 </If>
 
                 {/* Pagination Footer */}
-                <If when={session().hasMore}>
+                <If when={!blocking() && session().hasMore}>
                   <View class="items-center pt-2">
                     <SipButton
                       testID="catalog-load-more"
@@ -1781,10 +1852,10 @@ export function PluginCatalogView(props: {
           </View>
 
           {/* Right Detail / Preview Inspector Pane */}
-          <If when={selectedItem() !== null && isWideForInspector()}>
+          <If when={!(paper() && blocking()) && selectedItem() !== null && isWideForInspector()}>
             {(() => renderDetailPane(selectedItem()!, false))()}
           </If>
-          <If when={selectedItem() !== null && !isWideForInspector()}>
+          <If when={!(paper() && blocking()) && selectedItem() !== null && !isWideForInspector()}>
             {(() => renderDetailPane(selectedItem()!, true))()}
           </If>
         </View>

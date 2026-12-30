@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PluginMarketplaceFixture.tsx with deterministic in-memory sipApi stubs.
- * [OUTPUT]: 验证插画检索、图标草稿、复制指令、市场布局和论文检索。verifies Obsidian-style Safe Mode gate, browsing/filtering/permissions audit, installing obsidian-exporter with declarative Picker-First settings, AI Agent Studio prompt generation, and custom registry management.
+ * [OUTPUT]: 验证热榜等待、复用、失败重试、插画检索、图标草稿、复制指令、市场布局和论文检索。verifies Obsidian-style Safe Mode gate, browsing/filtering/permissions audit, installing obsidian-exporter with declarative Picker-First settings, AI Agent Studio prompt generation, and custom registry management.
  * [POS]: Headless NSH UI test suite for Sip Desktop Plugin Marketplace (sip-plugin/v2).
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -312,4 +312,40 @@ test("图标偏好保存并重开，开发指令包含自动设计方法与明�
   expect(app.clipboard()).toContain('"icon": "sip:telescope"');
   expect(app.clipboard()).toContain("registryEntry.icon");
   expect(app.clipboard()?.includes("lucide:book-open@cobalt")).toBe(false);
+});
+
+test("插画市场论文热榜：停止等待、复用请求、保留列表刷新与重试", async () => {
+  using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1114, 860);
+  await app.waitFor("id:plugins-enable-safe-mode-btn");
+  await app.press("id:plugins-enable-safe-mode-btn");
+  await app.waitFor("id:plugin-install-arxiv-paper-catalog");
+  await app.press("id:market-feature-action");
+  await app.waitFor("id:plugin-open-arxiv-paper-catalog");
+  await app.press("id:market-feature-action");
+  await app.waitFor("id:paper-library");
+  await app.press("id:catalog-folder-hf:daily");
+  await app.waitFor("id:paper-stop");
+  await capture(app, "waiting");
+  await app.press("id:paper-stop");
+  await app.waitFor("id:paper-library");
+  await app.press("id:catalog-folder-hf:daily");
+  await app.waitFor("id:catalog-item-arxiv:cast");
+  await capture(app, "daily");
+  await app.setColorScheme("dark");
+  await capture(app, "daily-dark");
+  await app.setViewport(640, 790);
+  await capture(app, "daily-narrow");
+  await app.press("id:catalog-quick-overview");
+  await app.waitFor("id:paper-library");
+  await app.press("id:catalog-folder-hf:daily");
+  await app.waitFor("id:catalog-item-arxiv:cast");
+  await app.press("id:catalog-refresh-btn");
+  await app.waitFor("id:paper-stop");
+  expect(app.shows("id:catalog-item-arxiv:cast")).toBe(true);
+  await app.waitFor("id:catalog-retry");
+  expect(app.shows("id:catalog-item-arxiv:cast")).toBe(true);
+  await app.press("id:catalog-retry");
+  await app.waitFor("id:catalog-item-arxiv:cast-updated");
+  expect(app.shows("id:paper-wait")).toBe(false);
 });

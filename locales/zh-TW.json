@@ -170,7 +170,7 @@
   "release0514": {
     "gallery": "外掛市場新增插畫推薦與自適應版面，可依類別、作者或關鍵字探索外掛。",
     "icons": "可搜尋 153 枚原創插畫，選擇插畫或 Lucide 圖示。用骰子比較不同背景，也能交給 Agent 設計。",
-    "papers": "全學科論文庫新增專題首頁，可搜尋論文、查看推薦理由並匯入書架。"
+    "papers": "全學科論文庫新增專題首頁和雙語熱榜。可隨時停止等待，更新時仍能閱讀已載入的論文。"
   },
   "release0513": {
     "marketplace": "內建 Agent 優先社群外掛市場（支援安全模式、瀏覽／安裝統計、AI 一句話寫外掛與去中心化外掛源），隨附 Notion / Obsidian 匯出器與 OpenList / OPDS 書庫瀏覽器。",
@@ -2611,6 +2611,14 @@
     "paperLine": "追蹤今日熱門，讀懂經典論文。",
     "paperHint": "用中文或英文搜尋論文",
     "paperTopics": "按主題探索",
+    "paperFetchDaily": "正在取得 Hugging Face 今日論文",
+    "paperFetch": "正在開啟%{title}",
+    "paperQuery": "正在搜尋「%{query}」",
+    "paperUpdating": "已等 %{seconds} 秒 · 更新中，仍可閱讀下方論文",
+    "paperSlow": "已等 %{seconds} 秒 · 雙語整理需要一點時間，可以先逛逛其他欄目",
+    "paperWaiting": "已等 %{seconds} 秒 · 返回即可停止等待",
+    "paperStop": "停止等待",
+    "paperCount": "共 %{count} 篇論文",
     "paperDaily": "今日 AI 熱榜",
     "paperCore": "五星經典",
     "paperSeries": "AI 專題書單",

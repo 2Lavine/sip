@@ -170,7 +170,7 @@
   "release0514": {
     "gallery": "Explore illustrated plugin picks and browse by category, author or keyword in an adaptive gallery.",
     "icons": "Choose from 153 searchable illustrations or use a Lucide icon. Roll the dice to compare backgrounds, or let the agent choose.",
-    "papers": "The Research Library has a new collection page for searching papers, reviewing recommendations and saving PDFs to your shelf."
+    "papers": "Browse collections and bilingual trending papers in the Research Library. Stop waiting at any time or keep reading during a refresh."
   },
   "release0513": {
     "marketplace": "Built-in Agent-first Community Plugin Marketplace with Safe Mode, view/install metrics, one-prompt AI plugin creation, and decentralized registries, bundled with Notion/Obsidian exporters and an OpenList/OPDS catalog browser.",
@@ -2611,6 +2611,14 @@
     "paperLine": "Discover trending research and revisit the classics.",
     "paperHint": "Search papers in English or Chinese",
     "paperTopics": "Explore collections",
+    "paperFetchDaily": "Fetching today’s papers from Hugging Face",
+    "paperFetch": "Opening %{title}",
+    "paperQuery": "Searching for “%{query}”",
+    "paperUpdating": "%{seconds}s · Refreshing. You can keep reading below.",
+    "paperSlow": "%{seconds}s · Bilingual results can take time. Feel free to browse another section.",
+    "paperWaiting": "%{seconds}s · Go back to stop waiting",
+    "paperStop": "Stop waiting",
+    "paperCount": "Papers · %{count}",
     "paperDaily": "Trending in AI",
     "paperCore": "Essential papers",
     "paperSeries": "AI collections",

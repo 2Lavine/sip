@@ -2,6 +2,7 @@
 > L2 | Parent: ../AGENTS.md
 
 plugins 提供图标分类、搜索与选择、Agent 设计方法与论文栏目名。
+plugins.paper 提供四语等待反馈与篇数。
 release0514 说明插件市场、图标和论文库。
 offlineVoice 提供本机朗读下载、折叠与音色名称。
 syncV2 提供目录查找、上传确认与互通检查。

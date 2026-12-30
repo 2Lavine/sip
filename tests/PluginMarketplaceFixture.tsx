@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 静态预载 firstTouch 和 briefingVideo，避免分包回引。合成论文目录与插件图标。Renders PluginMarketplaceView, PluginCatalogView, and PluginSettingsModal with deterministic in-memory sipApi stubs.
+ * [INPUT]: 静态预载 firstTouch 和 briefingVideo，避免分包回引。模拟热榜延时、刷新失败与恢复。合成论文目录与插件图标。Renders PluginMarketplaceView, PluginCatalogView, and PluginSettingsModal with deterministic in-memory sipApi stubs.
  * [OUTPUT]: Isolated test fixture for PluginMarketplace.test.tsx (zero disk/network side effects).
  * [POS]: Test fixture in tests/
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -354,7 +354,28 @@ sipApi.previewCommunityPlugin = async (payload) => {
   };
 };
 
+let dailyCalls = 0;
 sipApi.listPluginCatalog = async (_id, path = "/") => {
+  if (_id === "arxiv-paper-catalog" && path === "hf:daily") {
+    const call = ++dailyCalls;
+    const elapsedMs = call === 1 ? 1400 : 350;
+    await new Promise(resolve => setTimeout(resolve, elapsedMs));
+    if (call === 2) throw new Error("模拟热榜更新失败");
+    const rows = [
+      ["cast", "Cast：通过本地化协同定位，实现高效的多代理 LLM 服务", "Cast: Locality-Aware Co-location for Efficient Multi-Agent LLM Serving", "多代理系统在不断增长的上下文中反复调用同一代理，为前缀 KV 复用创造了大量机会。", "Seungjae Lim, Sukmin Cho, Sumin Lee", "5 赞"],
+      ["dacapo", "DaCapo：分钟级视频中的实时角色替换", "DaCapo: Real-Time Character Replacement for Minute-Scale Videos", "将视频中的人物替换为参考角色，同时保持动作、灯光、旁观者和口型同步。", "Shengrong Gu, Peiyuan Gan, Yequan Bie", "8 赞"],
+      ["slalom", "SLALOM：视频流定位和长期对象映射", "SLALOM: Streaming Localization And Long-term Object Mapping", "前馈 3D 重建模型根据 RGB 视频估计相机运动和场景几何形状，但通常缺乏单个对象的持久表示。", "Tom Fischer, Xiaojie Zhang, Lukas Rosenberg Schmid", "2 赞"],
+      ["flash", "FlashVLM：恒定时间视图变换器", "FlashVLM: A Constant-Time View Transformer", "在多视图表示学习中，探索更高效的多视图编码方法。", "Byeonghyeon Lee, Seungbeom Lee, Sangmin Woo", "7 赞"],
+      ["help", "对用户有帮助，对他人无害吗？", "Helpful to the User, Harmless to Others?", "当用户目标和第三方利益发生冲突时，如何评估网络代理的表现？", "JiHyuk Bun, Jungmyung Vwi, Geewook Kim", "4 赞"],
+    ];
+    return { ok: true, elapsedMs, logs: [], data: {
+      path, title: "今日前沿 · HuggingFace AI 论文热榜",
+      items: rows.map(([id, name, subtitle, summary, author, stats]) => ({
+        id: "arxiv:" + id + (call >= 3 ? "-updated" : ""), name: name + " | " + subtitle,
+        author: summary + " · " + author, size: stats + " · 2612.12345", format: "pdf", isFolder: false
+      })),
+    } };
+  }
   if (_id === "arxiv-paper-catalog" && path === "/") {
     const topics = [
       ["hf:daily", "今日前沿", "每天更新社区点赞最高的最新 AI 论文（自动双语）"],
