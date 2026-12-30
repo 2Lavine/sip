@@ -13,7 +13,7 @@ REGISTRY_UPSTREAM_URL = "https://raw.githubusercontent.com/joeseesun/sip/main/pl
 [assets]
 directory = "../web"
 binding = "ASSETS"
-run_worker_first = true
+run_worker_first = ["/registry.json", "/stats.json", "/api/*"]
 
 [[d1_databases]]
 binding = "DB"

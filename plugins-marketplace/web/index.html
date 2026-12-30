@@ -11,11 +11,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="探索 Sip 细品社区插件。查看每个插件的权限，接入你的笔记、网盘和书库，或让 AI Agent 帮你开发新插件。">
   <title>社区插件市场 · Sip 细品</title>
-  <link rel="icon" href="sip-logo.png">
-  <script src="app.js"></script>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="sip-logo.png?v=20261230">
+  <script>(function(){try{var s=localStorage.getItem("sip-market-theme");var t=(s==="light"||s==="dark")?s:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+  <link rel="stylesheet" href="styles.css?v=20261230">
+  <link rel="preconnect" href="https://fontsapi.zeoseven.com" crossorigin>
   <link rel="stylesheet" href="https://fontsapi.zeoseven.com/292/main/result.css" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'">
+  <script src="app.js?v=20261230" defer></script>
 </head>
 <body id="top">
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -52,7 +53,7 @@
   <a class="skip" href="#market">跳到插件列表</a>
   <header>
     <div class="wrap mast">
-      <a class="brand" href="#top"><img src="sip-logo.png" alt="" width="36" height="36">Sip <span>细品</span></a>
+      <a class="brand" href="#top"><img src="sip-logo.png?v=20261230" alt="" width="36" height="36" fetchpriority="high">Sip <span>细品</span></a>
       <nav aria-label="主导航">
         <a href="#market" aria-current="location">插件市场</a>
         <a href="#studio">Agent 工坊</a>
@@ -291,5 +292,6 @@
     </div>
   </dialog>
   <div id="toast" role="status" aria-atomic="true"></div>
+  <script id="bootstrap-registry" type="application/json">{"plugins":[{"id":"notion-exporter","name":"Notion 导出器","tagline":"将文章、金句与读书笔记一键写入指定 Notion 数据库。","description":"官方参考插件：通过 Notion 官方 API 将 Sip 中的文章、单条/批量划线及书籍笔记转换为结构化 Notion 页面（支持标题、来源链接、标签与分段正文）。所有凭据仅加密保存在本机，网络请求严格限制在 api.notion.com。","version":"1.0.0","author":"Sip Community","repository":"https://github.com/joeseesun/sip","homepage":"https://github.com/joeseesun/sip","license":"MIT","category":"export","runtime":"js-sandbox","capabilities":["exporter"],"exportTargets":["article","highlight","highlights_batch","book_notes"],"mobileCompatible":true,"permissions":{"domains":["api.notion.com"],"localNetwork":false,"fs":"none","secrets":["notionToken"],"dataScopes":["article","highlight","book"]},"manifestUrl":"https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/notion-exporter/manifest.json","scriptUrl":"https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/notion-exporter/main.js","sha256":"3658b94ee828347ec42c7edf33c932fc92529b6d8ff1679bc593d41460abe56d","updatedAt":"2026-12-29","tags":["notion","export","highlights","notes"],"officialStarter":true},{"id":"obsidian-exporter","name":"Obsidian 导出器","tagline":"将文章、划线与读书笔记以干净的 Markdown + YAML 写入你亲选的 Vault 目录。","description":"官方参考插件：无需网络请求，仅在用户通过系统选择器授权的单一文件夹内写入带 YAML Frontmatter 的 Markdown 文件，支持追加、覆盖或自动避重命名。完美配合 Obsidian、Logseq 与任意本地 Markdown 知识库。","version":"1.0.0","author":"Sip Community","repository":"https://github.com/joeseesun/sip","homepage":"https://github.com/joeseesun/sip","license":"MIT","category":"export","runtime":"js-sandbox","capabilities":["exporter"],"exportTargets":["article","highlight","highlights_batch","book_notes"],"mobileCompatible":false,"permissions":{"domains":[],"localNetwork":false,"fs":"user-picked-dir","secrets":[],"dataScopes":["article","highlight","book"]},"manifestUrl":"https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/obsidian-exporter/manifest.json","scriptUrl":"https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/obsidian-exporter/main.js","sha256":"8f7af0177fc083318cee680aa58f0e96ac4e3b081a74f5f0d654ebea57589d1d","updatedAt":"2026-12-29","tags":["obsidian","markdown","local","notes","logseq"],"officialStarter":true},{"id":"openlist-opds-catalog","name":"OpenList / OPDS 书库浏览器","tagline":"浏览自建 OpenList/AList 网盘或任意 OPDS 1.2 书库并一键导入书架。","description":"官方参考插件：统一接入自建 OpenList/AList 多网盘聚合服务或标准 OPDS 1.2 电子书目录，支持目录浏览、关键词检索与直接导入 Sip 书架阅读。兼容局域网 NAS 地址。","version":"1.0.0","author":"Sip Community","repository":"https://github.com/joeseesun/sip","homepage":"https://github.com/joeseesun/sip","license":"MIT","category":"catalog","runtime":"js-sandbox","capabilities":["catalog"],"mobileCompatible":true,"permissions":{"domains":["*"],"localNetwork":true,"fs":"none","secrets":["token","password"],"dataScopes":[]},"manifestUrl":"https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/openlist-opds-catalog/manifest.json","scriptUrl":"https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/openlist-opds-catalog/main.js","sha256":"f92b01d34f5e83003f06d804e6203cc9eecba08ef185888d63aacae27b098014","updatedAt":"2026-12-29","tags":["openlist","alist","opds","nas","cloud-drive","books"],"officialStarter":true}]}</script>
 </body>
 </html>

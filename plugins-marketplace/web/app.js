@@ -81,21 +81,59 @@ async function request(url, payload) {
   }
 }
 
-async function registry(url) {
-  const { plugins } = await request(url);
-  if (!Array.isArray(plugins)) throw new Error("目录格式无效");
+const REGISTRY_CACHE_KEY = "sip-market-registry-v2";
+const STATS_CACHE_KEY = "sip-market-stats-v2";
+
+function sanitizePlugins(plugins) {
+  if (!Array.isArray(plugins)) return [];
   return plugins.filter(p => p?.id && p.name && typeof p.id === "string" &&
     publicUrl(p.manifestUrl) && /^[a-f0-9]{64}$/i.test(p.sha256));
 }
 
-async function loadRegistry() {
-  $("#cards").innerHTML = '<p class="empty" role="status">正在读取插件目录…</p>';
+function hydrateInitialRegistry() {
   try {
-    state.plugins = await registry("/registry.json").catch(() => registry("../registry/registry.json"));
+    const raw = localStorage.getItem(REGISTRY_CACHE_KEY);
+    if (raw) {
+      const cached = sanitizePlugins(JSON.parse(raw));
+      if (cached.length) return cached;
+    }
+  } catch { /* ignore storage errors */ }
+  try {
+    const el = $("#bootstrap-registry");
+    if (el?.textContent) {
+      const parsed = JSON.parse(el.textContent);
+      const boot = sanitizePlugins(parsed?.plugins);
+      if (boot.length) return boot;
+    }
+  } catch { /* ignore parse errors */ }
+  return null;
+}
+
+async function registry(url) {
+  const { plugins } = await request(url);
+  if (!Array.isArray(plugins)) throw new Error("目录格式无效");
+  return sanitizePlugins(plugins);
+}
+
+async function loadRegistry() {
+  const instant = hydrateInitialRegistry();
+  if (instant && !state.plugins) {
+    state.plugins = instant;
+    refreshCounts();
+    renderCards();
+  } else if (!state.plugins) {
+    $("#cards").innerHTML = '<p class="empty" role="status">正在读取插件目录…</p>';
+  }
+  try {
+    const fresh = await registry("/registry.json").catch(() => registry("../registry/registry.json"));
+    state.plugins = fresh;
+    try { localStorage.setItem(REGISTRY_CACHE_KEY, JSON.stringify(fresh)); } catch { /* ignore quota */ }
     refreshCounts();
     renderCards();
   } catch {
-    empty("暂时无法读取插件目录，请检查网络后重试。", "重新加载", loadRegistry);
+    if (!state.plugins) {
+      empty("暂时无法读取插件目录，请检查网络后重试。", "重新加载", loadRegistry);
+    }
   }
 }
 
@@ -110,6 +148,19 @@ function mergeMetric(id, row) {
 }
 
 async function loadStats() {
+  if (!state.statsReady) {
+    try {
+      const raw = localStorage.getItem(STATS_CACHE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (cached && typeof cached === "object" && !Array.isArray(cached)) {
+          for (const [id, row] of Object.entries(cached)) mergeMetric(id, row);
+          state.statsReady = true;
+          refreshCounts();
+        }
+      }
+    } catch { /* ignore storage errors */ }
+  }
   const notice = $("#notice");
   if (notice.textContent) notice.textContent = "正在刷新统计…";
   try {
@@ -117,11 +168,14 @@ async function loadStats() {
     if (!stats || typeof stats !== "object" || Array.isArray(stats)) throw new Error();
     for (const [id, row] of Object.entries(stats)) mergeMetric(id, row);
     state.statsReady = true;
+    try { localStorage.setItem(STATS_CACHE_KEY, JSON.stringify(Object.fromEntries(state.stats))); } catch { /* ignore quota */ }
     refreshCounts();
     notice.textContent = "";
   } catch {
-    notice.innerHTML = '统计暂不可用，仍可查看和安装插件。<button>重试</button>';
-    notice.querySelector("button").onclick = loadStats;
+    if (!state.statsReady) {
+      notice.innerHTML = '统计暂不可用，仍可查看和安装插件。<button>重试</button>';
+      notice.querySelector("button").onclick = loadStats;
+    }
   }
 }
 

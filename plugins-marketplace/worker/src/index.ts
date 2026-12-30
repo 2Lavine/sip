@@ -101,7 +101,7 @@ async function handleMetric(request: Request, env: Env, kind: "view" | "install"
   return jsonResponse({ ok: true, metric: row ?? { pluginId, views: 0, installs: 0, updatedAt: now } });
 }
 
-async function handleSubmission(request: Request, env: Env): Promise<Response> {
+async function handleSubmission(request: Request, env: Env): Promise<{ response: Response; cacheInvalidate?: boolean }> {
   const body = (await request.json().catch(() => ({}))) as {
     manifestUrl?: string;
     repository?: string;
@@ -251,7 +251,10 @@ async function handleSubmission(request: Request, env: Env): Promise<Response> {
     .run();
 
   const installUrl = `sip://install-plugin?pluginId=${encodeURIComponent(id)}&manifest=${encodeURIComponent(manifestUrl)}&sha256=${encodeURIComponent(sha256)}`;
-  return jsonResponse({ ok: true, entry, sha256, installUrl });
+  return {
+    response: jsonResponse({ ok: true, entry, sha256, installUrl }),
+    cacheInvalidate: true,
+  };
 }
 
 async function mergeCommunitySubmissions(
@@ -282,18 +285,28 @@ async function mergeCommunitySubmissions(
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
     const url = new URL(request.url);
+    const cache = caches.default;
 
     if (request.method === "GET" && url.pathname === "/registry.json") {
+      const cacheKey = new Request(new URL("/registry.json", url.origin).toString(), { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const hit = new Response(cached.body, cached);
+        hit.headers.set("X-Cache", "HIT");
+        return hit;
+      }
+
       let baseDoc = fallbackRegistry as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
       let source = "fallback";
       try {
         const upstream = await fetch(env.REGISTRY_UPSTREAM_URL, {
-          cf: { cacheTtl: 180, cacheEverything: true },
+          signal: AbortSignal.timeout(1500),
+          cf: { cacheTtl: 300, cacheEverything: true },
         });
         if (upstream.ok) {
           const parsed = (await upstream.json()) as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
@@ -303,21 +316,32 @@ export default {
           }
         }
       } catch {
-        // Fall through to bundled official starter registry
+        // Fall through to bundled official starter registry immediately on timeout/error
       }
       const merged = await mergeCommunitySubmissions(env, baseDoc);
-      return new Response(JSON.stringify(merged), {
+      const response = new Response(JSON.stringify(merged), {
         status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=60",
+          "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
           "X-Registry-Source": source,
+          "X-Cache": "MISS",
           ...CORS_HEADERS,
         },
       });
+      ctx.waitUntil(cache.put(cacheKey, response.clone()));
+      return response;
     }
 
     if (request.method === "GET" && url.pathname === "/stats.json") {
+      const cacheKey = new Request(new URL("/stats.json", url.origin).toString(), { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const hit = new Response(cached.body, cached);
+        hit.headers.set("X-Cache", "HIT");
+        return hit;
+      }
+
       const res = await env.DB.prepare(
         "SELECT plugin_id as pluginId, views, installs, updated_at as updatedAt FROM plugin_metrics ORDER BY installs DESC, views DESC"
       ).all();
@@ -325,7 +349,20 @@ export default {
       for (const row of res.results as Array<{ pluginId: string; views: number; installs: number; updatedAt: number }>) {
         map[row.pluginId] = { views: row.views, installs: row.installs, updatedAt: row.updatedAt };
       }
-      return jsonResponse({ updatedAt: Math.floor(Date.now() / 1000), stats: map }, 200, 60);
+      const response = new Response(
+        JSON.stringify({ updatedAt: Math.floor(Date.now() / 1000), stats: map }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+            "X-Cache": "MISS",
+            ...CORS_HEADERS,
+          },
+        }
+      );
+      ctx.waitUntil(cache.put(cacheKey, response.clone()));
+      return response;
     }
 
     if (request.method === "POST" && url.pathname === "/api/metrics/view") {
@@ -337,7 +374,12 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/submissions") {
-      return handleSubmission(request, env);
+      const result = await handleSubmission(request, env);
+      if (result.cacheInvalidate) {
+        const cacheKey = new Request(new URL("/registry.json", url.origin).toString(), { method: "GET" });
+        ctx.waitUntil(cache.delete(cacheKey));
+      }
+      return result.response;
     }
 
     if (request.method === "POST" && url.pathname === "/api/report") {
