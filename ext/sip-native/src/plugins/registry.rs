@@ -209,8 +209,43 @@ pub fn browse_marketplace(state: &SipState, query: &str, category: &str, sort: &
     })
 }
 
+fn report_remote_metric(state: &SipState, plugin_id: &str, kind: &str) {
+    let client_id = sha256_hex(format!("sip-client:{}", state.data_dir.display()).as_bytes())[..16].to_string();
+    let endpoints: Vec<String> = list_registries(state)
+        .into_iter()
+        .filter(|r| r.enabled)
+        .filter_map(|r| r.stats_url)
+        .filter_map(|stats_url| {
+            let parsed = reqwest::Url::parse(stats_url.trim()).ok()?;
+            let origin = parsed.origin().ascii_serialization();
+            if origin == "null" {
+                return None;
+            }
+            Some(format!("{origin}/api/metrics/{kind}"))
+        })
+        .collect();
+    if endpoints.is_empty() {
+        return;
+    }
+    let pid = plugin_id.to_string();
+    let handle = state.rt.handle().clone();
+    handle.spawn(async move {
+        let Ok(client) = Client::builder().timeout(Duration::from_secs(4)).build() else {
+            return;
+        };
+        for url in endpoints {
+            let _ = client
+                .post(&url)
+                .json(&json!({ "pluginId": pid, "clientId": client_id }))
+                .send()
+                .await;
+        }
+    });
+}
+
 pub fn record_plugin_view(state: &SipState, plugin_id: &str) -> Value {
     bump_local_metric(state, plugin_id, false);
+    report_remote_metric(state, plugin_id, "view");
     let readme = bundled_starter_bundle(plugin_id).map(|(_, _, r)| r.to_string());
     let stats = load_merged_stats(state);
     let st = stats.get(plugin_id).cloned().unwrap_or_default();
@@ -545,6 +580,7 @@ pub async fn install_plugin(state: &SipState, payload: &Value) -> Result<Install
     };
     save_installed_records(state, &records)?;
     bump_local_metric(state, &manifest.id, true);
+    report_remote_metric(state, &manifest.id, "install");
     Ok(build_installed_view(state, &rec))
 }
 

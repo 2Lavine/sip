@@ -134,7 +134,16 @@
     <div class="grid" id="grid"></div>
 
     <div class="notice">
-      社区插件由独立第三方开发和托管在各自仓库。本目录仅索引元数据与固定版本 SHA-256，安装前请核对权限清单，法律与使用风险由提交者及使用者自行承担。
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+        <span>社区插件由独立第三方开发和托管在各自仓库。本目录仅索引元数据与固定版本 SHA-256，安装前请核对权限清单，法律与使用风险由提交者及使用者自行承担。</span>
+        <button class="btn" id="toggle-submit-guide">提交我的插件</button>
+      </div>
+      <div id="submit-guide" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid #e4dfd5;font-size:13px;color:var(--fg);">
+        <div style="font-weight:600;margin-bottom:6px;">3 步用 AI Agent 开发并上架到社区市场</div>
+        <div>1. 把开发指令发给你的 Claude Code / Codex / Antigravity：<code>sip plugin skill</code></div>
+        <div>2. 让 Agent 编写后在真沙箱校验测试：<code>sip plugin validate ./my-plugin &amp;&amp; sip plugin test ./my-plugin</code></div>
+        <div>3. 生成固定 Tag 的 SHA-256 与提交 PR：<code>sip plugin pack ./my-plugin &amp;&amp; sip plugin publish ./my-plugin --repo &lt;owner/repo&gt; --tag v1.0.0</code></div>
+      </div>
     </div>
   </div>
 
@@ -202,6 +211,22 @@
         showToast("已复制给 Agent 改造的指令");
       };
       document.getElementById("detail").showModal();
+      fetch("/api/metrics/view", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pluginId: p.id }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && data.metric) {
+            state.stats[p.id] = {
+              views: data.metric.views ?? 0,
+              installs: data.metric.installs ?? 0,
+            };
+            renderGrid();
+          }
+        })
+        .catch(() => {});
     }
 
     function renderGrid() {
@@ -250,12 +275,24 @@
         showToast("已复制 Agent 开发指令");
       };
 
+      document.getElementById("toggle-submit-guide").onclick = () => {
+        const box = document.getElementById("submit-guide");
+        box.style.display = box.style.display === "none" ? "block" : "none";
+      };
+
       try {
-        const regRes = await fetch("../registry/registry.json");
+        const regRes = await fetch("/registry.json");
+        if (!regRes.ok) throw new Error("fallback");
         const reg = await regRes.json();
         state.plugins = reg.plugins || [];
       } catch {
-        state.plugins = [];
+        try {
+          const localRes = await fetch("../registry/registry.json");
+          const localReg = await localRes.json();
+          state.plugins = localReg.plugins || [];
+        } catch {
+          state.plugins = [];
+        }
       }
       try {
         const stRes = await fetch("/stats.json");

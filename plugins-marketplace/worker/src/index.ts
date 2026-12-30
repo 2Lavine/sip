@@ -1,5 +1,8 @@
+import fallbackRegistry from "../../registry/registry.json";
+
 export interface Env {
   DB: D1Database;
+  ASSETS: Fetcher;
   REGISTRY_UPSTREAM_URL: string;
 }
 
@@ -74,15 +77,31 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/registry.json") {
-      const upstream = await fetch(env.REGISTRY_UPSTREAM_URL, {
-        cf: { cacheTtl: 300, cacheEverything: true },
-      });
-      const text = await upstream.text();
-      return new Response(text, {
-        status: upstream.status,
+      try {
+        const upstream = await fetch(env.REGISTRY_UPSTREAM_URL, {
+          cf: { cacheTtl: 300, cacheEverything: true },
+        });
+        if (upstream.ok) {
+          const text = await upstream.text();
+          return new Response(text, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "public, max-age=300",
+              "X-Registry-Source": "upstream",
+              ...CORS_HEADERS,
+            },
+          });
+        }
+      } catch {
+        // Fall through to bundled official starter registry
+      }
+      return new Response(JSON.stringify(fallbackRegistry), {
+        status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=300",
+          "Cache-Control": "public, max-age=60",
+          "X-Registry-Source": "fallback",
           ...CORS_HEADERS,
         },
       });
@@ -124,6 +143,10 @@ export default {
         .bind(pluginId, reason, String(body.contact || "").trim().slice(0, 200), Math.floor(Date.now() / 1000))
         .run();
       return jsonResponse({ ok: true });
+    }
+
+    if (request.method === "GET" || request.method === "HEAD") {
+      return env.ASSETS.fetch(request);
     }
 
     return jsonResponse({ error: "Not found" }, 404);

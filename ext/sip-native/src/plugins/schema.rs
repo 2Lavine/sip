@@ -11,9 +11,9 @@ use std::collections::HashMap;
 pub const PLUGIN_SCHEMA_VERSION: u32 = 2;
 pub const OFFICIAL_REGISTRY_ID: &str = "sip-official-community";
 pub const DEFAULT_REMOTE_REGISTRY_URL: &str =
-    "https://plugins.sip.qiaomu.ai/registry.json";
+    "https://sip-plugins.qiaomu.ai/registry.json";
 pub const DEFAULT_REMOTE_STATS_URL: &str =
-    "https://plugins.sip.qiaomu.ai/stats.json";
+    "https://sip-plugins.qiaomu.ai/stats.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

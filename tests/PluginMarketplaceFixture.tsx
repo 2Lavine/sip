@@ -27,8 +27,8 @@ let registries: PluginRegistrySource[] = [
   {
     id: "sip-official-community",
     name: "Sip 官方参考与社区目录",
-    url: "https://plugins.sip.qiaomu.ai/registry.json",
-    statsUrl: "https://plugins.sip.qiaomu.ai/stats.json",
+    url: "https://sip-plugins.qiaomu.ai/registry.json",
+    statsUrl: "https://sip-plugins.qiaomu.ai/stats.json",
     enabled: true,
     builtin: true,
     lastSyncedAt: null,

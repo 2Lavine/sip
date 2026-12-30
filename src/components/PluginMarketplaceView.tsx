@@ -259,20 +259,22 @@ export function PluginMarketplaceView() {
     }
   }
 
-  function extractManifestUrl(raw: string): string {
+  function extractInstallTarget(raw: string): { url: string; sha256?: string } {
     const trimmed = raw.trim();
     if (trimmed.startsWith("sip://install-plugin")) {
       const qIdx = trimmed.indexOf("?");
       if (qIdx !== -1) {
         const params = new URLSearchParams(trimmed.slice(qIdx + 1));
-        return params.get("manifest") ?? trimmed;
+        const manifest = params.get("manifest") ?? trimmed;
+        const sha256 = params.get("sha256")?.trim() || undefined;
+        return { url: manifest, sha256 };
       }
     }
-    return trimmed;
+    return { url: trimmed };
   }
 
   async function handleInstallFromUrl() {
-    const url = extractManifestUrl(urlInput());
+    const { url, sha256 } = extractInstallTarget(urlInput());
     if (!url.startsWith("https://")) {
       urlError.set("请填写有效的 HTTPS manifest.json 链接");
       return;
@@ -282,6 +284,7 @@ export function PluginMarketplaceView() {
     try {
       const inst = await sipApi.installCommunityPlugin({
         manifestUrl: url,
+        expectedSha256: sha256,
         consentAndEnable: false,
       });
       urlModalOpen.set(false);
