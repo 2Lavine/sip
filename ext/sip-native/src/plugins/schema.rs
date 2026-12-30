@@ -1,6 +1,6 @@
 /**
  * [INPUT]: serde, serde_json
- * [OUTPUT]: defines sip-plugin/v2 manifest, permissions, settings schema, registry, installed plugin, validation report, and execution result types
+ * [OUTPUT]: 清单和市场条目传递本地图标名。defines sip-plugin/v2 manifest, permissions, settings schema, registry, installed plugin, validation report, and execution result types
  * [POS]: Shared contract between Rust plugin engine, sip CLI, and TSX UI
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -104,6 +104,8 @@ pub struct SettingFieldSpec {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifestV2 {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub schema_version: u32,
     pub id: String,
     pub name: String,
@@ -158,6 +160,8 @@ fn default_entry() -> String {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegistryEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub id: String,
     pub name: String,
     #[serde(default)]

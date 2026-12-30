@@ -1,3 +1,11 @@
+/**
+ * [INPUT]: 内置图标名、回退目录、远程清单和 D1。
+ * [OUTPUT]: 校验社区投稿，返回含图标名的市场条目与统计。
+ * [POS]: Worker 提供市场服务。桌面端自行绘制图标。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import iconStyles from "../../icon-styles.json";
+import iconNames from "../../icons.json";
 import fallbackRegistry from "../../registry/registry.json";
 
 export interface Env {
@@ -129,7 +137,7 @@ async function handleMetric(request: Request, env: Env, kind: "view" | "install"
   return jsonResponse({ ok: true, metric: row ?? { pluginId, views: 0, installs: 0, updatedAt: now } });
 }
 
-async function handleSubmission(request: Request, env: Env): Promise<{ response: Response; cacheInvalidate?: boolean }> {
+async function handleSubmission(request: Request, env: Env): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as {
     manifestUrl?: string;
     repository?: string;
@@ -243,6 +251,13 @@ async function handleSubmission(request: Request, env: Env): Promise<{ response:
     return jsonResponse({ error: "网页自动收录仅支持 js-sandbox 或 recipe 插件；cli-json 插件请通过 GitHub PR 人工核验" }, 400);
   }
 
+  if (manifest.icon != null) {
+    const parts = typeof manifest.icon === "string" ? manifest.icon.split("@") : [];
+    if (!iconNames.includes(parts[0]) || parts.length > 2 ||
+        (parts.length === 2 && (!parts[0].startsWith("lucide:") || !Object.hasOwn(iconStyles, parts[1])))) {
+      return jsonResponse({ error: "请使用 sip plugin skill 列出的图标名与背景" }, 400);
+    }
+  }
   const officialIds = new Set(
     ((fallbackRegistry as { plugins?: Array<{ id: string }> }).plugins ?? []).map((p) => p.id)
   );
@@ -311,6 +326,7 @@ async function handleSubmission(request: Request, env: Env): Promise<{ response:
     officialStarter: false,
     communitySubmitted: true,
   };
+  if (manifest.icon) entry.icon = manifest.icon;
   if (protocolVersion) entry.protocolVersion = protocolVersion;
   if (minSipVersion) entry.minSipVersion = minSipVersion;
   if (fundingUrl) entry.fundingUrl = fundingUrl;
@@ -335,10 +351,7 @@ async function handleSubmission(request: Request, env: Env): Promise<{ response:
     .run();
 
   const installUrl = `sip://install-plugin?pluginId=${encodeURIComponent(id)}&manifest=${encodeURIComponent(manifestUrl)}&sha256=${encodeURIComponent(sha256)}`;
-  return {
-    response: jsonResponse({ ok: true, entry, sha256, installUrl }),
-    cacheInvalidate: true,
-  };
+  return jsonResponse({ ok: true, entry, sha256, installUrl });
 }
 
 async function mergeCommunitySubmissions(
@@ -500,13 +513,13 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/submissions") {
       const result = await handleSubmission(request, env);
-      if (result.cacheInvalidate) {
+      if (result.ok) {
         ctx.waitUntil(Promise.all([
           cache.delete(new Request(new URL("/registry.json", url.origin).toString(), { method: "GET" })),
           cache.delete(new Request(new URL("/api/bootstrap.json", url.origin).toString(), { method: "GET" })),
         ]));
       }
-      return result.response;
+      return result;
     }
 
     if (request.method === "POST" && url.pathname === "/api/report") {

@@ -1,9 +1,11 @@
 /**
- * [INPUT]: Renders PluginMarketplaceView, PluginCatalogView, and PluginSettingsModal with deterministic in-memory sipApi stubs.
+ * [INPUT]: 静态预载 firstTouch 和 briefingVideo，避免分包回引。合成论文目录与插件图标。Renders PluginMarketplaceView, PluginCatalogView, and PluginSettingsModal with deterministic in-memory sipApi stubs.
  * [OUTPUT]: Isolated test fixture for PluginMarketplace.test.tsx (zero disk/network side effects).
  * [POS]: Test fixture in tests/
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import "../src/store/firstTouch";
+import "../src/store/briefingVideo";
 import { mount, UrlScheme, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { sipApi } from "../src/api/client";
@@ -23,6 +25,8 @@ import type {
 } from "../src/types";
 import { applySipUiLanguage } from "../src/utils/i18n";
 
+import { applySipAppearance } from "../src/utils/tokens";
+applySipAppearance();
 applySipUiLanguage("zh-CN");
 activeChannel.set({ mode: "plugins", tab: "browse", label: "社区插件市场" });
 UrlScheme.on("open", ({ url }) => {
@@ -146,7 +150,24 @@ const entries: PluginRegistryEntry[] = [
   },
 ];
 
+function sample(id: string, name: string, icon: string, category: string, tagline: string, installs: number): PluginRegistryEntry {
+  return {
+    ...entries[2], id, name, icon, category, tagline, description: tagline,
+    author: "林砚舟 (linyan-dev)", officialStarter: false, installs, tags: [id, category],
+    capabilities: category === "catalog" ? ["catalog"] : category === "comic" ? ["comic"] : ["exporter"],
+  };
+}
+entries.push(
+  sample("arxiv-paper-catalog", "全学科经典与前沿论文库", "sip:observatory", "catalog", "浏览 AI 热榜与跨学科经典，查看双语标题和中文简介，一键将 PDF 加入书架。", 24),
+  sample("webhook-pusher", "飞书 / Webhook 一键推送", "sip:plane", "export", "将文章和读书笔记发送到你的飞书群、企业微信或自定义 Webhook。", 11),
+  sample("komga-kavita-comic", "Komga / Kavita 私有漫画库", "sip:comic", "comic", "连接自建漫画服务，浏览封面并按章节阅读。", 10),
+  sample("cubox-importer", "Cubox 收藏与划线导入器", "sip:archive", "import", "将收藏的文章、划线与批注导入细品。", 8),
+  sample("hf-daily-papers-feed", "Hugging Face 每日论文", "sip:sunrise", "feed", "每天从社区热榜发现值得关注的机器学习论文。", 6),
+  sample("open-manga-atlas", "MangaDex 开放漫画图谱", "sip:column", "comic", "查看漫画目录与新章节。", 5),
+);
+registries[0].pluginCount = entries.length;
 let installed: InstalledPluginV2[] = [];
+sipApi.refreshPluginRegistries = () => sipApi.browsePluginMarketplace({});
 
 sipApi.browsePluginMarketplace = async (opts) => {
   const cat = opts?.category ?? "all";
@@ -189,6 +210,7 @@ sipApi.installCommunityPlugin = async (payload) => {
     manifest: {
       schemaVersion: 2,
       id: entry.id,
+      icon: entry.icon,
       name: entry.name,
       tagline: entry.tagline,
       description: entry.description,
@@ -299,6 +321,7 @@ sipApi.previewCommunityPlugin = async (payload) => {
     manifest: {
       schemaVersion: 2,
       id: entry.id,
+      icon: entry.icon,
       name: entry.name,
       tagline: entry.tagline,
       description: entry.description,
@@ -332,6 +355,18 @@ sipApi.previewCommunityPlugin = async (payload) => {
 };
 
 sipApi.listPluginCatalog = async (_id, path = "/") => {
+  if (_id === "arxiv-paper-catalog" && path === "/") {
+    const topics = [
+      ["hf:daily", "今日前沿", "每天更新社区点赞最高的最新 AI 论文（自动双语）"],
+      ["curated:five-star", "五星经典", "从 2025 AI 必读合集精选出的 5 星奠基之作，含中文推荐理由"],
+      ["curated:sections", "必读合集", "LLM / 推理 / RAG / Agent / 代码 / 多模态 / 语音 / 扩散 / 微调"],
+      ["oa:fields", "各行各业", "经济金融、商管、心理学、医学、生物、物理、数学、能源等开放 PDF"],
+      ["arxiv:cats", "实时前沿", "按 cs.AI / cs.CL / cs.LG / cs.CV / q-fin / econ / physics 等实时浏览"],
+    ];
+    return { ok: true, elapsedMs: 1, logs: [], data: {
+      path, items: topics.map(([id, name, author]) => ({ id, name, author, isFolder: true, path: id })),
+    } };
+  }
   if (path === "curated:five-star") {
     return {
       ok: true,
