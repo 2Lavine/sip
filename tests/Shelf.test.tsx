@@ -346,6 +346,20 @@ test("WebDAV 未配置时不打扰顶栏，配置同步后顶栏仍保持精简�
   await app.press("id:webdav-browser-close");
 });
 
+test("点击 iCloud / 本地云盘卡片可打开弹层并保留 folder 模式与指引", async () => {
+  using app = await open("./Shelf.tsx", { platform: "macos" });
+  await app.setViewport(1150, 800);
+  await app.press("id:bookshelf-import-more-btn");
+  await app.waitFor("id:shelf-webdav-menu");
+  await app.press("id:shelf-webdav-menu");
+  await app.waitFor("id:webdav-mode-folder");
+  await app.press("id:webdav-mode-folder");
+  await app.waitFor("id:webdav-connect-dialog");
+  await app.waitFor("id:webdav-pick-folder");
+  await app.waitFor("id:webdav-folder-hint");
+  await app.press("id:webdav-connect-cancel");
+});
+
 test("发现好书默认隐藏乔木书库与盗版链接，换词后只接受当前请求", async () => {
   using app = await open("./Shelf.tsx", { platform: "macos", locale: "zh-CN" });
   await app.setViewport(1080, 680);

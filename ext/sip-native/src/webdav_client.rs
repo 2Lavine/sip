@@ -51,6 +51,195 @@ pub struct DetectedCloudFolder {
 #[derive(Clone)]
 pub struct LocalSyncClient {
     root: PathBuf,
+    is_icloud: bool,
+}
+
+#[cfg(target_os = "macos")]
+mod macos_icloud_ffi {
+    use std::ffi::{CStr, CString};
+    use std::os::raw::c_char;
+    use std::path::Path;
+
+    unsafe extern "C" {
+        pub fn sip_macos_icloud_is_ubiquitous_path(path: *const c_char) -> bool;
+        pub fn sip_macos_icloud_materialize(
+            path: *const c_char,
+            timeout_ms: u32,
+            err_buf: *mut c_char,
+            err_len: usize,
+        ) -> bool;
+        pub fn sip_macos_icloud_read_file(
+            path: *const c_char,
+            dest_tmp_path: *const c_char,
+            timeout_ms: u32,
+            err_buf: *mut c_char,
+            err_len: usize,
+        ) -> bool;
+        pub fn sip_macos_icloud_write_file(
+            src_tmp_path: *const c_char,
+            target_path: *const c_char,
+            err_buf: *mut c_char,
+            err_len: usize,
+        ) -> bool;
+        pub fn sip_macos_icloud_list_dir(
+            dir_path: *const c_char,
+            out_json: *mut c_char,
+            out_len: usize,
+        ) -> bool;
+        pub fn sip_macos_icloud_delete_file(
+            path: *const c_char,
+            err_buf: *mut c_char,
+            err_len: usize,
+        ) -> bool;
+    }
+
+    pub fn is_ubiquitous(path: &Path) -> bool {
+        let Some(s) = path.to_str() else {
+            return false;
+        };
+        let Ok(c) = CString::new(s) else {
+            return false;
+        };
+        unsafe { sip_macos_icloud_is_ubiquitous_path(c.as_ptr()) }
+    }
+
+    fn err_from_buf(buf: &[u8]) -> String {
+        let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
+        CStr::from_bytes_with_nul(&buf[..=end.min(buf.len() - 1)])
+            .ok()
+            .and_then(|c| c.to_str().ok())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| "iCloud 文件操作失败".to_string())
+    }
+
+    pub fn materialize(path: &Path, timeout_ms: u32) -> anyhow::Result<()> {
+        let s = path.to_str().ok_or_else(|| anyhow::anyhow!("路径无效"))?;
+        let c = CString::new(s)?;
+        let mut buf = vec![0u8; 1024];
+        let ok = unsafe {
+            sip_macos_icloud_materialize(c.as_ptr(), timeout_ms, buf.as_mut_ptr().cast(), buf.len())
+        };
+        if !ok {
+            return Err(anyhow::anyhow!("{}", err_from_buf(&buf)));
+        }
+        Ok(())
+    }
+
+    pub fn read_to(path: &Path, dest: &Path, timeout_ms: u32) -> anyhow::Result<bool> {
+        let (Some(ps), Some(ds)) = (path.to_str(), dest.to_str()) else {
+            return Err(anyhow::anyhow!("路径无效"));
+        };
+        let (pc, dc) = (CString::new(ps)?, CString::new(ds)?);
+        let mut buf = vec![0u8; 1024];
+        let ok = unsafe {
+            sip_macos_icloud_read_file(
+                pc.as_ptr(),
+                dc.as_ptr(),
+                timeout_ms,
+                buf.as_mut_ptr().cast(),
+                buf.len(),
+            )
+        };
+        if !ok {
+            let msg = err_from_buf(&buf);
+            // 若文件确实不存在（非占位、无错误），read_file 返回 false 且 buf 为空。
+            if msg == "iCloud 文件操作失败" && !path.exists() {
+                return Ok(false);
+            }
+            return Err(anyhow::anyhow!("{msg}"));
+        }
+        Ok(true)
+    }
+
+    pub fn write_from(src: &Path, target: &Path) -> anyhow::Result<()> {
+        let (Some(ss), Some(ts)) = (src.to_str(), target.to_str()) else {
+            return Err(anyhow::anyhow!("路径无效"));
+        };
+        let (sc, tc) = (CString::new(ss)?, CString::new(ts)?);
+        let mut buf = vec![0u8; 1024];
+        let ok = unsafe {
+            sip_macos_icloud_write_file(sc.as_ptr(), tc.as_ptr(), buf.as_mut_ptr().cast(), buf.len())
+        };
+        if !ok {
+            return Err(anyhow::anyhow!("{}", err_from_buf(&buf)));
+        }
+        Ok(())
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ICloudDirEntry {
+        pub name: String,
+        pub is_dir: bool,
+        pub size: u64,
+        pub mtime_ms: i64,
+        pub is_placeholder: bool,
+    }
+
+    pub fn list_dir(dir: &Path) -> Option<Vec<ICloudDirEntry>> {
+        let s = dir.to_str()?;
+        let c = CString::new(s).ok()?;
+        let mut buf = vec![0u8; 512 * 1024];
+        let ok = unsafe {
+            sip_macos_icloud_list_dir(c.as_ptr(), buf.as_mut_ptr().cast(), buf.len())
+        };
+        if !ok {
+            return None;
+        }
+        let end = buf.iter().position(|b| *b == 0)?;
+        serde_json::from_slice(&buf[..end]).ok()
+    }
+
+    pub fn delete_file(path: &Path) -> anyhow::Result<()> {
+        let s = path.to_str().ok_or_else(|| anyhow::anyhow!("路径无效"))?;
+        let c = CString::new(s)?;
+        let mut buf = vec![0u8; 1024];
+        let ok = unsafe {
+            sip_macos_icloud_delete_file(c.as_ptr(), buf.as_mut_ptr().cast(), buf.len())
+        };
+        if !ok {
+            return Err(anyhow::anyhow!("{}", err_from_buf(&buf)));
+        }
+        Ok(())
+    }
+}
+
+fn is_icloud_folder_path(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    if s.contains("/Library/Mobile Documents/") || s.contains("\\iCloudDrive") || s.contains("/iCloudDrive") {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    if path.exists() && macos_icloud_ffi::is_ubiquitous(path) {
+        return true;
+    }
+    false
+}
+
+fn placeholder_path_for(p: &Path) -> Option<PathBuf> {
+    let parent = p.parent()?;
+    let name = p.file_name()?.to_str()?;
+    Some(parent.join(format!(".{name}.icloud")))
+}
+
+fn normalize_icloud_entry_name(raw: &str) -> (&str, bool) {
+    if raw.len() > 8 && raw.starts_with('.') && raw.ends_with(".icloud") {
+        (&raw[1..raw.len() - 7], true)
+    } else {
+        (raw, false)
+    }
+}
+
+fn is_book_rel_path(rel_path: &str) -> bool {
+    let lower = rel_path.to_ascii_lowercase();
+    lower.ends_with(".epub")
+        || lower.ends_with(".pdf")
+        || lower.ends_with(".txt")
+        || lower.ends_with(".md")
+        || lower.ends_with(".markdown")
+        || lower.ends_with(".azw3")
+        || lower.ends_with(".mobi")
 }
 
 impl LocalSyncClient {
@@ -66,11 +255,19 @@ impl LocalSyncClient {
         } else {
             PathBuf::from(trimmed)
         };
-        Ok(Self { root: expanded })
+        let is_icloud = is_icloud_folder_path(&expanded);
+        Ok(Self {
+            root: expanded,
+            is_icloud,
+        })
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn is_icloud(&self) -> bool {
+        self.is_icloud
     }
 
     fn resolve_rel(&self, rel_path: &str) -> PathBuf {
@@ -93,6 +290,35 @@ impl LocalSyncClient {
             .map(|d| d.as_millis())
             .unwrap_or(0);
         format!("\"fs-{}-{mtime}\"", meta.len())
+    }
+
+    fn make_staging_path(target: &Path) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_name = format!(
+            "_sip_tmp_{}_{nanos}",
+            target
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("file")
+        );
+        target.with_file_name(tmp_name)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn trigger_brctl_if_placeholder(&self, target: &Path) {
+        if !target.exists() {
+            if let Some(ph) = placeholder_path_for(target) {
+                if ph.exists() {
+                    let _ = std::process::Command::new("/usr/bin/brctl")
+                        .arg("download")
+                        .arg(target)
+                        .output();
+                }
+            }
+        }
     }
 
     pub fn ensure_root_dir(&self) -> Result<bool> {
@@ -127,49 +353,163 @@ impl LocalSyncClient {
         if !dir.is_dir() {
             return Ok(Vec::new());
         }
-        let mut out = Vec::new();
+        let prefix = rel_path.trim().trim_matches('/');
+        #[cfg(target_os = "macos")]
+        if self.is_icloud {
+            if let Some(items) = macos_icloud_ffi::list_dir(&dir) {
+                return Ok(items
+                    .into_iter()
+                    .map(|it| {
+                        let rel = if prefix.is_empty() {
+                            it.name.clone()
+                        } else {
+                            format!("{prefix}/{}", it.name)
+                        };
+                        let etag = if it.is_placeholder {
+                            format!("\"icloud-ph-{}\"", it.mtime_ms)
+                        } else {
+                            format!("\"fs-{}-{}\"", it.size, it.mtime_ms)
+                        };
+                        WebDavEntry {
+                            name: it.name,
+                            rel_path: rel,
+                            is_dir: it.is_dir,
+                            size: it.size as i64,
+                            etag: Some(etag),
+                            last_modified: None,
+                        }
+                    })
+                    .collect());
+            }
+        }
+
+        let mut by_name: std::collections::BTreeMap<String, (WebDavEntry, bool)> =
+            std::collections::BTreeMap::new();
         for entry in std::fs::read_dir(&dir)? {
             let Ok(entry) = entry else { continue };
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.is_empty() || name.starts_with("_sip_tmp_") || name.starts_with(".sip-tmp-") {
+            let raw_name = entry.file_name().to_string_lossy().to_string();
+            if raw_name.is_empty()
+                || raw_name == ".DS_Store"
+                || raw_name.starts_with("_sip_tmp_")
+                || raw_name.starts_with(".sip-tmp-")
+            {
+                continue;
+            }
+            let (clean_name, is_placeholder) = normalize_icloud_entry_name(&raw_name);
+            if clean_name.is_empty() {
                 continue;
             }
             let Ok(meta) = entry.metadata() else { continue };
-            let rel = if rel_path.trim().is_empty() {
-                name.clone()
+            if let Some((_, existing_ph)) = by_name.get(clean_name) {
+                if !existing_ph && is_placeholder {
+                    continue;
+                }
+            }
+            let rel = if prefix.is_empty() {
+                clean_name.to_string()
             } else {
-                format!("{}/{}", rel_path.trim().trim_matches('/'), name)
+                format!("{prefix}/{clean_name}")
             };
-            out.push(WebDavEntry {
-                name,
-                rel_path: rel,
-                is_dir: meta.is_dir(),
-                size: if meta.is_file() { meta.len() as i64 } else { 0 },
-                etag: Some(Self::meta_etag(&meta)),
-                last_modified: None,
-            });
+            let etag = if is_placeholder {
+                let mtime = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                format!("\"icloud-ph-{mtime}\"")
+            } else {
+                Self::meta_etag(&meta)
+            };
+            by_name.insert(
+                clean_name.to_string(),
+                (
+                    WebDavEntry {
+                        name: clean_name.to_string(),
+                        rel_path: rel,
+                        is_dir: meta.is_dir(),
+                        size: if meta.is_file() && !is_placeholder {
+                            meta.len() as i64
+                        } else {
+                            0
+                        },
+                        etag: Some(etag),
+                        last_modified: None,
+                    },
+                    is_placeholder,
+                ),
+            );
         }
-        Ok(out)
+        Ok(by_name.into_values().map(|(e, _)| e).collect())
     }
 
     pub fn head(&self, rel_path: &str) -> Result<Option<WebDavHead>> {
         let p = self.resolve_rel(rel_path);
-        let Ok(meta) = std::fs::metadata(&p) else {
-            return Ok(None);
-        };
-        if !meta.is_file() {
-            return Ok(None);
+        if let Ok(meta) = std::fs::metadata(&p) {
+            if meta.is_file() {
+                return Ok(Some(WebDavHead {
+                    etag: Some(Self::meta_etag(&meta)),
+                    content_length: Some(meta.len() as i64),
+                }));
+            }
         }
-        Ok(Some(WebDavHead {
-            etag: Some(Self::meta_etag(&meta)),
-            content_length: Some(meta.len() as i64),
-        }))
+        if let Some(ph) = placeholder_path_for(&p) {
+            if let Ok(meta) = std::fs::metadata(&ph) {
+                if meta.is_file() {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    return Ok(Some(WebDavHead {
+                        etag: Some(format!("\"icloud-ph-{mtime}\"")),
+                        content_length: None,
+                    }));
+                }
+            }
+        }
+        Ok(None)
     }
 
     pub fn get_bytes(&self, rel_path: &str) -> Result<Option<(Vec<u8>, Option<String>)>> {
         let p = self.resolve_rel(rel_path);
-        if !p.is_file() {
+        let has_placeholder = placeholder_path_for(&p).is_some_and(|ph| ph.is_file());
+        if !p.is_file() && !has_placeholder {
             return Ok(None);
+        }
+        #[cfg(target_os = "macos")]
+        if self.is_icloud {
+            let timeout_ms = if is_book_rel_path(rel_path) { 30_000 } else { 12_000 };
+            let tmp_dest = std::env::temp_dir().join(format!(
+                "sip-icloud-read-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0)
+            ));
+            let res = macos_icloud_ffi::read_to(&p, &tmp_dest, timeout_ms);
+            match res {
+                Ok(true) => {
+                    let bytes = std::fs::read(&tmp_dest)?;
+                    let _ = std::fs::remove_file(&tmp_dest);
+                    let meta = std::fs::metadata(&p).ok();
+                    return Ok(Some((bytes, meta.as_ref().map(Self::meta_etag))));
+                }
+                Ok(false) => {
+                    let _ = std::fs::remove_file(&tmp_dest);
+                    return Ok(None);
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&tmp_dest);
+                    self.trigger_brctl_if_placeholder(&p);
+                    return Err(e);
+                }
+            }
+        }
+        if !p.is_file() {
+            return Err(anyhow!("iCloud 正在下载同步文件，请稍后重试"));
         }
         let meta = std::fs::metadata(&p)?;
         let bytes = std::fs::read(&p)?;
@@ -181,18 +521,24 @@ impl LocalSyncClient {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let nanos = std::time::SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let tmp_name = format!(
-            "_sip_tmp_{}_{nanos}",
-            target
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("file")
-        );
-        let tmp_path = target.with_file_name(tmp_name);
+        #[cfg(target_os = "macos")]
+        if self.is_icloud {
+            let tmp_src = std::env::temp_dir().join(format!(
+                "sip-icloud-write-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0)
+            ));
+            std::fs::write(&tmp_src, &bytes)?;
+            let res = macos_icloud_ffi::write_from(&tmp_src, &target);
+            let _ = std::fs::remove_file(&tmp_src);
+            res?;
+            let meta = std::fs::metadata(&target)?;
+            return Ok(Some(Self::meta_etag(&meta)));
+        }
+        let tmp_path = Self::make_staging_path(&target);
         std::fs::write(&tmp_path, &bytes)?;
         std::fs::rename(&tmp_path, &target)?;
         let meta = std::fs::metadata(&target)?;
@@ -201,6 +547,13 @@ impl LocalSyncClient {
 
     pub fn delete(&self, rel_path: &str) -> Result<()> {
         let p = self.resolve_rel(rel_path);
+        #[cfg(target_os = "macos")]
+        if self.is_icloud {
+            if p.is_file() || placeholder_path_for(&p).is_some_and(|ph| ph.is_file()) {
+                let _ = macos_icloud_ffi::delete_file(&p);
+            }
+            return Ok(());
+        }
         if p.is_file() {
             let _ = std::fs::remove_file(p);
         }
@@ -212,18 +565,13 @@ impl LocalSyncClient {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let nanos = std::time::SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let tmp_name = format!(
-            "_sip_tmp_{}_{nanos}",
-            target
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("file")
-        );
-        let tmp_path = target.with_file_name(tmp_name);
+        #[cfg(target_os = "macos")]
+        if self.is_icloud {
+            macos_icloud_ffi::write_from(local_path, &target)?;
+            let meta = std::fs::metadata(&target)?;
+            return Ok(Some(Self::meta_etag(&meta)));
+        }
+        let tmp_path = Self::make_staging_path(&target);
         std::fs::copy(local_path, &tmp_path)?;
         std::fs::rename(&tmp_path, &target)?;
         let meta = std::fs::metadata(&target)?;
@@ -232,11 +580,36 @@ impl LocalSyncClient {
 
     pub fn get_file_streaming(&self, rel_path: &str, dest_path: &Path) -> Result<Option<Option<String>>> {
         let p = self.resolve_rel(rel_path);
-        if !p.is_file() {
+        let has_placeholder = placeholder_path_for(&p).is_some_and(|ph| ph.is_file());
+        if !p.is_file() && !has_placeholder {
             return Ok(None);
         }
         if let Some(parent) = dest_path.parent() {
             std::fs::create_dir_all(parent)?;
+        }
+        #[cfg(target_os = "macos")]
+        if self.is_icloud {
+            let timeout_ms = if is_book_rel_path(rel_path) { 30_000 } else { 12_000 };
+            let tmp_path = dest_path.with_extension("sip_tmp");
+            match macos_icloud_ffi::read_to(&p, &tmp_path, timeout_ms) {
+                Ok(true) => {
+                    std::fs::rename(&tmp_path, dest_path)?;
+                    let meta = std::fs::metadata(&p).ok();
+                    return Ok(Some(meta.as_ref().map(Self::meta_etag)));
+                }
+                Ok(false) => {
+                    let _ = std::fs::remove_file(&tmp_path);
+                    return Ok(None);
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&tmp_path);
+                    self.trigger_brctl_if_placeholder(&p);
+                    return Err(e);
+                }
+            }
+        }
+        if !p.is_file() {
+            return Err(anyhow!("iCloud 正在下载同步文件，请稍后重试"));
         }
         let tmp_path = dest_path.with_extension("sip_tmp");
         std::fs::copy(&p, &tmp_path)?;
@@ -424,6 +797,42 @@ fn count_books_in_dir(dir: &Path) -> usize {
         .count()
 }
 
+pub const ICLOUD_CONTAINER_DIR: &str = "iCloud~ai~qiaomu~sip";
+
+pub(crate) fn pick_preferred_icloud_docs_target(cloud_docs: &Path) -> PathBuf {
+    let sip_dir = cloud_docs.join("Sip");
+    let legacy_dir = cloud_docs.join("SipBooks");
+    if sip_dir.join("_sip").is_dir() || count_books_in_dir(&sip_dir) > 0 || sip_dir.is_dir() {
+        return sip_dir;
+    }
+    if legacy_dir.is_dir() {
+        return legacy_dir;
+    }
+    sip_dir
+}
+
+fn push_detected_folder(
+    found: &mut Vec<DetectedCloudFolder>,
+    seen_paths: &mut std::collections::HashSet<String>,
+    id: &str,
+    label: &str,
+    target: PathBuf,
+) {
+    let path_str = target.to_string_lossy().to_string();
+    if !seen_paths.insert(path_str.clone()) {
+        return;
+    }
+    let exists = target.is_dir();
+    let book_count = if exists { count_books_in_dir(&target) } else { 0 };
+    found.push(DetectedCloudFolder {
+        id: id.to_string(),
+        label: label.to_string(),
+        path: path_str,
+        exists,
+        book_count,
+    });
+}
+
 pub fn detect_cloud_folders() -> Vec<DetectedCloudFolder> {
     let Some(home) = dirs::home_dir() else {
         return Vec::new();
@@ -431,32 +840,46 @@ pub fn detect_cloud_folders() -> Vec<DetectedCloudFolder> {
     let mut found = Vec::new();
     let mut seen_paths = std::collections::HashSet::<String>::new();
 
+    // 1. macOS native iCloud container (if initialized by iOS/iPadOS)
+    let mobile_docs = home.join("Library/Mobile Documents");
+    let container_root = mobile_docs.join(ICLOUD_CONTAINER_DIR);
+    if container_root.is_dir() {
+        push_detected_folder(
+            &mut found,
+            &mut seen_paths,
+            "icloud_container",
+            "iCloud 云盘 · Sip（专属容器）",
+            container_root.join("Documents"),
+        );
+    }
+
+    // 2. macOS iCloud Drive shared folder (prefer existing Sip / legacy SipBooks, default Sip)
+    let cloud_docs = mobile_docs.join("com~apple~CloudDocs");
+    if cloud_docs.is_dir() {
+        push_detected_folder(
+            &mut found,
+            &mut seen_paths,
+            "icloud",
+            "iCloud 云盘",
+            pick_preferred_icloud_docs_target(&cloud_docs),
+        );
+    }
+
     let mut push_candidate = |id: &str, label: &str, base: PathBuf| {
         if !base.is_dir() {
             return;
         }
-        let target = base.join("SipBooks");
-        let path_str = target.to_string_lossy().to_string();
-        if !seen_paths.insert(path_str.clone()) {
-            return;
-        }
-        let exists = target.is_dir();
-        let book_count = if exists { count_books_in_dir(&target) } else { 0 };
-        found.push(DetectedCloudFolder {
-            id: id.to_string(),
-            label: label.to_string(),
-            path: path_str,
-            exists,
-            book_count,
-        });
+        let sip_dir = base.join("Sip");
+        let legacy_dir = base.join("SipBooks");
+        let target = if legacy_dir.is_dir() && !sip_dir.is_dir() {
+            legacy_dir
+        } else if sip_dir.is_dir() {
+            sip_dir
+        } else {
+            legacy_dir
+        };
+        push_detected_folder(&mut found, &mut seen_paths, id, label, target);
     };
-
-    // 1. macOS iCloud Drive
-    push_candidate(
-        "icloud",
-        "iCloud 云盘",
-        home.join("Library/Mobile Documents/com~apple~CloudDocs"),
-    );
 
     // 2. Nutstore Desktop local sync folder (common non-TCC macOS locations)
     for rel in [
@@ -1302,4 +1725,77 @@ fn parse_propfind_xml(
     }
 
     Ok(entries)
+}
+
+#[cfg(test)]
+mod icloud_unit_tests {
+    use super::*;
+
+    #[test]
+    fn placeholder_entries_are_normalized_and_deduplicated() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(".manifest.json.icloud"), b"ph").unwrap();
+        std::fs::write(dir.path().join(".book.epub.icloud"), b"ph").unwrap();
+        std::fs::write(dir.path().join("book.epub"), b"EPUB").unwrap();
+        std::fs::write(dir.path().join("_sip_tmp_123"), b"tmp").unwrap();
+
+        let client = LocalSyncClient::new(&dir.path().to_string_lossy()).unwrap();
+        let entries = client.propfind("", "1").unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["book.epub", "manifest.json"]);
+
+        let book = entries.iter().find(|e| e.name == "book.epub").unwrap();
+        assert_eq!(book.size, 4, "materialized file must win over placeholder");
+
+        let ph_head = client
+            .head("manifest.json")
+            .unwrap()
+            .expect("placeholder head must not be None");
+        assert!(ph_head.etag.unwrap_or_default().starts_with("\"icloud-ph-"));
+        assert!(ph_head.content_length.is_none());
+
+        let err = client.get_bytes("manifest.json").unwrap_err();
+        assert!(err.to_string().contains("iCloud 正在下载"));
+    }
+
+    #[test]
+    fn preferred_icloud_docs_target_preserves_legacy_sipbooks() {
+        let dir = tempfile::tempdir().unwrap();
+        let docs = dir.path();
+        assert_eq!(pick_preferred_icloud_docs_target(docs), docs.join("Sip"));
+
+        std::fs::create_dir_all(docs.join("SipBooks")).unwrap();
+        assert_eq!(
+            pick_preferred_icloud_docs_target(docs),
+            docs.join("SipBooks")
+        );
+
+        std::fs::create_dir_all(docs.join("Sip/_sip")).unwrap();
+        assert_eq!(pick_preferred_icloud_docs_target(docs), docs.join("Sip"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_icloud_ffi_roundtrip_on_temp_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.txt");
+        let dst = dir.path().join("nested/dst.txt");
+        let out = dir.path().join("out.txt");
+        std::fs::write(&src, b"hello-icloud-coordinator").unwrap();
+
+        macos_icloud_ffi::write_from(&src, &dst).unwrap();
+        assert_eq!(std::fs::read(&dst).unwrap(), b"hello-icloud-coordinator");
+
+        let found = macos_icloud_ffi::read_to(&dst, &out, 2000).unwrap();
+        assert!(found);
+        assert_eq!(std::fs::read(&out).unwrap(), b"hello-icloud-coordinator");
+
+        let listed = macos_icloud_ffi::list_dir(&dir.path().join("nested")).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "dst.txt");
+        assert!(!listed[0].is_placeholder);
+
+        macos_icloud_ffi::delete_file(&dst).unwrap();
+        assert!(!dst.exists());
+    }
 }
