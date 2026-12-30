@@ -31,7 +31,7 @@ Native Shell (nsh 0.11.1) + TSX (Solid Signals) + Embedded WKWebView Book Engine
 
 <directory>
 .github/ - 只有所有者能派发 Intel 验包。草稿下载与公开附件分开授权。Windows 核验窄屏桌面字幕。Windows 在原生窗口检查图标切换、草稿恢复、四语放大剪藏栏、听写按钮、同主题续读、重复引文定位与助理窄窗。所有者推送 main 后并行派发 Windows 和 Linux 构建。回执绑定触发提交。Windows 解压并启动验证。候选任务只生成 CI 产物。本机验收后委托云端复制八件草稿附件。仅 release.sh 复验并统一公开。
-docs/ - VOICE-AND-MODELS.md 说明三端朗读与自定义协议。READEST.md 对照各端阅读路径与验收范围。ASSISTANT-CONTEXT.md 说明会话、记忆和图片的边界。提供外部书库插件接入指南。发布与 Apple 公证手册（RELEASING.md）、SQLite 性能基线（perf/baseline.md）及 README 使用的界面截图和海报样张。
+docs/ - BACKLOG.md 维护三端待排期功能需求池。VOICE-AND-MODELS.md 说明三端朗读与自定义协议。READEST.md 对照各端阅读路径与验收范围。ASSISTANT-CONTEXT.md 说明会话、记忆和图片的边界。提供外部书库插件接入指南。发布与 Apple 公证手册（RELEASING.md）、SQLite 性能基线（perf/baseline.md）及 README 使用的界面截图和海报样张。
 postmortem/ - 编号事故复盘与红线索引（PM-001–006），排查或改动回环 HTTP、流式对话状态、FTS5、NSH 缓存、学习助理连续性或跨平台应用图标留白前先行查阅。
 locales/ - 阅读位置、限时阅读与回顾文案覆盖四语。NSH 编译简体中文、繁体中文、英文和日文词典。I18n.test.ts 核对键和参数。
 licenses/ - 随源码分发的第三方许可。NOTICE.md 说明来源。
