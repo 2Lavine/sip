@@ -242,7 +242,7 @@ export function PluginIconPicker(p: { value: () => string; change: (name: string
                     onPress={() => { query.set(""); group.set(g); }} style={{ cursor: "pointer" }}
                     class={`rounded-full px-3 py-1.5 ${!filtering() && group() === g ? "bg-foreground" : "hover:bg-muted"}`}>
                     <Text class={`text-[12.5px] font-medium ${!filtering() && group() === g ? "text-background" : "text-muted-foreground"}`}>
-                      {g === "lucide" ? "Lucide" : t("plugins.iconGroup." + g)}
+                      {g === "lucide" ? "Lucide" : t(`plugins.iconGroup.${g}` as const)}
                     </Text>
                   </View>
                 ))}
