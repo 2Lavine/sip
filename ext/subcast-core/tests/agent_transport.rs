@@ -151,6 +151,7 @@ async fn all_catalog_entries_use_the_selected_binary_and_a_private_workspace() {
                     Kind::Cursor => &["--disable-auto-update", "acp"],
                     Kind::Grok => &["agent", "stdio"],
                     Kind::Dsh => &["--profile", "acp"],
+                    Kind::Doubao => &["acp", "serve"],
                     Kind::Kiro => &["acp", "--agent-engine", "v3", "--auth-method", "cli"],
                     Kind::Droid => &["exec", "--output-format", "acp"],
                     Kind::Devin => &["acp", "--process-model", "in-process"],

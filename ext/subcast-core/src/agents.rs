@@ -23,7 +23,7 @@ macro_rules! sip_agents {
         pub enum Kind { $($kind),+ }
 
         impl Kind {
-            pub const ALL: [Self; 23] = [$(Self::$kind),+];
+            pub const ALL: [Self; 24] = [$(Self::$kind),+];
         }
 
         impl From<Kind> for Agent {
@@ -37,7 +37,7 @@ macro_rules! sip_agents {
 sip_agents! {
     Claude, Codex, Antigravity, Gemini, Qwen, Kimi, Opencode, Copilot, Cursor,
     Grok, Dsh, Codebuddy, Kilo, Mimo, Goose, Kiro, Auggie, Droid, Cline, Hermes,
-    Devin, Omp, QoderCn,
+    Devin, Omp, QoderCn, Doubao,
 }
 
 impl Kind {
@@ -108,6 +108,7 @@ pub fn catalog_meta(kind: Kind) -> AgentCatalogItem {
         Kind::Devin => "Devin CLI（进程内 ACP 模式）",
         Kind::Omp => "Oh My Pi（OMP）编码代理 CLI",
         Kind::QoderCn => "Qoder CLI（含中国版 qoderclicn）",
+        Kind::Doubao => "字节官方豆包 CLI（@bytedance/doubao-cli，ACP 模式，复用豆包登录）",
     };
     AgentCatalogItem {
         id: format!("cli-{}", kind.id()),
@@ -581,8 +582,21 @@ fn friendly(kind: Kind, e: anyhow::Error) -> anyhow::Error {
     {
         e.context(format!(
             "{name} 需要登录：在终端运行 {} 完成登录后，回到 SubCast 点「重新检测」",
-            kind.exe()
+            Agent::from(kind).setup().login
         ))
+    } else if kind == Kind::Doubao
+        && [
+            "unknown command",
+            "unknown option",
+            "unknown flag",
+            "unrecognized",
+            "invalid command",
+            "unexpected argument",
+        ]
+        .iter()
+        .any(|needle| l.contains(needle))
+    {
+        e.context("当前检测到的 doubao 不支持官方 ACP 模式（可能是旧版或社区版 doubao-cli）。请安装字节官方 CLI：npm install -g @bytedance/doubao-cli，运行 doubao login 后回到 Sip 点「重新检测」")
     } else if l.contains("rate limit")
         || l.contains("usage limit")
         || l.contains("quota")
@@ -818,7 +832,7 @@ mod catalog_tests {
 
     #[test]
     fn every_settings_id_and_binary_resolves_to_the_original_kind() {
-        assert_eq!(catalog().len(), 23);
+        assert_eq!(catalog().len(), 24);
         for (kind, item) in Kind::ALL.into_iter().zip(catalog()) {
             assert_eq!(item.kind, kind);
             assert_eq!(Kind::parse(&item.id), Some(kind));
@@ -838,11 +852,44 @@ mod catalog_tests {
             ("cli-agy", Kind::Antigravity),
             ("cursor-agent", Kind::Cursor),
             ("kiro-cli", Kind::Kiro),
+            ("doubao", Kind::Doubao),
+            ("cli-doubao", Kind::Doubao),
+            ("doubao-cli", Kind::Doubao),
         ] {
             assert_eq!(Kind::parse(alias), Some(kind));
         }
         assert_eq!(Kind::QoderCn.id(), "qoder-cn");
         assert_eq!(Kind::parse("cli-other"), None);
+        let doubao = catalog_meta(Kind::Doubao);
+        assert_eq!(doubao.id, "cli-doubao");
+        assert_eq!(doubao.exe, "doubao");
+        assert_eq!(doubao.login_command, "doubao login");
+        assert_eq!(doubao.install_command, "npm install -g @bytedance/doubao-cli");
+        assert_eq!(
+            doubao.windows_install_command.as_deref(),
+            Some("npm install -g @bytedance/doubao-cli")
+        );
+        assert_eq!(
+            doubao.docs_url,
+            "https://www.doubao.com/work/docs/zh-cn/doubao-cli"
+        );
+    }
+
+    #[test]
+    fn doubao_friendly_errors_guide_login_and_official_cli() {
+        let auth_err = friendly(
+            Kind::Doubao,
+            anyhow!("Authentication required: Run doubao login in a terminal and reconnect."),
+        )
+        .to_string();
+        assert!(auth_err.contains("doubao login"), "{auth_err}");
+
+        let incompat_err = friendly(Kind::Doubao, anyhow!("unknown command: acp")).to_string();
+        assert!(
+            incompat_err.contains("@bytedance/doubao-cli"),
+            "{incompat_err}"
+        );
+        assert!(incompat_err.contains("doubao login"), "{incompat_err}");
     }
 
     #[test]
