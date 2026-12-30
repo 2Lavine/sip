@@ -44,10 +44,15 @@ test("显式补搜保留原结果，清空后旧结果消失，公共书库添�
   await app.clear(field);
   expect(app.shows("text:Lost in Translation")).toBe(false);
   await app.press("id:discover-manage-plugins-btn");
-  await app.waitFor("id:public-add-wikisource");
-  expect(app.shows("id:public-add-fireside")).toBe(false);
-  await app.press("id:public-add-wikisource");
-  await app.waitUntil(() => !app.shows("id:public-add-wikisource"));
+  await app.waitFor("id:public-add-fireside");
+  expect(app.shows("id:public-add-wikisource")).toBe(false);
+  expect(app.shows("id:public-add-unglue")).toBe(false);
+  expect(app.shows("id:public-add-textos")).toBe(false);
+  expect(app.accessibility("id:public-add-fireside")?.disabled).toBe(true);
+  await app.press("id:opds-more-public");
+  await app.waitFor("id:public-add-textos");
+  await app.press("id:public-add-textos");
+  await app.waitUntil(() => app.accessibility("id:public-add-textos")?.disabled === true);
 });
 
 test("Windows 窄窗中单库失败仍能打开另一库结果，重试只刷新失败书库", async () => {

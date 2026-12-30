@@ -1,6 +1,6 @@
 /**
- * [INPUT]: publicCatalogs 隐藏已添加的公共书库。古腾堡已内置，不重复添加网络预设。bookStore (bookPlugins, opdsCatalogs, pluginManagerOpen, pendingPluginManifestUrl, reloadBookPlugins, shelfDiscoverOpen), sipApi, Picker, Clipboard, openUrl, SipDialog, SipButton, Icons
- * [OUTPUT]: exports BookPluginManagerModal — 3-tab neutral external book provider plugin installer (sip-book-plugin/v1 with 3-step onboarding, AI prompt & JSON template copy, SHA-256 consent card), OPDS 1.2 catalog manager with real verified presets & inline test/toggle, and built-in offline developer guide
+ * [INPUT]: publicCatalogs 仅保留响应快且支持搜索的公共书库并区分推荐与折叠。古腾堡已内置，不重复添加网络预设。bookStore (bookPlugins, opdsCatalogs, pluginManagerOpen, pluginManagerInitialTab, pendingPluginManifestUrl, reloadBookPlugins, shelfDiscoverOpen), sipApi, Picker, Clipboard, openUrl, SipDialog, SipButton, Icons
+ * [OUTPUT]: exports BookPluginManagerModal — 3-tab neutral external book provider plugin installer, redesigned OPDS 1.2 catalog manager (top-mounted custom OPDS quick-connect form with 4 self-hosted template chips, paste button, progressive auth/name section, auto-fill feedTitle, local discovery strip, featured public catalogs + collapsible niche/foreign catalogs), and built-in offline developer guide
  * [POS]: 发现好书与书架共用弹窗。优先展示已保存目录。公共目录无需安装插件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -14,6 +14,7 @@ import {
   bookPlugins,
   opdsCatalogs,
   pendingPluginManifestUrl,
+  pluginManagerInitialTab,
   pluginManagerOpen,
   reloadBookPlugins,
   shelfDiscoverOpen,
@@ -22,6 +23,9 @@ import type { BookPluginPreview, BookPluginStatus, OpdsCatalog } from "../types"
 import {
   Blocks,
   Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Code2,
   Copy,
   ExternalLink,
@@ -31,18 +35,20 @@ import {
   Search,
   Terminal,
   Trash2,
+  X,
 } from "./Icons";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
 
+const STANDARD_EBOOKS_URL = "https://standardebooks.org/feeds/opds";
 const publicHints: Record<string, () => string> = {
   fireside: () => t("publicBooks.fireside"),
-  wikisource: () => t("publicBooks.wikisource"),
-  unglue: () => t("publicBooks.unglue"),
   textos: () => t("publicBooks.textos"),
   wolne: () => t("publicBooks.wolne"),
   anarchist: () => t("publicBooks.anarchist"),
 };
+const featuredPublicCatalogs = publicCatalogs.filter((c) => c.featured);
+const morePublicCatalogs = publicCatalogs.filter((c) => !c.featured);
 const catalogAddress = (url: string) => url.trim().replace(/\/+$/, "")
   .replace(/^https:\/\/firesidefolio\.com\/opds\/catalog\/epub$/, publicCatalogs[0].url);
 
@@ -109,55 +115,47 @@ const MANIFEST_TEMPLATE_JSON = JSON.stringify(
   2
 );
 
-interface OpdsPreset {
+interface OpdsTemplate {
   id: string;
   label: string;
-  tag: string;
   name: string;
   url: string;
+  needsAuth: boolean;
   hint: string;
 }
 
-const OPDS_PRESETS: readonly OpdsPreset[] = [
-  {
-    id: "standardebooks",
-    label: "Standard Ebooks",
-    tag: "精排公版",
-    name: "Standard Ebooks",
-    url: "https://standardebooks.org/feeds/opds",
-    hint: "需要 Standard Ebooks 赞助会员邮箱作为「用户名」，密码留空。",
-  },
+const OPDS_TEMPLATES: readonly OpdsTemplate[] = [
   {
     id: "calibre",
-    label: "Calibre 服务器",
-    tag: "本机",
+    label: "Calibre",
     name: "Calibre 内容服务器",
     url: "http://127.0.0.1:8080/opds",
-    hint: "在 Calibre 顶部点击「连接/共享 → 启动内容服务器」后即可直连。",
+    needsAuth: false,
+    hint: "在 Calibre 顶部点击「连接/共享 → 启动内容服务器」即可直连；连局域网电脑请替换 IP。",
   },
   {
     id: "calibre-web",
     label: "Calibre-Web",
-    tag: "NAS / Docker",
     name: "Calibre-Web",
-    url: "http://127.0.0.1:8083/opds",
-    hint: "请将 127.0.0.1 替换为你的 NAS / 服务器局域网 IP；若开启鉴权请填写账号密码。",
-  },
-  {
-    id: "kavita",
-    label: "Kavita",
-    tag: "NAS / Docker",
-    name: "Kavita",
-    url: "http://127.0.0.1:5000/api/opds/YOUR_API_KEY",
-    hint: "在 Kavita「账号设置 → 3rd Party Clients」中复制专属 OPDS 地址替换上方链接。",
+    url: "http://192.168.1.x:8083/opds",
+    needsAuth: false,
+    hint: "请将 IP 替换为你的 NAS 局域网地址；若开启鉴权请展开下方填写账号密码。",
   },
   {
     id: "komga",
     label: "Komga",
-    tag: "NAS / Docker",
     name: "Komga",
-    url: "http://127.0.0.1:25600/opds/v1.2/catalog",
+    url: "http://192.168.1.x:25600/opds/v1.2/catalog",
+    needsAuth: true,
     hint: "请替换为你的 Komga 地址，并在下方填写登录邮箱与密码。",
+  },
+  {
+    id: "kavita",
+    label: "Kavita",
+    name: "Kavita",
+    url: "http://192.168.1.x:5000/api/opds/YOUR_API_KEY",
+    needsAuth: false,
+    hint: "在 Kavita「账号设置 → 3rd Party Clients」复制专属 OPDS 地址直接粘贴。",
   },
 ];
 
@@ -223,7 +221,8 @@ export function BookPluginManagerModal() {
   >([]);
   const localOpdsScanning = signal(false);
   const localOpdsScanned = signal(false);
-  const showCustomOpdsForm = signal(false);
+  const showOpdsAdvanced = signal(false);
+  const showMorePublicOpds = signal(false);
   const quickAddingUrl = signal<string | null>(null);
 
   const isOpdsSaved = (url: string) =>
@@ -283,11 +282,16 @@ export function BookPluginManagerModal() {
       }
     });
     const pending = pendingPluginManifestUrl();
+    const initialTab = pluginManagerInitialTab();
     if (pending) {
       pendingPluginManifestUrl.set(null);
+      pluginManagerInitialTab.set(null);
       tab.set("plugins");
       manifestUrl.set(pending);
       void runPreview({ url: pending });
+    } else if (initialTab) {
+      pluginManagerInitialTab.set(null);
+      tab.set(initialTab);
     }
   });
 
@@ -386,11 +390,37 @@ export function BookPluginManagerModal() {
     }
   }
 
-  function applyOpdsPreset(p: OpdsPreset) {
-    opdsName.set(p.name);
-    opdsUrl.set(p.url);
-    opdsPresetHint.set(p.hint);
+  function applyOpdsTemplate(tpl: OpdsTemplate) {
+    opdsName.set(tpl.name);
+    opdsUrl.set(tpl.url);
+    opdsPresetHint.set(tpl.hint);
     opdsNote.set(null);
+    if (tpl.needsAuth) showOpdsAdvanced.set(true);
+  }
+
+  function applyStandardEbooks() {
+    opdsName.set("Standard Ebooks");
+    opdsUrl.set(STANDARD_EBOOKS_URL);
+    opdsPresetHint.set("需要 Standard Ebooks 赞助会员邮箱作为「用户名」，密码留空。");
+    opdsNote.set(null);
+    showOpdsAdvanced.set(true);
+  }
+
+  async function pasteOpdsUrl() {
+    try {
+      const text = (await Clipboard.readText()).trim();
+      if (!text) {
+        opdsTone.set("err");
+        opdsNote.set("剪贴板里没有文字");
+        return;
+      }
+      opdsUrl.set(text);
+      opdsPresetHint.set(null);
+      opdsNote.set(null);
+    } catch {
+      opdsTone.set("err");
+      opdsNote.set("请在输入框中直接粘贴地址");
+    }
   }
 
   async function testOpds() {
@@ -403,11 +433,16 @@ export function BookPluginManagerModal() {
         username: opdsUser().trim(),
         password: opdsPass(),
       });
+      if (!opdsName().trim() && res.feedTitle?.trim()) {
+        opdsName.set(res.feedTitle.trim());
+      }
       opdsTone.set("ok");
       opdsNote.set(formatOpdsTestSummary(res));
     } catch (e) {
+      const msg = String(e);
+      if (/账号|认证|401|403/.test(msg)) showOpdsAdvanced.set(true);
       opdsTone.set("err");
-      opdsNote.set(String(e));
+      opdsNote.set(msg);
     } finally {
       opdsTesting.set(false);
     }
@@ -914,96 +949,181 @@ export function BookPluginManagerModal() {
 
           {/* ── TAB 2: OPDS 1.2 CATALOGS ───────────────────────────────────── */}
           <If when={tab() === "opds"}>
-            <Text class="text-[11.5px] leading-[17px] text-muted-foreground">
-              {t("publicBooks.note")}
-            </Text>
+            {/* Primary: Connect Custom OPDS / Calibre / NAS */}
+            <View class="rounded-xl border border-border bg-muted p-3.5 gap-2.5">
+              <View class="gap-0.5">
+                <Text class="text-[13px] font-semibold text-foreground">
+                  连接我的书库（Calibre / NAS / OPDS）
+                </Text>
+                <Text class="text-[11.5px] text-muted-foreground">
+                  选一个模板或直接粘贴地址，局域网可用 HTTP。
+                </Text>
+              </View>
 
-            <If when={opdsCatalogs().length === 0}>
-              <Text class="text-[12px] text-muted-foreground text-center py-3">
-                {t("bookSearch.builtin")}
-              </Text>
-            </If>
-
-            <Each of={opdsCatalogs()}>
-              {(cat) => {
-                const rowNote = () => opdsRowNotes()[cat().id];
-                return (
-                  <View class="rounded-xl border border-border bg-card p-3 gap-1.5">
-                    <View class="flex-row items-center justify-between gap-3">
-                      <View class="flex-1 min-w-0 gap-0.5">
-                        <Text class="text-[13px] font-semibold text-foreground line-clamp-1">{cat().name}</Text>
-                        <Text class="text-[11.5px] text-muted-foreground line-clamp-1">{cat().url}</Text>
-                      </View>
-                      <View class="flex-row items-center gap-1.5" style={{ flexShrink: 0 }}>
-                        <SipButton
-                          size="xs"
-                          label={() => (cat().enabled ? "已启用" : "已停用")}
-                          variant={() => (cat().enabled ? "accent" : "secondary")}
-                          onPress={async () => {
-                            const res = await sipApi.toggleOpdsCatalog(cat().id, !cat().enabled);
-                            bookPlugins.set(res.plugins);
-                            opdsCatalogs.set(res.opdsCatalogs);
-                          }}
-                        />
-                        <SipButton
-                          label="测试"
-                          size="xs"
-                          variant="secondary"
-                          loading={() => opdsRowTestingId() === cat().id}
-                          onPress={() => void testSavedOpds(cat())}
-                        />
-                        <SipButton
-                          label="删除"
-                          icon={Trash2}
-                          size="xs"
-                          variant="ghost"
-                          onPress={async () => {
-                            const res = await sipApi.deleteOpdsCatalog(cat().id);
-                            bookPlugins.set(res.plugins);
-                            opdsCatalogs.set(res.opdsCatalogs);
-                            notify(`已移除 OPDS 书库：${cat().name}`);
-                          }}
-                        />
-                      </View>
-                    </View>
-                    <If when={Boolean(rowNote())}>
+              <View class="flex-row flex-wrap gap-1.5">
+                {OPDS_TEMPLATES.map((tpl) => {
+                  const selected = () => opdsUrl().trim() === tpl.url;
+                  return (
+                    <View
+                      role="button"
+                      testID={`opds-tpl-${tpl.id}`}
+                      onPress={() => applyOpdsTemplate(tpl)}
+                      style={{ cursor: "pointer" }}
+                      class={
+                        selected()
+                          ? "rounded-full border border-sip-accent/50 bg-sip-dot/12 px-2.5 py-1 active:opacity-75"
+                          : "rounded-full border border-border bg-card px-2.5 py-1 hover:bg-accent active:opacity-75"
+                      }
+                    >
                       <Text
                         class={
-                          rowNote()?.ok
-                            ? "text-[11.5px] text-foreground"
-                            : "text-[11.5px] text-[#B91C1C] dark:text-[#F87171]"
+                          selected()
+                            ? "text-[11.5px] font-semibold text-sip-accent"
+                            : "text-[11.5px] font-medium text-foreground"
                         }
                       >
-                        {rowNote()?.text}
+                        {tpl.label}
                       </Text>
-                    </If>
-                  </View>
-                );
-              }}
-            </Each>
-
-            <If when={publicCatalogs.some(c => !isOpdsSaved(c.url))}>
-              <View class="gap-2">
-                <Text class="text-[13px] font-semibold text-foreground">{t("publicBooks.more")}</Text>
-                <Each of={publicCatalogs.filter(c => !isOpdsSaved(c.url))}>{c => (
-                  <View class="flex-row gap-3 items-center py-1">
-                    <View class="flex-1 gap-0.5">
-                      <Text class="text-[13px] text-foreground font-medium">{c().name}</Text>
-                      <Text class="text-[11.5px] text-muted-foreground">{publicHints[c().id]()}</Text>
                     </View>
-                    <SipButton testID={"public-add-" + c().id} size="xs" variant="secondary"
-                      label={t("publicBooks.add")} loading={() => quickAddingUrl() === c().url}
-                      disabled={() => !!quickAddingUrl() && quickAddingUrl() !== c().url}
-                      onPress={() => void quickAddOpds(c().name,c().url,true)} />
-                  </View>
-                )}</Each>
+                  );
+                })}
               </View>
-            </If>
-            {/* Local Auto-Discovery Bar */}
-            <View class="rounded-xl border border-border bg-muted p-3 gap-2">
+
+              <View class="flex-row gap-2 items-center">
+                <View class="flex-1 flex-row items-center h-9 rounded-lg border border-border bg-card pl-2.5 pr-1 gap-1">
+                  <View class="flex-1">
+                    <Input
+                      testID="opds-url-input"
+                      value={opdsUrl()}
+                      onChange={(e) => {
+                        opdsUrl.set(e.value);
+                        opdsPresetHint.set(null);
+                      }}
+                      placeholder="粘贴 OPDS 地址，如 http://192.168.1.x:8083/opds"
+                      class="h-8 bg-transparent text-[12px] text-foreground"
+                    />
+                  </View>
+                  <View
+                    role="button"
+                    testID="opds-paste-btn"
+                    accessibilityLabel={opdsUrl() ? "清除地址" : "粘贴地址"}
+                    style={{ cursor: "pointer", width: 26, height: 26 }}
+                    class="items-center justify-center rounded-md hover:bg-accent active:opacity-75"
+                    onPress={() => {
+                      if (opdsUrl()) {
+                        opdsUrl.set("");
+                        opdsPresetHint.set(null);
+                        opdsNote.set(null);
+                      } else {
+                        void pasteOpdsUrl();
+                      }
+                    }}
+                  >
+                    <Ico
+                      icon={opdsUrl() ? X : ClipboardPaste}
+                      size={13}
+                      class="text-muted-foreground"
+                    />
+                  </View>
+                </View>
+                <SipButton
+                  label="测试"
+                  loadingLabel="测试中…"
+                  size="sm"
+                  variant="secondary"
+                  loading={opdsTesting}
+                  disabled={() => !opdsUrl().trim()}
+                  onPress={() => void testOpds()}
+                />
+                <SipButton
+                  label="保存"
+                  loadingLabel="保存中…"
+                  size="sm"
+                  variant="primary"
+                  loading={opdsSaving}
+                  disabled={() => !opdsUrl().trim()}
+                  onPress={() => void saveOpds()}
+                />
+              </View>
+
+              <If when={Boolean(opdsPresetHint())}>
+                <Text class="text-[11.5px] text-muted-foreground">
+                  {opdsPresetHint()}
+                </Text>
+              </If>
+
+              <View
+                role="button"
+                testID="opds-auth-toggle"
+                onPress={() => showOpdsAdvanced.update((v) => !v)}
+                style={{ cursor: "pointer" }}
+                class="flex-row items-center gap-1 self-start rounded-md px-1 py-0.5 hover:bg-accent active:opacity-75"
+              >
+                <Text class="text-[11.5px] font-medium text-muted-foreground">
+                  需要账号密码 / 自定义名称
+                </Text>
+                <Ico
+                  icon={showOpdsAdvanced() ? ChevronUp : ChevronDown}
+                  size={13}
+                  class="text-muted-foreground"
+                />
+              </View>
+
+              <If when={showOpdsAdvanced()}>
+                <View class="flex-row gap-2">
+                  <View style={{ width: 170 }}>
+                    <Input
+                      testID="opds-name-input"
+                      value={opdsName()}
+                      onChange={(e) => opdsName.set(e.value)}
+                      placeholder="名称（留空自动读取）"
+                      class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground"
+                    />
+                  </View>
+                  <View class="flex-1">
+                    <Input
+                      testID="opds-user-input"
+                      value={opdsUser()}
+                      onChange={(e) => opdsUser.set(e.value)}
+                      placeholder="用户名 / 会员邮箱（可选）"
+                      class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground"
+                    />
+                  </View>
+                  <View class="flex-1">
+                    <Input
+                      testID="opds-pass-input"
+                      value={opdsPass()}
+                      masked
+                      onChange={(e) => opdsPass.set(e.value)}
+                      placeholder="密码（可选）"
+                      class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground"
+                    />
+                  </View>
+                </View>
+              </If>
+
+              <If when={Boolean(opdsNote())}>
+                <Text
+                  class={
+                    opdsTone() === "ok"
+                      ? "text-[12px] text-foreground"
+                      : "text-[12px] text-[#B91C1C] dark:text-[#F87171]"
+                  }
+                >
+                  {opdsNote()}
+                </Text>
+              </If>
+            </View>
+
+            {/* Compact Local Auto-Discovery Strip */}
+            <View class="rounded-xl border border-border bg-card px-3.5 py-2.5 gap-2">
               <View class="flex-row items-center justify-between gap-2">
-                <Text class="text-[12px] font-semibold text-foreground">
-                  本机书库自动探测
+                <Text class="text-[12px] font-medium text-foreground">
+                  {localOpdsFound().length > 0
+                    ? `本机探测到 ${localOpdsFound().length} 个可用书库`
+                    : localOpdsScanned() && !localOpdsScanning()
+                    ? "未探测到本机运行的 Calibre / Calibre-Web / Komga"
+                    : "本机书库自动探测"}
                 </Text>
                 <SipButton
                   label="重新扫描"
@@ -1021,7 +1141,7 @@ export function BookPluginManagerModal() {
                     {(item) => {
                       const added = () => isOpdsSaved(item().url);
                       return (
-                        <View class="rounded-lg border border-border bg-card px-3 py-2 flex-row items-center justify-between gap-2">
+                        <View class="rounded-lg border border-border bg-muted px-3 py-2 flex-row items-center justify-between gap-2">
                           <View class="flex-1 min-w-0 gap-0.5">
                             <Text class="text-[12.5px] font-medium text-foreground line-clamp-1">
                               {item().name}
@@ -1044,7 +1164,7 @@ export function BookPluginManagerModal() {
                                     opdsName.set(item().name);
                                     opdsUrl.set(item().url);
                                     opdsPresetHint.set("检测到该本机服务需要鉴权，请填写用户名与密码后点「保存」。");
-                                    showCustomOpdsForm.set(true);
+                                    showOpdsAdvanced.set(true);
                                   } else {
                                     void quickAddOpds(item().name, item().url);
                                   }
@@ -1062,121 +1182,170 @@ export function BookPluginManagerModal() {
                   </Each>
                 </View>
               </If>
-              <If when={localOpdsScanned() && localOpdsFound().length === 0 && !localOpdsScanning()}>
-                <Text class="text-[11.5px] text-muted-foreground">
-                  未在本机探测到运行中的 Calibre / Calibre-Web / Komga 服务。
-                </Text>
-              </If>
             </View>
 
-            {/* Preset Gallery */}
+            {/* Featured Public Catalogs + Collapsible Niche/Foreign Catalogs */}
             <View class="gap-2">
               <Text class="text-[12px] font-semibold text-foreground">
-                {t("publicBooks.templates")}
+                推荐公共书库
               </Text>
-              <View class="flex-row flex-wrap gap-2">
-                {OPDS_PRESETS.map((preset) => {
+              <Text class="text-[11.5px] text-muted-foreground">
+                {t("bookSearch.builtin")}
+              </Text>
+              <View class="gap-1.5">
+                {featuredPublicCatalogs.map((c) => {
+                  const added = () => isOpdsSaved(c.url);
                   return (
-                    <View
-                      role="button"
-                      onPress={() => {
-                        applyOpdsPreset(preset);
-                        showCustomOpdsForm.set(true);
-                      }}
-                      style={{ cursor: "pointer", width: "31.8%", minWidth: 190 }}
-                      class="rounded-xl border border-border bg-card p-2.5 gap-1 hover:bg-accent active:opacity-75"
-                    >
-                      <View class="flex-row items-center justify-between gap-1">
-                        <Text class="text-[12.5px] font-medium text-foreground line-clamp-1">
-                          {preset.label}
-                        </Text>
-                        <View class="rounded bg-muted px-1.5 py-0.5" style={{ flexShrink: 0 }}>
-                          <Text class="text-[10px] text-muted-foreground">
-                            {preset.tag}
-                          </Text>
-                        </View>
+                    <View class="rounded-xl border border-border bg-card px-3 py-2 flex-row gap-3 items-center">
+                      <View class="flex-1 min-w-0 gap-0.5">
+                        <Text class="text-[13px] text-foreground font-medium">{c.name}</Text>
+                        <Text class="text-[11.5px] text-muted-foreground">{publicHints[c.id]()}</Text>
                       </View>
-                      <Text class="text-[10.5px] text-muted-foreground line-clamp-1">
-                        {preset.url}
-                      </Text>
+                      <SipButton
+                        testID={"public-add-" + c.id}
+                        size="xs"
+                        variant="secondary"
+                        done={added}
+                        doneLabel="已添加"
+                        label={t("publicBooks.add")}
+                        loading={() => quickAddingUrl() === c.url}
+                        disabled={() => added() || (!!quickAddingUrl() && quickAddingUrl() !== c.url)}
+                        onPress={() => {
+                          if (!added()) void quickAddOpds(c.name, c.url, true);
+                        }}
+                      />
                     </View>
                   );
                 })}
+                <View class="rounded-xl border border-border bg-card px-3 py-2 flex-row gap-3 items-center">
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="text-[13px] text-foreground font-medium">Standard Ebooks</Text>
+                    <Text class="text-[11.5px] text-muted-foreground">精排英文公版 · 需赞助会员邮箱</Text>
+                  </View>
+                  <SipButton
+                    testID="opds-preset-standardebooks"
+                    size="xs"
+                    variant="secondary"
+                    done={() => isOpdsSaved(STANDARD_EBOOKS_URL)}
+                    doneLabel="已添加"
+                    label="会员登录"
+                    disabled={() => isOpdsSaved(STANDARD_EBOOKS_URL)}
+                    onPress={() => {
+                      if (!isOpdsSaved(STANDARD_EBOOKS_URL)) applyStandardEbooks();
+                    }}
+                  />
+                </View>
               </View>
+
+              <View
+                role="button"
+                testID="opds-more-public"
+                onPress={() => showMorePublicOpds.update((v) => !v)}
+                style={{ cursor: "pointer" }}
+                class="flex-row items-center justify-between rounded-lg px-2 py-1.5 hover:bg-accent active:opacity-75"
+              >
+                <Text class="text-[12px] font-medium text-muted-foreground">
+                  {`更多小众与外语书库（${morePublicCatalogs.length}）`}
+                </Text>
+                <Ico
+                  icon={showMorePublicOpds() ? ChevronUp : ChevronDown}
+                  size={14}
+                  class="text-muted-foreground"
+                />
+              </View>
+
+              <If when={showMorePublicOpds()}>
+                <View class="gap-1.5">
+                  {morePublicCatalogs.map((c) => {
+                    const added = () => isOpdsSaved(c.url);
+                    return (
+                      <View class="rounded-xl border border-border bg-card px-3 py-2 flex-row gap-3 items-center">
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="text-[13px] text-foreground font-medium">{c.name}</Text>
+                          <Text class="text-[11.5px] text-muted-foreground">{publicHints[c.id]()}</Text>
+                        </View>
+                        <SipButton
+                          testID={"public-add-" + c.id}
+                          size="xs"
+                          variant="secondary"
+                          done={added}
+                          doneLabel="已添加"
+                          label={t("publicBooks.add")}
+                          loading={() => quickAddingUrl() === c.url}
+                          disabled={() => added() || (!!quickAddingUrl() && quickAddingUrl() !== c.url)}
+                          onPress={() => {
+                            if (!added()) void quickAddOpds(c.name, c.url, true);
+                          }}
+                        />
+                      </View>
+                    );
+                  })}
+                </View>
+              </If>
             </View>
 
-            {/* Collapsible Manual Custom OPDS Form */}
-            <View
-              role="button"
-              onPress={() => showCustomOpdsForm.update((v) => !v)}
-              style={{ cursor: "pointer" }}
-              class="flex-row items-center justify-between rounded-lg px-2 py-1.5 hover:bg-accent active:opacity-75"
-            >
-              <Text class="text-[12px] font-medium text-foreground">
-                {showCustomOpdsForm() ? "收起手动添加表单" : "手动添加其他 OPDS 书库 / 填写 NAS 地址…"}
-              </Text>
-              <Text class="text-[11px] text-muted-foreground">
-                {showCustomOpdsForm() ? "▲" : "▼"}
-              </Text>
-            </View>
-
-            <If when={showCustomOpdsForm()}>
-              <View class="rounded-xl border border-border bg-muted p-3.5 gap-2.5">
-                <View class="flex-row gap-2">
-                  <View style={{ width: 170 }}>
-                    <Input
-                      value={opdsName()}
-                      onChange={(e) => opdsName.set(e.value)}
-                      placeholder="名称（如 Calibre-Web）"
-                      class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground"
-                    />
-                  </View>
-                  <View class="flex-1">
-                    <Input
-                      value={opdsUrl()}
-                      onChange={(e) => opdsUrl.set(e.value)}
-                      placeholder="OPDS 地址（https://... 或 http://127.0.0.1:8083/opds）"
-                      class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground"
-                    />
-                  </View>
-                </View>
-                <View class="flex-row gap-2 items-center">
-                  <View class="flex-1">
-                    <Input
-                      value={opdsUser()}
-                      onChange={(e) => opdsUser.set(e.value)}
-                      placeholder="用户名（可选）"
-                      class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground"
-                    />
-                  </View>
-                  <View class="flex-1">
-                    <Input
-                      value={opdsPass()}
-                      masked
-                      onChange={(e) => opdsPass.set(e.value)}
-                      placeholder="密码（可选）"
-                      class="h-8 rounded-lg border border-border bg-card px-2.5 text-[12px] text-foreground"
-                    />
-                  </View>
-                  <SipButton label="测试" size="sm" variant="secondary" loading={opdsTesting} disabled={() => !opdsUrl().trim()} onPress={() => void testOpds()} />
-                  <SipButton label="保存" size="sm" variant="primary" loading={opdsSaving} disabled={() => !opdsUrl().trim()} onPress={() => void saveOpds()} />
-                </View>
-                <If when={Boolean(opdsPresetHint())}>
-                  <Text class="text-[11.5px] text-muted-foreground">
-                    提示：{opdsPresetHint()}
-                  </Text>
-                </If>
-                <If when={Boolean(opdsNote())}>
-                  <Text
-                    class={
-                      opdsTone() === "ok"
-                        ? "text-[12px] text-foreground"
-                        : "text-[12px] text-[#B91C1C] dark:text-[#F87171]"
-                    }
-                  >
-                    {opdsNote()}
-                  </Text>
-                </If>
+            <If when={opdsCatalogs().length > 0}>
+              <View class="gap-2">
+                <Text class="text-[12px] font-semibold text-foreground">
+                  已连接的书库
+                </Text>
+                <Each of={opdsCatalogs()}>
+                  {(cat) => {
+                    const rowNote = () => opdsRowNotes()[cat().id];
+                    return (
+                      <View class="rounded-xl border border-border bg-card p-3 gap-1.5">
+                        <View class="flex-row items-center justify-between gap-3">
+                          <View class="flex-1 min-w-0 gap-0.5">
+                            <Text class="text-[13px] font-semibold text-foreground line-clamp-1">{cat().name}</Text>
+                            <Text class="text-[11.5px] text-muted-foreground line-clamp-1">{cat().url}</Text>
+                          </View>
+                          <View class="flex-row items-center gap-1.5" style={{ flexShrink: 0 }}>
+                            <SipButton
+                              size="xs"
+                              label={() => (cat().enabled ? "已启用" : "已停用")}
+                              variant={() => (cat().enabled ? "accent" : "secondary")}
+                              onPress={async () => {
+                                const res = await sipApi.toggleOpdsCatalog(cat().id, !cat().enabled);
+                                bookPlugins.set(res.plugins);
+                                opdsCatalogs.set(res.opdsCatalogs);
+                              }}
+                            />
+                            <SipButton
+                              label="测试"
+                              size="xs"
+                              variant="secondary"
+                              loading={() => opdsRowTestingId() === cat().id}
+                              onPress={() => void testSavedOpds(cat())}
+                            />
+                            <SipButton
+                              label="删除"
+                              icon={Trash2}
+                              size="xs"
+                              variant="ghost"
+                              onPress={async () => {
+                                const res = await sipApi.deleteOpdsCatalog(cat().id);
+                                bookPlugins.set(res.plugins);
+                                opdsCatalogs.set(res.opdsCatalogs);
+                                notify(`已移除 OPDS 书库：${cat().name}`);
+                              }}
+                            />
+                          </View>
+                        </View>
+                        <If when={Boolean(rowNote())}>
+                          <Text
+                            class={
+                              rowNote()?.ok
+                                ? "text-[11.5px] text-foreground"
+                                : "text-[11.5px] text-[#B91C1C] dark:text-[#F87171]"
+                            }
+                          >
+                            {rowNote()?.text}
+                          </Text>
+                        </If>
+                      </View>
+                    );
+                  }}
+                </Each>
               </View>
             </If>
           </If>

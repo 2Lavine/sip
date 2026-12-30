@@ -67,6 +67,7 @@ import {
   Layers,
   PanelLeftClose,
   PanelLeftOpen,
+  Server,
   Upload,
 } from "./Icons";
 import { SIP_BACKDROP, SIP_LAYOUT } from "../utils/tokens";
@@ -444,17 +445,30 @@ function ShelfContent(props: { onDiscover: () => void; register: (f: ShelfFinder
             <SipButton testID="plan-import" size="sm" variant="ghost" label={word('folders')} icon={FolderOpen}
               onPress={()=>{importMenuOpen.set(false);void chooseFolders()}}/>
             <View
+              testID="shelf-import-opds"
+              onPress={() => {
+                importMenuOpen.set(false);
+                openPluginManager(null, "opds");
+              }}
+              role="button"
+              style={{ cursor: "pointer" }}
+              class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-black/[0.045] dark:hover:bg-white/[0.07] active:opacity-75"
+            >
+              <Ico icon={Server} size={13.5} class="text-muted-foreground" />
+              <Text class="text-[12.5px] text-foreground">连接 OPDS 书库（Calibre / NAS）…</Text>
+            </View>
+            <View
               testID="shelf-import-external-plugins"
               onPress={() => {
                 importMenuOpen.set(false);
-                openPluginManager();
+                openPluginManager(null, "plugins");
               }}
               role="button"
               style={{ cursor: "pointer" }}
               class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-black/[0.045] dark:hover:bg-white/[0.07] active:opacity-75"
             >
               <Ico icon={Blocks} size={13.5} class="text-muted-foreground" />
-              <Text class="text-[12.5px] text-foreground">外部书库与插件…</Text>
+              <Text class="text-[12.5px] text-foreground">外部书库插件…</Text>
             </View>
             <If when={isNetBookSourcesEnabled()}>
               <View

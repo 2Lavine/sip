@@ -87,7 +87,9 @@ Updater.test.ts: 覆盖跳过版本、安装权限、分片合并和差分回退
 PdfPaperReadFeatures.test.mjs: 验证公式、引用、跨页、表格与批注。
 ThreadLedger.test.ts: 验证对话快照顺序、删除与重置。
 ReleaseNotice.tsx: 在最小桌面窗口挂载 0.5.5 说明卡片，不请求网络。
-PublicBooks.test.tsx: 在发现页核对同书号荐语、主动补搜、一键添加和选版下载。Windows 窄窗核对单库重试。
+PublicBooks.test.tsx: 在发现页核对同书号荐语、主动补搜、精简公共书库与折叠展开、一键添加和选版下载。Windows 窄窗核对单库重试。
+OpdsModal.tsx: 挂载 BookshelfView 与 BookPluginManagerModal 的合成 OPDS 测试夹具。
+OpdsModal.test.tsx: 验证桌面端书架菜单直达 OPDS 标签、模板芯片、401 自动展开认证、回填标题及公共书库折叠。
 BookSearch.test.ts: 核对字段组合、版本排序和镜像去重。验证简繁、别名、拼音、模型共享、鉴权中止与请求上限。
 WhatsNew.test.ts: 分离 0.5.10 离线语音说明。核对 0.5.5 和 0.5.9 五条说明与发布清单一致。验证四语离线说明与词典顺序一致。关于页隐藏后续版本。覆盖手动查看与关闭、静默首装、升级去重及热更缓存。
 AiMemory.test.ts: 验证记忆模板、表单回读与主题评分。覆盖四语标题、跨级继承和多行注释。

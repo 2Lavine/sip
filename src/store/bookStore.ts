@@ -140,6 +140,7 @@ export const bookPlugins = signal<InstalledBookPlugin[]>([]);
 export const opdsCatalogs = signal<OpdsCatalog[]>([]);
 export const bookPluginsLoaded = signal(false);
 export const pluginManagerOpen = signal(false);
+export const pluginManagerInitialTab = signal<"plugins" | "opds" | "guide" | null>(null);
 export const pendingPluginManifestUrl = signal<string | null>(null);
 
 export async function reloadBookPlugins() {
@@ -153,10 +154,16 @@ export async function reloadBookPlugins() {
   }
 }
 
-export function openPluginManager(manifestUrl?: string | null) {
+export function openPluginManager(
+  manifestUrl?: string | null,
+  initialTab?: "plugins" | "opds" | "guide"
+) {
   void reloadBookPlugins();
   if (manifestUrl && manifestUrl.trim()) {
     pendingPluginManifestUrl.set(manifestUrl.trim());
+    pluginManagerInitialTab.set("plugins");
+  } else if (initialTab) {
+    pluginManagerInitialTab.set(initialTab);
   }
   pluginManagerOpen.set(true);
 }

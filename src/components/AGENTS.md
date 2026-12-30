@@ -16,7 +16,7 @@ PluginCatalogView.tsx: 论文根目录交给 PaperLibrary。按栏宽切换详�
 IconReward.tsx: 原生时间线驱动图标回弹和纸屑。提供选用、稍后与重试。
 SocialEveryInfraTab.tsx: 在社交源设置中填写密钥、测试连接和查询余额。
 WeReadSendModal.tsx: 原生微信读书网页扫码登录（含验证码与过期续传）及流式三阶段传书弹窗。
-BookPluginManagerModal.tsx: 先验连再添加公共目录。已保存项不重复推荐。移除重复的古腾堡模板。顶部直达内置社区插件市场（sip-plugin/v2）并说明与中立外部命令行书库插件（sip-book-plugin/v1 预检确认与 SHA-256 校验）的区别，含通用 OPDS 1.2 书库管理弹窗。
+BookPluginManagerModal.tsx: 重构 OPDS 1.2 标签页（置顶连接我的书库+4个自建模板芯片+粘贴按钮+渐进登录区+精简推荐公共库与其余折叠，已添加显示状态）。顶部直达内置社区插件市场（sip-plugin/v2）并说明与中立外部命令行书库插件（sip-book-plugin/v1 预检确认与 SHA-256 校验）的区别。
 BookEditionResults.tsx: 用户选择并成功导入后才调用关联回调。按作品展示版本。按所选来源下载或打开本机书籍。
 DiscoverExternalResults.tsx: 只展示外部书库的失败与鉴权反馈。重试限于当前书库。
 MoreMenu.tsx: 文章、电子书和单集共用菜单行与分隔线。忙碌时锁定操作并保留图标列。

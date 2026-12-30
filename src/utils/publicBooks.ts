@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 本机书名、作者别名、精选书号和 Unihan 简繁字对。
- * [OUTPUT]: publicCatalogs 给出一键添加地址。catalogTerm 选择书库用词。editionKey、versionKey 区分作品与文件。
+ * [OUTPUT]: publicCatalogs 仅保留响应快且支持搜索的公共书库（以 featured 区分推荐与折叠）。catalogTerm 选择书库用词。editionKey、versionKey 区分作品与文件。
  * [POS]: 桌面和移动端在请求前选词，收到目录后去重。模型不参与判定版本。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -9,13 +9,11 @@ import han from './bookHan.json'
 import picks from './gutenbergPicks.json'
 
 export const publicCatalogs = [
-  { id: 'fireside', name: 'Fireside Folio', url: 'https://firesidefolio.com/opds/catalog' },
-  { id: 'wikisource', name: 'Wikisource', url: 'https://ws-export.wmcloud.org/opds/en/Ready_for_export.xml' },
-  { id: 'unglue', name: 'Unglue.it', url: 'https://unglue.it/api/opds/epub/' },
-  { id: 'textos', name: 'textos.info', url: 'https://www.textos.info/catalogo.atom' },
-  { id: 'wolne', name: 'Wolne Lektury', url: 'https://wolnelektury.pl/opds/' },
-  { id: 'anarchist', name: 'The Anarchist Library', url: 'https://theanarchistlibrary.org/opds' },
-]
+  { id: 'fireside', name: 'Fireside Folio', url: 'https://firesidefolio.com/opds/catalog', featured: true },
+  { id: 'textos', name: 'textos.info', url: 'https://www.textos.info/catalogo.atom', featured: false },
+  { id: 'wolne', name: 'Wolne Lektury', url: 'https://wolnelektury.pl/opds/', featured: false },
+  { id: 'anarchist', name: 'The Anarchist Library', url: 'https://theanarchistlibrary.org/opds', featured: false },
+] as const
 
 const pairMap = (str: string) => {
   const map = new Map<string, string>()
