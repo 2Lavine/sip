@@ -287,10 +287,15 @@ with open('build.lock','a') as fd:
                 self.assertEqual(other.wait(timeout=8), 0)
 
         with patch.object(ci, "check", check), patch.object(ci, "package", package), \
+                patch.object(ci, "release_notes", return_value=NOTES), \
+                patch.object(ci, "reserve", wraps=sip_work.reserve) as spy_reserve, \
                 ThreadPoolExecutor(max_workers=1) as pool:
             job = pool.submit(mobile)
             self.assertEqual(ci.local_work(DATA, NOTES, {}), (TESTS, PROOF))
             job.result()
+        self.assertGreaterEqual(spy_reserve.call_count, 2)
+        for call in spy_reserve.call_args_list:
+            self.assertTrue(call.kwargs.get("background"))
         self.assertTrue((self.base / "signed").exists())
         self.assert_unlocked()
 

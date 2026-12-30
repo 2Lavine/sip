@@ -2,7 +2,7 @@
 """
 [INPUT]: 通过本机套接字接收 release.sh 的等待与恢复信号。sip_work.py 提供构建锁。check-build-cache.py 统一 NSH 和图标依赖。ci_runner.py 核验的主干回执、四语词典、两份相同提交的干净副本。
 [OUTPUT]: 验证离线引擎的跨章朗读。回归主干检查和排队规则。并行进行三端备包与本机回归。限制 NSH 并发。测试仅发现隔离目录的工具。只在全部通过后记录可复验的清单。
-[POS]: worker.lock 保护候选目录。等待远端与上传草稿不占构建锁。verify 只读复核，不能自行写入版本或公开。
+[POS]: worker.lock 保护候选目录。build.lock 标记为后台任务以便前台构建优先抢占。等待远端与上传草稿不占构建锁。verify 只读复核，不能自行写入版本或公开。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
 import json
@@ -159,7 +159,7 @@ def local_work(data, notes, env):
     # 两项本机任务全部结束才让出资源。保留外层 worker.lock 保护候选目录。
     sha = data["source"]
     with ExitStack() as gate:
-        gate.enter_context(reserve())
+        gate.enter_context(reserve(True, background=True, mode="ci-prepare"))
         control, child = socket.socketpair()
 
         def run_package():
@@ -184,7 +184,7 @@ def local_work(data, notes, env):
             log("本机回归和 Mac 备包已结束，等待云端时释放构建锁")
             result = tests.result()
             expect(b"R", "云端验收缺少恢复信号")
-            gate.enter_context(reserve())
+            gate.enter_context(reserve(True, background=True, mode="ci-sign"))
             require(main_sha() == sha, "等待期间主干已更新，停止签名")
             clean(ROOT, sha)
             clean(TEST, sha)

@@ -5,8 +5,8 @@ test-neutts.py - 用合成归档核验运行库位置和离线包边界。
 neutts.py: 固定官方版本和摘要，生成授权包并为桌面提取原生库。
 sync-sip-sync-core.sh: 按显式路径复制协议源码。核对两仓清单与 Rust 文件。
 
-sip_work.py - 以进程锁限制两仓并发，提供 fast 日常集成门禁（check + 全量 .test.ts + 精准变更 .test.tsx + 变更 Rust crate，规避 Rust/配置变更时 --changed 全量回退）与 full 全量回归，按本机核数动态分配并发度（支持 SIP_BUILD_JOBS / SIP_CARGO_JOBS / SIP_TEST_JOBS 覆盖）。隔离测试目录。打包与安装前检查 Git 主干。
-test-sip-work.py - 临时 Git 仓库和命令替身核对排队、fast 门禁、默认与覆盖并发度、选测和过期构建拦截。
+sip_work.py - 分层队列与进程锁：`check` 无锁直通，`quick`/`fast`/`retry`/`cargo` 走独立多槽局部池（默认按核数 2–4 槽）并在重锁忙时自适应限流，`full`/打包/安装独占 `build.lock` 并写入 `fg-want` 通知后台 `sip-ci` 让路。支持 `status` 查看持锁/槽位/后台 CI 状态，隔离测试目录，打包与安装前检查 Git 主干。
+test-sip-work.py - 临时 Git 仓库和命令替身核对无锁 `check`、分层多槽解耦、自适应限流、`fg-want` 抢占标记、`status`、fast 门禁、默认与覆盖并发度、选测和过期构建拦截。
 new-worktree.sh - 从最新 origin/main 创建独立 worktree，并用 APFS cp -cR 写时复制克隆 .nsh、target 与 hackerbooks.bin 避免冷编译。
 verify-gutenberg.py: 用官方 RDF 归档检查五百个书号、标题、语种、许可标记和 EPUB 元数据。
 pack-book-search.py: 校验 Unicode 17.0 Unihan.zip 并重建简繁拼音表。
@@ -30,13 +30,13 @@ check-build-cache.py: Windows 与 Linux 按目标版本隔离原生程序。seed
 check-video-pair.py: 运行 `python3 scripts/check-video-pair.py A.mp4 B.mp4`。用 FFmpeg 核对时钟与音频。列出低变化区间供复看。固定配音重绘时加 `--locked`。
 test-video-pair.py: 用合成片检验时基换算、缺声与变调。验证静帧只产生复看建议。
 ci_dispatch.py: 从主干 Git 树确定下个补丁。记录两端任务编号。初次查询缺字段时只重读原编号。只取消过时的自动候选。
-ci_runner.py: 更新时等待旧服务退出并复核登录服务。客户端只接收所有者的主干回执。临时读取失败按原编号重试。隔离测试与打包副本。备包与人工公开互斥。
-ci_candidate.py: 备包前测试跨章朗读和跳转失败。主干回归覆盖排队与安装拦截。回归与 Mac 备包结束后让出构建锁。恢复签名前重新排队并核对主干。预传只占候选锁。构建前对齐 NSH 依赖。同一提交并行测试和打包。NSH 同时运行四个测试文件。仅允许测试目录的本机助手。按四语离线说明生成候选。通过验收后才委托 release.sh 预传。
+ci_runner.py: 更新时等待旧服务退出并复核登录服务。默认对主干推送做静默防抖与前台空闲门控（`waiting_idle`），前台重构建请求到达时自动抢占让路（`deferred`）并在空闲后自动恢复，降低调度优先级（`Nice: 10`）。客户端只接收所有者的主干回执。临时读取失败按原编号重试。隔离测试与打包副本。备包与人工公开互斥。
+ci_candidate.py: 备包前测试跨章朗读和跳转失败。主干回归覆盖排队与安装拦截。后台备包与签名持 `build.lock` 时标记 `background=True` 以便前台抢占。回归与 Mac 备包结束后让出构建锁。恢复签名前重新排队并核对主干。预传只占候选锁。构建前对齐 NSH 依赖。同一提交并行测试和打包。NSH 同时运行四个测试文件。仅允许测试目录的本机助手。按四语离线说明生成候选。通过验收后才委托 release.sh 预传。
 ci_verify.py: 先发 Mac 时限定双架构清单。缺少位码时用同一更新器的原生对象链接校验工具。核对上版 Windows ZIP 与更新源。对照完整包检查差分还原的文件。核验三端任务、版本、架构、签名、公证和文件清单。复验签名缓存与已分发基准。
 verify-update.rs: Windows ZIP 和 Mac 归档用客户端实际依赖选择并还原差分。ci_verify.py 比对完整签名归档。
 ci_draft.py: 核对空草稿、Mac 差分和版本提交。记录私有草稿编号与摘要。只刷新自有的同版草稿。明确发版后同时写入版本标签和提交。核对后登记正式草稿。
 test-ci-dispatch.py: 覆盖延迟填充的任务标题、派发身份、提交变化、版本递增、跳过和取消范围。
-test-ci-runner.py: 验证旧服务卸载与新服务注册。模拟网络失败、主干与压缩回执。验证来源、过时任务、复验、互斥与中断保护。
+test-ci-runner.py: 验证旧服务卸载与新服务注册。验证静默防抖、前台活跃与冷却延迟、重试跳过等待、前台重构建抢占让路与 `deferred` 自动恢复。模拟网络失败、主干与压缩回执。验证来源、过时任务、复验、互斥与中断保护。
 test-ci-candidate.py: 双架构差分验收不能代替三端验收。限定缺位码时的重试范围。验证云端等待让锁、恢复排队和过期阻断。验证 Windows 基准、更新条目、公钥和还原文件。验证测试工具目录隔离、全量回归并发数、测试与打包并行、失败隔离、四语文案与候选一致。
 test-ci-draft.py: 拒绝接手有附件的候选。验证修改目标提交时保留版本标签。模拟预传、同版刷新、拒绝手工改动和最终清单上传顺序。全程离线。
 macos_cli.py: 核验签名后的宿主和启动器架构。通过软链接测试版本、错误码、独立书库、MCP 工具去重、连续请求与解码。
