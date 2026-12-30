@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 页面、后台和 Sip 桌面桥接的消息约定。
- * [OUTPUT]: voicePokkaSpeaker 与 voiceNeuSpeaker 独立保存音色。独立保存 NeuTTS 安装意图和音色。 声明选文笔记和加工操作。Chrome 默认开启双击单词翻译。两端新装默认关闭悬停译图和三连空格输入翻译。记录首次选中外文的提示是否看过。约定字幕时间标记与播放器样式。声明伴读字体、字号、行高和段距。声明本机语音偏好、默认隐藏的悬浮球、默认关闭的划词操作条、独立划词引擎和桥接响应。网页划线带回外部编号，区分可改译的原文。
+ * [OUTPUT]: 选文操作条可添加朗读。voicePokkaSpeaker 与 voiceNeuSpeaker 独立保存音色。独立保存 NeuTTS 安装意图和音色。 声明选文笔记和加工操作。Chrome 默认开启双击单词翻译。两端新装默认关闭悬停译图和三连空格输入翻译。记录首次选中外文的提示是否看过。约定字幕时间标记与播放器样式。声明伴读字体、字号、行高和段距。声明本机语音偏好、默认隐藏的悬浮球、默认关闭的划词操作条、独立划词引擎和桥接响应。网页划线带回外部编号，区分可改译的原文。
  * [POS]: 为扩展入口和业务模块提供共享类型。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -27,9 +27,9 @@ export function normalizeSelectionActionMode(value: unknown): SelectionActionMod
   return SELECTION_ACTION_MODES.find((mode) => mode === value) ?? "off";
 }
 
-export type SelectionToolbarAction = "note" | "highlight" | "process" | "translate" | "ask" | "search-sip" | "search-web" | "copy";
+export type SelectionToolbarAction = "note" | "read" | "highlight" | "process" | "translate" | "ask" | "search-sip" | "search-web" | "copy";
 
-export const DEFAULT_SELECTION_TOOLBAR_ITEMS: SelectionToolbarAction[] = ["highlight", "translate", "process", "note", "ask"];
+export const DEFAULT_SELECTION_TOOLBAR_ITEMS: SelectionToolbarAction[] = ["highlight", "translate", "read", "process", "note", "ask"];
 
 export const SELECTION_TOOLBAR_CATALOG: ReadonlyArray<{
   id: SelectionToolbarAction;
@@ -38,6 +38,7 @@ export const SELECTION_TOOLBAR_CATALOG: ReadonlyArray<{
 }> = [
   { id: "highlight", label: "划线", desc: "一键高亮并可选写想法存入 Sip 笔记" },
   { id: "translate", label: "翻译", desc: "弹出语境查词与多引擎翻译卡" },
+  { id: "read", label: "朗读", desc: "只朗读选中文字，逐句高亮" },
   { id: "process", label: "加工", desc: "在卡片中总结、解释或运行自定义提示词" },
   { id: "note", label: "记笔记", desc: "为选中原文写笔记，保存到 Sip" },
   { id: "ask", label: "AI 问答", desc: "带入所选内容打开侧边栏伴读" },

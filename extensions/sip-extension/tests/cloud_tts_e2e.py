@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome MV3 生产包、独立 Chromium 和回环语音服务。
-[OUTPUT]: 验证未配对时的试听、选文、正文、双语朗读及密钥隔离。
+[OUTPUT]: 验证播放时的原文高亮和清理。验证未配对时的试听、选文、正文、双语朗读及密钥隔离。
 [POS]: 回环服务记录真实 HTTP 请求，返回短 WAV，不调用外部服务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -106,7 +106,7 @@ def run():
             popup.goto(base + "/popup.html")
             button = popup.locator('[data-voice-action="page"]')
             expect(button).to_contain_text("自定义")
-            popup.locator(".wrap").screenshot(path=evidence / "popup.png")
+            popup.screenshot(clip=popup.locator(".wrap").bounding_box(), path=evidence / "popup.png")
             button.click()
             worker = next(w for w in context.service_workers if w.url.startswith(base))
             audit = context.new_cdp_session(page)
@@ -120,7 +120,9 @@ def run():
                     page.wait_for_timeout(50)
                 raise AssertionError(names)
 
+            page.wait_for_function('CSS.highlights.has("sip-reading-sentence")')
             wait_done()
+            assert not page.evaluate('CSS.highlights.has("sip-reading-sentence")')
             assert QUOTE in " ".join(c[1]["input"] for c in calls[1:])
             page.reload()
             expect(page.get_by_role("button", name="Sip 快捷菜单")).to_be_visible()

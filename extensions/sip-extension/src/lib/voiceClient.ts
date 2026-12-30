@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 后台云端朗读状态、扩展本机偏好、桌面模型清单和浏览器音频。
- * [OUTPUT]: 区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
+ * [OUTPUT]: 按连接状态选择选文服务。区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
  * [POS]: Pokka 与 NeuTTS 在播放器变速。伴读、文件转写、字幕和朗读共用的语音协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { AudioClip } from "./cloudTts.ts";
 import { loadSettings, sendBgMessage } from "./storage.ts";
-import type { CaptionCue } from "./types.ts";
+import type { BridgeStatus, CaptionCue } from "./types.ts";
 
 export interface Catalog {
   asr: { id: string; name: string; size: number; installed: boolean }[];
@@ -71,13 +71,16 @@ export function clipUrl(clip: AudioClip) {
   return URL.createObjectURL(new Blob([bytes], { type: clip.mime }));
 }
 
-export async function readingVoice(browserOnly = false) {
-  const { cloud, browser, ok, error }: TtsStatus = browserOnly
+export async function readingVoice(browserOnly?: boolean) {
+  const { cloud, browser, configured, ok, error }: TtsStatus = browserOnly
     ? { ok: true, browser: true }
     : await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
   if (!ok) throw new Error(error || "请重新打开朗读设置");
-  if (browser || cloud) {
-    const { voiceRate } = await loadSettings();
+  const { voiceRate, voiceTts } = await loadSettings();
+  // 弹窗已经确认过服务。仅从选区直接发起时再查连接状态。
+  const useBrowser = browser || (!cloud && browserOnly === undefined &&
+    (!(configured || voiceTts) || !(await sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" })).connected));
+  if (useBrowser || cloud) {
     const rate = voiceRate && voiceRate >= 0.5 && voiceRate <= 2 ? voiceRate : 1;
     if (!cloud) return { mode: "browser" as const, label: "浏览器语音", rate };
     return {
@@ -117,7 +120,9 @@ export function sentences(text: string, limit = 160): string[] {
     }
   }
   if (chunk.join("").trim()) out.push(chunk.join("").trim());
-  return out;
+  if (typeof Intl.Segmenter !== "function" || !text.includes(". ")) return out;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" });
+  return out.flatMap(part => Array.from(segmenter.segment(part), item => item.segment.trim()).filter(Boolean));
 }
 
 export function pcm16(samples: Float32Array): string {

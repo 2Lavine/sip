@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 当前网页、选文或用户选取的文件。voiceClient 提供本机和云端朗读。
- * [OUTPUT]: 浏览器语音按句朗读正文与双语译文。展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
+ * [OUTPUT]: 标出原页当前句，支持跳读和跟随滚动。浏览器语音按句朗读正文与双语译文。展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
  * [POS]: 用封闭影子树隔离网页控件。本地文件只在扩展页读取。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { claimReading, readingHighlights, selectedNodes } from "./readingHighlights.ts";
 import { browserSpeech } from "./browserSpeech.ts";
 import {
   clipUrl,
@@ -36,6 +37,10 @@ function panel(title: string, full = false) {
     button,input{font:inherit;cursor:pointer;color:var(--ink);max-width:100%}
     button{border:0;border-radius:8px;background:var(--soft);padding:6px 12px}
     button:hover{color:var(--accent)}button:disabled{opacity:.55}
+    button[aria-pressed]{font-size:12px;padding:6px 8px}
+    button[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--paper))}
+    button[aria-pressed=true]::before{content:"✓ "}
+    footer:has([aria-pressed]){gap:6px}footer:has([aria-pressed]) button{padding:6px 8px}
     button.primary{background:var(--ink);color:var(--paper)}header button{padding:2px 9px;font-size:18px}
     progress{width:100%;height:6px;accent-color:var(--accent);margin:0 0 12px}
     article{max-height:35vh;overflow:auto;margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -147,39 +152,60 @@ function panel(title: string, full = false) {
 }
 
 let reader: ReturnType<typeof panel> | undefined;
-export function readLocal(kind: string, selected?: string, browserOnly = false) {
+export function closeReader() {
   reader?.close();
-  const ui = (reader = panel(kind === "both" ? "双语朗读" : kind === "selection" ? "朗读选文" : "朗读正文"));
-  const text =
-    selected ??
-    (kind === "selection"
-      ? (window.getSelection()?.toString() ?? "")
-      : extractReadingContext(Infinity, kind === "both"));
+  reader = undefined;
+}
+
+export function readLocal(kind: string, browserOnly?: boolean) {
+  const selection = kind === "selection" ? window.getSelection() : null;
+  const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined;
+  const nodes = range ? selectedNodes(range) : [];
+  const text = kind === "selection" ? selection?.toString() ?? ""
+    : extractReadingContext(Infinity, kind === "both", node => nodes.push(node));
   const lines = sentences(text);
-  if (
-    !lines.length ||
-    (kind === "both" && !document.querySelector(".sip-ext-tr:not([data-sip-loading],[data-sip-error])"))
-  ) {
+  const highlights = readingHighlights(lines, nodes, range);
+  if (highlights) selection?.removeAllRanges();
+  playTrack(kind, lines, browserOnly, highlights);
+}
+
+function playTrack(kind: string, lines: string[], browserOnly: boolean | undefined, highlights: ReturnType<typeof readingHighlights>) {
+  closeReader();
+  const ui = (reader = panel(kind === "both" ? "双语朗读" : kind === "selection" ? "朗读选文" : "朗读正文"));
+  if (!lines.length || (kind === "both" && !document.querySelector(".sip-ext-tr:not([data-sip-loading],[data-sip-error])"))) {
+    ui.cleanup(() => { if (reader === ui) reader = undefined; });
     ui.note.textContent = kind === "both" ? "请先打开网页双语翻译，等待译文出现。" : "请先选择需要朗读的文字。";
     ui.meter.hidden = true;
     return;
   }
+  const unclaim = claimReading(ui.close);
   let speech: ReturnType<typeof browserSpeech> | undefined;
-  const player = new Audio();
-  let src = "";
+  let audio: HTMLAudioElement | undefined;
+  let revision = 0;
   let pos = 0;
   let paused = false;
-  let ready = false;
   function release() {
-    player.pause();
-    if (src) URL.revokeObjectURL(src);
-    src = "";
+    revision++;
+    if (!audio) return;
+    audio.onended = null;
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+    audio = undefined;
   }
-  ui.cleanup(() => { speech?.stop(); release(); });
-  ui.note.textContent = "正在准备朗读…";
-  const retry = () => readLocal(kind, text, browserOnly);
-  const failed = (e: unknown) => {
+  function stop() {
+    speech?.stop();
     release();
+    highlights?.clear();
+    unclaim();
+  }
+  ui.cleanup(() => {
+    if (reader === ui) reader = undefined;
+    stop();
+  });
+  ui.note.textContent = "正在准备朗读…";
+  const retry = () => playTrack(kind, lines, browserOnly, highlights);
+  const failed = (e: unknown) => {
+    stop();
     ui.problem(e, retry);
   };
   const blocked = () => {
@@ -187,68 +213,85 @@ export function readLocal(kind: string, selected?: string, browserOnly = false) 
     toggle.textContent = "开始播放";
     ui.note.textContent = "浏览器需要点击后播放";
   };
-  const play = () =>
+  const play = (player: HTMLAudioElement) =>
     void player.play().catch((e) => {
-      if (!ui.active() || paused) return;
+      if (audio !== player || !ui.active() || paused) return;
       if (e.name === "NotAllowedError") blocked();
       else failed(new Error("此页无法播放语音"));
     });
-  const toggle = ui.button(
-    "暂停",
-    () => {
-      paused = !paused;
-      toggle.textContent = paused ? "继续" : "暂停";
-      if (speech) return paused ? speech.pause() : speech.resume();
-      if (paused) player.pause();
-      else if (ready) play();
-    },
-    true,
-  );
+  const toggle = ui.button("暂停", () => {
+    paused = !paused;
+    toggle.textContent = paused ? "继续" : "暂停";
+    if (speech) return paused ? speech.pause() : speech.resume();
+    if (paused) audio?.pause();
+    else if (audio) play(audio);
+  }, true);
   ui.button("停止", ui.close);
   void (async () => {
     const options = await readingVoice(browserOnly);
     if (!ui.active()) return;
+    const prev = ui.button("上一句", () => seek(pos - 1));
+    const next = ui.button("下一句", () => seek(pos + 1));
+    if (lines.length === 1) { prev.remove(); next.remove(); }
+    else ui.actions.prepend(prev, toggle, next);
+    let follow = true;
+    if (highlights && lines.length > 1) {
+      const button = ui.button("跟随滚动", () => {
+        follow = !follow;
+        button.ariaPressed = String(follow);
+        if (follow) highlights.show(pos, true);
+      });
+      button.ariaPressed = "true";
+      button.ariaLabel = "跟随滚动";
+    }
     function progress(index: number) {
       pos = index;
       ui.meter.value = pos / lines.length;
       if (pos === lines.length) {
+        stop();
         ui.note.textContent = "朗读完成";
         ui.actions.replaceChildren();
         ui.button("再听一次", retry, true);
         return;
       }
+      prev.disabled = pos === 0;
+      next.disabled = pos === lines.length - 1;
       ui.body.textContent = lines[pos];
       ui.note.textContent = `${pos + 1} / ${lines.length}　${options.label} · ${options.rate} ×`;
     }
-    if (options.mode === "browser") {
-      speech = browserSpeech(lines, options.rate, {
-        progress,
-        ended: () => progress(lines.length),
-        failed: message => failed(new Error(message)),
-        blocked,
-      });
-      if (!paused) speech.play();
-      return;
-    }
-    const next = async () => {
-      if (!ui.active()) return;
-      ready = false;
+    const seek = (index: number) => {
+      if (!ui.active() || index < 0 || index > lines.length) return;
       release();
-      progress(pos);
-      if (pos === lines.length) return;
-      const clip = await options.speak(lines[pos]);
-      if (!ui.active()) return;
-      src = clipUrl(clip);
-      player.src = src;
-      player.playbackRate = options.playbackRate;
-      ready = true;
-      if (!paused) play();
+      if (index === lines.length) return progress(index);
+      if (options.mode === "browser") {
+        speech?.stop();
+        speech = browserSpeech(lines, options.rate, {
+          progress(i) { progress(i); highlights?.show(i, follow); },
+          boundary: highlights?.boundary,
+          ended: () => progress(lines.length),
+          failed: message => failed(new Error(message)),
+          blocked,
+        }, index);
+        if (paused) {
+          progress(index);
+          highlights?.show(index, follow);
+        } else speech.play();
+        return;
+      }
+      progress(index);
+      highlights?.clear();
+      const request = revision;
+      void options.speak(lines[index]).then(clip => {
+        if (request !== revision || !ui.active()) return;
+        const player = audio = new Audio(clipUrl(clip));
+        player.playbackRate = options.playbackRate;
+        player.onplaying = () => { if (audio === player) highlights?.show(index, follow); };
+        player.onended = () => seek(index + 1);
+        if (paused) highlights?.show(index, follow);
+        else play(player);
+      }).catch(error => { if (request === revision) failed(error); });
     };
-    player.onended = () => {
-      pos++;
-      void next().catch(failed);
-    };
-    await next();
+    seek(0);
   })().catch(failed);
 }
 

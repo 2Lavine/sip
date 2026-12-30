@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 按句分段的正文、语速和浏览器 Web Speech API。
- * [OUTPUT]: 逐句选择语言，控制播放和取消。浏览器阻止自动播放时允许用户再次点击。
+ * [OUTPUT]: 转发引擎提供的词边界。逐句选择语言，控制播放和取消。浏览器阻止自动播放时允许用户再次点击。
  * [POS]: 正文和选文共用同一页的语音队列。不请求桌面端或扩展云端服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,12 +19,13 @@ interface Events {
   ended(): void;
   failed(message: string): void;
   blocked?(): void;
+  boundary?(index: number, size: number): void;
 }
 
-export function browserSpeech(lines: string[], rate: number, events: Events) {
+export function browserSpeech(lines: string[], rate: number, events: Events, start = 0) {
   const synth = window.speechSynthesis;
   let current: SpeechSynthesisUtterance | undefined;
-  let pos = 0;
+  let pos = start;
   let stopped = false;
   let paused = false;
 
@@ -38,6 +39,9 @@ export function browserSpeech(lines: string[], rate: number, events: Events) {
     current = line;
     line.lang = speechLanguage(lines[pos], document.documentElement.lang || navigator.language);
     line.rate = rate;
+    line.onboundary = event => {
+      if (current === line && event.name === "word") events.boundary?.(event.charIndex, event.charLength);
+    };
     line.onend = () => {
       if (current !== line) return;
       current = undefined;

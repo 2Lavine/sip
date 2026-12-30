@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 浏览器扩展运行时、local 存储和默认设置。
- * [OUTPUT]: 描述右键开关的选中状态与更新接口。watchSettings 监听本地偏好更新。Chrome 默认开启双击单词翻译。忽略旧版自动写入的悬停译图选项，Safari 旧偏好沿用开启。旧版偏好缺少三空格翻译时沿用开启，新装默认关闭。旧版偏好视为已看过外文选区提示。串行合并设置补丁，规范默认关闭的悬浮球与划词操作条。X 常用 @ 与浏览量默认开启，传播表现默认关闭。
+ * [OUTPUT]: 右键操作可定向发回来源框架。描述右键开关的选中状态与更新接口。watchSettings 监听本地偏好更新。Chrome 默认开启双击单词翻译。忽略旧版自动写入的悬停译图选项，Safari 旧偏好沿用开启。旧版偏好缺少三空格翻译时沿用开启，新装默认关闭。旧版偏好视为已看过外文选区提示。串行合并设置补丁，规范默认关闭的悬浮球与划词操作条。X 常用 @ 与浏览量默认开启，传播表现默认关闭。
  * [POS]: 统一处理 Chrome 与 Safari 的存储和消息接口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -161,7 +161,7 @@ interface MenuApi {
   create: (opts: unknown) => void;
   update?: (id: string, change: { checked: boolean }) => Promise<void> | void;
   onClicked: { addListener: (cb: (
-    info: { menuItemId: string | number; selectionText?: string; checked?: boolean },
+    info: { menuItemId: string | number; frameId?: number; frameUrl?: string; pageUrl?: string; selectionText?: string; checked?: boolean },
     tab?: { id?: number; url?: string; title?: string },
   ) => void) => void };
 }
@@ -175,7 +175,7 @@ export function getBrowserRuntime() {
       };
       tabs?: {
         query: (q: unknown) => Promise<Array<{ id?: number; url?: string; title?: string }>>;
-        sendMessage: (tabId: number, msg: unknown) => Promise<unknown>;
+        sendMessage: (tabId: number, msg: unknown, options?: { frameId: number }) => Promise<unknown>;
       };
       contextMenus?: MenuApi;
       commands?: {
@@ -192,7 +192,7 @@ export function getBrowserRuntime() {
       };
       tabs?: {
         query: (q: unknown) => Promise<Array<{ id?: number; url?: string; title?: string }>>;
-        sendMessage: (tabId: number, msg: unknown) => Promise<unknown>;
+        sendMessage: (tabId: number, msg: unknown, options?: { frameId: number }) => Promise<unknown>;
       };
       contextMenus?: MenuApi;
       commands?: {

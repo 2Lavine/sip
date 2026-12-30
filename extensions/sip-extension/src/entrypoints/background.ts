@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Chrome 安装事件、浏览器命令、右键菜单和扩展页消息。
- * [OUTPUT]: 悬浮球直达网页工具设置。右键开关同步划词操作条与悬浮球。页面动作发往原标签。选文笔记和加工菜单仅打开来源页卡片。翻译或剪藏成功后标记一次性固定提醒。校验朗读消息来源，允许任意框架的内容脚本发起。SIP_RELAY_DISPLAY_MODE 把顶层翻译模式转发给同标签全部框架。仅按已选配置合成。校验 YouTube 视频来源后导入单集，不启动听写。仅扩展弹窗可请求下载模型。划线译文和批注分开更新。剪藏和伴读抽屉跟随来源标签。Chrome 侧栏在浏览器手势内打开。单独广播划词引擎补丁。按来源窗口复用 Safari 独立伴读窗。管理侧栏麦克风授权弹窗与设置跳转。串行读写 X 常用 @ 通讯录。Chrome 按内容脚本请求把伴读抽屉分包注入到来源标签和框架。
+ * [OUTPUT]: 右键朗读仅发回原选区所在框架。悬浮球直达网页工具设置。右键开关同步划词操作条与悬浮球。页面动作发往原标签。选文笔记和加工菜单仅打开来源页卡片。翻译或剪藏成功后标记一次性固定提醒。校验朗读消息来源，允许任意框架的内容脚本发起。SIP_RELAY_DISPLAY_MODE 把顶层翻译模式转发给同标签全部框架。仅按已选配置合成。校验 YouTube 视频来源后导入单集，不启动听写。仅扩展弹窗可请求下载模型。划线译文和批注分开更新。剪藏和伴读抽屉跟随来源标签。Chrome 侧栏在浏览器手势内打开。单独广播划词引擎补丁。按来源窗口复用 Safari 独立伴读窗。管理侧栏麦克风授权弹窗与设置跳转。串行读写 X 常用 @ 通讯录。Chrome 按内容脚本请求把伴读抽屉分包注入到来源标签和框架。
  * [POS]: 分派内容脚本和扩展弹窗请求，复用本机桥接。多标签同时读取生词索引时共用一次请求。外文提示的已看标记只做轻量广播。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -651,6 +651,7 @@ function registerMenusAndCommands(): void {
       add("sip-auto-toolbar", "划词时显示操作条", "page", "checkbox");
       add("sip-floating-pill", "显示网页悬浮球", "page", "checkbox");
 
+      add("sip-read-selection", "用 Sip 朗读选文", "selection");
       add("sip-toolbar", "打开划词操作条", "selection");
       add("sip-lookup", "用 Sip 查词 / 语境翻译", "selection");
       add("sip-note", "用 Sip 记笔记", "selection");
@@ -681,6 +682,13 @@ function registerMenusAndCommands(): void {
           type: info.menuItemId === "sip-toolbar" ? "OPEN_SELECTION_TOOLBAR" : "SEARCH_SELECTION_SIP",
           text: info.selectionText ?? "",
         }, tab);
+      } else if (info.menuItemId === "sip-read-selection") {
+        const text = info.selectionText?.trim();
+        const url = info.frameUrl || info.pageUrl || tab.url;
+        if (text && url) {
+          void api.tabs?.sendMessage(tab.id, { type: "READ_SELECTION", text, url },
+            { frameId: info.frameId ?? 0 }).catch(() => {});
+        }
       } else if (info.menuItemId === "sip-lookup") {
         void api.tabs?.sendMessage(tab.id, {
           type: "OPEN_SELECTION_LOOKUP",

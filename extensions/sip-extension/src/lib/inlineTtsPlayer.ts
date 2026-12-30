@@ -1,9 +1,10 @@
 /**
  * [INPUT]: 选区文本、短词标记及云端朗读 / 本机 Sip TTS / 浏览器 speechSynthesis。
- * [OUTPUT]: 浏览器模式与正文共用语速和分句语言。在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
+ * [OUTPUT]: 在选区原位高亮朗读短句。浏览器模式与正文共用语速和分句语言。在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
  * [POS]: SelectionPopover 的内联朗读控制器，支持浏览器直读和本机失败回退。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { claimReading, readingHighlights, selectedNodes } from "./readingHighlights.ts";
 import { browserSpeech } from "./browserSpeech.ts";
 import { speakEnglishWithBestVoice } from "./companionPresentation.ts";
 import { sendBgMessage } from "./storage.ts";
@@ -35,8 +36,17 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
   let objectUrl = "";
   let speech: ReturnType<typeof browserSpeech> | undefined;
   let browserActive = false;
+  let highlights: ReturnType<typeof readingHighlights>;
+  let unclaim: (() => void) | undefined;
 
   const emit = (next: InlineTtsState) => {
+    if (next.status === "playing") highlights?.show(next.currentIndex - 1);
+    if (next.status === "idle" || next.status === "error") {
+      highlights?.clear();
+      highlights = undefined;
+      unclaim?.();
+      unclaim = undefined;
+    }
     state = next;
     onChange(state);
   };
@@ -80,7 +90,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     }
   };
 
-  const speakWithBrowser = (myEpoch: number, text: string, lines: string[], rate?: number) => {
+  const speakWithBrowser = (myEpoch: number, text: string, lines: string[], rate?: number, start = 0) => {
     const total = lines.length;
     const ended = () => {
       if (myEpoch !== epoch) return;
@@ -97,8 +107,9 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     speech = browserSpeech(lines, rate ?? 1, {
       progress: index => emit({ status: "playing", mode: "browser", currentIndex: index + 1, total }),
       ended,
+      boundary: highlights?.boundary,
       failed: error => emit({ status: "error", mode: "browser", currentIndex: 0, total, error }),
-    });
+    }, start);
     speech.play();
   };
 
@@ -135,12 +146,13 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     speakWithBrowser(myEpoch, word, [word]);
   };
 
-  const playPassage = async (myEpoch: number, text: string) => {
+  const playPassage = async (myEpoch: number, text: string, range?: Range) => {
     const lines = sentences(text);
     if (!lines.length) {
       emit({ status: "error", currentIndex: 0, total: 0, error: "没有可朗读的文字" });
       return;
     }
+    if (range) highlights = readingHighlights(lines, selectedNodes(range), range);
     emit({ status: "loading", mode: "local", currentIndex: 1, total: lines.length });
 
     let options: Awaited<ReturnType<typeof readingVoice>> | null = null;
@@ -163,7 +175,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
         emit({ status: "error", mode, currentIndex: index + 1, total: lines.length,
           error: error instanceof Error ? error.message : "云端语音播放失败" });
       } else {
-        speakWithBrowser(myEpoch, lines.slice(index).join(" "), lines.slice(index));
+        speakWithBrowser(myEpoch, text, lines, undefined, index);
       }
     };
     let nextPromise: Promise<{ ok: true; clip: Awaited<ReturnType<typeof options.speak>> } | { ok: false; error: unknown }> | null = null;
@@ -230,18 +242,19 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     }
   };
 
-  const toggle = (text: string, isShortTerm: boolean) => {
+  const toggle = (text: string, isShortTerm: boolean, range?: Range) => {
     const clean = text.trim();
     if (!clean) return;
     if (state.status === "loading" || state.status === "playing" || state.status === "paused") {
       stop();
       return;
     }
+    unclaim = claimReading(stop);
     const myEpoch = ++epoch;
     if (isShortTerm) {
       void playShortTerm(myEpoch, clean);
     } else {
-      void playPassage(myEpoch, clean);
+      void playPassage(myEpoch, clean, range);
     }
   };
 
