@@ -6,8 +6,8 @@
     "windows": "assets/app-icon-desktop.png",
     "linux": "assets/app-icon-desktop.png"
   },
-  "version": "0.5.11",
-  "build": 42,
+  "version": "0.5.12",
+  "build": 43,
   "window": {
     "title": "Sip · 细品",
     "defaultSize": {
