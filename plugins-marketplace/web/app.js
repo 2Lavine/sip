@@ -115,6 +115,69 @@ async function registry(url) {
   return sanitizePlugins(plugins);
 }
 
+async function loadBootstrap() {
+  const instant = hydrateInitialRegistry();
+  if (instant && !state.plugins) {
+    state.plugins = instant;
+  }
+  if (!state.statsReady) {
+    try {
+      const raw = localStorage.getItem(STATS_CACHE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (cached && typeof cached === "object" && !Array.isArray(cached)) {
+          for (const [id, row] of Object.entries(cached)) mergeMetric(id, row);
+          state.statsReady = true;
+        }
+      }
+    } catch { /* ignore storage errors */ }
+  }
+  if (state.plugins) {
+    refreshCounts();
+    renderCards();
+  } else {
+    $("#cards").innerHTML = '<p class="empty" role="status">正在读取插件目录…</p>';
+  }
+
+  try {
+    const data = await request("/api/bootstrap.json");
+    const fresh = sanitizePlugins(data?.plugins);
+    if (fresh.length) {
+      state.plugins = fresh;
+      try { localStorage.setItem(REGISTRY_CACHE_KEY, JSON.stringify(fresh)); } catch { /* ignore quota */ }
+    }
+    if (data?.stats && typeof data.stats === "object" && !Array.isArray(data.stats)) {
+      for (const [id, row] of Object.entries(data.stats)) mergeMetric(id, row);
+      state.statsReady = true;
+      try { localStorage.setItem(STATS_CACHE_KEY, JSON.stringify(Object.fromEntries(state.stats))); } catch { /* ignore quota */ }
+      $("#notice").textContent = "";
+    }
+    if (state.plugins) {
+      refreshCounts();
+      renderCards();
+    }
+  } catch {
+    loadRegistry();
+    loadStats();
+  }
+}
+
+function loadDisplayFontOnIdle() {
+  const inject = () => {
+    if (document.querySelector('link[data-sip-font="lxgw"]')) return;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://fontsapi.zeoseven.com/292/main/result.css";
+    link.dataset.sipFont = "lxgw";
+    document.head.appendChild(link);
+  };
+  const schedule = () => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(inject, { timeout: 1200 });
+    else setTimeout(inject, 120);
+  };
+  if (document.readyState === "complete") schedule();
+  else window.addEventListener("load", schedule, { once: true });
+}
 async function loadRegistry() {
   const instant = hydrateInitialRegistry();
   if (instant && !state.plugins) {
@@ -592,8 +655,8 @@ function init() {
   setupStudio();
   setupSubmitModal();
   updateNav();
-  loadRegistry();
-  loadStats();
+  loadBootstrap();
+  loadDisplayFontOnIdle();
 }
 
 const PUBLISH_PROMPT = `请把我开发的 Sip 插件（sip-plugin/v2）上架到 Sip 社区插件市场：
@@ -762,4 +825,8 @@ function setupSubmitModal() {
   };
 }
 
-document.addEventListener("DOMContentLoaded", init);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}

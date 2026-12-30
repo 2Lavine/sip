@@ -284,6 +284,39 @@ async function mergeCommunitySubmissions(
   return { ...baseDoc, plugins };
 }
 
+async function buildRegistryPayload(env: Env): Promise<{ merged: { plugins: Array<Record<string, unknown>>; [k: string]: unknown }; source: string }> {
+  let baseDoc = fallbackRegistry as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
+  let source = "fallback";
+  try {
+    const upstream = await fetch(env.REGISTRY_UPSTREAM_URL, {
+      signal: AbortSignal.timeout(1500),
+      cf: { cacheTtl: 300, cacheEverything: true },
+    });
+    if (upstream.ok) {
+      const parsed = (await upstream.json()) as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
+      if (parsed && Array.isArray(parsed.plugins)) {
+        baseDoc = parsed;
+        source = "upstream";
+      }
+    }
+  } catch {
+    // Fall through to bundled official starter registry immediately on timeout/error
+  }
+  const merged = await mergeCommunitySubmissions(env, baseDoc);
+  return { merged, source };
+}
+
+async function buildStatsPayload(env: Env): Promise<{ updatedAt: number; stats: Record<string, { views: number; installs: number; updatedAt: number }> }> {
+  const res = await env.DB.prepare(
+    "SELECT plugin_id as pluginId, views, installs, updated_at as updatedAt FROM plugin_metrics ORDER BY installs DESC, views DESC"
+  ).all();
+  const stats: Record<string, { views: number; installs: number; updatedAt: number }> = {};
+  for (const row of res.results as Array<{ pluginId: string; views: number; installs: number; updatedAt: number }>) {
+    stats[row.pluginId] = { views: row.views, installs: row.installs, updatedAt: row.updatedAt };
+  }
+  return { updatedAt: Math.floor(Date.now() / 1000), stats };
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -291,6 +324,40 @@ export default {
     }
     const url = new URL(request.url);
     const cache = caches.default;
+
+    if (request.method === "GET" && url.pathname === "/api/bootstrap.json") {
+      const cacheKey = new Request(new URL("/api/bootstrap.json", url.origin).toString(), { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const hit = new Response(cached.body, cached);
+        hit.headers.set("X-Cache", "HIT");
+        return hit;
+      }
+
+      const [regResult, statsResult] = await Promise.all([
+        buildRegistryPayload(env),
+        buildStatsPayload(env).catch(() => ({ updatedAt: Math.floor(Date.now() / 1000), stats: {} })),
+      ]);
+      const response = new Response(
+        JSON.stringify({
+          updatedAt: statsResult.updatedAt,
+          plugins: regResult.merged.plugins,
+          stats: statsResult.stats,
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+            "X-Registry-Source": regResult.source,
+            "X-Cache": "MISS",
+            ...CORS_HEADERS,
+          },
+        }
+      );
+      ctx.waitUntil(cache.put(cacheKey, response.clone()));
+      return response;
+    }
 
     if (request.method === "GET" && url.pathname === "/registry.json") {
       const cacheKey = new Request(new URL("/registry.json", url.origin).toString(), { method: "GET" });
@@ -301,24 +368,7 @@ export default {
         return hit;
       }
 
-      let baseDoc = fallbackRegistry as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
-      let source = "fallback";
-      try {
-        const upstream = await fetch(env.REGISTRY_UPSTREAM_URL, {
-          signal: AbortSignal.timeout(1500),
-          cf: { cacheTtl: 300, cacheEverything: true },
-        });
-        if (upstream.ok) {
-          const parsed = (await upstream.json()) as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
-          if (parsed && Array.isArray(parsed.plugins)) {
-            baseDoc = parsed;
-            source = "upstream";
-          }
-        }
-      } catch {
-        // Fall through to bundled official starter registry immediately on timeout/error
-      }
-      const merged = await mergeCommunitySubmissions(env, baseDoc);
+      const { merged, source } = await buildRegistryPayload(env);
       const response = new Response(JSON.stringify(merged), {
         status: 200,
         headers: {
@@ -342,25 +392,16 @@ export default {
         return hit;
       }
 
-      const res = await env.DB.prepare(
-        "SELECT plugin_id as pluginId, views, installs, updated_at as updatedAt FROM plugin_metrics ORDER BY installs DESC, views DESC"
-      ).all();
-      const map: Record<string, { views: number; installs: number; updatedAt: number }> = {};
-      for (const row of res.results as Array<{ pluginId: string; views: number; installs: number; updatedAt: number }>) {
-        map[row.pluginId] = { views: row.views, installs: row.installs, updatedAt: row.updatedAt };
-      }
-      const response = new Response(
-        JSON.stringify({ updatedAt: Math.floor(Date.now() / 1000), stats: map }),
-        {
-          status: 200,
-          headers: {
-            "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
-            "X-Cache": "MISS",
-            ...CORS_HEADERS,
-          },
-        }
-      );
+      const payload = await buildStatsPayload(env);
+      const response = new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=600",
+          "X-Cache": "MISS",
+          ...CORS_HEADERS,
+        },
+      });
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
       return response;
     }
@@ -376,8 +417,10 @@ export default {
     if (request.method === "POST" && url.pathname === "/api/submissions") {
       const result = await handleSubmission(request, env);
       if (result.cacheInvalidate) {
-        const cacheKey = new Request(new URL("/registry.json", url.origin).toString(), { method: "GET" });
-        ctx.waitUntil(cache.delete(cacheKey));
+        ctx.waitUntil(Promise.all([
+          cache.delete(new Request(new URL("/registry.json", url.origin).toString(), { method: "GET" })),
+          cache.delete(new Request(new URL("/api/bootstrap.json", url.origin).toString(), { method: "GET" })),
+        ]));
       }
       return result.response;
     }
