@@ -1783,10 +1783,9 @@ pub async fn load_more_show_history(state: &SipState, show_id: &str, count: usiz
         }
     }
 
-    // Track 2 fallback: yt-dlp --flat-playlist when InnerTube cannot fetch anything.
+    // Track 2 fallback: yt-dlp --flat-playlist when InnerTube cannot fetch anything (with auto-update retry).
     if fresh_videos.is_empty() && !hs.exhausted && (innertube_failed || !used_innertube) {
         engine = "yt-dlp";
-        let ytdlp = asr::ytdlp(&state.subcast.data).await?;
         let start = if hs.flat_offset > 0 {
             hs.flat_offset
         } else {
@@ -1794,28 +1793,33 @@ pub async fn load_more_show_history(state: &SipState, show_id: &str, count: usiz
         };
         let window = step.max(40);
         let end = start + window - 1;
-        let mut last_err: Option<anyhow::Error> = None;
-        let mut flat_page: Option<asr::FlatPage> = None;
-        for url in target.ytdlp_targets() {
-            match asr::youtube_channel_episodes(&ytdlp, &url, start, end).await {
-                Ok(p) if !p.items.is_empty() || !p.has_more => {
-                    flat_page = Some(p);
-                    break;
+        let urls = target.ytdlp_targets();
+        let page = asr::with_ytdlp(&state.subcast.data, |ytdlp| {
+            let urls = urls.clone();
+            async move {
+                let mut last_err: Option<anyhow::Error> = None;
+                let mut flat_page: Option<asr::FlatPage> = None;
+                for url in &urls {
+                    match asr::youtube_channel_episodes(&ytdlp, url, start, end).await {
+                        Ok(p) if !p.items.is_empty() || !p.has_more => {
+                            flat_page = Some(p);
+                            break;
+                        }
+                        Ok(p) => {
+                            flat_page = Some(p);
+                        }
+                        Err(e) => {
+                            last_err = Some(e);
+                        }
+                    }
                 }
-                Ok(p) => {
-                    flat_page = Some(p);
-                }
-                Err(e) => {
-                    last_err = Some(e);
+                match flat_page {
+                    Some(p) => Ok(p),
+                    None => Err(last_err.unwrap_or_else(|| anyhow!("无法获取更早的 YouTube 历史视频"))),
                 }
             }
-        }
-        let page = match flat_page {
-            Some(p) => p,
-            None => {
-                return Err(last_err.unwrap_or_else(|| anyhow!("无法获取更早的 YouTube 历史视频")));
-            }
-        };
+        })
+        .await?;
         let advance = page.raw_count.max(1);
         hs.flat_offset = start + advance;
         if !page.has_more {

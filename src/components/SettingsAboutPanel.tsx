@@ -45,6 +45,7 @@ import { CHANGELOG_ITEMS } from "../utils/whatsNew";
 import { formatLastChecked, formatUpdateBytes } from "../utils/updater";
 import { SettingsSwitchRow } from "./SettingsPrimitives";
 import { SettingsBackupCard } from "./SettingsBackupCard";
+import { SettingsMediaToolchainCard } from "./SettingsMediaToolchainCard";
 import type { NetworkCheckItem } from "../types";
 import {
   BookOpen,
@@ -219,6 +220,10 @@ export function SettingsGeneralSection() {
         return "yt-dlp 下载源";
       case "ytdlp":
         return "本机 yt-dlp 组件";
+      case "jsRuntime":
+        return t("mediaToolchain.diagJsRuntime");
+      case "potProvider":
+        return t("mediaToolchain.diagPotProvider");
       default:
         return id;
     }
@@ -306,6 +311,9 @@ export function SettingsGeneralSection() {
           </View>
         </If>
       </View>
+
+      {/* Video Extractor Toolchain (yt-dlp / QuickJS / bgutil-pot) */}
+      <SettingsMediaToolchainCard />
 
       {/* Optional YouTube Account (for datacenter proxy bot-check fallback) */}
       <View testID="settings-target-youtube" ref={settingAnchor("youtube")} class="rounded-2xl border border-border bg-card p-5 gap-3">

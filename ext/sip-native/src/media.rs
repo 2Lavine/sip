@@ -2698,6 +2698,80 @@ pub async fn run_network_check(state: &SipState) -> Result<Value> {
     Ok(json!({ "checks": out }))
 }
 
+fn read_ytdlp_auto_update_enabled(state: &SipState) -> bool {
+    settings::load_effective(&state.subcast)
+        .ok()
+        .and_then(|v| v.get("ytdlpAutoUpdate").and_then(Value::as_bool))
+        .unwrap_or(true)
+}
+
+fn toolchain_status_json(
+    status: subcast_core::asr::MediaToolchainStatus,
+    auto_update: bool,
+) -> Result<Value> {
+    let mut val = serde_json::to_value(status)?;
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("autoUpdate".into(), json!(auto_update));
+    }
+    Ok(val)
+}
+
+pub async fn get_media_toolchain_status(state: &SipState) -> Result<Value> {
+    let auto_update = read_ytdlp_auto_update_enabled(state);
+    let status = subcast_core::asr::toolchain_status(&state.subcast.data).await;
+    toolchain_status_json(status, auto_update)
+}
+
+pub async fn update_media_toolchain(state: &SipState, payload: &Value) -> Result<Value> {
+    let auto_update = read_ytdlp_auto_update_enabled(state);
+    let opts = subcast_core::asr::UpdateCheckOptions {
+        force: payload.get("force").and_then(Value::as_bool).unwrap_or(true),
+        manual: payload.get("manual").and_then(Value::as_bool).unwrap_or(true),
+        install_if_missing: payload
+            .get("installIfMissing")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
+        repair: payload
+            .get("repair")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        include_companions: true,
+    };
+    let result = subcast_core::asr::check_and_update_toolchain(&state.subcast.data, opts).await;
+    let receipt = if result.is_ok() {
+        crate::rearview::Receipt::Ok
+    } else {
+        crate::rearview::Receipt::Fail
+    };
+    state.rearview.record(
+        &[crate::rearview::Waypoint::Tool, crate::rearview::Waypoint::Network],
+        receipt,
+    );
+    let report = result?;
+    let mut val = serde_json::to_value(&report)?;
+    if let Some(status_obj) = val.get_mut("status").and_then(Value::as_object_mut) {
+        status_obj.insert("autoUpdate".into(), json!(auto_update));
+    }
+    Ok(val)
+}
+
+pub fn schedule_media_toolchain_background_tick(state: &Arc<SipState>) -> Value {
+    let auto_update = read_ytdlp_auto_update_enabled(state);
+    let installed = subcast_core::asr::is_managed_ytdlp_installed(&state.subcast.data);
+    if !auto_update || !installed {
+        return json!({ "scheduled": false });
+    }
+    let st = state.clone();
+    state.rt.spawn(async move {
+        let _ = subcast_core::asr::check_and_update_toolchain(
+            &st.subcast.data,
+            subcast_core::asr::UpdateCheckOptions::background(),
+        )
+        .await;
+    });
+    json!({ "scheduled": true })
+}
+
 pub fn toggle_episode_favorite(state: &SipState, episode_id: &str, fav: bool) -> Result<Value> {
     if fav {
         ops::favorites_add(&state.subcast, episode_id)?;

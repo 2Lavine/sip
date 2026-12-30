@@ -415,6 +415,13 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
   },
   {
     section: "general",
+    target: "media-toolchain",
+    get title() { return t("mediaToolchain.title"); },
+    get desc() { return t("mediaToolchain.searchDesc"); },
+    keywords: "yt-dlp ytdlp youtube video quickjs bgutil pot 视频解析 解析引擎 依赖 组件 自动更新 修复 影片解析 動画解析",
+  },
+  {
+    section: "general",
     target: "youtube",
     title: "YouTube 账号（可选）",
     desc: "当代理节点触发 YouTube 机器人验证时，在本机登录 YouTube 用于播放与转写",

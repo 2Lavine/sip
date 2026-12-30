@@ -1,7 +1,7 @@
 /**
  * [INPUT]: APP_VERSION 提供实际构建版本。Linux 端区分 GStreamer 元件列表与插件文件探测。depends on state::SipState, book_webdav::load_config, mcp_server::get_mcp_info, capabilities::all_capabilities, subcast_core::{net::effective_proxy, settings}, assets/assets-manifest.json
- * [OUTPUT]: MCP 明细只汇总本次进程的匿名计数。exports SipErrorCode, DiagnosticCheck, DiagnosticsReport, LinuxGstreamerProbe, evaluate_linux_gstreamer_codecs, verify_embedded_asset_manifest, run_diagnostics, format_diagnostics_markdown
- * [POS]: Structured error taxonomy and zero-leak local doctor diagnostics for Sip (DB, bundled assets manifest, MCP server, sync, AI readiness, network proxy, and Linux GStreamer codecs)
+ * [OUTPUT]: MCP 明细只汇总本次进程的匿名计数。exports SipErrorCode, DiagnosticCheck, DiagnosticsReport, LinuxGstreamerProbe, evaluate_linux_gstreamer_codecs, evaluate_media_toolchain, verify_embedded_asset_manifest, run_diagnostics, format_diagnostics_markdown
+ * [POS]: Structured error taxonomy and zero-leak local doctor diagnostics for Sip (DB, bundled assets manifest, MCP server, sync, AI readiness, network proxy, media extraction toolchain, and Linux GStreamer codecs)
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::book_webdav;
@@ -533,6 +533,11 @@ pub fn run_diagnostics(state: &SipState) -> DiagnosticsReport {
     };
     checks.push(proxy_check);
 
+    // 7. Media extraction toolchain (zero-network local snapshot)
+    checks.push(evaluate_media_toolchain(&subcast_core::asr::toolchain_status_sync(
+        &state.subcast.data,
+    )));
+
     // 7. Linux GStreamer playback codecs (WebKitGTK HTML5/HLS)
     #[cfg(target_os = "linux")]
     {
@@ -580,6 +585,58 @@ pub fn run_diagnostics(state: &SipState) -> DiagnosticsReport {
     };
     report.markdown = format_diagnostics_markdown(&report);
     report
+}
+
+pub fn evaluate_media_toolchain(
+    tc: &subcast_core::asr::MediaToolchainStatus,
+) -> DiagnosticCheck {
+    let ytdlp_desc = if tc.ytdlp.installed {
+        let scope = if tc.ytdlp.managed { "托管" } else { "系统" };
+        match tc.ytdlp.version.as_deref() {
+            Some(v) => format!("yt-dlp {v}（{scope}）"),
+            None => format!("yt-dlp 已安装（{scope}）"),
+        }
+    } else {
+        "yt-dlp 按需安装".to_string()
+    };
+    let js_desc = if tc.js_runtime.ready {
+        let kind = tc.js_runtime.kind.as_deref().unwrap_or("js");
+        match tc.js_runtime.version.as_deref() {
+            Some(v) => format!("JS: {kind} {v}"),
+            None => format!("JS: {kind}"),
+        }
+    } else {
+        "JS: 按需安装".to_string()
+    };
+    let pot_desc = if tc.pot_provider.ready {
+        match tc.pot_provider.version.as_deref() {
+            Some(v) => format!("验证组件: {v}"),
+            None => "验证组件: 已就绪".to_string(),
+        }
+    } else {
+        "验证组件: 按需安装".to_string()
+    };
+    let stale = tc.ytdlp.stale_days.is_some_and(|d| d > 180);
+    let warn = tc.ytdlp.consecutive_failures >= 2 || stale;
+    let detail = if tc.ytdlp.consecutive_failures > 0 {
+        format!(
+            "连续更新失败 {} 次：{}",
+            tc.ytdlp.consecutive_failures,
+            tc.ytdlp.last_error.as_deref().unwrap_or("未知错误")
+        )
+    } else if stale {
+        format!("当前版本已发布 {} 天，建议检查更新。", tc.ytdlp.stale_days.unwrap_or(0))
+    } else {
+        format!("上次更新状态：{}", tc.ytdlp.last_result)
+    };
+    DiagnosticCheck {
+        id: "media_toolchain".into(),
+        label: "视频解析工具链".into(),
+        status: if warn { "warn".into() } else { "ok".into() },
+        code: None,
+        summary: format!("{ytdlp_desc} · {js_desc} · {pot_desc}"),
+        detail,
+    }
 }
 
 pub fn format_diagnostics_markdown(report: &DiagnosticsReport) -> String {
@@ -741,5 +798,66 @@ libav:  avdec_aac: AAC decoder
         assert_eq!(warn.code, None);
         assert_eq!(warn.summary, "当前安装目录不支持应用内自动更新");
         assert!(warn.detail.contains("笔记.txt"));
+    }
+
+    #[test]
+    fn evaluate_media_toolchain_covers_ok_ondemand_warn_states() {
+        use subcast_core::asr::{MediaToolchainStatus, YtdlpToolStatus};
+        use subcast_core::yt_tools::{JsRuntimeStatus, PotProviderStatus};
+
+        let make_status = |installed: bool, managed: bool, ver: Option<&str>, stale_days: Option<i64>, failures: u32, err: Option<&str>| {
+            MediaToolchainStatus {
+                ytdlp: YtdlpToolStatus {
+                    installed,
+                    managed,
+                    path: installed.then(|| "/bin/yt-dlp".into()),
+                    version: ver.map(str::to_string),
+                    latest_version: None,
+                    update_available: false,
+                    stale_days,
+                    mirror_url: "https://subcast.qiaomu.ai/tools/yt-dlp".into(),
+                    last_checked_at_ms: None,
+                    last_updated_at_ms: None,
+                    last_result: if failures > 0 { "error".into() } else { "up_to_date".into() },
+                    last_error: err.map(str::to_string),
+                    consecutive_failures: failures,
+                    source: None,
+                    updating: false,
+                },
+                js_runtime: JsRuntimeStatus {
+                    ready: installed,
+                    kind: installed.then(|| "quickjs".into()),
+                    managed,
+                    path: None,
+                    version: installed.then(|| "v0.18.0".into()),
+                    pinned_version: "v0.18.0".into(),
+                },
+                pot_provider: PotProviderStatus {
+                    ready: false,
+                    path: None,
+                    version: None,
+                    pinned_version: "v0.8.1".into(),
+                },
+            }
+        };
+
+        let on_demand = evaluate_media_toolchain(&make_status(false, false, None, None, 0, None));
+        assert_eq!(on_demand.id, "media_toolchain");
+        assert_eq!(on_demand.status, "ok");
+        assert!(on_demand.summary.contains("yt-dlp 按需安装"));
+
+        let healthy = evaluate_media_toolchain(&make_status(true, true, Some("2026.11.23"), Some(7), 0, None));
+        assert_eq!(healthy.status, "ok");
+        assert!(healthy.summary.contains("yt-dlp 2026.11.23（托管）"));
+        assert!(healthy.summary.contains("JS: quickjs v0.18.0"));
+
+        let failing = evaluate_media_toolchain(&make_status(true, true, Some("2026.11.23"), Some(7), 2, Some("timeout")));
+        assert_eq!(failing.status, "warn");
+        assert!(failing.detail.contains("连续更新失败 2 次"));
+        assert!(failing.detail.contains("timeout"));
+
+        let stale = evaluate_media_toolchain(&make_status(true, false, Some("2025.01.01"), Some(240), 0, None));
+        assert_eq!(stale.status, "warn");
+        assert!(stale.detail.contains("240 天"));
     }
 }

@@ -1476,6 +1476,58 @@ export interface NetworkCheckItem {
   detail: string;
 }
 
+export interface YtdlpToolStatus {
+  installed: boolean;
+  managed: boolean;
+  path?: string | null;
+  version?: string | null;
+  latestVersion?: string | null;
+  updateAvailable: boolean;
+  staleDays?: number | null;
+  mirrorUrl: string;
+  lastCheckedAtMs?: number | null;
+  lastUpdatedAtMs?: number | null;
+  lastResult: string;
+  lastError?: string | null;
+  consecutiveFailures: number;
+  source?: string | null;
+  updating: boolean;
+}
+
+export interface JsRuntimeStatus {
+  ready: boolean;
+  kind?: string | null;
+  managed: boolean;
+  path?: string | null;
+  version?: string | null;
+  pinnedVersion: string;
+}
+
+export interface PotProviderStatus {
+  ready: boolean;
+  path?: string | null;
+  version?: string | null;
+  pinnedVersion: string;
+}
+
+export interface MediaToolchainStatus {
+  ytdlp: YtdlpToolStatus;
+  jsRuntime: JsRuntimeStatus;
+  potProvider: PotProviderStatus;
+  autoUpdate: boolean;
+}
+
+export interface MediaToolchainUpdateResult {
+  action: "updated" | "installed" | "up_to_date" | "skipped" | "error";
+  changed: boolean;
+  previousVersion?: string | null;
+  currentVersion?: string | null;
+  source?: string | null;
+  companionUpdated: boolean;
+  message: string;
+  status: MediaToolchainStatus;
+}
+
 export interface UnifiedSettings {
   sip: SipSettings;
   subcast: Record<string, unknown>;

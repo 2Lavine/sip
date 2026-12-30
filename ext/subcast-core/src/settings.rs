@@ -186,6 +186,7 @@ pub fn defaults_json() -> Value {
         ("youtubePromo", true.into()),
         ("translateShowNames", false.into()),
         ("autoUpdate", true.into()),
+        ("ytdlpAutoUpdate", true.into()),
         ("homeBannerHidden", false.into()),
         ("sideCurated", true.into()),
         ("learnOn", false.into()),

@@ -1,5 +1,5 @@
 //! [INPUT]: depends on crate::model::{Segment, WordTiming}, crate::net, crate::vad, crate::wordalign, and local whisper/CrispASR binaries
-//! [OUTPUT]: provides local ASR model catalog (skipping macOS TCC-protected dirs and container symlinks), download/install helpers (reusing system yt-dlp released within 180 days with a shared probe deadline without blocking first playback while warming managed copy in background), audio decoding, whisper worker, and CrispASR streaming transcription with recovery guidance for incompatible SenseVoice models
+//! [OUTPUT]: provides local ASR model catalog (skipping macOS TCC-protected dirs and container symlinks), atomic version-tracked yt-dlp toolchain install/upgrade (`check_and_update_toolchain`, `toolchain_status`, `toolchain_status_sync`, `is_managed_ytdlp_installed`) with smoke tests, rollback-safe swap, structured `toolchain-state.json` + exponential failure backoff, companion tool upgrade orchestration, option-cache invalidation, system yt-dlp reuse, audio decoding, whisper worker, and CrispASR streaming transcription with recovery guidance for incompatible SenseVoice models
 //! [POS]: 本地语音引擎。为 video_download 提供下载器环境，保留旧接口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //!
@@ -10,7 +10,7 @@ use crate::model::{Segment, WordTiming};
 use crate::net;
 use anyhow::{anyhow, Context, Result};
 use futures_util::StreamExt;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -473,6 +473,10 @@ fn ytdlp_asset() -> &'static str {
     if cfg!(target_os = "macos") { "yt-dlp_macos" } else if cfg!(windows) { "yt-dlp.exe" } else if cfg!(target_arch = "aarch64") { "yt-dlp_linux_aarch64" } else { "yt-dlp_linux" }
 }
 
+pub fn is_managed_ytdlp_installed(data: &Path) -> bool {
+    data.join("bin").join(exe("yt-dlp")).is_file()
+}
+
 /// Downloads yt-dlp from the mirror, else GitHub, and keeps it only if it matches that release's SHA2-256SUMS.
 pub async fn install_ytdlp(data: &Path, cancel: &AtomicBool, progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf> {
     install_ytdlp_from(data, &[YTDLP_MIRROR, YTDLP_GITHUB], cancel, progress).await
@@ -481,6 +485,9 @@ pub async fn install_ytdlp(data: &Path, cancel: &AtomicBool, progress: impl FnMu
 async fn install_ytdlp_from(data: &Path, sources: &[&str], cancel: &AtomicBool, mut progress: impl FnMut(u64, Option<u64>)) -> Result<PathBuf> {
     let name = ytdlp_asset();
     let dest = data.join("bin").join(exe("yt-dlp"));
+    if let Some(bin_dir) = dest.parent() {
+        tokio::fs::create_dir_all(bin_dir).await?;
+    }
     let mut failure = None;
     for &base in sources {
         #[cfg(target_os = "macos")]
@@ -505,6 +512,7 @@ async fn install_ytdlp_from(data: &Path, sources: &[&str], cancel: &AtomicBool, 
             let _ = std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755));
         }
     }
+    invalidate_js_runtimes_cache(&dest);
     // Warm Gatekeeper / security scan once in background on macOS so the first real video run is fast.
     #[cfg(target_os = "macos")]
     {
@@ -512,6 +520,21 @@ async fn install_ytdlp_from(data: &Path, sources: &[&str], cancel: &AtomicBool, 
         tokio::spawn(async move { let _ = ytdlp_version(&warm).await; });
     }
     Ok(dest)
+}
+
+#[cfg(target_os = "macos")]
+fn cleanup_old_ytdlp_dirs(bin_dir: &Path, keep: &Path) {
+    let Ok(entries) = std::fs::read_dir(bin_dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == keep || !path.is_dir() {
+            continue;
+        }
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name == "yt-dlp-dir" || name.starts_with("yt-dlp-dir-") || name == "yt-dlp-dir.tmp" {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -532,20 +555,22 @@ async fn fetch_checked_macos_zip(base: &str, dest: &Path, cancel: &AtomicBool, p
         return Err(anyhow!("yt-dlp 校验失败（{base}）"));
     }
     let bin_dir = dest.parent().ok_or_else(|| anyhow!("无效安装路径"))?;
-    let folder = bin_dir.join("yt-dlp-dir");
-    let staging = bin_dir.join("yt-dlp-dir.tmp");
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
+    let dir_name = format!("yt-dlp-dir-{stamp}-{suffix}");
+    let folder = bin_dir.join(&dir_name);
     let archive_c = archive.clone();
-    let staging_c = staging.clone();
+    let folder_c = folder.clone();
     let exec_rel = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
-        let _ = std::fs::remove_dir_all(&staging_c);
-        std::fs::create_dir_all(&staging_c)?;
+        let _ = std::fs::remove_dir_all(&folder_c);
+        std::fs::create_dir_all(&folder_c)?;
         let f = std::fs::File::open(&archive_c)?;
         let mut zip = zip::ZipArchive::new(f)?;
         let mut found_exec: Option<PathBuf> = None;
         for i in 0..zip.len() {
             let mut entry = zip.by_index(i)?;
             let Some(rel) = entry.enclosed_name().map(|p| p.to_path_buf()) else { continue };
-            let target = staging_c.join(&rel);
+            let target = folder_c.join(&rel);
             if entry.is_dir() {
                 std::fs::create_dir_all(&target)?;
             } else {
@@ -567,15 +592,30 @@ async fn fetch_checked_macos_zip(base: &str, dest: &Path, cancel: &AtomicBool, p
         found_exec.ok_or_else(|| anyhow!("yt-dlp_macos.zip 缺少可执行文件"))
     }).await??;
     let _ = tokio::fs::remove_file(&archive).await;
-    let _ = tokio::fs::remove_dir_all(&folder).await;
-    tokio::fs::rename(&staging, &folder).await?;
     let target_exec = folder.join(&exec_rel);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&target_exec, std::fs::Permissions::from_mode(0o755))?;
-        let _ = tokio::fs::remove_file(dest).await;
-        std::os::unix::fs::symlink(Path::new("yt-dlp-dir").join(&exec_rel), dest)?;
+    }
+    if ytdlp_version_with_timeout(&target_exec, std::time::Duration::from_secs(25))
+        .await
+        .is_none()
+    {
+        let _ = tokio::fs::remove_dir_all(&folder).await;
+        return Err(anyhow!("新下载的 yt-dlp 无法正常运行"));
+    }
+    #[cfg(unix)]
+    {
+        let tmp_link = bin_dir.join(format!("yt-dlp.link.{suffix}"));
+        let _ = std::fs::remove_file(&tmp_link);
+        std::os::unix::fs::symlink(Path::new(&dir_name).join(&exec_rel), &tmp_link)?;
+        if let Err(e) = std::fs::rename(&tmp_link, dest) {
+            let _ = std::fs::remove_file(&tmp_link);
+            let _ = std::fs::remove_dir_all(&folder);
+            return Err(e.into());
+        }
+        cleanup_old_ytdlp_dirs(bin_dir, &folder);
     }
     Ok(())
 }
@@ -595,8 +635,19 @@ async fn fetch_checked(base: &str, name: &str, dest: &Path, cancel: &AtomicBool,
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(anyhow!("yt-dlp 校验失败（{base}）"));
     }
-    let _ = tokio::fs::remove_file(dest).await;
-    tokio::fs::rename(&tmp, dest).await?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).await;
+    }
+    if ytdlp_version_with_timeout(&tmp, std::time::Duration::from_secs(25))
+        .await
+        .is_none()
+    {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(anyhow!("新下载的 yt-dlp 无法正常运行"));
+    }
+    crate::yt_tools::swap_binary_safely(&tmp, dest).await?;
     Ok(())
 }
 
@@ -607,9 +658,276 @@ pub async fn ytdlp(data: &Path) -> Result<PathBuf> { ytdlp_with(data, |_, _| {})
 /// Only one first-time install or update at a time so concurrent callers never clobber `yt-dlp.download`.
 static INSTALLING: once_cell::sync::Lazy<tokio::sync::Mutex<()>> = once_cell::sync::Lazy::new(|| tokio::sync::Mutex::new(()));
 static BG_INSTALLING: AtomicBool = AtomicBool::new(false);
+static YTDLP_UPDATING: AtomicBool = AtomicBool::new(false);
 
 const SYSTEM_YTDLP_MAX_AGE_DAYS: i64 = 180;
 const SYSTEM_YTDLP_VERSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+const TOOLCHAIN_STATE_FILE: &str = "toolchain-state.json";
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase", default)]
+pub struct YtdlpUpdateState {
+    pub last_checked_at_ms: Option<i64>,
+    pub last_success_at_ms: Option<i64>,
+    pub last_updated_at_ms: Option<i64>,
+    pub installed_version: Option<String>,
+    pub installed_mtime_ns: Option<u128>,
+    pub latest_known_version: Option<String>,
+    pub latest_source: Option<String>,
+    pub last_result: String,
+    pub last_error: Option<String>,
+    pub consecutive_failures: u32,
+    pub next_retry_after_ms: Option<i64>,
+}
+
+impl Default for YtdlpUpdateState {
+    fn default() -> Self {
+        Self {
+            last_checked_at_ms: None,
+            last_success_at_ms: None,
+            last_updated_at_ms: None,
+            installed_version: None,
+            installed_mtime_ns: None,
+            latest_known_version: None,
+            latest_source: None,
+            last_result: "never".into(),
+            last_error: None,
+            consecutive_failures: 0,
+            next_retry_after_ms: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct UpdateCheckOptions {
+    pub force: bool,
+    pub manual: bool,
+    pub install_if_missing: bool,
+    pub repair: bool,
+    pub include_companions: bool,
+}
+
+impl UpdateCheckOptions {
+    pub fn background() -> Self {
+        Self {
+            force: false,
+            manual: false,
+            install_if_missing: false,
+            repair: false,
+            include_companions: true,
+        }
+    }
+
+    pub fn forced_retry() -> Self {
+        Self {
+            force: true,
+            manual: false,
+            install_if_missing: true,
+            repair: false,
+            include_companions: true,
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpToolStatus {
+    pub installed: bool,
+    pub managed: bool,
+    pub path: Option<String>,
+    pub version: Option<String>,
+    pub latest_version: Option<String>,
+    pub update_available: bool,
+    pub stale_days: Option<i64>,
+    pub mirror_url: String,
+    pub last_checked_at_ms: Option<i64>,
+    pub last_updated_at_ms: Option<i64>,
+    pub last_result: String,
+    pub last_error: Option<String>,
+    pub consecutive_failures: u32,
+    pub source: Option<String>,
+    pub updating: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaToolchainStatus {
+    pub ytdlp: YtdlpToolStatus,
+    pub js_runtime: crate::yt_tools::JsRuntimeStatus,
+    pub pot_provider: crate::yt_tools::PotProviderStatus,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaToolchainUpdateReport {
+    pub action: String,
+    pub changed: bool,
+    pub previous_version: Option<String>,
+    pub current_version: Option<String>,
+    pub source: Option<String>,
+    pub companion_updated: bool,
+    pub message: String,
+    pub status: MediaToolchainStatus,
+}
+
+fn toolchain_state_path(data: &Path) -> PathBuf {
+    data.join("bin").join(TOOLCHAIN_STATE_FILE)
+}
+
+pub fn load_toolchain_state(data: &Path) -> YtdlpUpdateState {
+    let path = toolchain_state_path(data);
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return YtdlpUpdateState::default();
+    };
+    serde_json::from_str::<YtdlpUpdateState>(&raw).unwrap_or_default()
+}
+
+pub fn save_toolchain_state(data: &Path, state: &YtdlpUpdateState) -> Result<()> {
+    let path = toolchain_state_path(data);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let body = serde_json::to_vec_pretty(state)?;
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(&tmp, &path)?;
+    Ok(())
+}
+
+/// Exponential backoff after consecutive update check failures: 15m -> 1h -> 4h.
+pub fn retry_backoff_secs(consecutive_failures: u32) -> i64 {
+    match consecutive_failures {
+        0 => 0,
+        1 => 900,
+        2 => 3600,
+        _ => 14_400,
+    }
+}
+
+pub fn should_skip_update_check(
+    state: &YtdlpUpdateState,
+    now_ms: i64,
+    opts: UpdateCheckOptions,
+    needs_folder: bool,
+) -> bool {
+    if opts.manual || opts.repair || needs_folder {
+        return false;
+    }
+    if opts.force {
+        let cooldown_ms = if state.last_result == "error" {
+            120_000
+        } else {
+            600_000
+        };
+        return state
+            .last_checked_at_ms
+            .is_some_and(|t| now_ms.saturating_sub(t) < cooldown_ms);
+    }
+    if state
+        .last_success_at_ms
+        .is_some_and(|t| now_ms.saturating_sub(t) < 86_400_000)
+    {
+        return true;
+    }
+    state.next_retry_after_ms.is_some_and(|t| t > now_ms)
+}
+
+fn file_fingerprint(path: &Path) -> Option<(u64, u128)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let mtime_ns = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some((meta.len(), mtime_ns))
+}
+
+fn stale_days_for_version(ver: Option<&str>) -> Option<i64> {
+    let date = parse_ytdlp_release_date(ver?)?;
+    let today = chrono::Utc::now().date_naive();
+    Some((today - date).num_days().max(0))
+}
+
+fn build_toolchain_status(
+    data: &Path,
+    state: &YtdlpUpdateState,
+    live_version: Option<String>,
+) -> MediaToolchainStatus {
+    let own = data.join("bin").join(exe("yt-dlp"));
+    let managed = own.is_file();
+    let path = if managed {
+        Some(own.clone())
+    } else {
+        find_system_ytdlp()
+    };
+    let installed = path.is_some();
+    let version = live_version.or_else(|| {
+        if managed {
+            state.installed_version.clone()
+        } else {
+            None
+        }
+    });
+    let update_available = match (version.as_deref(), state.latest_known_version.as_deref()) {
+        (Some(cur), Some(latest)) => newer_version(latest, cur),
+        _ => false,
+    };
+    let stale_days = stale_days_for_version(version.as_deref());
+    let (js_runtime, pot_provider) = crate::yt_tools::companion_tools_status(data);
+    MediaToolchainStatus {
+        ytdlp: YtdlpToolStatus {
+            installed,
+            managed,
+            path: path.map(|p| p.to_string_lossy().into_owned()),
+            version,
+            latest_version: state.latest_known_version.clone(),
+            update_available,
+            stale_days,
+            mirror_url: YTDLP_MIRROR.into(),
+            last_checked_at_ms: state.last_checked_at_ms,
+            last_updated_at_ms: state.last_updated_at_ms,
+            last_result: state.last_result.clone(),
+            last_error: state.last_error.clone(),
+            consecutive_failures: state.consecutive_failures,
+            source: state.latest_source.clone(),
+            updating: YTDLP_UPDATING.load(Ordering::Acquire),
+        },
+        js_runtime,
+        pot_provider,
+    }
+}
+
+/// Pure local, zero-network, zero-subprocess snapshot for Sip Doctor and fast checks.
+pub fn toolchain_status_sync(data: &Path) -> MediaToolchainStatus {
+    let state = load_toolchain_state(data);
+    build_toolchain_status(data, &state, None)
+}
+
+/// Reads toolchain status, probing `--version` (5s timeout) if cached version is missing or stale.
+pub async fn toolchain_status(data: &Path) -> MediaToolchainStatus {
+    let mut state = load_toolchain_state(data);
+    let own = data.join("bin").join(exe("yt-dlp"));
+    let live_ver = if own.is_file() {
+        let mtime = file_fingerprint(&own).map(|(_, m)| m);
+        if state.installed_version.is_none() || state.installed_mtime_ns != mtime {
+            let v = ytdlp_version_with_timeout(&own, SYSTEM_YTDLP_VERSION_TIMEOUT).await;
+            if let Some(ref ver) = v {
+                state.installed_version = Some(ver.clone());
+                state.installed_mtime_ns = mtime;
+                let _ = save_toolchain_state(data, &state);
+            }
+            v
+        } else {
+            state.installed_version.clone()
+        }
+    } else if let Some(sys) = find_system_ytdlp() {
+        ytdlp_version_with_timeout(&sys, SYSTEM_YTDLP_VERSION_TIMEOUT).await
+    } else {
+        None
+    };
+    build_toolchain_status(data, &state, live_ver)
+}
 
 struct ResetAtomicBool(&'static AtomicBool);
 impl Drop for ResetAtomicBool {
@@ -666,6 +984,31 @@ async fn recent_system_ytdlp_in(dirs: &[PathBuf], today: chrono::NaiveDate) -> O
     None
 }
 
+async fn record_installed_version(data: &Path, source: Option<&str>) -> Option<String> {
+    let own = data.join("bin").join(exe("yt-dlp"));
+    let ver = ytdlp_version_with_timeout(&own, SYSTEM_YTDLP_VERSION_TIMEOUT).await;
+    let mtime = file_fingerprint(&own).map(|(_, m)| m);
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let mut state = load_toolchain_state(data);
+    state.last_checked_at_ms = Some(now_ms);
+    state.last_success_at_ms = Some(now_ms);
+    state.last_updated_at_ms = Some(now_ms);
+    state.installed_version = ver.clone();
+    state.installed_mtime_ns = mtime;
+    if let Some(src) = source {
+        state.latest_source = Some(src.to_string());
+    }
+    if let Some(ref v) = ver {
+        state.latest_known_version = Some(v.clone());
+    }
+    state.last_result = "installed".into();
+    state.last_error = None;
+    state.consecutive_failures = 0;
+    state.next_retry_after_ms = None;
+    let _ = save_toolchain_state(data, &state);
+    ver
+}
+
 fn spawn_background_ytdlp_install(data: &Path) {
     if BG_INSTALLING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -679,7 +1022,9 @@ fn spawn_background_ytdlp_install(data: &Path) {
         let _one = INSTALLING.lock().await;
         let own = d.join("bin").join(exe("yt-dlp"));
         if !own.is_file() {
-            let _ = install_ytdlp(&d, &AtomicBool::new(false), |_, _| {}).await;
+            if install_ytdlp(&d, &AtomicBool::new(false), |_, _| {}).await.is_ok() {
+                let _ = record_installed_version(&d, None).await;
+            }
         }
     });
 }
@@ -707,6 +1052,7 @@ pub async fn ytdlp_with(data: &Path, progress: impl FnMut(u64, Option<u64>)) -> 
         if !own.is_file() {
             match install_ytdlp(data, &AtomicBool::new(false), progress).await {
                 Ok(p) => {
+                    let _ = record_installed_version(data, None).await;
                     let _ = crate::yt_tools::ensure_js_runtime(data).await;
                     return Ok(p);
                 }
@@ -721,7 +1067,9 @@ pub async fn ytdlp_with(data: &Path, progress: impl FnMut(u64, Option<u64>)) -> 
     }
     let _ = crate::yt_tools::ensure_js_runtime(data).await;
     let d = data.to_path_buf();
-    tokio::spawn(async move { let _ = update_ytdlp(&d, false).await; });
+    tokio::spawn(async move {
+        let _ = check_and_update_toolchain(&d, UpdateCheckOptions::background()).await;
+    });
     Ok(own)
 }
 
@@ -729,37 +1077,202 @@ pub async fn ytdlp_version(bin: &Path) -> Option<String> {
     ytdlp_version_with_timeout(bin, std::time::Duration::from_secs(45)).await
 }
 
+fn needs_macos_folder_migration(own: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        std::fs::symlink_metadata(own).is_ok_and(|m| !m.file_type().is_symlink())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = own;
+        false
+    }
+}
+
+/// Unified, serialized update entry for `yt-dlp` and already-installed companion tools (`qjs`, `bgutil-pot`).
+pub async fn check_and_update_toolchain(
+    data: &Path,
+    opts: UpdateCheckOptions,
+) -> Result<MediaToolchainUpdateReport> {
+    let own = data.join("bin").join(exe("yt-dlp"));
+    let needs_folder = needs_macos_folder_migration(&own);
+    let now_ms = chrono::Utc::now().timestamp_millis();
+
+    let pre_state = load_toolchain_state(data);
+    if should_skip_update_check(&pre_state, now_ms, opts, needs_folder) {
+        let status = build_toolchain_status(data, &pre_state, None);
+        return Ok(MediaToolchainUpdateReport {
+            action: "skipped".into(),
+            changed: false,
+            previous_version: pre_state.installed_version.clone(),
+            current_version: pre_state.installed_version.clone(),
+            source: pre_state.latest_source.clone(),
+            companion_updated: false,
+            message: "cooled down".into(),
+            status,
+        });
+    }
+
+    let _one = INSTALLING.lock().await;
+    YTDLP_UPDATING.store(true, Ordering::Release);
+    let _updating_guard = ResetAtomicBool(&YTDLP_UPDATING);
+
+    let mut state = load_toolchain_state(data);
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let needs_folder = needs_macos_folder_migration(&own);
+    if should_skip_update_check(&state, now_ms, opts, needs_folder) {
+        drop(_updating_guard);
+        let status = build_toolchain_status(data, &state, None);
+        return Ok(MediaToolchainUpdateReport {
+            action: "skipped".into(),
+            changed: false,
+            previous_version: state.installed_version.clone(),
+            current_version: state.installed_version.clone(),
+            source: state.latest_source.clone(),
+            companion_updated: false,
+            message: "cooled down".into(),
+            status,
+        });
+    }
+
+    if !own.is_file() && !opts.install_if_missing && !opts.repair {
+        drop(_updating_guard);
+        let status = build_toolchain_status(data, &state, None);
+        return Ok(MediaToolchainUpdateReport {
+            action: "skipped".into(),
+            changed: false,
+            previous_version: None,
+            current_version: None,
+            source: None,
+            companion_updated: false,
+            message: "managed yt-dlp not installed".into(),
+            status,
+        });
+    }
+
+    state.last_checked_at_ms = Some(now_ms);
+    let prev_version = if own.is_file() {
+        ytdlp_version_with_timeout(&own, SYSTEM_YTDLP_VERSION_TIMEOUT).await
+    } else {
+        None
+    };
+
+    // Probe both mirror and GitHub so a lagging mirror never traps users on a broken build.
+    let (mirror, github) = tokio::join!(mirror_ytdlp_version(), github_ytdlp_version());
+    let (latest, source_tag, sources): (String, &'static str, &[&str]) = match (mirror, github) {
+        (Ok(m), Ok(g)) if newer_version(&g, &m) => (g, "github", &[YTDLP_GITHUB]),
+        (Ok(m), _) => (m, "mirror", &[YTDLP_MIRROR, YTDLP_GITHUB]),
+        (Err(_), Ok(g)) => (g, "github", &[YTDLP_MIRROR, YTDLP_GITHUB]),
+        (Err(_), Err(e)) => {
+            if !opts.repair {
+                state.consecutive_failures = state.consecutive_failures.saturating_add(1);
+                state.last_result = "error".into();
+                state.last_error = Some(e.to_string());
+                state.next_retry_after_ms =
+                    Some(now_ms + retry_backoff_secs(state.consecutive_failures) * 1000);
+                let _ = save_toolchain_state(data, &state);
+                return Err(e);
+            }
+            (String::new(), "mirror", &[YTDLP_MIRROR, YTDLP_GITHUB])
+        }
+    };
+
+    if !latest.is_empty() {
+        state.latest_known_version = Some(latest.clone());
+        state.latest_source = Some(source_tag.into());
+    }
+
+    let need_install = opts.repair
+        || needs_folder
+        || !own.is_file()
+        || (!latest.is_empty()
+            && !prev_version
+                .as_deref()
+                .is_some_and(|cur| cur == latest || newer_version(cur, &latest)));
+
+    let mut action = "up_to_date".to_string();
+    let mut changed = false;
+    let mut current_version = prev_version.clone();
+
+    if need_install {
+        match install_ytdlp_from(data, sources, &AtomicBool::new(false), |_, _| {}).await {
+            Ok(installed_path) => {
+                changed = true;
+                action = if prev_version.is_none() {
+                    "installed".into()
+                } else {
+                    "updated".into()
+                };
+                current_version =
+                    ytdlp_version_with_timeout(&installed_path, SYSTEM_YTDLP_VERSION_TIMEOUT)
+                        .await
+                        .or_else(|| (!latest.is_empty()).then(|| latest.clone()));
+                state.installed_version = current_version.clone();
+                state.installed_mtime_ns = file_fingerprint(&installed_path).map(|(_, m)| m);
+                state.last_updated_at_ms = Some(now_ms);
+            }
+            Err(e) => {
+                state.consecutive_failures = state.consecutive_failures.saturating_add(1);
+                state.last_result = "error".into();
+                state.last_error = Some(e.to_string());
+                state.next_retry_after_ms =
+                    Some(now_ms + retry_backoff_secs(state.consecutive_failures) * 1000);
+                let _ = save_toolchain_state(data, &state);
+                return Err(e);
+            }
+        }
+    } else {
+        state.installed_version = current_version.clone();
+        state.installed_mtime_ns = file_fingerprint(&own).map(|(_, m)| m);
+    }
+
+    let mut companion_updated = false;
+    if opts.include_companions {
+        let summary = crate::yt_tools::upgrade_companion_tools(
+            data,
+            opts.manual || opts.force,
+            opts.repair,
+        )
+        .await;
+        companion_updated = summary.qjs_updated || summary.pot_updated;
+    }
+
+    state.last_success_at_ms = Some(now_ms);
+    state.last_result = action.clone();
+    state.last_error = None;
+    state.consecutive_failures = 0;
+    state.next_retry_after_ms = None;
+    let _ = save_toolchain_state(data, &state);
+
+    let message = match action.as_str() {
+        "installed" => format!("installed {}", current_version.as_deref().unwrap_or("")),
+        "updated" => format!("updated to {}", current_version.as_deref().unwrap_or("")),
+        _ => format!("up to date {}", current_version.as_deref().unwrap_or("")),
+    };
+
+    drop(_updating_guard);
+    let status = build_toolchain_status(data, &state, current_version.clone());
+    Ok(MediaToolchainUpdateReport {
+        action,
+        changed,
+        previous_version: prev_version,
+        current_version,
+        source: state.latest_source.clone(),
+        companion_updated,
+        message: message.trim().to_string(),
+        status,
+    })
+}
+
 /// Installs the newest release when ours is older. Returns whether it changed anything.
 pub async fn update_ytdlp(data: &Path, force: bool) -> Result<bool> {
-    let own = data.join("bin").join(exe("yt-dlp"));
-    let stamp = data.join("bin").join("yt-dlp.checked");
-    #[cfg(target_os = "macos")]
-    let needs_folder = std::fs::symlink_metadata(&own).is_ok_and(|m| !m.file_type().is_symlink());
-    #[cfg(not(target_os = "macos"))]
-    let needs_folder = false;
-    let fresh = !needs_folder && std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 86_400);
-    if !force && fresh { return Ok(false); }
-    if force && std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < 600) {
-        return Ok(false); // a forced check already ran a few minutes ago
-    }
-    if let Some(dir) = stamp.parent() { std::fs::create_dir_all(dir)?; }
-    std::fs::write(&stamp, b"")?;
-    // Both are asked: the mirror can fall behind GitHub when its sync job stops, and an old yt-dlp is exactly what
-    // YouTube breaks, so then only GitHub has a release that works.
-    let (mirror, github) = tokio::join!(mirror_ytdlp_version(), github_ytdlp_version());
-    let (latest, sources): (String, &[&str]) = match (mirror, github) {
-        (Ok(m), Ok(g)) if newer_version(&g, &m) => (g, &[YTDLP_GITHUB]),
-        (Ok(m), _) => (m, &[YTDLP_MIRROR, YTDLP_GITHUB]),
-        (Err(_), Ok(g)) => (g, &[YTDLP_MIRROR, YTDLP_GITHUB]),
-        (Err(_), Err(e)) => return Err(e),
+    let opts = if force {
+        UpdateCheckOptions::forced_retry()
+    } else {
+        UpdateCheckOptions::background()
     };
-    if latest.is_empty() { return Ok(false); }
-    // Serialize against any in-flight first-time or background install before touching `yt-dlp.download`.
-    let _one = INSTALLING.lock().await;
-    // Never back to an older one: a copy taken from GitHub stays when only the stale mirror answers later.
-    if !needs_folder && own.is_file() && ytdlp_version(&own).await.is_some_and(|cur| cur == latest || newer_version(&cur, &latest)) { return Ok(false); }
-    install_ytdlp_from(data, sources, &AtomicBool::new(false), |_, _| {}).await?;
-    Ok(true)
+    let report = check_and_update_toolchain(data, opts).await?;
+    Ok(report.changed || report.companion_updated)
 }
 
 async fn mirror_ytdlp_version() -> Result<String> {
@@ -783,18 +1296,29 @@ fn newer_version(a: &str, b: &str) -> bool {
     matches!((parse(a), parse(b)), (Ok(x), Ok(y)) if x > y)
 }
 
+fn is_non_retryable_generic_error(msg: &str) -> bool {
+    msg.contains("暂不支持正在进行或尚未开始的直播流")
+        || msg.contains("检测到播放列表")
+        || msg.contains("元数据过大")
+        || msg.contains("无效的")
+        || msg.contains("禁止访问内网")
+        || msg.contains("私有地址")
+        || msg.contains("仅支持 HTTP/HTTPS")
+}
+
 /// Runs a yt-dlp job; when it fails, updates yt-dlp (if a newer one exists) and tries once more.
 pub async fn with_ytdlp<T, F, Fut>(data: &Path, job: F) -> Result<T>
 where F: Fn(PathBuf) -> Fut, Fut: std::future::Future<Output = Result<T>> {
     let bin = ytdlp(data).await?;
     match job(bin.clone()).await {
         Ok(v) => Ok(v),
-        // Cancelled, timed out, bot-check, or non-retryable video status: updating yt-dlp wouldn't help and wastes time.
+        // Cancelled, timed out, bot-check, SSRF/validation, or non-retryable video status: updating yt-dlp wouldn't help and wastes time.
         Err(e) if {
             let msg = e.to_string();
             msg.contains("已取消") // i18n-ignore
                 || msg.contains("超时") // i18n-ignore
                 || crate::youtube::is_non_retryable_video_error(&msg)
+                || is_non_retryable_generic_error(&msg)
                 || bot_check(&msg)
                 || msg.contains("不是机器人") // i18n-ignore
                 || msg.contains(YT_SIGN_IN_AGAIN)
@@ -1184,15 +1708,36 @@ pub async fn warm_ytdlp(ytdlp: &Path) {
     let _ = tokio::task::spawn_blocking(move || knows_js_runtimes(&p)).await;
 }
 
+pub fn safe_ytdlp_path_pub(ytdlp: &Path) -> std::ffi::OsString {
+    safe_ytdlp_path(ytdlp)
+}
+
+pub fn knows_js_runtimes_pub(ytdlp: &Path) -> bool {
+    knows_js_runtimes(ytdlp)
+}
+
+static JS_RUNTIMES_CACHE: once_cell::sync::Lazy<
+    parking_lot::Mutex<std::collections::HashMap<(PathBuf, u64, u128), bool>>,
+> = once_cell::sync::Lazy::new(Default::default);
+
+fn invalidate_js_runtimes_cache(ytdlp: &Path) {
+    JS_RUNTIMES_CACHE.lock().retain(|(p, _, _), _| p != ytdlp);
+}
+
 fn knows_js_runtimes(ytdlp: &Path) -> bool {
-    static SEEN: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<PathBuf, bool>>> = once_cell::sync::Lazy::new(Default::default);
-    if let Some(v) = SEEN.lock().get(ytdlp) { return *v; }
+    let (len, mtime_ns) = file_fingerprint(ytdlp).unwrap_or((0, 0));
+    let key = (ytdlp.to_path_buf(), len, mtime_ns);
+    if let Some(v) = JS_RUNTIMES_CACHE.lock().get(&key) {
+        return *v;
+    }
     let mut c = std::process::Command::new(ytdlp);
     c.arg("--help");
     #[cfg(windows)]
     { use std::os::windows::process::CommandExt; c.creation_flags(0x08000000); }
     let ok = c.output().map(|o| String::from_utf8_lossy(&o.stdout).contains("--js-runtimes")).unwrap_or(false);
-    SEEN.lock().insert(ytdlp.to_path_buf(), ok);
+    let mut cache = JS_RUNTIMES_CACHE.lock();
+    cache.retain(|(p, _, _), _| p != ytdlp);
+    cache.insert(key, ok);
     ok
 }
 
@@ -3425,6 +3970,84 @@ mod ytdlp_version_tests {
         let parsed = super::parse_flat_channel_entries(&entries);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].video_id, "hO78yPNeKMw");
+    }
+
+    #[test]
+    fn toolchain_state_roundtrip_and_backoff_policy() {
+        let tmp = std::env::temp_dir().join(format!("subcast-tcstate-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let now_ms: i64 = 1_760_000_000_000;
+
+        let mut st = super::YtdlpUpdateState {
+            last_checked_at_ms: Some(now_ms - 60_000),
+            last_success_at_ms: Some(now_ms - 3_600_000),
+            last_updated_at_ms: Some(now_ms - 3_600_000),
+            installed_version: Some("2026.11.23".into()),
+            latest_known_version: Some("2026.11.23".into()),
+            latest_source: Some("mirror".into()),
+            last_result: "up_to_date".into(),
+            ..Default::default()
+        };
+        super::save_toolchain_state(&tmp, &st).unwrap();
+        let loaded = super::load_toolchain_state(&tmp);
+        assert_eq!(loaded.installed_version.as_deref(), Some("2026.11.23"));
+        assert_eq!(loaded.latest_source.as_deref(), Some("mirror"));
+
+        // 24h throttle skips background check after recent success
+        assert!(super::should_skip_update_check(&loaded, now_ms, super::UpdateCheckOptions::background(), false));
+        // Forced retry skips within 10 min after ok
+        assert!(super::should_skip_update_check(&loaded, now_ms, super::UpdateCheckOptions::forced_retry(), false));
+        // Manual & repair always bypass throttling
+        let manual = super::UpdateCheckOptions { manual: true, ..super::UpdateCheckOptions::forced_retry() };
+        assert!(!super::should_skip_update_check(&loaded, now_ms, manual, false));
+        let repair = super::UpdateCheckOptions { repair: true, ..super::UpdateCheckOptions::forced_retry() };
+        assert!(!super::should_skip_update_check(&loaded, now_ms, repair, false));
+
+        // Failure backoff: 15m -> 1h -> 4h, never locks out 24h
+        assert_eq!(super::retry_backoff_secs(1), 900);
+        assert_eq!(super::retry_backoff_secs(2), 3600);
+        assert_eq!(super::retry_backoff_secs(3), 14_400);
+        assert_eq!(super::retry_backoff_secs(8), 14_400);
+        st.last_success_at_ms = None;
+        st.last_result = "error".into();
+        st.consecutive_failures = 1;
+        st.next_retry_after_ms = Some(now_ms + 900_000);
+        assert!(super::should_skip_update_check(&st, now_ms, super::UpdateCheckOptions::background(), false));
+        assert!(!super::should_skip_update_check(&st, now_ms + 901_000, super::UpdateCheckOptions::background(), false));
+        // Forced retry after error only cools down 2m
+        st.last_checked_at_ms = Some(now_ms - 130_000);
+        assert!(!super::should_skip_update_check(&st, now_ms, super::UpdateCheckOptions::forced_retry(), false));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ytdlp_option_cache_invalidates_on_file_update() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = std::env::temp_dir().join(format!("subcast-jscache-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let script = tmp.join("yt-dlp-fake");
+
+        std::fs::write(&script, "#!/bin/sh\necho 'usage: old'\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!super::knows_js_runtimes_pub(&script));
+
+        std::fs::write(&script, "#!/bin/sh\necho 'usage: --js-runtimes'\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(super::knows_js_runtimes_pub(&script));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn non_retryable_generic_errors_skip_forced_update() {
+        assert!(super::is_non_retryable_generic_error("暂不支持正在进行或尚未开始的直播流"));
+        assert!(super::is_non_retryable_generic_error("检测到播放列表，请直接粘贴单条链接"));
+        assert!(super::is_non_retryable_generic_error("目标页面返回的媒体元数据过大，已中止解析"));
+        assert!(super::is_non_retryable_generic_error("禁止访问内网地址"));
+        assert!(super::is_non_retryable_generic_error("仅支持 HTTP/HTTPS 链接"));
+        assert!(!super::is_non_retryable_generic_error("ERROR: Unsupported URL: https://example.com/v/1"));
     }
 
     #[tokio::test]

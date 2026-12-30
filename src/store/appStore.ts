@@ -3341,6 +3341,7 @@ export async function bootstrapApp() {
     // Wave 3 (+4500ms): start periodic background auto-refresh across channels
     setTimeout(() => {
       startAutoFeedRefresh();
+      void sipApi.tickMediaToolchainBackground().catch(() => {});
       const hasPersonalRss = personalFeeds().some((f) => f.feedKind !== "social");
       if (hasPersonalRss) {
         void runBackgroundFeedRefresh({ includeSlowChannels: false, skipQiaomu: true });
@@ -4459,6 +4460,9 @@ export function startAutoFeedRefresh() {
     void runBackgroundFeedRefresh({
       includeSlowChannels: autoRefreshTickCount % 2 === 0,
     });
+    if (autoRefreshTickCount % 24 === 0) {
+      void sipApi.tickMediaToolchainBackground().catch(() => {});
+    }
   }, AUTO_REFRESH_INTERVAL_MS);
 }
 

@@ -178,9 +178,13 @@ async fn youtube_info_with_fallback(ctx: &CoreCtx, video_id: &str, need_tracks: 
             if let Some(msg) = info.playability_error.as_deref().filter(|m| youtube::is_non_retryable_video_error(m)) {
                 return Err(anyhow!("{msg}"));
             }
-            if let Some(ytdlp) = asr::find_ytdlp(&ctx.data) {
-                let _ = crate::yt_tools::ensure_js_runtime(&ctx.data).await;
-                match asr::youtube_video_info(&ytdlp, video_id).await {
+            if asr::find_ytdlp(&ctx.data).is_some() {
+                match asr::with_ytdlp(&ctx.data, |ytdlp| {
+                    let v = video_id.to_string();
+                    async move { asr::youtube_video_info(&ytdlp, &v).await }
+                })
+                .await
+                {
                     Ok(yt_info) if !yt_info.tracks.is_empty() || (info.channel_id.is_none() && yt_info.channel_id.is_some()) => {
                         return Ok(yt_info);
                     }
@@ -196,9 +200,13 @@ async fn youtube_info_with_fallback(ctx: &CoreCtx, video_id: &str, need_tracks: 
             if youtube::is_non_retryable_video_error(&err.to_string()) {
                 return Err(err);
             }
-            if let Some(ytdlp) = asr::find_ytdlp(&ctx.data) {
-                let _ = crate::yt_tools::ensure_js_runtime(&ctx.data).await;
-                if let Ok(yt_info) = asr::youtube_video_info(&ytdlp, video_id).await {
+            if asr::find_ytdlp(&ctx.data).is_some() {
+                if let Ok(yt_info) = asr::with_ytdlp(&ctx.data, |ytdlp| {
+                    let v = video_id.to_string();
+                    async move { asr::youtube_video_info(&ytdlp, &v).await }
+                })
+                .await
+                {
                     return Ok(yt_info);
                 }
             }
@@ -521,28 +529,33 @@ pub async fn load_more_episodes(ctx: &CoreCtx, show_id: &str, count: usize) -> R
     } else {
         return Err(anyhow!("无法从订阅地址识别 YouTube 频道"));
     }
-    let ytdlp = asr::ytdlp(&ctx.data).await?;
     let existing = db::list_episodes(&ctx.db.lock(), Some(show_id), 2000)?;
     let known: std::collections::HashSet<String> = existing.iter().filter_map(|e| e.video_id.clone()).collect();
     let step = count.clamp(15, 100);
     let start = existing.len().saturating_sub(5).max(1);
     let end = existing.len() + step;
-    let mut fetched: Option<(Vec<asr::FlatVideo>, bool)> = None;
-    let mut last_err = None;
-    for target in &targets {
-        match asr::youtube_channel_episodes(&ytdlp, target, start, end).await {
-            Ok(page) if !page.items.is_empty() || !page.has_more => {
-                fetched = Some((page.items, page.has_more));
-                break;
+    let (items, has_more) = asr::with_ytdlp(&ctx.data, |ytdlp| {
+        let targets = targets.clone();
+        async move {
+            let mut fetched: Option<(Vec<asr::FlatVideo>, bool)> = None;
+            let mut last_err = None;
+            for target in &targets {
+                match asr::youtube_channel_episodes(&ytdlp, target, start, end).await {
+                    Ok(page) if !page.items.is_empty() || !page.has_more => {
+                        fetched = Some((page.items, page.has_more));
+                        break;
+                    }
+                    Ok(page) => { fetched = Some((page.items, page.has_more)); }
+                    Err(e) => { last_err = Some(e); }
+                }
             }
-            Ok(page) => { fetched = Some((page.items, page.has_more)); }
-            Err(e) => { last_err = Some(e); }
+            match fetched {
+                Some(v) => Ok(v),
+                None => Err(last_err.unwrap_or_else(|| anyhow!("无法获取历史节目"))),
+            }
         }
-    }
-    let (items, has_more) = match fetched {
-        Some(v) => v,
-        None => return Err(last_err.unwrap_or_else(|| anyhow!("无法获取历史节目"))),
-    };
+    })
+    .await?;
     let mut seen = known;
     let new_eps: Vec<Episode> = items.into_iter().filter_map(|v| {
         if !seen.insert(v.video_id.clone()) { return None; }

@@ -2296,6 +2296,15 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         "/settings/neutts-import" => media::import_neutts(&state)?,
         "/settings/tts-preview" => state.rt.block_on(media::tts_preview(&state, &payload))?,
         "/settings/network-check" => state.rt.block_on(media::run_network_check(&state))?,
+        "/settings/media-toolchain/status" => {
+            state.rt.block_on(media::get_media_toolchain_status(&state))?
+        }
+        "/settings/media-toolchain/update" => {
+            state.rt.block_on(media::update_media_toolchain(&state, &payload))?
+        }
+        "/settings/media-toolchain/background-tick" => {
+            media::schedule_media_toolchain_background_tick(&state)
+        }
 
         // ── OAuth One-Click Login (ChatGPT SIWC / TokenDance / OpenRouter) ───
         "/oauth/start" => {

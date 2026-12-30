@@ -98,6 +98,8 @@ import type {
   MediaPreviewResult,
   MediaSearchResult,
   MediaShow,
+  MediaToolchainStatus,
+  MediaToolchainUpdateResult,
   NetworkCheckItem,
   ObsidianExportResult,
   ObsidianSource,
@@ -1619,6 +1621,19 @@ export const sipApi = {
   }) => rpc<{ path: string; seconds: number }>("/settings/tts-preview", payload),
 
   networkCheck: () => rpc<{ checks: NetworkCheckItem[] }>("/settings/network-check"),
+
+  getMediaToolchainStatus: () =>
+    rpc<MediaToolchainStatus>("/settings/media-toolchain/status"),
+
+  updateMediaToolchain: (payload?: {
+    manual?: boolean;
+    force?: boolean;
+    installIfMissing?: boolean;
+    repair?: boolean;
+  }) => rpc<MediaToolchainUpdateResult>("/settings/media-toolchain/update", payload ?? {}),
+
+  tickMediaToolchainBackground: () =>
+    rpc<{ scheduled: boolean }>("/settings/media-toolchain/background-tick"),
 
   // ── Ebook Library, Reader, AI Companion, Lookup, Anki, Discovery, Calibre, Kindle ──
   listBooks: () => rpc<{ books: BookItem[]; bookServer: BookServerInfo }>("/books/list"),
