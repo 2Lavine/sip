@@ -8,7 +8,7 @@ import { highlightsForSource, highlightById } from "../store/knowledge";
 import { sipButtonTransition, sipColorTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { speechHighlight } from "../utils/ttsCatalog";
 import { backTarget } from "../store/navigation";
-import { enabledExportersFor } from "../store/pluginStore";
+import { enabledExportersFor, pluginDisplayName } from "../store/pluginStore";
 import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import { SelectionBar, selectionAction } from "./SelectionTools";
@@ -3137,7 +3137,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                   {(plugin) => (
                     <MoreMenuItem
                       icon={FolderSync}
-                      label={() => plugin().manifest.name}
+                      label={() => pluginDisplayName(plugin())}
                       onPress={async () => {
                         overflowOpen.set(false);
                         const b = book();
@@ -3149,7 +3149,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                             targetKind: "book_notes",
                             targetId: b.id,
                           });
-                          notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${p.manifest.name}`);
+                          notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${pluginDisplayName(p)}`);
                         } catch (e) {
                           notify(`导出失败：${String(e)}`, "error");
                         }

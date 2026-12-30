@@ -69,7 +69,7 @@ import { sentenceFor } from "./WordCard";
 import { activeThemePalette, SIP_ACCENT } from "../utils/tokens";
 import { Input, TextView, type TextViewRef } from "nsh/base";
 import { passageRange } from "../utils/passageFocus";
-import { enabledExportersFor } from "../store/pluginStore";
+import { enabledExportersFor, pluginDisplayName } from "../store/pluginStore";
 import { exportPdfWithActivity, isExportingPdf, openActivityCenter } from "../store/activity";
 import { pdfSavedMessage, pdfErrorMessage, buildArticlePdfHtml } from "../utils/exportPdfHtml";
 import { sipApi } from "../api/client";
@@ -3780,7 +3780,7 @@ export function ArticleReader(props: {
               {(plugin) => (
                 <MoreMenuItem
                   icon={ExternalLink}
-                  label={() => plugin().manifest.name}
+                  label={() => pluginDisplayName(plugin())}
                   onPress={async () => {
                     moreOpen.set(false);
                     const art = activeArticle();
@@ -3792,7 +3792,7 @@ export function ArticleReader(props: {
                         targetKind: "article",
                         targetId: art.id,
                       });
-                      notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${p.manifest.name}`);
+                      notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${pluginDisplayName(p)}`);
                     } catch (e) {
                       notify(`导出失败：${String(e)}`, "error");
                     }

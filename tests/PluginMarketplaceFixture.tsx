@@ -159,7 +159,7 @@ function sample(id: string, name: string, icon: string, category: string, taglin
 }
 entries.push(
   sample("arxiv-paper-catalog", "全学科经典与前沿论文库", "sip:observatory", "catalog", "浏览 AI 热榜与跨学科经典，查看双语标题和中文简介，一键将 PDF 加入书架。", 24),
-  sample("webhook-pusher", "飞书 / Webhook 一键推送", "sip:plane", "export", "将文章和读书笔记发送到你的飞书群、企业微信或自定义 Webhook。", 11),
+  sample("webhook-pusher", "Webhook 推送", "sip:plane", "export", "将文章和读书笔记发送到你的飞书群、企业微信或自定义 Webhook。", 11),
   sample("komga-kavita-comic", "Komga / Kavita 私有漫画库", "sip:comic", "comic", "连接自建漫画服务，浏览封面并按章节阅读。", 10),
   sample("cubox-importer", "Cubox 收藏与划线导入器", "sip:archive", "import", "将收藏的文章、划线与批注导入细品。", 8),
   sample("hf-daily-papers-feed", "Hugging Face 每日论文", "sip:sunrise", "feed", "每天从社区热榜发现值得关注的机器学习论文。", 6),

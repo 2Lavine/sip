@@ -8,7 +8,8 @@ import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import { t } from "../utils/i18n";
 import { Clipboard, computed, effect, List, openUrl, signal, Text, View } from "nsh";
 import { Input, TextView } from "nsh/base";
-import { enabledExportersFor } from "../store/pluginStore";
+import { enabledExportersFor, pluginDisplayName, pluginIcon } from "../store/pluginStore";
+import { PluginPortrait } from "./PluginArtwork";
 import { sipApi } from "../api/client";
 import {
   activeChannel, openEpisodeFromCommand, escapeDismissTick,
@@ -124,6 +125,7 @@ export function HighlightsView(props: { embedded?: boolean } = {}) {
   });
   const exportMenuOpen = signal(false);
   const exportAnchor = popupAnchor();
+  const batchExporting = signal(false);
   const newQuote = signal("");
   const newZh = signal("");
   const newSource = signal("");
@@ -450,7 +452,7 @@ export function HighlightsView(props: { embedded?: boolean } = {}) {
         <Popup anchor={exportAnchor} align="end" close={() => exportMenuOpen.set(false)}>
           <View
             class="rounded-xl border border-border bg-popover p-1.5 shadow-lg gap-0.5"
-            style={{ width: 176 }}
+            style={{ minWidth: 188 }}
           >
             <View
               onPress={() => void handleExportMarkdown()}
@@ -489,25 +491,35 @@ export function HighlightsView(props: { embedded?: boolean } = {}) {
               {(plugin) => (
                 <View
                   onPress={async () => {
+                    if (batchExporting()) return;
                     exportMenuOpen.set(false);
                     const p = plugin();
+                    const name = pluginDisplayName(p);
+                    batchExporting.set(true);
                     try {
                       const res = await sipApi.runPluginExport({
                         pluginId: p.manifest.id,
                         targetKind: "highlights_batch",
                       });
-                      notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${p.manifest.name}`);
+                      notify(typeof res.data?.message === "string" ? res.data.message : `已导出到 ${name}`);
                     } catch (e) {
                       notify(`导出失败：${String(e)}`, "error");
+                    } finally {
+                      batchExporting.set(false);
                     }
                   }}
                   role="button"
-                  style={{ cursor: "pointer" }}
+                  style={{ cursor: batchExporting() ? "default" : "pointer", opacity: batchExporting() ? 0.55 : 1 }}
                   class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted/70 active:opacity-75"
                 >
-                  <Ico icon={FolderSync} size={13} class={SIP_ACCENT.icon} />
+                  <PluginPortrait
+                    id={plugin().manifest.id}
+                    icon={pluginIcon(plugin())}
+                    category={plugin().manifest.category}
+                    size={15}
+                  />
                   <Text class="text-[12.5px] text-foreground line-clamp-1">
-                    {plugin().manifest.name}
+                    {pluginDisplayName(plugin())}
                   </Text>
                 </View>
               )}
