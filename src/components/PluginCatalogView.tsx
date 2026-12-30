@@ -174,28 +174,165 @@ export function PluginCatalogView(props: {
     retryPaper = null;
   }
 
-  // 同一插件实例共享在途请求。成功结果只在本次浏览中保留五分钟。
-  type DailyRequest = { plugin: InstalledPluginV2; until: number; task: ReturnType<typeof sipApi.listPluginCatalog> };
-  let dailyMemo: DailyRequest | undefined;
-  function requestDaily(p: InstalledPluginV2, force = false) {
-    if (dailyMemo?.plugin === p && (!dailyMemo.until || (!force && dailyMemo.until > Date.now()))) {
-      return dailyMemo.task;
+  // 按插件 + 设置指纹 + 目录路径共享在途请求与内存缓存，切换秒开并支持后台静默更新。
+  type CatalogRes = Awaited<ReturnType<typeof sipApi.listPluginCatalog>>;
+  const catalogCache = new Map<string, { until: number; res: CatalogRes }>();
+  const inflightCatalog = new Map<string, Promise<CatalogRes>>();
+  let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
+
+  function settingsSignature(p: InstalledPluginV2): string {
+    const s = p.settings ?? {};
+    return `${String(s.bilingualTitles ?? "")}|${String(s.maxResults ?? "")}|${String(s.defaultView ?? "")}`;
+  }
+
+  function cacheKeyFor(p: InstalledPluginV2, path: string): string {
+    return `${p.manifest.id}::${settingsSignature(p)}::${path}`;
+  }
+
+  function memoryTtlMs(pid: string, path: string): number {
+    if (pid === PAPER_CATALOG && path === "hf:daily") return 300_000;
+    if (pid === PAPER_CATALOG && path.startsWith("cat:")) return 900_000;
+    return 3_600_000;
+  }
+
+  function requestCatalog(p: InstalledPluginV2, path: string, force = false): Promise<CatalogRes> {
+    const key = cacheKeyFor(p, path);
+    if (!force) {
+      const existing = inflightCatalog.get(key);
+      if (existing) return existing;
     }
-    const task = sipApi.listPluginCatalog(p.manifest.id, "hf:daily");
-    const memo: DailyRequest = { plugin: p, until: 0, task };
-    dailyMemo = memo;
-    const discard = () => { if (dailyMemo === memo) dailyMemo = undefined; };
-    void task.then(res => {
-      if (res.ok && extractListPayload(res.data).rawItems.length) memo.until = Date.now() + 300_000;
-      else discard();
-    }, discard);
+    const wirePath = force && p.manifest.id === PAPER_CATALOG && path !== "/" && !path.includes("?")
+      ? `${path}?refresh=1`
+      : path;
+    const task = sipApi.listPluginCatalog(p.manifest.id, wirePath);
+    inflightCatalog.set(key, task);
+    void task.then(
+      (res) => {
+        if (inflightCatalog.get(key) === task) inflightCatalog.delete(key);
+        if (res.ok && extractListPayload(res.data).rawItems.length > 0) {
+          catalogCache.set(key, { until: Date.now() + memoryTtlMs(p.manifest.id, path), res });
+        }
+      },
+      () => {
+        if (inflightCatalog.get(key) === task) inflightCatalog.delete(key);
+      },
+    );
     return task;
   }
+
+  function applyCatalogResponse(
+    targetPlugin: InstalledPluginV2,
+    path: string,
+    res: CatalogRes,
+    opts?: {
+      label?: string;
+      trail?: PluginCatalogTrailCrumb[];
+      preserveForward?: boolean;
+      append?: boolean;
+    },
+  ) {
+    const rPath = getRootPath(targetPlugin);
+    const rLabel = pluginDisplayName(targetPlugin);
+    const pid = targetPlugin.manifest.id;
+    const append = Boolean(opts?.append);
+    const parsed = extractListPayload(res.data);
+    const isRoot = path === rPath || path === "/";
+    const fallbackTitle = opts?.label || humanizeCatalogPath(path, rLabel);
+    const hasCustomDisplayName =
+      pluginDisplayName(targetPlugin) !== targetPlugin.manifest.name;
+    const pageTitle =
+      isRoot && hasCustomDisplayName
+        ? rLabel
+        : parsed.rawTitle || (isRoot ? rLabel : fallbackTitle);
+    const hasMore = Boolean(parsed.hasMore || parsed.nextCursor);
+
+    patchPluginCatalogSession(pid, rPath, rLabel, (prev) => {
+      let nextTrail: PluginCatalogTrailCrumb[];
+      if (!isRoot && parsed.breadcrumbs.length > 0) {
+        nextTrail = parsed.breadcrumbs.map((b, i) => ({
+          path: b.path,
+          label: i === 0 ? rLabel : b.label,
+        }));
+      } else if (opts?.trail) {
+        nextTrail = opts.trail;
+      } else if (isRoot) {
+        nextTrail = [{ path: rPath, label: rLabel }];
+      } else {
+        const existingIdx = prev.trail.findIndex((c) => c.path === path);
+        if (existingIdx >= 0) {
+          nextTrail = prev.trail.slice(0, existingIdx + 1);
+        } else {
+          nextTrail = [...prev.trail, { path, label: fallbackTitle }];
+        }
+      }
+
+      const nextItems = append ? [...prev.items, ...parsed.rawItems] : parsed.rawItems;
+      const nextRootFolders =
+        !append && isRoot
+          ? parsed.rawItems.filter((it) => it.isFolder)
+          : prev.rootFolders;
+
+      const nextSelectedId = append
+        ? prev.selectedId
+        : parsed.rawItems.some((it) => !it.isFolder && it.id === prev.selectedId)
+          ? prev.selectedId
+          : null;
+
+      return {
+        ...prev,
+        trail: nextTrail,
+        forwardStack: opts?.preserveForward ? prev.forwardStack : append ? prev.forwardStack : [],
+        rootFolders: nextRootFolders,
+        items: nextItems,
+        pageTitle,
+        pageSubtitle: parsed.rawSubtitle || "",
+        hasMore,
+        nextCursor: parsed.nextCursor,
+        searchActive: false,
+        searchLabel: "",
+        searchPage: 1,
+        selectedId: nextSelectedId,
+        activeTag: append ? prev.activeTag : "all",
+        loaded: true,
+      };
+    });
+  }
+
+  function schedulePaperPrefetch(targetPlugin: InstalledPluginV2, currentPath: string) {
+    if (targetPlugin.manifest.id !== PAPER_CATALOG) return;
+    if (currentPath !== "/" && currentPath !== "hf:daily") return;
+    if (prefetchTimer) {
+      clearTimeout(prefetchTimer);
+      prefetchTimer = null;
+    }
+    prefetchTimer = setTimeout(() => {
+      prefetchTimer = null;
+      if (disposed || channelPluginId() !== PAPER_CATALOG) return;
+      const targets = ["curated:five-star", "curated:sections", "oa-field:17"];
+      void (async () => {
+        for (const tp of targets) {
+          if (disposed || channelPluginId() !== PAPER_CATALOG) return;
+          const k = cacheKeyFor(targetPlugin, tp);
+          const hit = catalogCache.get(k);
+          if (hit && hit.until > Date.now()) continue;
+          try {
+            await requestCatalog(targetPlugin, tp, false);
+          } catch {
+            // 静默预热失败不影响当前浏览
+          }
+        }
+      })();
+    }, 500);
+  }
+
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   cleanup(() => {
+    disposed = true;
     ++reqSeq;
     if (copiedTimer) clearTimeout(copiedTimer);
+    if (prefetchTimer) clearTimeout(prefetchTimer);
   });
 
   const channelPluginId = computed(() => {
@@ -321,6 +458,33 @@ export function PluginCatalogView(props: {
     const rLabel = pluginDisplayName(targetPlugin);
     const pid = targetPlugin.manifest.id;
     const append = Boolean(opts?.append && opts?.cursor);
+    const key = cacheKeyFor(targetPlugin, path);
+
+    // 命中内存缓存：0ms 瞬切无闪烁，若已过期则后台 SWR 静默刷新。
+    if (!append && !opts?.cursor && !opts?.force) {
+      const cached = catalogCache.get(key);
+      if (cached) {
+        retryPaper = null;
+        pendingPaper.set(null);
+        loading.set(false);
+        loadingMore.set(false);
+        error.set(null);
+        applyCatalogResponse(targetPlugin, path, cached.res, opts);
+        schedulePaperPrefetch(targetPlugin, path);
+        if (cached.until <= Date.now()) {
+          void requestCatalog(targetPlugin, path, false).then(
+            (fresh) => {
+              if (disposed || seq !== reqSeq || channelPluginId() !== pid) return;
+              if (fresh.ok && extractListPayload(fresh.data).rawItems.length > 0) {
+                applyCatalogResponse(targetPlugin, path, fresh, { ...opts, preserveForward: true });
+              }
+            },
+            () => { /* 保留现有缓存 */ },
+          );
+        }
+        return;
+      }
+    }
 
     retryPaper = null;
     pendingPaper.set(pid === PAPER_CATALOG && !append ? {
@@ -332,70 +496,12 @@ export function PluginCatalogView(props: {
     error.set(null);
 
     try {
-      const res = await (pid === PAPER_CATALOG && path === "hf:daily" && !opts?.cursor
-        ? requestDaily(targetPlugin, opts?.force) : sipApi.listPluginCatalog(pid, path, opts?.cursor));
+      const res = await (opts?.cursor
+        ? sipApi.listPluginCatalog(pid, path, opts.cursor)
+        : requestCatalog(targetPlugin, path, Boolean(opts?.force)));
       if (seq !== reqSeq || channelPluginId() !== pid) return;
-      const parsed = extractListPayload(res.data);
-      const isRoot = path === rPath || path === "/";
-      const fallbackTitle = opts?.label || humanizeCatalogPath(path, rLabel);
-      const hasCustomDisplayName =
-        pluginDisplayName(targetPlugin) !== targetPlugin.manifest.name;
-      const pageTitle =
-        isRoot && hasCustomDisplayName
-          ? rLabel
-          : parsed.rawTitle || (isRoot ? rLabel : fallbackTitle);
-      const hasMore = Boolean(parsed.hasMore || parsed.nextCursor);
-
-      patchPluginCatalogSession(pid, rPath, rLabel, (prev) => {
-        let nextTrail: PluginCatalogTrailCrumb[];
-        if (!isRoot && parsed.breadcrumbs.length > 0) {
-          nextTrail = parsed.breadcrumbs.map((b, i) => ({
-            path: b.path,
-            label: i === 0 ? rLabel : b.label,
-          }));
-        } else if (opts?.trail) {
-          nextTrail = opts.trail;
-        } else if (isRoot) {
-          nextTrail = [{ path: rPath, label: rLabel }];
-        } else {
-          const existingIdx = prev.trail.findIndex((c) => c.path === path);
-          if (existingIdx >= 0) {
-            nextTrail = prev.trail.slice(0, existingIdx + 1);
-          } else {
-            nextTrail = [...prev.trail, { path, label: fallbackTitle }];
-          }
-        }
-
-        const nextItems = append ? [...prev.items, ...parsed.rawItems] : parsed.rawItems;
-        const nextRootFolders =
-          !append && isRoot
-            ? parsed.rawItems.filter((it) => it.isFolder)
-            : prev.rootFolders;
-
-        const nextSelectedId = append
-          ? prev.selectedId
-          : parsed.rawItems.some((it) => !it.isFolder && it.id === prev.selectedId)
-            ? prev.selectedId
-            : null;
-
-        return {
-          ...prev,
-          trail: nextTrail,
-          forwardStack: opts?.preserveForward ? prev.forwardStack : append ? prev.forwardStack : [],
-          rootFolders: nextRootFolders,
-          items: nextItems,
-          pageTitle,
-          pageSubtitle: parsed.rawSubtitle || "",
-          hasMore,
-          nextCursor: parsed.nextCursor,
-          searchActive: false,
-          searchLabel: "",
-          searchPage: 1,
-          selectedId: nextSelectedId,
-          activeTag: append ? prev.activeTag : "all",
-          loaded: true,
-        };
-      });
+      applyCatalogResponse(targetPlugin, path, res, { ...opts, append });
+      if (!append && !opts?.cursor) schedulePaperPrefetch(targetPlugin, path);
     } catch (e) {
       if (seq !== reqSeq || channelPluginId() !== pid) return;
       if (pid === PAPER_CATALOG) retryPaper = () => void fetchDirectory(targetPlugin, path, opts);

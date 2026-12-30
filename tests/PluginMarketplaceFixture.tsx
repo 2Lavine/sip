@@ -356,7 +356,8 @@ sipApi.previewCommunityPlugin = async (payload) => {
 
 let dailyCalls = 0;
 sipApi.listPluginCatalog = async (_id, path = "/") => {
-  if (_id === "arxiv-paper-catalog" && path === "hf:daily") {
+  const cleanPath = path.split("?")[0];
+  if (_id === "arxiv-paper-catalog" && cleanPath === "hf:daily") {
     const call = ++dailyCalls;
     const elapsedMs = call === 1 ? 1400 : 350;
     await new Promise(resolve => setTimeout(resolve, elapsedMs));
