@@ -12,29 +12,49 @@
       "name": "Notion 导出器",
       "tagline": "将文章、金句与读书笔记一键写入指定 Notion 数据库。",
       "description": "官方参考插件：通过 Notion 官方 API 将 Sip 中的文章、单条/批量划线及书籍笔记转换为结构化 Notion 页面（支持标题、来源链接、标签与分段正文）。所有凭据仅加密保存在本机，网络请求严格限制在 api.notion.com。",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Sip Community",
       "repository": "https://github.com/joeseesun/sip",
       "homepage": "https://github.com/joeseesun/sip",
       "license": "MIT",
       "category": "export",
       "runtime": "js-sandbox",
-      "capabilities": ["exporter"],
-      "exportTargets": ["article", "highlight", "highlights_batch", "book_notes"],
+      "capabilities": [
+        "exporter"
+      ],
+      "exportTargets": [
+        "article",
+        "highlight",
+        "highlights_batch",
+        "book_notes"
+      ],
       "mobileCompatible": true,
       "permissions": {
-        "domains": ["api.notion.com"],
+        "domains": [
+          "api.notion.com"
+        ],
         "localNetwork": false,
         "fs": "none",
-        "secrets": ["notionToken"],
-        "dataScopes": ["article", "highlight", "book"]
+        "secrets": [
+          "notionToken"
+        ],
+        "dataScopes": [
+          "article",
+          "highlight",
+          "book"
+        ]
       },
-      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/notion-exporter/manifest.json",
-      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/notion-exporter/main.js",
+      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/official-exporters-v1.1.0/plugins-marketplace/official-plugins/notion-exporter/manifest.json",
+      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/official-exporters-v1.1.0/plugins-marketplace/official-plugins/notion-exporter/main.js",
       "localPath": "plugins-marketplace/official-plugins/notion-exporter",
-      "sha256": "3658b94ee828347ec42c7edf33c932fc92529b6d8ff1679bc593d41460abe56d",
-      "updatedAt": "2026-12-29",
-      "tags": ["notion", "export", "highlights", "notes"],
+      "sha256": "3c38daac70cf743190933edd3ca5e2b481cdbab1c0fa00a26be972e6bb0e798a",
+      "updatedAt": "2026-12-30",
+      "tags": [
+        "notion",
+        "export",
+        "highlights",
+        "notes"
+      ],
       "officialStarter": true
     },
     {
@@ -42,29 +62,46 @@
       "name": "Obsidian 导出器",
       "tagline": "将文章、划线与读书笔记以干净的 Markdown + YAML 写入你亲选的 Vault 目录。",
       "description": "官方参考插件：无需网络请求，仅在用户通过系统选择器授权的单一文件夹内写入带 YAML Frontmatter 的 Markdown 文件，支持追加、覆盖或自动避重命名。完美配合 Obsidian、Logseq 与任意本地 Markdown 知识库。",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "author": "Sip Community",
       "repository": "https://github.com/joeseesun/sip",
       "homepage": "https://github.com/joeseesun/sip",
       "license": "MIT",
       "category": "export",
       "runtime": "js-sandbox",
-      "capabilities": ["exporter"],
-      "exportTargets": ["article", "highlight", "highlights_batch", "book_notes"],
+      "capabilities": [
+        "exporter"
+      ],
+      "exportTargets": [
+        "article",
+        "highlight",
+        "highlights_batch",
+        "book_notes"
+      ],
       "mobileCompatible": false,
       "permissions": {
         "domains": [],
         "localNetwork": false,
         "fs": "user-picked-dir",
         "secrets": [],
-        "dataScopes": ["article", "highlight", "book"]
+        "dataScopes": [
+          "article",
+          "highlight",
+          "book"
+        ]
       },
-      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/obsidian-exporter/manifest.json",
-      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/obsidian-exporter/main.js",
+      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/official-exporters-v1.1.0/plugins-marketplace/official-plugins/obsidian-exporter/manifest.json",
+      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/official-exporters-v1.1.0/plugins-marketplace/official-plugins/obsidian-exporter/main.js",
       "localPath": "plugins-marketplace/official-plugins/obsidian-exporter",
-      "sha256": "8f7af0177fc083318cee680aa58f0e96ac4e3b081a74f5f0d654ebea57589d1d",
-      "updatedAt": "2026-12-29",
-      "tags": ["obsidian", "markdown", "local", "notes", "logseq"],
+      "sha256": "c431f23a3aa9567fff15d83e7a7073522af6116199de52001a4f5feae50561a4",
+      "updatedAt": "2026-12-30",
+      "tags": [
+        "obsidian",
+        "markdown",
+        "local",
+        "notes",
+        "logseq"
+      ],
       "officialStarter": true
     },
     {
@@ -79,13 +116,20 @@
       "license": "MIT",
       "category": "catalog",
       "runtime": "js-sandbox",
-      "capabilities": ["catalog"],
+      "capabilities": [
+        "catalog"
+      ],
       "mobileCompatible": true,
       "permissions": {
-        "domains": ["*"],
+        "domains": [
+          "*"
+        ],
         "localNetwork": true,
         "fs": "none",
-        "secrets": ["token", "password"],
+        "secrets": [
+          "token",
+          "password"
+        ],
         "dataScopes": []
       },
       "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/openlist-opds-catalog/manifest.json",
@@ -93,7 +137,14 @@
       "localPath": "plugins-marketplace/official-plugins/openlist-opds-catalog",
       "sha256": "f92b01d34f5e83003f06d804e6203cc9eecba08ef185888d63aacae27b098014",
       "updatedAt": "2026-12-29",
-      "tags": ["openlist", "alist", "opds", "nas", "cloud-drive", "books"],
+      "tags": [
+        "openlist",
+        "alist",
+        "opds",
+        "nas",
+        "cloud-drive",
+        "books"
+      ],
       "officialStarter": true
     },
     {
@@ -109,20 +160,34 @@
       "license": "MIT",
       "category": "comic",
       "runtime": "js-sandbox",
-      "capabilities": ["comic"],
+      "capabilities": [
+        "comic"
+      ],
       "mobileCompatible": true,
       "permissions": {
-        "domains": ["*"],
+        "domains": [
+          "*"
+        ],
         "localNetwork": true,
         "fs": "none",
-        "secrets": ["password", "apiKey"],
+        "secrets": [
+          "password",
+          "apiKey"
+        ],
         "dataScopes": []
       },
       "manifestUrl": "https://raw.githubusercontent.com/joeseesun/linyan-sip-plugins/246fb4e8196779deeb94c4b3fc426212f5a395ac/plugins/komga-kavita-comic/manifest.json",
       "scriptUrl": "https://raw.githubusercontent.com/joeseesun/linyan-sip-plugins/246fb4e8196779deeb94c4b3fc426212f5a395ac/plugins/komga-kavita-comic/main.js",
       "sha256": "4537da2d5da02df9ae75c53d2d0a0968523f07f42b487bb1d73f2a691b410128",
       "updatedAt": "2026-12-30",
-      "tags": ["komga", "kavita", "comic", "manga", "self-hosted", "nas"],
+      "tags": [
+        "komga",
+        "kavita",
+        "comic",
+        "manga",
+        "self-hosted",
+        "nas"
+      ],
       "officialStarter": false
     },
     {
@@ -138,10 +203,16 @@
       "license": "MIT",
       "category": "comic",
       "runtime": "js-sandbox",
-      "capabilities": ["comic"],
+      "capabilities": [
+        "comic"
+      ],
       "mobileCompatible": true,
       "permissions": {
-        "domains": ["api.mangadex.org", "uploads.mangadex.org", "*.mangadex.network"],
+        "domains": [
+          "api.mangadex.org",
+          "uploads.mangadex.org",
+          "*.mangadex.network"
+        ],
         "localNetwork": false,
         "fs": "none",
         "secrets": [],
@@ -151,7 +222,13 @@
       "scriptUrl": "https://raw.githubusercontent.com/joeseesun/linyan-sip-plugins/246fb4e8196779deeb94c4b3fc426212f5a395ac/plugins/open-manga-atlas/main.js",
       "sha256": "f26de048418cbb87ae4374f3b3e1a9a5e31b49a5c5b9e3b2e4f64c6ac91337be",
       "updatedAt": "2026-12-30",
-      "tags": ["mangadex", "manga", "comic", "open-api", "multilingual"],
+      "tags": [
+        "mangadex",
+        "manga",
+        "comic",
+        "open-api",
+        "multilingual"
+      ],
       "officialStarter": false
     }
   ]

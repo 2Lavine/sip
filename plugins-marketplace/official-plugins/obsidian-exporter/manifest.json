@@ -4,7 +4,7 @@
   "name": "Obsidian 导出器",
   "tagline": "将文章、划线与读书笔记以干净的 Markdown + YAML 写入你亲选的 Vault 目录。",
   "description": "官方参考插件：无需网络请求，仅在用户通过系统选择器授权的单一文件夹内写入带 YAML Frontmatter 的 Markdown 文件，支持追加、覆盖或自动避重命名。完美配合 Obsidian、Logseq 与任意本地 Markdown 知识库。",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Sip Community",
   "license": "MIT",
   "homepage": "https://github.com/joeseesun/sip",

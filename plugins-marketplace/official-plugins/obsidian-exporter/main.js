@@ -1,6 +1,41 @@
 // Official reference sip-plugin/v2 exporter for Obsidian / local Markdown vaults.
 // Zero network access. File writes are strictly jailed to the user-picked directory.
 
+function trim(val) {
+  return String(val == null ? "" : val).trim();
+}
+
+function stripColorTag(note) {
+  return trim(note).replace(/^\s*\[color:[^\]]+\]\s*/i, "");
+}
+
+function cleanText(raw) {
+  var s = String(raw == null ? "" : raw).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  var lines = s.split("\n");
+  var cleaned = [];
+  for (var i = 0; i < lines.length; i++) {
+    cleaned.push(lines[i].replace(/\s+$/g, ""));
+  }
+  return cleaned.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function safeHttpUrl(raw) {
+  var u = trim(raw);
+  return /^https?:\/\//i.test(u) ? u : "";
+}
+
+function escapeMdLinkText(str) {
+  return String(str == null ? "" : str)
+    .replace(/\\/g, "\\\\")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/\r?\n/g, " ");
+}
+
+function padTwo(n) {
+  return n < 10 ? "0" + n : String(n);
+}
+
 function sanitizeFileName(raw) {
   var s = String(raw || "sip-note")
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ")
@@ -25,19 +60,82 @@ function yamlEscape(val) {
   return '"' + s + '"';
 }
 
+function normalizeTags(tags) {
+  var out = [];
+  var seen = {};
+  if (!Array.isArray(tags)) return out;
+  for (var i = 0; i < tags.length; i++) {
+    var clean = trim(tags[i]).replace(/^#+/, "");
+    if (!clean) continue;
+    var key = clean.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    out.push(clean);
+  }
+  return out;
+}
+
+function formatBlockquote(text) {
+  var cleaned = cleanText(text);
+  if (!cleaned) return "";
+  var lines = cleaned.split("\n");
+  var out = [];
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (line) out.push("> " + line);
+  }
+  return out.join("\n");
+}
+
+function formatHighlightEntry(hl, index) {
+  var title = trim(hl && hl.title);
+  var url = safeHttpUrl(hl && hl.url);
+  var author = trim(hl && hl.author);
+  var num = padTwo(index + 1);
+  var heading = "";
+  if (title && url) {
+    heading = "### " + num + " · [" + escapeMdLinkText(title) + "](" + url + ")";
+  } else if (title) {
+    heading = "### " + num + " · " + title;
+  } else if (url) {
+    heading = "### " + num + " · [查看原文](" + url + ")";
+  } else {
+    heading = "### " + num;
+  }
+
+  var parts = [heading];
+  if (author) parts.push("作者：" + author);
+  var qOrig = formatBlockquote(hl && hl.quoteOrig);
+  var qZh = cleanText(hl && hl.quoteZh);
+  var note = cleanText(stripColorTag(hl && hl.note));
+  if (qOrig) parts.push(qOrig);
+  if (qZh) parts.push(qZh);
+  if (note) parts.push("**批注**：" + note);
+  return parts.join("\n\n").trim();
+}
+
 function buildMarkdown(item, includeFrontmatter) {
+  var kind = trim(item && item.kind) || "article";
+  var title = trim(item && item.title) || "未命名笔记";
+  var url = safeHttpUrl(item && item.url);
+  var author = trim(item && item.author);
+  var tags = normalizeTags(item && item.tags);
   var lines = [];
+
   if (includeFrontmatter) {
     lines.push("---");
-    lines.push("title: " + yamlEscape(item.title || "未命名笔记"));
-    if (item.url) lines.push("source: " + yamlEscape(item.url));
-    if (item.author) lines.push("author: " + yamlEscape(item.author));
-    if (item.kind) lines.push("type: " + yamlEscape(item.kind));
-    if (Array.isArray(item.tags) && item.tags.length > 0) {
+    lines.push("title: " + yamlEscape(title));
+    if (url) lines.push("source: " + yamlEscape(url));
+    if (author) lines.push("author: " + yamlEscape(author));
+    if (kind) lines.push("type: " + yamlEscape(kind));
+    if (kind === "highlights_batch") {
+      var total = Number(item && item.totalCount) || (Array.isArray(item && item.highlights) ? item.highlights.length : 0);
+      lines.push("count: " + total);
+    }
+    if (tags.length > 0) {
       lines.push("tags:");
-      for (var t = 0; t < item.tags.length; t++) {
-        var tag = String(item.tags[t] || "").trim();
-        if (tag) lines.push("  - " + yamlEscape(tag));
+      for (var t = 0; t < tags.length; t++) {
+        lines.push("  - " + yamlEscape(tags[t]));
       }
     }
     lines.push("exported_at: " + yamlEscape(new Date().toISOString()));
@@ -45,55 +143,68 @@ function buildMarkdown(item, includeFrontmatter) {
     lines.push("");
   }
 
-  lines.push("# " + String(item.title || "未命名笔记"));
+  lines.push("# " + title);
   lines.push("");
 
-  if (item.url || item.author) {
+  if (kind === "highlights_batch") {
+    var list = Array.isArray(item && item.highlights) ? item.highlights : [];
+    var totalCount = Number(item && item.totalCount) || list.length;
+    lines.push("共 " + totalCount + " 条摘录");
+    lines.push("");
+    for (var b = 0; b < list.length; b++) {
+      if (b > 0) {
+        lines.push("---");
+        lines.push("");
+      }
+      lines.push(formatHighlightEntry(list[b], b));
+      lines.push("");
+    }
+    return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+
+  if (url || author) {
     var meta = [];
-    if (item.author) meta.push("作者：" + String(item.author));
-    if (item.url) meta.push("[原文链接](" + String(item.url) + ")");
+    if (author) meta.push("作者：" + author);
+    if (url) meta.push("[原文链接](" + url + ")");
     lines.push(meta.join(" · "));
     lines.push("");
   }
 
-  if (item.quoteOrig) {
-    lines.push("> " + String(item.quoteOrig).replace(/\r?\n/g, "\n> "));
+  var qOrig = formatBlockquote(item && item.quoteOrig);
+  var qZh = cleanText(item && item.quoteZh);
+  var note = cleanText(stripColorTag(item && item.note));
+  if (qOrig) {
+    lines.push(qOrig);
     lines.push("");
   }
-  if (item.quoteZh) {
-    lines.push("> " + String(item.quoteZh).replace(/\r?\n/g, "\n> "));
+  if (qZh) {
+    lines.push(qZh);
     lines.push("");
   }
-  if (item.note) {
+  if (note) {
     lines.push("## 批注");
     lines.push("");
-    lines.push(String(item.note));
+    lines.push(note);
     lines.push("");
   }
 
-  if (Array.isArray(item.highlights) && item.highlights.length > 0) {
+  if (Array.isArray(item && item.highlights) && item.highlights.length > 0) {
     lines.push("## 划线与批注");
     lines.push("");
     for (var i = 0; i < item.highlights.length; i++) {
-      var hl = item.highlights[i];
-      if (hl.quoteOrig) {
-        lines.push("> " + String(hl.quoteOrig).replace(/\r?\n/g, "\n> "));
-      }
-      if (hl.quoteZh) {
-        lines.push("> " + String(hl.quoteZh).replace(/\r?\n/g, "\n> "));
-      }
-      if (hl.note) {
+      if (i > 0) {
+        lines.push("---");
         lines.push("");
-        lines.push(String(hl.note));
       }
+      lines.push(formatHighlightEntry(item.highlights[i], i));
       lines.push("");
     }
   }
 
-  if (item.markdown) {
+  if (item && item.markdown) {
     lines.push("## 正文");
     lines.push("");
-    lines.push(String(item.markdown));
+    lines.push(cleanText(item.markdown));
     lines.push("");
   }
 
@@ -172,14 +283,22 @@ function exportBatch(ctx, payload) {
   if (items.length === 0) {
     return { ok: true, count: 0, message: "没有可导出的条目" };
   }
+  var dateStr = new Date().toISOString().slice(0, 10);
   var combined = {
-    title: "Sip 划线合集 " + new Date().toISOString().slice(0, 10),
+    title: "Sip 划线精选 · " + dateStr,
     kind: "highlights_batch",
+    date: dateStr,
+    totalCount: items.length,
+    tags: ["Sip", "划线"],
     highlights: items.map(function (it) {
       return {
-        quoteOrig: it.quoteOrig || it.markdown || "",
-        quoteZh: it.quoteZh || "",
-        note: it.note || (it.title ? "来源：" + it.title : ""),
+        title: trim(it && it.title),
+        url: safeHttpUrl(it && it.url),
+        author: trim(it && it.author),
+        quoteOrig: cleanText((it && (it.quoteOrig || it.markdown)) || ""),
+        quoteZh: cleanText((it && it.quoteZh) || ""),
+        note: cleanText(stripColorTag((it && it.note) || "")),
+        tags: normalizeTags(it && it.tags),
       };
     }),
   };
@@ -187,6 +306,7 @@ function exportBatch(ctx, payload) {
   return {
     ok: true,
     count: items.length,
+    totalCount: items.length,
     path: res.path,
     message: "已合并导出 " + items.length + " 条到 " + res.path,
   };

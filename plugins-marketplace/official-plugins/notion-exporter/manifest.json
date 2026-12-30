@@ -4,7 +4,7 @@
   "name": "Notion 导出器",
   "tagline": "将文章、金句与读书笔记一键写入指定 Notion 数据库。",
   "description": "官方参考插件：通过 Notion 官方 API 将 Sip 中的文章、单条/批量划线及书籍笔记转换为结构化 Notion 页面（支持标题、来源链接、标签与分段正文）。所有凭据仅加密保存在本机，网络请求严格限制在 api.notion.com。",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Sip Community",
   "license": "MIT",
   "homepage": "https://github.com/joeseesun/sip",
