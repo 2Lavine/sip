@@ -13,11 +13,27 @@ const CORS_HEADERS: Record<string, string> = {
 };
 
 const ID_RE = /^[a-z0-9][a-z0-9_-]{1,47}$/;
+const UNPINNED_REF_RE = /\/(refs\/heads\/)?(main|master|HEAD)\//i;
+const MAX_MANIFEST_BYTES = 256 * 1024;
+const MAX_SCRIPT_BYTES = 512 * 1024;
+const BANNED_CODE_PATTERNS: Array<{ name: string; re: RegExp }> = [
+  { name: "eval()", re: /\beval\s*\(/ },
+  { name: "new Function", re: /\bnew\s+Function\b/ },
+  { name: "dynamic import()", re: /\bimport\s*\(/ },
+  { name: "require()", re: /\brequire\s*\(/ },
+  { name: "process.*", re: /\bprocess\./ },
+  { name: "child_process", re: /\bchild_process\b/ },
+];
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function computeBundleSha256(manifestRaw: string, scriptRaw: string | null): Promise<string> {
+  if (scriptRaw === null) return sha256Hex(manifestRaw);
+  return sha256Hex(`${manifestRaw}\n---\n${scriptRaw}`);
 }
 
 function jsonResponse(data: unknown, status = 200, cacheSeconds = 0): Response {
@@ -29,6 +45,22 @@ function jsonResponse(data: unknown, status = 200, cacheSeconds = 0): Response {
     headers["Cache-Control"] = `public, max-age=${cacheSeconds}`;
   }
   return new Response(JSON.stringify(data), { status, headers });
+}
+
+function validatePinnedHttpsUrl(raw: string, label: string): URL | string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return `${label} 不是有效的 URL`;
+  }
+  if (parsed.protocol !== "https:") {
+    return `${label} 必须使用 HTTPS 协议`;
+  }
+  if (UNPINNED_REF_RE.test(parsed.pathname)) {
+    return `${label} 不能指向浮动分支（main / master / HEAD），请使用固定 Tag 或 Commit`;
+  }
+  return parsed;
 }
 
 async function handleMetric(request: Request, env: Env, kind: "view" | "install"): Promise<Response> {
@@ -69,6 +101,186 @@ async function handleMetric(request: Request, env: Env, kind: "view" | "install"
   return jsonResponse({ ok: true, metric: row ?? { pluginId, views: 0, installs: 0, updatedAt: now } });
 }
 
+async function handleSubmission(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => ({}))) as {
+    manifestUrl?: string;
+    repository?: string;
+    contact?: string;
+    liabilityAccepted?: boolean;
+  };
+
+  if (body.liabilityAccepted !== true) {
+    return jsonResponse({ error: "提交前必须勾选并确认作者责任与合规声明（liabilityAccepted: true）" }, 400);
+  }
+
+  const manifestUrlCheck = validatePinnedHttpsUrl(String(body.manifestUrl || ""), "manifestUrl");
+  if (typeof manifestUrlCheck === "string") {
+    return jsonResponse({ error: manifestUrlCheck }, 400);
+  }
+  const manifestUrl = manifestUrlCheck.toString();
+
+  let manifestRaw = "";
+  try {
+    const resp = await fetch(manifestUrl, { headers: { Accept: "application/json, text/plain, */*" } });
+    if (!resp.ok) {
+      return jsonResponse({ error: `拉取 manifest.json 失败（HTTP ${resp.status}）` }, 400);
+    }
+    manifestRaw = await resp.text();
+  } catch (err) {
+    return jsonResponse({ error: `无法访问 manifestUrl：${String(err)}` }, 400);
+  }
+
+  if (new TextEncoder().encode(manifestRaw).byteLength > MAX_MANIFEST_BYTES) {
+    return jsonResponse({ error: "manifest.json 超过 256 KB 上限" }, 400);
+  }
+
+  let manifest: Record<string, unknown>;
+  try {
+    manifest = JSON.parse(manifestRaw) as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ error: "manifest.json 不是合法的 JSON" }, 400);
+  }
+
+  if (manifest.schemaVersion !== 2) {
+    return jsonResponse({ error: "schemaVersion 必须为 2" }, 400);
+  }
+  const id = String(manifest.id || "").trim();
+  if (!ID_RE.test(id)) {
+    return jsonResponse({ error: "id 格式无效：仅允许小写字母、数字、-、_，长度 2–48 位" }, 400);
+  }
+  const name = String(manifest.name || "").trim();
+  const version = String(manifest.version || "").trim();
+  const author = String(manifest.author || "").trim();
+  const runtime = String(manifest.runtime || "").trim();
+  const capabilities = Array.isArray(manifest.capabilities) ? manifest.capabilities : [];
+  if (!name || !version || !author) {
+    return jsonResponse({ error: "manifest.json 必须包含 name、version 与 author" }, 400);
+  }
+  if (capabilities.length === 0) {
+    return jsonResponse({ error: "capabilities 至少需要声明一项能力" }, 400);
+  }
+  if (runtime !== "js-sandbox" && runtime !== "recipe") {
+    return jsonResponse({ error: "网页自动收录仅支持 js-sandbox 或 recipe 插件；cli-json 插件请通过 GitHub PR 人工核验" }, 400);
+  }
+
+  const officialIds = new Set(
+    ((fallbackRegistry as { plugins?: Array<{ id: string }> }).plugins ?? []).map((p) => p.id)
+  );
+  if (officialIds.has(id)) {
+    return jsonResponse({ error: `插件 ID「${id}」已被官方参考插件占用，请换一个唯一 ID` }, 409);
+  }
+
+  let scriptUrl: string | null = null;
+  let scriptRaw: string | null = null;
+  if (runtime === "js-sandbox") {
+    const entryFile = String(manifest.entry || "main.js").trim();
+    if (!entryFile || entryFile.includes("..") || entryFile.includes("/") || entryFile.includes("\\")) {
+      return jsonResponse({ error: "entry 文件名无效" }, 400);
+    }
+    const resolved = validatePinnedHttpsUrl(new URL(entryFile, manifestUrl).toString(), "scriptUrl");
+    if (typeof resolved === "string") {
+      return jsonResponse({ error: resolved }, 400);
+    }
+    scriptUrl = resolved.toString();
+    try {
+      const sResp = await fetch(scriptUrl, { headers: { Accept: "text/javascript, text/plain, */*" } });
+      if (!sResp.ok) {
+        return jsonResponse({ error: `拉取入口脚本 ${entryFile} 失败（HTTP ${sResp.status}）` }, 400);
+      }
+      scriptRaw = await sResp.text();
+    } catch (err) {
+      return jsonResponse({ error: `无法访问入口脚本：${String(err)}` }, 400);
+    }
+    if (new TextEncoder().encode(scriptRaw).byteLength > MAX_SCRIPT_BYTES) {
+      return jsonResponse({ error: "入口脚本超过 512 KB 上限" }, 400);
+    }
+    for (const pat of BANNED_CODE_PATTERNS) {
+      if (pat.re.test(scriptRaw)) {
+        return jsonResponse({ error: `安全扫描拦截：入口脚本包含禁用 API「${pat.name}」` }, 400);
+      }
+    }
+  }
+
+  const sha256 = await computeBundleSha256(manifestRaw, scriptRaw);
+  const repository = String(body.repository || manifest.repository || "").trim().slice(0, 300);
+  const contact = String(body.contact || "").trim().slice(0, 200);
+  const now = Math.floor(Date.now() / 1000);
+  const entry = {
+    id,
+    name,
+    tagline: String(manifest.tagline || "").trim().slice(0, 200),
+    description: String(manifest.description || "").trim().slice(0, 2000),
+    version,
+    author,
+    repository,
+    homepage: String(manifest.homepage || repository).trim().slice(0, 300),
+    license: String(manifest.license || "MIT").trim().slice(0, 64),
+    category: String(manifest.category || "export").trim(),
+    runtime,
+    capabilities,
+    exportTargets: Array.isArray(manifest.exportTargets) ? manifest.exportTargets : [],
+    mobileCompatible: Boolean(manifest.mobileCompatible),
+    permissions: (manifest.permissions && typeof manifest.permissions === "object")
+      ? manifest.permissions
+      : { domains: [], localNetwork: false, fs: "none", secrets: [], dataScopes: [] },
+    manifestUrl,
+    scriptUrl,
+    sha256,
+    updatedAt: new Date().toISOString().slice(0, 10),
+    tags: Array.isArray(manifest.tags) ? manifest.tags.slice(0, 12) : [],
+    officialStarter: false,
+    communitySubmitted: true,
+  };
+
+  await env.DB.prepare(
+    `INSERT INTO plugin_submissions (
+       plugin_id, manifest_url, script_url, sha256, entry_json, author, repository, contact, liability_accepted, status, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'approved', ?, ?)
+     ON CONFLICT(plugin_id) DO UPDATE SET
+       manifest_url = excluded.manifest_url,
+       script_url = excluded.script_url,
+       sha256 = excluded.sha256,
+       entry_json = excluded.entry_json,
+       author = excluded.author,
+       repository = excluded.repository,
+       contact = excluded.contact,
+       status = 'approved',
+       updated_at = excluded.updated_at`
+  )
+    .bind(id, manifestUrl, scriptUrl, sha256, JSON.stringify(entry), author, repository, contact, now, now)
+    .run();
+
+  const installUrl = `sip://install-plugin?pluginId=${encodeURIComponent(id)}&manifest=${encodeURIComponent(manifestUrl)}&sha256=${encodeURIComponent(sha256)}`;
+  return jsonResponse({ ok: true, entry, sha256, installUrl });
+}
+
+async function mergeCommunitySubmissions(
+  env: Env,
+  baseDoc: { plugins?: Array<Record<string, unknown>>; [k: string]: unknown }
+): Promise<{ plugins: Array<Record<string, unknown>>; [k: string]: unknown }> {
+  const plugins = Array.isArray(baseDoc.plugins) ? baseDoc.plugins.slice() : [];
+  const seen = new Set(plugins.map((p) => String(p.id || "")));
+  try {
+    const res = await env.DB.prepare(
+      "SELECT entry_json FROM plugin_submissions WHERE status = 'approved' ORDER BY updated_at DESC LIMIT 500"
+    ).all();
+    for (const row of (res.results ?? []) as Array<{ entry_json: string }>) {
+      try {
+        const parsed = JSON.parse(row.entry_json) as Record<string, unknown>;
+        const pid = String(parsed.id || "");
+        if (!pid || seen.has(pid)) continue;
+        seen.add(pid);
+        plugins.push(parsed);
+      } catch {
+        // Ignore malformed rows
+      }
+    }
+  } catch {
+    // Table may not exist yet during rolling migration
+  }
+  return { ...baseDoc, plugins };
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -77,31 +289,29 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "GET" && url.pathname === "/registry.json") {
+      let baseDoc = fallbackRegistry as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
+      let source = "fallback";
       try {
         const upstream = await fetch(env.REGISTRY_UPSTREAM_URL, {
-          cf: { cacheTtl: 300, cacheEverything: true },
+          cf: { cacheTtl: 180, cacheEverything: true },
         });
         if (upstream.ok) {
-          const text = await upstream.text();
-          return new Response(text, {
-            status: 200,
-            headers: {
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "public, max-age=300",
-              "X-Registry-Source": "upstream",
-              ...CORS_HEADERS,
-            },
-          });
+          const parsed = (await upstream.json()) as { plugins?: Array<Record<string, unknown>>; [k: string]: unknown };
+          if (parsed && Array.isArray(parsed.plugins)) {
+            baseDoc = parsed;
+            source = "upstream";
+          }
         }
       } catch {
         // Fall through to bundled official starter registry
       }
-      return new Response(JSON.stringify(fallbackRegistry), {
+      const merged = await mergeCommunitySubmissions(env, baseDoc);
+      return new Response(JSON.stringify(merged), {
         status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "public, max-age=60",
-          "X-Registry-Source": "fallback",
+          "X-Registry-Source": source,
           ...CORS_HEADERS,
         },
       });
@@ -124,6 +334,10 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/metrics/install") {
       return handleMetric(request, env, "install");
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/submissions") {
+      return handleSubmission(request, env);
     }
 
     if (request.method === "POST" && url.pathname === "/api/report") {

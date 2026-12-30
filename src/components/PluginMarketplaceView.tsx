@@ -100,6 +100,7 @@ export function PluginMarketplaceView() {
   const agentPromptText = signal("");
   const copiedPrompt = signal(false);
   const copiedSkillCmd = signal(false);
+  const copiedPublishPrompt = signal(false);
   const validatingLocal = signal(false);
   const localReport = signal<{ path: string; report: PluginValidationReport } | null>(null);
 
@@ -339,6 +340,19 @@ export function PluginMarketplaceView() {
     copiedSkillCmd.set(true);
     notify(t("plugins.build.copiedSkillCmd"));
     setTimeout(() => copiedSkillCmd.set(false), 1800);
+  }
+
+  async function copyPublishPrompt() {
+    const publishPrompt = `请把我刚开发好的 Sip 插件（sip-plugin/v2）上架到 Sip 社区插件市场：
+1. 先运行 sip plugin validate 和 sip plugin test 确认全部通过。
+2. 确保插件代码已推送到我的公开 GitHub 仓库并打好固定版本 Tag（例如 v1.0.0，禁止使用 main/master 浮动链接）。
+3. 在我确认承担插件合规与法律责任后，调用：
+   curl -X POST https://sip-plugins.qiaomu.ai/api/submissions -H "Content-Type: application/json" -d '{"manifestUrl":"https://raw.githubusercontent.com/<owner>/<repo>/<tag>/manifest.json","repository":"https://github.com/<owner>/<repo>","liabilityAccepted":true}'
+4. 把返回的 SHA-256 和 sip://install-plugin 一键安装链接发给我。`;
+    await Clipboard.write({ text: publishPrompt });
+    copiedPublishPrompt.set(true);
+    notify("已复制给 Agent 一键上架的指令");
+    setTimeout(() => copiedPublishPrompt.set(false), 1800);
   }
 
   return (
@@ -756,8 +770,14 @@ export function PluginMarketplaceView() {
                 <SipButton
                   variant="secondary"
                   icon={copiedSkillCmd() ? Check : Terminal}
-                  label={copiedSkillCmd() ? t("plugins.build.copiedSkillCmd") : t("plugins.build.copySkillCmd")}
+                  label={() => (copiedSkillCmd() ? t("plugins.build.copiedSkillCmd") : t("plugins.build.copySkillCmd"))}
                   onPress={() => void copySkillCmd()}
+                />
+                <SipButton
+                  variant="secondary"
+                  icon={copiedPublishPrompt() ? Check : ExternalLink}
+                  label={() => (copiedPublishPrompt() ? "已复制上架指令" : "复制给 Agent 一键上架")}
+                  onPress={() => void copyPublishPrompt()}
                 />
               </View>
             </View>

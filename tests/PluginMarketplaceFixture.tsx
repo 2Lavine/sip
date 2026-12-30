@@ -4,12 +4,14 @@
  * [POS]: Test fixture in tests/
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { mount, View } from "nsh";
+import { mount, UrlScheme, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { sipApi } from "../src/api/client";
 import { PluginCatalogBrowserModal } from "../src/components/PluginCatalogBrowserModal";
+import { PluginDeepLinkModal } from "../src/components/PluginDeepLinkModal";
 import { PluginMarketplaceView } from "../src/components/PluginMarketplaceView";
 import { PluginSettingsModal } from "../src/components/PluginSettingsModal";
+import { handleSipPluginDeepLink } from "../src/store/pluginStore";
 import { activeChannel } from "../src/store/appStore";
 import type {
   InstalledPluginV2,
@@ -21,6 +23,9 @@ import { applySipUiLanguage } from "../src/utils/i18n";
 
 applySipUiLanguage("zh-CN");
 activeChannel.set({ mode: "plugins", tab: "browse", label: "社区插件市场" });
+UrlScheme.on("open", ({ url }) => {
+  handleSipPluginDeepLink(url);
+});
 
 let safeMode: PluginSafeModeState = { safeMode: true, consentedAt: null };
 let registries: PluginRegistrySource[] = [
@@ -267,6 +272,49 @@ sipApi.removePluginRegistry = async (id) => {
   return { registries: registries.slice() };
 };
 
+sipApi.previewCommunityPlugin = async (payload) => {
+  const entry = entries.find((e) => e.id === payload.pluginId) ?? entries[0];
+  return {
+    valid: true,
+    errors: [],
+    warnings: entry.permissions.fs === "user-picked-dir" ? ["插件申请写入你通过系统选择器亲选的单个本地目录"] : [],
+    sha256: payload.expectedSha256 ?? entry.sha256,
+    scriptBytes: 2048,
+    manifest: {
+      schemaVersion: 2,
+      id: entry.id,
+      name: entry.name,
+      tagline: entry.tagline,
+      description: entry.description,
+      version: entry.version,
+      author: entry.author,
+      license: entry.license,
+      homepage: entry.homepage,
+      repository: entry.repository,
+      category: entry.category,
+      runtime: entry.runtime,
+      entry: "main.js",
+      capabilities: entry.capabilities,
+      exportTargets: entry.exportTargets,
+      mobileCompatible: entry.mobileCompatible,
+      tags: entry.tags,
+      permissions: entry.permissions,
+      settingsSchema:
+        entry.id === "obsidian-exporter"
+          ? [
+              {
+                key: "vaultDir",
+                label: "Obsidian Vault 目录",
+                description: "选择要写入笔记的本地目录",
+                kind: "directory",
+                required: true,
+              },
+            ]
+          : [],
+    },
+  };
+};
+
 sipApi.getPluginAgentPrompt = async (scenario, idea) => ({
   prompt: `sip-plugin/v2 开发指令 [${scenario}]：${idea || "默认模板"}\n请运行 sip plugin skill 与 sip plugin validate / test。`,
 });
@@ -277,6 +325,7 @@ mount(() => (
       <PluginMarketplaceView />
       <PluginSettingsModal />
       <PluginCatalogBrowserModal />
+      <PluginDeepLinkModal />
     </View>
   </Window>
 ));

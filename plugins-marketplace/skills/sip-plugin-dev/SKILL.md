@@ -59,7 +59,12 @@ sip plugin install ./my-plugin
 # 5. 计算 SHA-256 并生成社区索引条目 + sip:// 一键安装链接
 sip plugin pack ./my-plugin
 
-# 6. 生成 PR 提交流程（或加 --dry-run 预览）
+# 6. 提交到社区市场（方式 A：直接调用自动化收录接口，推送固定 Tag 后分钟级上线）
+curl -X POST https://sip-plugins.qiaomu.ai/api/submissions \
+  -H "Content-Type: application/json" \
+  -d '{"manifestUrl":"https://raw.githubusercontent.com/<owner>/<repo>/<tag>/manifest.json","repository":"https://github.com/<owner>/<repo>","liabilityAccepted":true}'
+
+# 或方式 B：生成 GitHub PR 提交流程（加 --dry-run 可先预览）
 sip plugin publish ./my-plugin --repo <owner>/<repo> --tag v1.0.0 --dry-run
 ```
 

@@ -6,6 +6,7 @@
  */
 import { computed, signal } from "nsh";
 import { sipApi } from "../api/client";
+import { selectChannel } from "./appStore";
 import type {
   InstalledPluginV2,
   PluginMarketplaceTab,
@@ -27,6 +28,106 @@ export const pluginSettingsTarget = signal<InstalledPluginV2 | null>(null);
 export const pluginCatalogTarget = signal<InstalledPluginV2 | null>(null);
 export const pluginDetailTarget = signal<PluginRegistryEntry | null>(null);
 export const pendingPluginInstallUrl = signal<string | null>(null);
+
+export type PendingPluginDeepLink =
+  | { kind: "install"; pluginId?: string; manifestUrl?: string; sha256?: string }
+  | { kind: "registry"; url: string; name?: string };
+
+export const pendingPluginDeepLink = signal<PendingPluginDeepLink | null>(null);
+
+const VALID_MARKETPLACE_TABS = new Set<PluginMarketplaceTab>([
+  "browse",
+  "installed",
+  "build",
+  "registries",
+]);
+
+export function parseSipPluginDeepLink(
+  rawUrl: string,
+):
+  | { action: "open"; tab: PluginMarketplaceTab; category?: string }
+  | { action: "install"; pluginId?: string; manifestUrl?: string; sha256?: string }
+  | { action: "registry"; url: string; name?: string }
+  | null {
+  const trimmed = rawUrl.trim();
+  if (!/^sip:\/\//i.test(trimmed)) return null;
+  const withoutScheme = trimmed.replace(/^sip:\/\//i, "");
+  const qIdx = withoutScheme.indexOf("?");
+  const routePart = (qIdx === -1 ? withoutScheme : withoutScheme.slice(0, qIdx))
+    .replace(/\/+$/, "")
+    .toLowerCase();
+  const params = new URLSearchParams(qIdx === -1 ? "" : withoutScheme.slice(qIdx + 1));
+
+  if (routePart === "open-plugins") {
+    const rawTab = (params.get("tab") ?? "browse").toLowerCase() as PluginMarketplaceTab;
+    const tab = VALID_MARKETPLACE_TABS.has(rawTab) ? rawTab : "browse";
+    const category = params.get("category")?.trim() || undefined;
+    return { action: "open", tab, category };
+  }
+
+  if (routePart === "install-plugin") {
+    const pluginId = params.get("pluginId")?.trim() || params.get("id")?.trim() || undefined;
+    const manifestUrl = params.get("manifest")?.trim() || params.get("manifestUrl")?.trim() || undefined;
+    const sha256 = params.get("sha256")?.trim() || undefined;
+    if (!pluginId && !manifestUrl) return null;
+    return { action: "install", pluginId, manifestUrl, sha256 };
+  }
+
+  if (routePart === "add-registry") {
+    const url = params.get("url")?.trim() ?? "";
+    if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1")) return null;
+    const name = params.get("name")?.trim() || undefined;
+    return { action: "registry", url, name };
+  }
+
+  return null;
+}
+
+export function handleSipPluginDeepLink(rawUrl: string): boolean {
+  const parsed = parseSipPluginDeepLink(rawUrl);
+  if (!parsed) return false;
+  if (parsed.action === "open") {
+    marketplaceTab.set(parsed.tab);
+    if (parsed.category) marketplaceCategory.set(parsed.category);
+    void selectChannel({
+      mode: "plugins",
+      tab: parsed.tab,
+      category: parsed.category,
+      label: t("plugins.title"),
+    });
+    return true;
+  }
+  if (parsed.action === "install") {
+    marketplaceTab.set("browse");
+    void selectChannel({
+      mode: "plugins",
+      tab: "browse",
+      label: t("plugins.title"),
+    });
+    pendingPluginDeepLink.set({
+      kind: "install",
+      pluginId: parsed.pluginId,
+      manifestUrl: parsed.manifestUrl,
+      sha256: parsed.sha256,
+    });
+    return true;
+  }
+  if (parsed.action === "registry") {
+    marketplaceTab.set("registries");
+    void selectChannel({
+      mode: "plugins",
+      tab: "registries",
+      label: t("plugins.title"),
+    });
+    pendingPluginDeepLink.set({
+      kind: "registry",
+      url: parsed.url,
+      name: parsed.name,
+    });
+    return true;
+  }
+  return false;
+}
 
 export const marketplaceTab = signal<PluginMarketplaceTab>("browse");
 export const marketplaceCategory = signal<string>("all");

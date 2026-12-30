@@ -29,8 +29,8 @@
         "secrets": ["notionToken"],
         "dataScopes": ["article", "highlight", "book"]
       },
-      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/v0.5.12/plugins-marketplace/official-plugins/notion-exporter/manifest.json",
-      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/v0.5.12/plugins-marketplace/official-plugins/notion-exporter/main.js",
+      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/notion-exporter/manifest.json",
+      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/notion-exporter/main.js",
       "localPath": "plugins-marketplace/official-plugins/notion-exporter",
       "sha256": "3658b94ee828347ec42c7edf33c932fc92529b6d8ff1679bc593d41460abe56d",
       "updatedAt": "2026-12-29",
@@ -59,8 +59,8 @@
         "secrets": [],
         "dataScopes": ["article", "highlight", "book"]
       },
-      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/v0.5.12/plugins-marketplace/official-plugins/obsidian-exporter/manifest.json",
-      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/v0.5.12/plugins-marketplace/official-plugins/obsidian-exporter/main.js",
+      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/obsidian-exporter/manifest.json",
+      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/obsidian-exporter/main.js",
       "localPath": "plugins-marketplace/official-plugins/obsidian-exporter",
       "sha256": "8f7af0177fc083318cee680aa58f0e96ac4e3b081a74f5f0d654ebea57589d1d",
       "updatedAt": "2026-12-29",
@@ -88,8 +88,8 @@
         "secrets": ["token", "password"],
         "dataScopes": []
       },
-      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/v0.5.12/plugins-marketplace/official-plugins/openlist-opds-catalog/manifest.json",
-      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/v0.5.12/plugins-marketplace/official-plugins/openlist-opds-catalog/main.js",
+      "manifestUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/openlist-opds-catalog/manifest.json",
+      "scriptUrl": "https://raw.githubusercontent.com/joeseesun/sip/231654445d5e5808f8d2adbb059f5d96535ffacd/plugins-marketplace/official-plugins/openlist-opds-catalog/main.js",
       "localPath": "plugins-marketplace/official-plugins/openlist-opds-catalog",
       "sha256": "f92b01d34f5e83003f06d804e6203cc9eecba08ef185888d63aacae27b098014",
       "updatedAt": "2026-12-29",

@@ -5,6 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, open, test } from "nsh/test";
+import { parseSipPluginDeepLink } from "../src/store/pluginStore";
 
 test("桌面插件市场完整流程：安全模式闸门、分类筛选、权限核对、安装配置、AI 写插件与自定义插件源", async () => {
   using app = await open("./PluginMarketplaceFixture.tsx", { locale: "zh-CN" });
@@ -71,4 +72,35 @@ test("桌面插件市场完整流程：安全模式闸门、分类筛选、权�
     await new Promise((r) => setTimeout(r, 50));
   }
   expect(app.shows("text:团队私有源")).toBe(false);
+});
+
+test("sip:// 深链解析与一键安装弹窗流程正常工作", async () => {
+  const parsedInstall = parseSipPluginDeepLink(
+    "sip://install-plugin?pluginId=obsidian-exporter&manifest=https%3A%2F%2Fexample.com%2Fmanifest.json&sha256=abcdef"
+  );
+  expect(parsedInstall).toEqual({
+    action: "install",
+    pluginId: "obsidian-exporter",
+    manifestUrl: "https://example.com/manifest.json",
+    sha256: "abcdef",
+  });
+  expect(parseSipPluginDeepLink("sip://open-plugins?tab=build&category=export")).toEqual({
+    action: "open",
+    tab: "build",
+    category: "export",
+  });
+  expect(parseSipPluginDeepLink("https://evil.com")).toBeNull();
+
+  using app = await open("./PluginMarketplaceFixture.tsx", {
+    locale: "zh-CN",
+    urlScheme:
+      "sip://install-plugin?pluginId=obsidian-exporter&manifest=https%3A%2F%2Fexample.com%2Fmanifest.json&sha256=8f7af0177fc083318cee680aa58f0e96ac4e3b081a74f5f0d654ebea57589d1d",
+  });
+  await app.setViewport(1240, 820);
+  await app.waitFor("id:plugin-marketplace-view");
+  await app.waitFor("id:plugin-deeplink-dialog");
+  await app.waitFor("text:权限与安全核对");
+  await app.press("id:plugin-deeplink-confirm-btn");
+  await app.waitFor("id:plugin-settings-dialog");
+  await app.waitFor("id:plugin-pick-dir-vaultDir");
 });

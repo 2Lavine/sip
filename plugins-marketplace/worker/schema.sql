@@ -17,3 +17,18 @@ CREATE TABLE IF NOT EXISTS plugin_reports (
   contact TEXT,
   created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS plugin_submissions (
+  plugin_id TEXT PRIMARY KEY,
+  manifest_url TEXT NOT NULL,
+  script_url TEXT,
+  sha256 TEXT NOT NULL,
+  entry_json TEXT NOT NULL,
+  author TEXT NOT NULL,
+  repository TEXT,
+  contact TEXT,
+  liability_accepted INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'approved',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);

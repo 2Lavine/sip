@@ -374,7 +374,7 @@ pub fn build_agent_prompt(scenario: &str, idea: &str) -> String {
 4. 运行 `sip plugin validate ./my-{kind_hint}-plugin` 确保安全扫描和校验通过。
 5. 运行 `sip plugin test ./my-{kind_hint}-plugin` 在真实 Rust Boa 沙箱中验证通过。
 6. 运行 `sip plugin install ./my-{kind_hint}-plugin` 本地试装到我的 Sip 桌面端。
-7. 最后运行 `sip plugin pack ./my-{kind_hint}-plugin` 生成 SHA-256 与 `registryEntry`，并告诉我如何提交到 Sip 社区插件市场（注明提交的合规与法律责任由作者本人承担）。
+7. 最后运行 `sip plugin pack ./my-{kind_hint}-plugin` 生成 SHA-256 与 `registryEntry`。若我同意上架社区市场，可将插件推送到我公开 GitHub 仓库的固定 Tag 后，直接 POST 到 `https://sip-plugins.qiaomu.ai/api/submissions`（JSON 含 `manifestUrl` 与 `liabilityAccepted: true`），或运行 `sip plugin publish` 发起 PR（注明合规与法律责任由提交者本人承担）。
 
 如果需要我提供 API Token、服务地址或选择目录，请用简短大白话向我确认。"#
     )

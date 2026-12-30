@@ -126,6 +126,7 @@ import { watchXiaowai } from "../store/xiaowai";
 import { loadAssistantState, startAssistantHeartbeatLoop } from "../store/assistant";
 import { KnowledgeHub } from "./KnowledgeHub";
 import { PluginCatalogBrowserModal } from "./PluginCatalogBrowserModal";
+import { PluginDeepLinkModal } from "./PluginDeepLinkModal";
 import { PluginMarketplaceView } from "./PluginMarketplaceView";
 import { PluginSettingsModal } from "./PluginSettingsModal";
 import { refreshInstalledPluginsQuietly } from "../store/pluginStore";
@@ -1336,6 +1337,7 @@ export function SipShell(props: PosterOptions = {}) {
       <BookPluginManagerModal />
       <PluginSettingsModal />
       <PluginCatalogBrowserModal />
+      <PluginDeepLinkModal />
       <WebDavBrowserModal />
       <BookSourceManagerModal />
       <BookMetaScraperModal />
