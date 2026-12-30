@@ -65,6 +65,7 @@ import { sipButtonTransition, sipPressStyle } from "../utils/motion";
 import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import {
   ArrowLeft,
+  Blocks,
   BookOpen,
   Check,
   ChevronDown,
@@ -76,7 +77,6 @@ import {
   ExternalLink,
   FolderOpen,
   Ico,
-  Layers,
   LayoutGrid,
   LayoutList,
   PanelLeftOpen,
@@ -1118,7 +1118,7 @@ export function PluginCatalogView(props: {
               }}
             />
             <SipIconButton
-              icon={Layers}
+              icon={Blocks}
               tooltip={t("plugins.title")}
               onPress={() =>
                 void selectChannel({ mode: "plugins", tab: "installed", label: t("plugins.title") })
@@ -1136,7 +1136,7 @@ export function PluginCatalogView(props: {
           </Text>
           <SipButton
             variant="primary"
-            icon={Layers}
+            icon={Blocks}
             label={t("plugins.catalog.backToMarket")}
             onPress={() =>
               void selectChannel({ mode: "plugins", tab: "installed", label: t("plugins.title") })

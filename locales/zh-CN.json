@@ -811,7 +811,16 @@
     "discoverBooks": "发现图书",
     "collapseReadingList": "收起「在读」快捷列表",
     "expandReadingList": "展开「在读」快捷列表",
-    "restoreStarterBooks": "恢复 6 本公版示例书"
+    "restoreStarterBooks": "恢复 6 本公版示例书",
+    "plugins": "插件",
+    "pluginMarket": "插件市场",
+    "openPluginMarket": "探索插件市场",
+    "collapseSection": "收起",
+    "expandSection": "展开",
+    "collapseStudy": "收起书房",
+    "expandStudy": "展开书房",
+    "collapsePlugins": "收起插件",
+    "expandPlugins": "展开插件"
   },
   "appearance": {
     "title": "外观与主题",
@@ -2595,7 +2604,7 @@
     "sidebar": {
       "sectionTitle": "侧栏与显示",
       "showInSidebar": "显示在侧栏",
-      "showInSidebarDesc": "固定到左侧「书房」",
+      "showInSidebarDesc": "固定到左侧「插件」",
       "displayNameLabel": "显示名称",
       "displayNamePlaceholder": "默认：%{name}",
       "displayNameDesc": "自定义侧栏与顶栏短名称",

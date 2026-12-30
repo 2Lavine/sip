@@ -260,6 +260,27 @@ test("三抽屉侧栏支持剪藏与导入聚合、原地隐藏单项与分组�
 
   // Duplicate top「精选栏目」entry removed (unified into 乔木精选)
   expect(app.shows("id:sidebar-featured-btn")).toBe(false);
+  // Bottom-left plugin icon removed in favor of dedicated collapsible「插件」section
+  expect(app.shows("id:sidebar-plugins-btn")).toBe(false);
+  await app.waitFor("id:sidebar-study-toggle-btn");
+  await app.waitFor("id:sidebar-plugins-section");
+  await app.waitFor("id:sidebar-plugins-add-btn");
+  await app.waitFor("id:sidebar-plugins-toggle-btn");
+  await app.waitFor("id:sidebar-plugins-market-btn");
+
+  // Collapsing & re-expanding「书房」toggles its study entries cleanly
+  await app.press("id:sidebar-study-toggle-btn");
+  expect(app.shows("id:sidebar-bookshelf-btn")).toBe(false);
+  expect(app.shows("id:sidebar-clips-btn")).toBe(false);
+  await app.press("id:sidebar-study-toggle-btn");
+  await app.waitFor("id:sidebar-bookshelf-btn");
+  await app.waitFor("id:sidebar-clips-btn");
+
+  // Collapsing & re-expanding「插件」toggles plugin entries cleanly
+  await app.press("id:sidebar-plugins-toggle-btn");
+  expect(app.shows("id:sidebar-plugins-market-btn")).toBe(false);
+  await app.press("id:sidebar-plugins-toggle-btn");
+  await app.waitFor("id:sidebar-plugins-market-btn");
 
   // Clicking「剪藏与导入」opens unified 3-tab segmented hub (全部 / 文章 / 音视频)
   await app.press("id:sidebar-clips-btn");

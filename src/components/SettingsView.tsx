@@ -22,6 +22,7 @@ import { t } from "../utils/i18n";
 import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import {
   ArrowLeft,
+  Blocks,
   ChevronRight,
   BookOpen,
   Cpu,
@@ -30,7 +31,6 @@ import {
   Ico,
   Info,
   Keyboard,
-  Layers,
   Link2,
   MessageCircle,
   Mic,
@@ -74,7 +74,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "ai", label: () => t("settings.nav.ai"), icon: Cpu, groupTitle: () => t("settings.group.aiConnections") },
   { id: "voice", label: () => t("settings.nav.voice"), icon: Mic },
   { id: "integrations", label: () => t("settings.nav.integrations"), icon: Link2 },
-  { id: "plugins", label: () => t("settings.nav.plugins"), icon: Layers },
+  { id: "plugins", label: () => t("settings.nav.plugins"), icon: Blocks },
   { id: "general", label: () => t("settings.nav.general"), icon: Globe, groupTitle: () => t("settings.group.system") },
   { id: "shortcuts", label: () => t("settings.nav.shortcuts"), icon: Keyboard },
   { id: "about", label: () => t("settings.nav.about"), icon: Info },

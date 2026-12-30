@@ -57,6 +57,7 @@ import { checkForUpdatesNow, restartToApplyUpdate, updaterState } from "../store
 import {
   ArrowLeftRight,
   BarChart3,
+  Blocks,
   BookMarked,
   BookOpen,
   Bookmark,
@@ -257,7 +258,7 @@ export function buildCommandCatalog(workspace: WorkspaceCommands): CommandAction
       label: t("plugins.title"),
       group: t("command.groupActions"),
       keywords: "plugin marketplace notion obsidian openlist opds 插件 市场 导出 网盘",
-      icon: FolderSync,
+      icon: Blocks,
       run: () => void selectChannel({ mode: "plugins", tab: "browse", label: t("plugins.title") }),
     },
     {
@@ -265,7 +266,7 @@ export function buildCommandCatalog(workspace: WorkspaceCommands): CommandAction
       label: t("plugins.settingsCard.openBuild"),
       group: t("command.groupActions"),
       keywords: "plugin agent ai skill build 开发 插件 生成",
-      icon: FolderSync,
+      icon: Blocks,
       run: () => void selectChannel({ mode: "plugins", tab: "build", label: t("plugins.title") }),
     },
     ...enabledCatalogPlugins().map((p) => ({

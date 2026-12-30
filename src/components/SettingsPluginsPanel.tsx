@@ -33,6 +33,7 @@ import { t } from "../utils/i18n";
 import { SIP_ACCENT } from "../utils/tokens";
 import {
   AlertCircle,
+  Blocks,
   BookOpen,
   ChevronDown,
   ChevronUp,
@@ -41,7 +42,6 @@ import {
   FolderOpen,
   Globe,
   Ico,
-  Layers,
   Link2,
   Plus,
   RefreshCw,
@@ -311,7 +311,7 @@ export function SettingsPluginsPanel() {
       <View class="rounded-2xl border border-border bg-card p-5 gap-4">
         <View class="flex-row items-center justify-between gap-2">
           <View class="flex-row items-center gap-2">
-            <Ico icon={Layers} size={16} class={SIP_ACCENT.icon} />
+            <Ico icon={Blocks} size={16} class={SIP_ACCENT.icon} />
             <Text class="text-[15px] font-semibold text-foreground">{t("plugins.settingsCard.title")}</Text>
           </View>
           <Text class="text-[11.5px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
@@ -364,7 +364,7 @@ export function SettingsPluginsPanel() {
           <SipButton
             testID="settings-open-plugins-btn"
             variant="primary"
-            icon={Layers}
+            icon={Blocks}
             label={t("plugins.settingsCard.openMarket")}
             onPress={() =>
               void selectChannel({ mode: "plugins", tab: "browse", label: t("plugins.title") })

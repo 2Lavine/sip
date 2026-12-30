@@ -811,7 +811,16 @@
     "discoverBooks": "探索圖書",
     "collapseReadingList": "收合「在讀」快捷清單",
     "expandReadingList": "展開「在讀」快捷清單",
-    "restoreStarterBooks": "還原 6 本公版範例書"
+    "restoreStarterBooks": "還原 6 本公版範例書",
+    "plugins": "外掛程式",
+    "pluginMarket": "外掛市場",
+    "openPluginMarket": "探索外掛市場",
+    "collapseSection": "收合",
+    "expandSection": "展開",
+    "collapseStudy": "收合書房",
+    "expandStudy": "展開書房",
+    "collapsePlugins": "收合外掛程式",
+    "expandPlugins": "展開外掛程式"
   },
   "appearance": {
     "title": "外觀與主題",
@@ -2595,7 +2604,7 @@
     "sidebar": {
       "sectionTitle": "側欄與顯示",
       "showInSidebar": "顯示在側欄",
-      "showInSidebarDesc": "固定到左側「書房」",
+      "showInSidebarDesc": "固定到左側「外掛程式」",
       "displayNameLabel": "顯示名稱",
       "displayNamePlaceholder": "預設：%{name}",
       "displayNameDesc": "自訂側欄與頂欄短名稱",

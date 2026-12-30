@@ -20,13 +20,13 @@ import {
 } from "../store/bookStore";
 import type { BookPluginPreview, BookPluginStatus, OpdsCatalog } from "../types";
 import {
+  Blocks,
   Check,
   Code2,
   Copy,
   ExternalLink,
   FolderOpen,
   Ico,
-  Layers,
   RefreshCw,
   Search,
   Terminal,
@@ -555,7 +555,7 @@ export function BookPluginManagerModal() {
           <If when={tab() === "plugins"}>
             <View class="rounded-xl border border-border bg-card p-3.5 gap-2.5">
               <View class="flex-row items-center gap-2">
-                <Ico icon={Layers} size={15} class="text-sip-accent" />
+                <Ico icon={Blocks} size={15} class="text-sip-accent" />
                 <Text class="text-[13px] font-semibold text-foreground">
                   内置社区插件市场（推荐）
                 </Text>
@@ -567,7 +567,7 @@ export function BookPluginManagerModal() {
                 <SipButton
                   testID="book-modal-open-plugin-market"
                   label="打开书库插件市场"
-                  icon={Layers}
+                  icon={Blocks}
                   size="sm"
                   variant="primary"
                   onPress={() => openMarketplaceFromBookModal("browse", "catalog")}
@@ -1190,7 +1190,7 @@ export function BookPluginManagerModal() {
                 </Text>
                 <SipButton
                   label="前往 AI 写插件"
-                  icon={Layers}
+                  icon={Blocks}
                   size="xs"
                   variant="primary"
                   onPress={() => openMarketplaceFromBookModal("build")}

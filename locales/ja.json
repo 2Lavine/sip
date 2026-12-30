@@ -811,7 +811,16 @@
     "discoverBooks": "本を探す",
     "collapseReadingList": "「読書中」を折りたたむ",
     "expandReadingList": "「読書中」を展開",
-    "restoreStarterBooks": "パブリックドメイン本 6 冊を復元"
+    "restoreStarterBooks": "パブリックドメイン本 6 冊を復元",
+    "plugins": "プラグイン",
+    "pluginMarket": "プラグイン市場",
+    "openPluginMarket": "プラグインを探す",
+    "collapseSection": "折りたたむ",
+    "expandSection": "展開する",
+    "collapseStudy": "書斎を折りたたむ",
+    "expandStudy": "書斎を展開する",
+    "collapsePlugins": "プラグインを折りたたむ",
+    "expandPlugins": "プラグインを展開する"
   },
   "appearance": {
     "title": "外観とテーマ",
@@ -2595,7 +2604,7 @@
     "sidebar": {
       "sectionTitle": "サイドバーと表示",
       "showInSidebar": "サイドバーに表示",
-      "showInSidebarDesc": "左の「書庫」欄に固定",
+      "showInSidebarDesc": "サイドバーの「プラグイン」に固定",
       "displayNameLabel": "表示名",
       "displayNamePlaceholder": "既定：%{name}",
       "displayNameDesc": "サイドバーとヘッダーの短縮名",

@@ -53,6 +53,7 @@ import {
 import { loadCatalog, visibleBooks, type Catalog, type Ranking } from "./hackerBooks";
 import {
   ArrowLeft,
+  Blocks,
   BookOpen,
   Download,
   ExternalLink,
@@ -1360,7 +1361,7 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
               testID="discover-manage-plugins-btn"
               size="md"
               label={t("publicBooks.manage")}
-              icon={Layers}
+              icon={Blocks}
               variant="secondary"
               onPress={() => openPluginManager()}
             />

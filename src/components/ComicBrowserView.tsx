@@ -42,12 +42,12 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowUpDown,
+  Blocks,
   BookOpen,
   Check,
   Download,
   Ico,
   ImageIcon,
-  Layers,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -507,7 +507,7 @@ export function ComicBrowserView() {
             testID="comic-install-source-btn"
             variant="secondary"
             size="sm"
-            icon={Layers}
+            icon={Blocks}
             label="安装漫画源"
             onPress={openComicMarketplace}
           />
@@ -546,7 +546,7 @@ export function ComicBrowserView() {
                   testID="comics-go-marketplace-btn"
                   variant="primary"
                   size="md"
-                  icon={Layers}
+                  icon={Blocks}
                   label="去插件市场安装"
                   onPress={openComicMarketplace}
                 />

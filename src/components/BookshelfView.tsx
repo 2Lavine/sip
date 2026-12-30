@@ -56,6 +56,7 @@ import type { BookItem } from "../types";
 import { openLocalCbzComic } from "../store/comicStore";
 import {
   ArrowLeft,
+  Blocks,
   BookMarked,
   Check,
   ChevronDown,
@@ -452,7 +453,7 @@ function ShelfContent(props: { onDiscover: () => void; register: (f: ShelfFinder
               style={{ cursor: "pointer" }}
               class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-black/[0.045] dark:hover:bg-white/[0.07] active:opacity-75"
             >
-              <Ico icon={Layers} size={13.5} class="text-muted-foreground" />
+              <Ico icon={Blocks} size={13.5} class="text-muted-foreground" />
               <Text class="text-[12.5px] text-foreground">外部书库与插件…</Text>
             </View>
             <If when={isNetBookSourcesEnabled()}>
@@ -521,7 +522,7 @@ function ShelfContent(props: { onDiscover: () => void; register: (f: ShelfFinder
               style={{ cursor: "pointer" }}
               class="flex-row items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-black/[0.045] dark:hover:bg-white/[0.07] active:opacity-75"
             >
-              <Ico icon={Layers} size={13.5} class="text-muted-foreground" />
+              <Ico icon={Blocks} size={13.5} class="text-muted-foreground" />
               <Text class="text-[12.5px] text-muted-foreground">{t("plugins.catalogPluginsEntry")}</Text>
             </View>
             <View class="h-px bg-border my-1 mx-2" />

@@ -76,8 +76,8 @@ import {
   Heart,
   Ico,
   Inbox,
+  Blocks,
   Languages,
-  Layers,
   Link2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -613,7 +613,7 @@ export function PluginMarketplaceView() {
             />
           </If>
           <View class="flex-row items-center gap-1.5">
-            <Ico icon={Layers} size={15} class={SIP_ACCENT.icon} />
+            <Ico icon={Blocks} size={15} class={SIP_ACCENT.icon} />
             <Text class="text-[14.5px] font-semibold text-foreground">{t("plugins.title")}</Text>
           </View>
 

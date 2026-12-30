@@ -16,7 +16,7 @@ import {
 } from "../store/pluginStore";
 import type { PluginValidationReport } from "../types";
 import { t } from "../utils/i18n";
-import { AlertCircle, CheckCircle2, Globe, Ico, Layers } from "./Icons";
+import { AlertCircle, Blocks, CheckCircle2, Globe, Ico } from "./Icons";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
 
@@ -176,7 +176,7 @@ export function PluginDeepLinkModal() {
             <View class="gap-4">
               <If when={previewLoading()}>
                 <View class="rounded-xl bg-muted/50 p-4 flex-row items-center gap-2.5">
-                  <Ico icon={Layers} size={15} class="text-muted-foreground" />
+                  <Ico icon={Blocks} size={15} class="text-muted-foreground" />
                   <Text class="text-[13px] text-muted-foreground">正在拉取插件清单并校验 SHA-256 与安全规则…</Text>
                 </View>
               </If>

@@ -811,7 +811,16 @@
     "discoverBooks": "Discover Books",
     "collapseReadingList": "Collapse Currently Reading",
     "expandReadingList": "Expand Currently Reading",
-    "restoreStarterBooks": "Restore 6 Public-Domain Starter Books"
+    "restoreStarterBooks": "Restore 6 Public-Domain Starter Books",
+    "plugins": "Plugins",
+    "pluginMarket": "Plugin Market",
+    "openPluginMarket": "Explore Plugins",
+    "collapseSection": "Collapse",
+    "expandSection": "Expand",
+    "collapseStudy": "Collapse Library",
+    "expandStudy": "Expand Library",
+    "collapsePlugins": "Collapse Plugins",
+    "expandPlugins": "Expand Plugins"
   },
   "appearance": {
     "title": "Appearance & Themes",
@@ -2595,7 +2604,7 @@
     "sidebar": {
       "sectionTitle": "Sidebar & Display",
       "showInSidebar": "Show in Sidebar",
-      "showInSidebarDesc": "Pin to the left Library rail",
+      "showInSidebarDesc": "Pin to sidebar Plugins",
       "displayNameLabel": "Display Name",
       "displayNamePlaceholder": "Default: %{name}",
       "displayNameDesc": "Short label for Sidebar & header",
