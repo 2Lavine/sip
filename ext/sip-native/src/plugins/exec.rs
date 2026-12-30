@@ -11,6 +11,7 @@ use super::storage::{
     read_plugin_script, update_plugin_last_status, GlobalPluginKv, InstalledRecord,
 };
 use crate::book_import::import_book_from_path;
+use crate::rss_db::{HighlightItem, PersonalFeed, RssArticle};
 use crate::state::SipState;
 use anyhow::{anyhow, ensure, Result};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -332,12 +333,513 @@ pub async fn run_catalog_import(
     imported
 }
 
+pub const PLUGIN_FEED_URL_PREFIX: &str = "sip-plugin://";
+const FEED_CURSOR_KV_PREFIX: &str = "plugins_v2_feed_cursor:";
+const IMPORT_CURSOR_KV_PREFIX: &str = "plugins_v2_import_cursor:";
+
+pub fn is_plugin_feed_url(url: &str) -> bool {
+    url.trim().starts_with(PLUGIN_FEED_URL_PREFIX)
+}
+
+pub fn plugin_feed_id(plugin_id: &str) -> String {
+    format!("plugin-{}", plugin_id.trim())
+}
+
+fn short_id_hash(raw: &str) -> String {
+    super::security::sha256_hex(raw.as_bytes())[..16].to_string()
+}
+
+fn escape_html_text(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn render_inline_md(raw: &str) -> String {
+    let escaped = escape_html_text(raw);
+    let mut out = String::with_capacity(escaped.len());
+    let mut rest = escaped.as_str();
+    while let Some(open_b) = rest.find('[') {
+        out.push_str(&rest[..open_b]);
+        let after_b = &rest[open_b + 1..];
+        if let Some(close_b) = after_b.find("](") {
+            let label = &after_b[..close_b];
+            let after_lp = &after_b[close_b + 2..];
+            if let Some(close_p) = after_lp.find(')') {
+                let href = after_lp[..close_p].trim();
+                if href.starts_with("https://") || href.starts_with("http://") {
+                    out.push_str("<a href=\"");
+                    out.push_str(href);
+                    out.push_str("\" target=\"_blank\" rel=\"noopener noreferrer\">");
+                    out.push_str(label);
+                    out.push_str("</a>");
+                    rest = &after_lp[close_p + 1..];
+                    continue;
+                }
+            }
+        }
+        out.push('[');
+        rest = after_b;
+    }
+    out.push_str(rest);
+    out
+}
+
+pub(super) fn render_plugin_body_html(
+    html: Option<&str>,
+    markdown: Option<&str>,
+) -> Option<String> {
+    if let Some(h) = html.map(str::trim).filter(|s| !s.is_empty()) {
+        return Some(h.to_string());
+    }
+    let md = markdown.map(str::trim).filter(|s| !s.is_empty())?;
+    let mut out: Vec<String> = Vec::new();
+    let mut in_list = false;
+    let close_list = |out: &mut Vec<String>, in_list: &mut bool| {
+        if *in_list {
+            out.push("</ul>".to_string());
+            *in_list = false;
+        }
+    };
+    for raw_line in md.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            close_list(&mut out, &mut in_list);
+            continue;
+        }
+        if let Some(h) = line.strip_prefix("### ") {
+            close_list(&mut out, &mut in_list);
+            out.push(format!("<h3>{}</h3>", render_inline_md(h.trim())));
+        } else if let Some(h) = line.strip_prefix("## ") {
+            close_list(&mut out, &mut in_list);
+            out.push(format!("<h2>{}</h2>", render_inline_md(h.trim())));
+        } else if let Some(h) = line.strip_prefix("# ") {
+            close_list(&mut out, &mut in_list);
+            out.push(format!("<h1>{}</h1>", render_inline_md(h.trim())));
+        } else if let Some(q) = line.strip_prefix("> ") {
+            close_list(&mut out, &mut in_list);
+            out.push(format!("<blockquote><p>{}</p></blockquote>", render_inline_md(q.trim())));
+        } else if let Some(li) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            if !in_list {
+                out.push("<ul>".to_string());
+                in_list = true;
+            }
+            out.push(format!("<li>{}</li>", render_inline_md(li.trim())));
+        } else {
+            close_list(&mut out, &mut in_list);
+            out.push(format!("<p>{}</p>", render_inline_md(line)));
+        }
+    }
+    close_list(&mut out, &mut in_list);
+    Some(out.join("\n"))
+}
+
+pub(super) fn parse_inbound_timestamp_ms(val: Option<&Value>) -> i64 {
+    let now = chrono::Utc::now().timestamp_millis();
+    let Some(v) = val else { return now };
+    if let Some(n) = v.as_i64() {
+        if n <= 0 {
+            return now;
+        }
+        return if n < 10_000_000_000 { n * 1000 } else { n };
+    }
+    if let Some(raw) = v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(raw) {
+            return dt.timestamp_millis();
+        }
+        if let Ok(dt) = chrono::DateTime::parse_from_rfc2822(raw) {
+            return dt.timestamp_millis();
+        }
+        if let Ok(nd) = chrono::NaiveDateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S") {
+            return nd.and_utc().timestamp_millis();
+        }
+        if let Ok(d) = chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d") {
+            return d
+                .and_hms_opt(0, 0, 0)
+                .map(|dt| dt.and_utc().timestamp_millis())
+                .unwrap_or(now);
+        }
+    }
+    now
+}
+
+fn opt_non_empty(v: Option<&Value>) -> Option<String> {
+    v.and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+}
+
+pub(super) fn build_inbound_article(
+    plugin_id: &str,
+    feed_id: &str,
+    feed_title: &str,
+    raw: &Value,
+) -> Option<RssArticle> {
+    let title = opt_non_empty(raw.get("title")).unwrap_or_default();
+    let link = opt_non_empty(raw.get("url"))
+        .or_else(|| opt_non_empty(raw.get("link")))
+        .unwrap_or_default();
+    if title.is_empty() && link.is_empty() {
+        return None;
+    }
+    let ext_key = opt_non_empty(raw.get("id"))
+        .or_else(|| opt_non_empty(raw.get("externalId")))
+        .or_else(|| if !link.is_empty() { Some(link.clone()) } else { None })
+        .unwrap_or_else(|| title.clone());
+    let art_id = format!("plugin:{plugin_id}:{}", short_id_hash(&ext_key));
+    let html = raw.get("html").or_else(|| raw.get("contentHtml")).and_then(Value::as_str);
+    let md = raw.get("markdown").or_else(|| raw.get("contentMarkdown")).and_then(Value::as_str);
+    let content_html = render_plugin_body_html(html, md);
+    let summary = opt_non_empty(raw.get("summary"))
+        .or_else(|| opt_non_empty(raw.get("excerpt")))
+        .or_else(|| md.map(|s| s.chars().take(240).collect()))
+        .unwrap_or_default();
+    let published = opt_non_empty(raw.get("publishedAt")).or_else(|| opt_non_empty(raw.get("published")));
+    let published_ts = parse_inbound_timestamp_ms(
+        raw.get("publishedAt")
+            .or_else(|| raw.get("publishedTs"))
+            .or_else(|| raw.get("published")),
+    );
+    let tags: Vec<String> = raw
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(RssArticle {
+        id: art_id,
+        source_id: feed_id.to_string(),
+        source_name: opt_non_empty(raw.get("author")).unwrap_or_else(|| feed_title.to_string()),
+        origin: "personal".to_string(),
+        title: if title.is_empty() { link.clone() } else { title },
+        title_zh: opt_non_empty(raw.get("titleZh")),
+        summary,
+        link,
+        image: opt_non_empty(raw.get("image")).or_else(|| opt_non_empty(raw.get("coverUrl"))),
+        audio_url: opt_non_empty(raw.get("audioUrl")),
+        video_url: opt_non_empty(raw.get("videoUrl")),
+        published,
+        published_ts,
+        content_html,
+        labels: tags,
+        ..Default::default()
+    })
+}
+
+pub(super) fn build_inbound_highlight(
+    plugin_id: &str,
+    default_source_id: &str,
+    raw: &Value,
+) -> Option<HighlightItem> {
+    let quote_orig = opt_non_empty(raw.get("quoteOrig"))
+        .or_else(|| opt_non_empty(raw.get("text")))
+        .or_else(|| opt_non_empty(raw.get("quote")))
+        .unwrap_or_default();
+    let quote_zh = opt_non_empty(raw.get("quoteZh")).unwrap_or_default();
+    if quote_orig.is_empty() && quote_zh.is_empty() {
+        return None;
+    }
+    let source_url = opt_non_empty(raw.get("sourceUrl"))
+        .or_else(|| opt_non_empty(raw.get("url")))
+        .unwrap_or_default();
+    let ext_raw = opt_non_empty(raw.get("externalId"))
+        .or_else(|| opt_non_empty(raw.get("id")))
+        .unwrap_or_else(|| format!("{quote_orig}|{source_url}"));
+    let hl_id = format!("hl:plugin:{plugin_id}:{}", short_id_hash(&ext_raw));
+    let external_id = format!("plugin:{plugin_id}:{ext_raw}");
+    let tags: Vec<String> = raw
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(HighlightItem {
+        id: hl_id,
+        source_kind: opt_non_empty(raw.get("sourceKind")).unwrap_or_else(|| "web_clip".to_string()),
+        source_id: opt_non_empty(raw.get("sourceId")).unwrap_or_else(|| default_source_id.to_string()),
+        source_title: opt_non_empty(raw.get("sourceTitle"))
+            .or_else(|| opt_non_empty(raw.get("title")))
+            .unwrap_or_else(|| "外部导入".to_string()),
+        source_author: opt_non_empty(raw.get("sourceAuthor"))
+            .or_else(|| opt_non_empty(raw.get("author")))
+            .unwrap_or_default(),
+        source_url,
+        quote_orig,
+        quote_zh,
+        note: opt_non_empty(raw.get("note")).unwrap_or_default(),
+        time_label: opt_non_empty(raw.get("timeLabel")).unwrap_or_default(),
+        timestamp_sec: raw.get("timestampSec").and_then(Value::as_f64),
+        created_at: parse_inbound_timestamp_ms(raw.get("createdAt")),
+        color: opt_non_empty(raw.get("color")).unwrap_or_default(),
+        tags,
+        anchor_json: "{}".to_string(),
+        position_order: raw.get("positionOrder").and_then(Value::as_f64).unwrap_or(0.0),
+        external_id,
+        color_updated_at: 0,
+    })
+}
+
 pub fn run_feed_fetch(
     state: &SipState,
     plugin_id: &str,
     cursor: Option<&str>,
-) -> Result<PluginExecutionResult> {
-    run_plugin_action(state, plugin_id, "feedFetchItems", &json!({ "cursor": cursor }))
+) -> Result<Value> {
+    let rec = resolve_enabled_record(state, plugin_id)?;
+    let kv_key = format!("{FEED_CURSOR_KV_PREFIX}{plugin_id}");
+    let effective_cursor = cursor
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .or_else(|| state.rss_read().get_kv(&kv_key).filter(|s| !s.trim().is_empty()));
+
+    let res = run_plugin_action(
+        state,
+        plugin_id,
+        "feedFetchItems",
+        &json!({ "cursor": effective_cursor, "limit": 50 }),
+    )?;
+
+    let feed_id = plugin_feed_id(plugin_id);
+    let feed_url = format!("{PLUGIN_FEED_URL_PREFIX}{plugin_id}");
+    let feed_title = opt_non_empty(res.data.get("feedTitle")).unwrap_or_else(|| rec.manifest.name.clone());
+    let group_name = opt_non_empty(res.data.get("groupName")).unwrap_or_else(|| "插件订阅".to_string());
+    let site_url = opt_non_empty(res.data.get("siteUrl")).or_else(|| {
+        if rec.manifest.homepage.trim().is_empty() {
+            None
+        } else {
+            Some(rec.manifest.homepage.clone())
+        }
+    });
+    let avatar_url = opt_non_empty(res.data.get("avatarUrl"));
+    let next_cursor = opt_non_empty(res.data.get("nextCursor"));
+    let now_ms = chrono::Utc::now().timestamp_millis();
+
+    let feed = PersonalFeed {
+        id: feed_id.clone(),
+        title: feed_title.clone(),
+        url: feed_url,
+        group_name,
+        site_url,
+        updated_at: now_ms,
+        last_error: None,
+        unread_count: 0,
+        feed_kind: "rss".to_string(),
+        platform: "plugin".to_string(),
+        handle: plugin_id.to_string(),
+        avatar_url,
+        created_at: now_ms,
+        article_count: 0,
+        latest_published_ts: 0,
+    };
+
+    let raw_items = res
+        .data
+        .get("items")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let articles: Vec<RssArticle> = raw_items
+        .iter()
+        .filter_map(|it| build_inbound_article(plugin_id, &feed_id, &feed_title, it))
+        .collect();
+    let fetched = articles.len();
+
+    let added = {
+        let mut db = state.rss_db.lock();
+        db.upsert_personal_feed(&feed)?;
+        let inserted = if articles.is_empty() {
+            0
+        } else {
+            db.upsert_articles(&articles)?
+        };
+        if let Some(c) = &next_cursor {
+            let _ = db.set_kv(&kv_key, c);
+        }
+        let _ = db.set_personal_feed_error(&feed_id, None);
+        inserted
+    };
+
+    let status_msg = opt_non_empty(res.data.get("message"))
+        .unwrap_or_else(|| format!("已拉取 {fetched} 篇（新增 {added} 篇）"));
+    update_plugin_last_status(state, plugin_id, &status_msg);
+
+    Ok(json!({
+        "ok": true,
+        "feedId": feed_id,
+        "feedTitle": feed_title,
+        "fetched": fetched,
+        "added": added,
+        "nextCursor": next_cursor,
+        "message": status_msg,
+        "logs": res.logs,
+        "elapsedMs": res.elapsed_ms,
+    }))
+}
+
+pub fn refresh_plugin_feed(state: &SipState, feed: &PersonalFeed) -> Result<(usize, usize)> {
+    let plugin_id = feed
+        .url
+        .trim()
+        .strip_prefix(PLUGIN_FEED_URL_PREFIX)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("无效的插件订阅地址：{}", feed.url))?;
+    match run_feed_fetch(state, plugin_id, None) {
+        Ok(val) => {
+            let fetched = val.get("fetched").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let added = val.get("added").and_then(Value::as_u64).unwrap_or(0) as usize;
+            Ok((fetched, added))
+        }
+        Err(e) => {
+            let msg = e.to_string();
+            let _ = state.rss_db.lock().set_personal_feed_error(&feed.id, Some(&msg));
+            Err(e)
+        }
+    }
+}
+
+pub fn run_inbound_import(
+    state: &SipState,
+    plugin_id: &str,
+    reset_cursor: bool,
+) -> Result<Value> {
+    let rec = resolve_enabled_record(state, plugin_id)?;
+    let kv_key = format!("{IMPORT_CURSOR_KV_PREFIX}{plugin_id}");
+    let effective_cursor = if reset_cursor {
+        None
+    } else {
+        state.rss_read().get_kv(&kv_key).filter(|s| !s.trim().is_empty())
+    };
+
+    let res = run_plugin_action(
+        state,
+        plugin_id,
+        "importBatch",
+        &json!({ "cursor": effective_cursor, "limit": 100 }),
+    )?;
+
+    let feed_id = plugin_feed_id(plugin_id);
+    let feed_url = format!("{PLUGIN_FEED_URL_PREFIX}{plugin_id}");
+    let feed_title = opt_non_empty(res.data.get("feedTitle")).unwrap_or_else(|| rec.manifest.name.clone());
+    let group_name = opt_non_empty(res.data.get("groupName")).unwrap_or_else(|| "插件导入".to_string());
+    let next_cursor = opt_non_empty(res.data.get("nextCursor"));
+    let has_more = res
+        .data
+        .get("hasMore")
+        .and_then(Value::as_bool)
+        .unwrap_or_else(|| next_cursor.is_some());
+    let now_ms = chrono::Utc::now().timestamp_millis();
+
+    let raw_articles = res
+        .data
+        .get("articles")
+        .or_else(|| res.data.get("items"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut articles: Vec<RssArticle> = Vec::new();
+    let mut bookmarked_ids: Vec<String> = Vec::new();
+    for raw in &raw_articles {
+        if let Some(art) = build_inbound_article(plugin_id, &feed_id, &feed_title, raw) {
+            if raw.get("bookmarked").and_then(Value::as_bool).unwrap_or(false) {
+                bookmarked_ids.push(art.id.clone());
+            }
+            articles.push(art);
+        }
+    }
+
+    let raw_highlights = res
+        .data
+        .get("highlights")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let highlights: Vec<HighlightItem> = raw_highlights
+        .iter()
+        .filter_map(|raw| build_inbound_highlight(plugin_id, &feed_id, raw))
+        .collect();
+
+    let articles_fetched = articles.len();
+    let mut highlights_imported = 0usize;
+    let articles_added = {
+        let mut db = state.rss_db.lock();
+        let added = if !articles.is_empty() {
+            let feed = PersonalFeed {
+                id: feed_id.clone(),
+                title: feed_title.clone(),
+                url: feed_url,
+                group_name,
+                site_url: if rec.manifest.homepage.trim().is_empty() {
+                    None
+                } else {
+                    Some(rec.manifest.homepage.clone())
+                },
+                updated_at: now_ms,
+                last_error: None,
+                unread_count: 0,
+                feed_kind: "rss".to_string(),
+                platform: "plugin".to_string(),
+                handle: plugin_id.to_string(),
+                avatar_url: opt_non_empty(res.data.get("avatarUrl")),
+                created_at: now_ms,
+                article_count: 0,
+                latest_published_ts: 0,
+            };
+            db.upsert_personal_feed(&feed)?;
+            let count = db.upsert_articles(&articles)?;
+            for bid in &bookmarked_ids {
+                let _ = db.set_bookmark(bid, true);
+            }
+            count
+        } else {
+            0
+        };
+        for hl in &highlights {
+            if db.insert_highlight(hl).is_ok() {
+                highlights_imported += 1;
+            }
+        }
+        if let Some(c) = &next_cursor {
+            let _ = db.set_kv(&kv_key, c);
+        }
+        added
+    };
+
+    let status_msg = opt_non_empty(res.data.get("message")).unwrap_or_else(|| {
+        format!(
+            "已导入文章 {articles_added}/{articles_fetched} 篇、划线 {highlights_imported} 条"
+        )
+    });
+    update_plugin_last_status(state, plugin_id, &status_msg);
+
+    Ok(json!({
+        "ok": true,
+        "feedId": feed_id,
+        "articlesFetched": articles_fetched,
+        "articlesAdded": articles_added,
+        "highlightsImported": highlights_imported,
+        "hasMore": has_more,
+        "nextCursor": next_cursor,
+        "message": status_msg,
+        "logs": res.logs,
+        "elapsedMs": res.elapsed_ms,
+    }))
 }
 
 pub fn run_sync(state: &SipState, plugin_id: &str, payload: &Value) -> Result<PluginExecutionResult> {
@@ -351,6 +853,7 @@ pub fn build_agent_prompt(scenario: &str, idea: &str) -> String {
             "openlist" => "接入我的自建 OpenList/AList 网盘或私有网盘，浏览目录并一键导入电子书",
             "opds" => "接入我的私有 OPDS 1.2 书库，支持搜索和下载 EPUB",
             "feed" => "抓取某个没有 RSS 的网站/专栏，转成 Sip 阅读流",
+            "import" => "将外部工具（如 Raindrop / Cubox / Readwise / Telegram 收藏 / Notion 待读表）的文章与划线增量导入 Sip",
             _ => "将文章、划线和读书笔记一键导出到 Notion / Flomo / 飞书等外部服务",
         }
     } else {
@@ -360,6 +863,7 @@ pub fn build_agent_prompt(scenario: &str, idea: &str) -> String {
     let kind_hint = match scenario {
         "openlist" | "opds" => "catalog",
         "feed" => "feed",
+        "import" => "importer",
         _ => "exporter",
     };
 

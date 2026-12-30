@@ -2734,7 +2734,7 @@ export type ChannelSelection =
 // ── Desktop Community Plugin Marketplace (sip-plugin/v2) ─────────────────────
 export type PluginMarketplaceTab = "browse" | "installed" | "build" | "registries";
 export type PluginRuntime = "recipe" | "js-sandbox" | "cli-json";
-export type PluginCapability = "exporter" | "catalog" | "feed" | "sync";
+export type PluginCapability = "exporter" | "catalog" | "feed" | "importer" | "sync";
 export type PluginFsScope = "none" | "user-picked-dir";
 export type PluginSettingFieldKind =
   | "string"

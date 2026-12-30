@@ -29,6 +29,7 @@ pub enum PluginCapability {
     Exporter,
     Catalog,
     Feed,
+    Importer,
     Sync,
 }
 

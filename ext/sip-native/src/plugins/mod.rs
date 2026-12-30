@@ -15,8 +15,9 @@ pub mod storage;
 mod tests;
 
 pub use exec::{
-    build_agent_prompt, run_catalog_import, run_catalog_list, run_catalog_search, run_export,
-    run_feed_fetch, run_plugin_action, run_sync, test_plugin_connection,
+    build_agent_prompt, is_plugin_feed_url, plugin_feed_id, refresh_plugin_feed,
+    run_catalog_import, run_catalog_list, run_catalog_search, run_export, run_feed_fetch,
+    run_inbound_import, run_plugin_action, run_sync, test_plugin_connection,
 };
 pub use registry::{
     add_registry, browse_marketplace, install_plugin, preview_plugin, record_plugin_view,

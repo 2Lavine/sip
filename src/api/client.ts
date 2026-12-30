@@ -3375,6 +3375,33 @@ export const sipApi = {
   importPluginCatalogItem: (id: string, itemId: string, fileName: string) =>
     rpc<Record<string, unknown>>("/plugins/catalog/import", { id, itemId, fileName }),
 
+  fetchPluginFeed: (id: string, cursor?: string) =>
+    rpc<{
+      ok: boolean;
+      feedId: string;
+      feedTitle: string;
+      fetched: number;
+      added: number;
+      nextCursor?: string | null;
+      message: string;
+      logs: string[];
+      elapsedMs: number;
+    }>("/plugins/feed/fetch", { id, cursor }),
+
+  runPluginImport: (id: string, resetCursor = false) =>
+    rpc<{
+      ok: boolean;
+      feedId: string;
+      articlesFetched: number;
+      articlesAdded: number;
+      highlightsImported: number;
+      hasMore: boolean;
+      nextCursor?: string | null;
+      message: string;
+      logs: string[];
+      elapsedMs: number;
+    }>("/plugins/import/run", { id, resetCursor }),
+
   runPluginSync: (id: string, payload?: Record<string, unknown>) =>
     rpc<import("../types").PluginExecutionResult>("/plugins/sync", { id, payload: payload ?? {} }),
 

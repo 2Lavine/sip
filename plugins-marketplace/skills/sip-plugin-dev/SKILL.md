@@ -1,6 +1,6 @@
 ---
 name: sip-plugin-dev
-description: 开发、测试、打包并提交 Sip（细品）桌面端社区插件（sip-plugin/v2）。支持 exporter（Notion/Obsidian/Flomo/飞书/Anki 等导出）、catalog（OPDS/OpenList/网盘浏览器）、feed（自定义内容源）与 sync（双向同步）四种无 UI 沙箱插件。
+description: 开发、测试、打包并提交 Sip（细品）桌面端社区插件（sip-plugin/v2）。支持 exporter（Notion/Obsidian/Flomo/飞书等导出）、catalog（OPDS/OpenList/arXiv/网盘浏览器）、feed（自定义订阅内容源）、importer（Raindrop/Cubox/Readwise/Telegram 等增量导入文章与划线）与 sync（双向同步）五种无 UI 沙箱插件。
 ---
 
 # Sip 插件开发与提交指南（Agent-First）
@@ -36,7 +36,10 @@ description: 开发、测试、打包并提交 Sip（细品）桌面端社区插
 - `exporter`：`exportItem(ctx, item)`、`exportBatch(ctx, payload)`
   - `item` 字段：`{ kind, id, title, url, author, tags, quoteOrig, quoteZh, note, markdown, highlights }`
 - `catalog`：`catalogList(ctx, { path, cursor })`、`catalogSearch(ctx, { query, page })`、`catalogResolveDownload(ctx, { id, name })`
-- `feed`：`feedFetchItems(ctx, { cursor })`、`feedFetchDetail(ctx, { id })`
+- `feed`：`feedFetchItems(ctx, { cursor, limit })` → `{ feedTitle?, groupName?, siteUrl?, avatarUrl?, items: [{ id, title, url, author?, summary?, html?, markdown?, image?, audioUrl?, videoUrl?, tags?, publishedAt? }], nextCursor? }`
+  - Sip 会自动创建/维护虚拟订阅源 `sip-plugin://<pluginId>`，接入「全部订阅」和定时/手动刷新，并按确定性 `id` 去重入库。
+- `importer`：`importBatch(ctx, { cursor, limit })` → `{ feedTitle?, groupName?, articles: [{ id, title, url, markdown?, html?, bookmarked?, tags?, publishedAt? }], highlights: [{ externalId, sourceTitle, sourceUrl, quoteOrig, quoteZh?, note?, tags?, color?, createdAt? }], nextCursor?, hasMore }`
+  - Sip 按确定性 ID 与 `externalId` 幂等写入文章、收藏和知识本划线，自动保存游标实现增量同步。
 - `sync`：`syncPush(ctx, payload)`、`syncPull(ctx, payload)`
 
 `ctx` 结构：`{ pluginId, version, settings, userDir }`

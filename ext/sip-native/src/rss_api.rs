@@ -1326,6 +1326,9 @@ pub async fn refresh_personal_feed(state: &SipState, feed_id: &str) -> Result<(u
     if crate::wechat_mp::is_wechat_mp_feed_url(&feed.url) {
         return crate::wechat_mp::refresh_wechat_feed(state, &feed).await;
     }
+    if crate::plugins::is_plugin_feed_url(&feed.url) {
+        return crate::plugins::refresh_plugin_feed(state, &feed);
+    }
     // 文章已被清空的订阅须完整拉取，不能沿用旧的校验信息。
     let known = if feed.article_count > 0 {
         state.rss_read().feed_http_cache(&feed.id, &feed.url, FEED_PARSER_REVISION)?

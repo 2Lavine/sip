@@ -48,7 +48,7 @@ pub enum PluginCommand {
 pub struct InitArgs {
     /// Plugin ID (lowercase alphanumeric, hyphen, underscore; 2-48 chars)
     pub id: String,
-    /// Capability kind: exporter | catalog | feed | sync
+    /// Capability kind: exporter | catalog | feed | importer | sync
     #[arg(long, default_value = "exporter")]
     pub kind: String,
     /// Output parent directory (defaults to current working directory)
@@ -201,6 +201,7 @@ fn run_init(args: &InitArgs, out: Out) -> Result<()> {
     let category = match kind.as_str() {
         "catalog" => "catalog",
         "feed" => "feed",
+        "importer" => "import",
         "sync" => "sync",
         _ => "export",
     };
@@ -259,9 +260,31 @@ function testConnection(ctx) {
   return { ok: true, message: "内容源插件已就绪" };
 }
 function feedFetchItems(ctx, input) {
-  return { items: [], cursor: null };
+  return {
+    feedTitle: "我的自定义内容源",
+    groupName: "插件订阅",
+    items: [],
+    nextCursor: null
+  };
 }
 globalThis.plugin = { testConnection, feedFetchItems };
+"#,
+        "importer" => r#"// sip-plugin/v2 importer template (inbound articles & highlights)
+function testConnection(ctx) {
+  return { ok: true, message: "导入插件已就绪" };
+}
+function importBatch(ctx, input) {
+  var cursor = (input && input.cursor) || null;
+  return {
+    feedTitle: "外部导入",
+    groupName: "插件导入",
+    articles: [],
+    highlights: [],
+    nextCursor: cursor,
+    hasMore: false
+  };
+}
+globalThis.plugin = { testConnection, importBatch };
 "#,
         "sync" => r#"// sip-plugin/v2 sync template
 function testConnection(ctx) {
@@ -336,6 +359,8 @@ fn default_fixture_for_action(action: &str) -> Value {
         }),
         "catalogList" => json!({ "path": "/" }),
         "catalogSearch" => json!({ "query": "rust", "page": 1 }),
+        "feedFetchItems" => json!({ "cursor": null, "limit": 10 }),
+        "importBatch" => json!({ "cursor": null, "limit": 20 }),
         _ => json!({}),
     }
 }

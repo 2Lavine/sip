@@ -3056,7 +3056,15 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         "/plugins/feed/fetch" => {
             let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
             let cursor = payload.get("cursor").and_then(Value::as_str);
-            serde_json::to_value(crate::plugins::run_feed_fetch(&state, id, cursor)?)?
+            crate::plugins::run_feed_fetch(&state, id, cursor)?
+        }
+        "/plugins/import/run" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let reset_cursor = payload
+                .get("resetCursor")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            crate::plugins::run_inbound_import(&state, id, reset_cursor)?
         }
         "/plugins/sync" => {
             let id = payload.get("id").and_then(Value::as_str).unwrap_or("");

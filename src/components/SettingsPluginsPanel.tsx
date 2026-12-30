@@ -7,7 +7,7 @@
 import { signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
-import { notify, selectChannel } from "../store/appStore";
+import { loadHighlights, notify, personalFeeds, selectChannel } from "../store/appStore";
 import {
   canBatchSyncHighlights,
   disableCommunityPlugins,
@@ -29,6 +29,7 @@ import { SIP_ACCENT } from "../utils/tokens";
 import {
   AlertCircle,
   Code2,
+  Download,
   FolderOpen,
   Globe,
   Ico,
@@ -36,6 +37,7 @@ import {
   Link2,
   Plus,
   RefreshCw,
+  Rss,
   Settings,
   Trash2,
 } from "./Icons";
@@ -69,6 +71,8 @@ export function SettingsPluginsPanel() {
   const refreshing = signal(false);
   const busyPluginId = signal<string | null>(null);
   const syncingPluginId = signal<string | null>(null);
+  const fetchingFeedId = signal<string | null>(null);
+  const importingPluginId = signal<string | null>(null);
   const uninstallTarget = signal<InstalledPluginV2 | null>(null);
   const uninstallBusy = signal(false);
 
@@ -186,6 +190,42 @@ export function SettingsPluginsPanel() {
       notify(`同步失败：${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
       syncingPluginId.set(null);
+    }
+  }
+
+  async function handleFetchFeed(plugin: InstalledPluginV2) {
+    if (fetchingFeedId()) return;
+    fetchingFeedId.set(plugin.manifest.id);
+    try {
+      const res = await sipApi.fetchPluginFeed(plugin.manifest.id);
+      const boot = await sipApi.bootstrap().catch(() => null);
+      if (boot?.personalFeeds) personalFeeds.set(boot.personalFeeds);
+      await loadPluginMarketplace();
+      notify(res.message || `已拉取 ${res.fetched} 篇（新增 ${res.added} 篇）`);
+    } catch (e) {
+      notify(`拉取失败：${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      fetchingFeedId.set(null);
+    }
+  }
+
+  async function handleRunImport(plugin: InstalledPluginV2) {
+    if (importingPluginId()) return;
+    importingPluginId.set(plugin.manifest.id);
+    try {
+      const res = await sipApi.runPluginImport(plugin.manifest.id, false);
+      const boot = await sipApi.bootstrap().catch(() => null);
+      if (boot?.personalFeeds) personalFeeds.set(boot.personalFeeds);
+      void loadHighlights();
+      await loadPluginMarketplace();
+      notify(
+        res.message ||
+          `已导入文章 ${res.articlesAdded} 篇、划线 ${res.highlightsImported} 条`,
+      );
+    } catch (e) {
+      notify(`导入失败：${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      importingPluginId.set(null);
     }
   }
 
@@ -430,6 +470,46 @@ export function SettingsPluginsPanel() {
                           icon={FolderOpen}
                           label={t("plugins.openCatalog")}
                           onPress={() => openPluginCatalog(p())}
+                        />
+                      </If>
+                      <If when={p().manifest.capabilities.includes("feed") && p().enabled && !pluginSafeMode().safeMode}>
+                        <SipButton
+                          testID={`settings-fetch-feed-${p().manifest.id}`}
+                          variant="secondary"
+                          icon={RefreshCw}
+                          loading={() => fetchingFeedId() === p().manifest.id}
+                          label={() =>
+                            fetchingFeedId() === p().manifest.id
+                              ? t("plugins.fetchingFeed")
+                              : t("plugins.fetchFeedNow")
+                          }
+                          onPress={() => void handleFetchFeed(p())}
+                        />
+                        <SipButton
+                          variant="ghost"
+                          icon={Rss}
+                          label={t("plugins.openPluginFeed")}
+                          onPress={() =>
+                            void selectChannel({
+                              mode: "personal",
+                              feedId: `plugin-${p().manifest.id}`,
+                              label: p().manifest.name,
+                            })
+                          }
+                        />
+                      </If>
+                      <If when={p().manifest.capabilities.includes("importer") && p().enabled && !pluginSafeMode().safeMode}>
+                        <SipButton
+                          testID={`settings-run-import-${p().manifest.id}`}
+                          variant="secondary"
+                          icon={Download}
+                          loading={() => importingPluginId() === p().manifest.id}
+                          label={() =>
+                            importingPluginId() === p().manifest.id
+                              ? t("plugins.runningImport")
+                              : t("plugins.runImportNow")
+                          }
+                          onPress={() => void handleRunImport(p())}
                         />
                       </If>
                       <SipButton

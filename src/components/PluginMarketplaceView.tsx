@@ -9,10 +9,13 @@ import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
 import {
   activeChannel,
+  loadHighlights,
   notify,
   openSettingsPage,
+  personalFeeds,
   readerReturnStack,
   returnToPreviousArticle,
+  selectChannel,
   sidebarVisible,
 } from "../store/appStore";
 import {
@@ -74,7 +77,7 @@ import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
 import { SipTooltip } from "./SipTooltip";
 
-const CATEGORIES = ["all", "export", "catalog", "feed", "sync"] as const;
+const CATEGORIES = ["all", "export", "catalog", "feed", "import", "sync"] as const;
 const SORTS: Array<"installs" | "views" | "recent"> = ["installs", "views", "recent"];
 
 const AGENT_SCENARIOS = [
@@ -83,6 +86,7 @@ const AGENT_SCENARIOS = [
   { id: "openlist", label: "接入网盘 / OpenList / AList" },
   { id: "opds", label: "接入私有 OPDS 书库" },
   { id: "feed", label: "抓取网站自定义内容源" },
+  { id: "import", label: "导入外部文章与划线（Raindrop / Readwise / Telegram 收藏）" },
 ] as const;
 
 export function PluginMarketplaceView() {
@@ -90,6 +94,8 @@ export function PluginMarketplaceView() {
   const refreshing = signal(false);
   const busyPluginId = signal<string | null>(null);
   const syncingPluginId = signal<string | null>(null);
+  const fetchingFeedId = signal<string | null>(null);
+  const importingPluginId = signal<string | null>(null);
   const detailReadme = signal<string>("");
   const uninstallTarget = signal<InstalledPluginV2 | null>(null);
   const uninstallBusy = signal(false);
@@ -229,6 +235,42 @@ export function PluginMarketplaceView() {
     }
   }
 
+  async function handleFetchFeed(plugin: InstalledPluginV2) {
+    if (fetchingFeedId()) return;
+    fetchingFeedId.set(plugin.manifest.id);
+    try {
+      const res = await sipApi.fetchPluginFeed(plugin.manifest.id);
+      const boot = await sipApi.bootstrap().catch(() => null);
+      if (boot?.personalFeeds) personalFeeds.set(boot.personalFeeds);
+      await loadPluginMarketplace();
+      notify(res.message || `已拉取 ${res.fetched} 篇（新增 ${res.added} 篇）`);
+    } catch (e) {
+      notify(`拉取失败：${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      fetchingFeedId.set(null);
+    }
+  }
+
+  async function handleRunImport(plugin: InstalledPluginV2) {
+    if (importingPluginId()) return;
+    importingPluginId.set(plugin.manifest.id);
+    try {
+      const res = await sipApi.runPluginImport(plugin.manifest.id, false);
+      const boot = await sipApi.bootstrap().catch(() => null);
+      if (boot?.personalFeeds) personalFeeds.set(boot.personalFeeds);
+      void loadHighlights();
+      await loadPluginMarketplace();
+      notify(
+        res.message ||
+          `已导入文章 ${res.articlesAdded} 篇、划线 ${res.highlightsImported} 条`,
+      );
+    } catch (e) {
+      notify(`导入失败：${e instanceof Error ? e.message : String(e)}`, "error");
+    } finally {
+      importingPluginId.set(null);
+    }
+  }
+
   async function handleConfirmUninstall() {
     const target = uninstallTarget();
     if (!target) return;
@@ -355,6 +397,7 @@ export function PluginMarketplaceView() {
   function categoryIcon(category: string): string {
     if (category === "catalog") return FolderOpen;
     if (category === "feed") return Rss;
+    if (category === "import") return Download;
     if (category === "sync") return RefreshCw;
     return Download;
   }
@@ -802,6 +845,46 @@ export function PluginMarketplaceView() {
                             icon={FolderOpen}
                             label={t("plugins.openCatalog")}
                             onPress={() => openPluginCatalog(p())}
+                          />
+                        </If>
+                        <If when={p().manifest.capabilities.includes("feed") && p().enabled && !pluginSafeMode().safeMode}>
+                          <SipButton
+                            testID={`installed-fetch-feed-${p().manifest.id}`}
+                            variant="secondary"
+                            icon={RefreshCw}
+                            loading={() => fetchingFeedId() === p().manifest.id}
+                            label={() =>
+                              fetchingFeedId() === p().manifest.id
+                                ? t("plugins.fetchingFeed")
+                                : t("plugins.fetchFeedNow")
+                            }
+                            onPress={() => void handleFetchFeed(p())}
+                          />
+                          <SipButton
+                            variant="ghost"
+                            icon={Rss}
+                            label={t("plugins.openPluginFeed")}
+                            onPress={() =>
+                              void selectChannel({
+                                mode: "personal",
+                                feedId: `plugin-${p().manifest.id}`,
+                                label: p().manifest.name,
+                              })
+                            }
+                          />
+                        </If>
+                        <If when={p().manifest.capabilities.includes("importer") && p().enabled && !pluginSafeMode().safeMode}>
+                          <SipButton
+                            testID={`installed-run-import-${p().manifest.id}`}
+                            variant="secondary"
+                            icon={Download}
+                            loading={() => importingPluginId() === p().manifest.id}
+                            label={() =>
+                              importingPluginId() === p().manifest.id
+                                ? t("plugins.runningImport")
+                                : t("plugins.runImportNow")
+                            }
+                            onPress={() => void handleRunImport(p())}
                           />
                         </If>
                         <SipButton

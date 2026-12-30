@@ -262,6 +262,12 @@ export function pluginUsageHint(capabilities: string[], exportTargets?: string[]
   if (capabilities.includes("catalog")) {
     return t("plugins.usageCatalog");
   }
+  if (capabilities.includes("feed")) {
+    return t("plugins.usageFeed");
+  }
+  if (capabilities.includes("importer")) {
+    return t("plugins.usageImporter");
+  }
   return t("plugins.usageDefault");
 }
 

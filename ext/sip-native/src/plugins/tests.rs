@@ -194,3 +194,111 @@ fn uncached_plugin_fallback_prefers_deep_link_manifest_url() {
         UncachedFallback::RefreshRegistry
     );
 }
+
+#[test]
+fn inbound_feed_and_importer_helpers_render_markdown_and_deduplicate_ids() {
+    use super::exec::{
+        build_inbound_article, build_inbound_highlight, is_plugin_feed_url, plugin_feed_id,
+        render_plugin_body_html,
+    };
+
+    assert!(is_plugin_feed_url("sip-plugin://hf-daily-papers-feed"));
+    assert!(!is_plugin_feed_url("https://example.com/feed.xml"));
+    assert_eq!(plugin_feed_id("hf-daily-papers-feed"), "plugin-hf-daily-papers-feed");
+
+    let html = render_plugin_body_html(
+        None,
+        Some("# Title\n\n> Quoted <script>alert(1)</script>\n\n- Item [link](https://example.com)\n- Bad [x](javascript:alert(1))"),
+    )
+    .unwrap();
+    assert!(html.contains("<h1>Title</h1>"));
+    assert!(html.contains("&lt;script&gt;"));
+    assert!(html.contains("<a href=\"https://example.com\""));
+    assert!(!html.contains("href=\"javascript:"));
+
+    let raw_art = json!({
+        "id": "paper-123",
+        "title": "Test Paper",
+        "url": "https://huggingface.co/papers/123",
+        "markdown": "Summary body",
+        "tags": ["ai", "papers"],
+        "publishedAt": "2026-12-29T10:00:00Z"
+    });
+    let a1 = build_inbound_article("hf-daily-papers-feed", "plugin-hf-daily-papers-feed", "HF Papers", &raw_art).unwrap();
+    let a2 = build_inbound_article("hf-daily-papers-feed", "plugin-hf-daily-papers-feed", "HF Papers", &raw_art).unwrap();
+    assert_eq!(a1.id, a2.id);
+    assert!(a1.id.starts_with("plugin:hf-daily-papers-feed:"));
+    assert_eq!(a1.source_id, "plugin-hf-daily-papers-feed");
+    assert_eq!(a1.labels, vec!["ai", "papers"]);
+    assert!(a1.content_html.unwrap().contains("<p>Summary body</p>"));
+
+    let raw_hl = json!({
+        "externalId": "rd-hl-9",
+        "sourceTitle": "Great Essay",
+        "sourceUrl": "https://example.com/essay",
+        "quoteOrig": "Focus on fundamentals.",
+        "note": "Key takeaway",
+        "tags": ["reading"]
+    });
+    let h1 = build_inbound_highlight("raindrop-importer", "plugin-raindrop-importer", &raw_hl).unwrap();
+    let h2 = build_inbound_highlight("raindrop-importer", "plugin-raindrop-importer", &raw_hl).unwrap();
+    assert_eq!(h1.id, h2.id);
+    assert_eq!(h1.external_id, "plugin:raindrop-importer:rd-hl-9");
+    assert_eq!(h1.source_kind, "web_clip");
+}
+
+#[test]
+fn inbound_feed_and_importer_run_in_real_boa_sandbox() {
+    let manifest_json = r#"{
+        "schemaVersion": 2,
+        "id": "demo-inbound",
+        "name": "Demo Inbound",
+        "version": "1.0.0",
+        "category": "import",
+        "runtime": "js-sandbox",
+        "entry": "main.js",
+        "capabilities": ["feed", "importer"],
+        "permissions": { "domains": [], "localNetwork": false, "fs": "none", "secrets": [], "dataScopes": [] },
+        "settingsSchema": []
+    }"#;
+    let script = r#"
+        globalThis.plugin = {
+            testConnection: function () { return { ok: true, message: "ok" }; },
+            feedFetchItems: function (ctx, params) {
+                return {
+                    feedTitle: "Demo Stream",
+                    items: [{ id: "1", title: "Hello", url: "https://example.com/1", markdown: "World" }],
+                    nextCursor: "c1"
+                };
+            },
+            importBatch: function (ctx, params) {
+                return {
+                    articles: [{ id: "a1", title: "Saved", url: "https://example.com/a1", bookmarked: true }],
+                    highlights: [{ externalId: "h1", quoteOrig: "Quote", sourceUrl: "https://example.com/a1" }],
+                    hasMore: false
+                };
+            }
+        };
+    "#;
+    let manifest: PluginManifestV2 = serde_json::from_str(manifest_json).unwrap();
+    let report = validate_manifest(&manifest, manifest_json, Some(script));
+    assert!(report.valid, "errors: {:?}", report.errors);
+
+    let env = SandboxEnv {
+        manifest,
+        script: script.to_string(),
+        settings: HashMap::new(),
+        secret_values: vec![],
+        user_dir: None,
+        rt_handle: None,
+        kv: Arc::new(MemoryKv::new()),
+        offline: true,
+    };
+    let feed_res = execute_js_action(&env, "feedFetchItems", &json!({ "limit": 50 })).unwrap();
+    assert_eq!(feed_res.data["items"].as_array().unwrap().len(), 1);
+    assert_eq!(feed_res.data["nextCursor"], json!("c1"));
+
+    let imp_res = execute_js_action(&env, "importBatch", &json!({ "limit": 100 })).unwrap();
+    assert_eq!(imp_res.data["articles"].as_array().unwrap().len(), 1);
+    assert_eq!(imp_res.data["highlights"].as_array().unwrap().len(), 1);
+}
