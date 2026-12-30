@@ -260,12 +260,17 @@ pub fn synthesize_wav(model_dir: &Path, voice: &str, text: &str, rate: f64) -> R
             continue;
         }
         let mut ids = Vec::with_capacity(sentence.symbols.len());
-        for sym in &sentence.symbols {
-            let id = symbol_id(sym)
-                .ok_or_else(|| anyhow!("MiliTTS 遇到未知音素符号：{sym}"))?;
-            ids.push(usize::from(id));
+        let mut tones = Vec::with_capacity(sentence.symbols.len());
+        for (sym, &tone) in sentence.symbols.iter().zip(sentence.tones.iter()) {
+            // 跳过个别词典外未知音素，用同一声音完成整句合成
+            if let Some(id) = symbol_id(sym) {
+                ids.push(usize::from(id));
+                tones.push(usize::from(tone));
+            }
         }
-        let tones: Vec<usize> = sentence.tones.iter().map(|&t| usize::from(t)).collect();
+        if ids.is_empty() {
+            continue;
+        }
         let out = loaded_voice
             .model
             .synthesize::<String>(&ids, &tones, &options, None, None, Ok)

@@ -375,6 +375,146 @@ pub fn boundary_pause_ms(text: &str, in_window: bool) -> u32 {
     }
 }
 
+/// 文本是否包含至少一个可发声的文字或数字字符。
+pub fn has_speakable_chars(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
+/// 统一 TTS 文本严格白名单净化：保留文字/数字、韵律标点与词间空格，剥离控制符、非韵律标点（如 ※）、装饰符与 emoji。
+pub fn sanitize_for_tts(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut prev_space = true;
+    for ch in text.chars() {
+        let keep = ch.is_alphanumeric()
+            || matches!(
+                ch,
+                '，' | '。'
+                    | '！'
+                    | '？'
+                    | '；'
+                    | '：'
+                    | '、'
+                    | ','
+                    | '.'
+                    | '!'
+                    | '?'
+                    | ';'
+                    | ':'
+                    | '…'
+                    | '—'
+                    | '–'
+                    | '-'
+                    | '\''
+                    | '’'
+                    | '"'
+                    | '“'
+                    | '”'
+                    | '('
+                    | ')'
+                    | '（'
+                    | '）'
+                    | '《'
+                    | '》'
+                    | '「'
+                    | '」'
+                    | '『'
+                    | '』'
+                    | '/'
+                    | '%'
+                    | '@'
+            );
+        if keep {
+            if prev_space
+                && matches!(
+                    ch,
+                    '，' | '。'
+                        | '！'
+                        | '？'
+                        | '；'
+                        | '：'
+                        | '、'
+                        | ','
+                        | '.'
+                        | '!'
+                        | '?'
+                        | ';'
+                        | ':'
+                        | '…'
+                        | ')'
+                        | '）'
+                        | '》'
+                        | '」'
+                        | '』'
+                )
+                && out.ends_with(' ')
+            {
+                out.pop();
+            }
+            out.push(ch);
+            prev_space = false;
+        } else if !prev_space {
+            out.push(' ');
+            prev_space = true;
+        }
+    }
+    let trimmed = out.trim();
+    if !has_speakable_chars(trimmed) {
+        return String::new();
+    }
+    trimmed
+        .trim_start_matches(['，', ',', '；', ';', '：', ':', '、', '—', '–', '-', ' '])
+        .to_string()
+}
+
+/// 生成指定时长的单声道静音 WAV（用于场景分隔符停顿或极端符号段兜底）。
+pub fn silence_wav(duration_ms: u32, sample_rate: u32) -> Vec<u8> {
+    let sr = sample_rate.max(8_000);
+    let len = ms_to_samples(sr, duration_ms as usize).max(1);
+    encode_wav_pcm16(&vec![0.0; len], sr)
+}
+
+/// 将容易触发截断或失败的长句从中点附近二分（优先选标点，其次空格，最后字符中点）。
+pub fn split_for_retry(text: &str) -> Option<(String, String)> {
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let total = chars.len();
+    if total < 6 {
+        return None;
+    }
+    let mid = total / 2;
+    let lo = total / 4;
+    let hi = (total * 3) / 4;
+
+    let mut best_punct: Option<(usize, usize)> = None;
+    let mut best_space: Option<(usize, usize)> = None;
+    for (idx, &(_, ch)) in chars.iter().enumerate().take(hi).skip(lo) {
+        let dist = idx.abs_diff(mid);
+        if matches!(ch, '。' | '！' | '？' | '；' | '，' | '、' | ',' | '.' | '!' | '?' | ';' | ':')
+        {
+            if best_punct.is_none_or(|(_, d)| dist < d) {
+                best_punct = Some((idx + 1, dist));
+            }
+        } else if ch.is_whitespace() && best_space.is_none_or(|(_, d)| dist < d) {
+            best_space = Some((idx + 1, dist));
+        }
+    }
+
+    let split_char_idx = best_punct
+        .map(|(i, _)| i)
+        .or_else(|| best_space.map(|(i, _)| i))
+        .unwrap_or(mid);
+    if split_char_idx == 0 || split_char_idx >= total {
+        return None;
+    }
+    let byte_idx = chars[split_char_idx].0;
+    let left = text[..byte_idx].trim();
+    let right = text[byte_idx..].trim();
+    if has_speakable_chars(left) && has_speakable_chars(right) {
+        Some((left.to_string(), right.to_string()))
+    } else {
+        None
+    }
+}
+
 /// Shapes a single synthesized utterance and appends a short boundary pause.
 pub fn process_single_pcm(samples: &[f32], sample_rate: u32, text: &str) -> Vec<f32> {
     let mut shaped = shape_utterance_pcm(samples, sample_rate);
@@ -567,5 +707,25 @@ mod tests {
         let resampled = resample_linear(&decoded, 44_100, 24_000);
         let expected_len = (orig.len() as f64 * 24_000.0 / 44_100.0).round() as usize;
         assert!((resampled.len() as isize - expected_len as isize).abs() <= 1);
+    }
+
+    #[test]
+    fn sanitizes_symbols_builds_silence_and_splits_for_retry() {
+        assert_eq!(sanitize_for_tts("※"), "");
+        assert_eq!(sanitize_for_tts("★◆❖***"), "");
+        assert_eq!(sanitize_for_tts("她头脑一热※决定写小说★。"), "她头脑一热 决定写小说。");
+        assert_eq!(sanitize_for_tts("访问https://example.org/a1"), "访问https://example.org/a1");
+        assert!(!has_speakable_chars("※ — ***"));
+        assert!(has_speakable_chars("第 1 章"));
+
+        let wav = silence_wav(420, 24_000);
+        let (decoded, sr) = decode_wav_mono_f32(&wav).unwrap();
+        assert_eq!(sr, 24_000);
+        assert_eq!(decoded.len(), 10_080);
+
+        let (a, b) = split_for_retry("这是上半句内容，这是下半句内容。").unwrap();
+        assert_eq!(a, "这是上半句内容，");
+        assert_eq!(b, "这是下半句内容。");
+        assert!(split_for_retry("短句。").is_none());
     }
 }

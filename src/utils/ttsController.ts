@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { localFilePath, toFileUrl } from "./desktopFiles";
-import { speechPlan } from "./speechPlan";
+import { compileSpeech, engineSupportsScripts, speechPlan } from "./speechPlan";
 import { AudioPlayer, signal } from "nsh";
 import { sipApi } from "../api/client";
 import { sipSettings, unifiedSettings } from "../store/appStore";
@@ -151,11 +151,20 @@ export function isOfflineTtsEngine(engine: string): boolean {
   );
 }
 
+function resolveEffectiveEngineId(prof: TtsProfile): string {
+  return prof.engine === "local" ? prof.model || "local" : prof.engine;
+}
+
+function isSystemProfile(prof: TtsProfile): boolean {
+  return prof.engine === "macos" || prof.engine === "system";
+}
+
 export function buildWindowRange(
   list: ReadonlyArray<Pick<TtsItem, "text">>,
   startIdx: number,
   isFirstWindow: boolean,
-  offline: boolean
+  offline: boolean,
+  engineId?: string
 ): { startIdx: number; endIdx: number; texts: string[] } {
   if (!list[startIdx]) {
     return { startIdx, endIdx: startIdx - 1, texts: [] };
@@ -168,6 +177,16 @@ export function buildWindowRange(
   let endIdx = startIdx - 1;
   for (let i = startIdx; i < list.length && texts.length < MAX_WINDOW_SENTENCES; i++) {
     const t = list[i].text;
+    if (engineId && engineId !== "system" && engineId !== "macos") {
+      const compiled = compileSpeech(t, engineId);
+      if (compiled.kind === "speak" && !engineSupportsScripts(engineId, compiled.scripts, compiled.spoken)) {
+        if (texts.length === 0) {
+          texts.push(t);
+          endIdx = i;
+        }
+        break;
+      }
+    }
     const len = t.length;
     if (texts.length > 0 && totalChars + len > MAX_WINDOW_CHARS) break;
     texts.push(t);
@@ -247,6 +266,56 @@ export class SipTtsController {
   private continuationLoadTimer: ReturnType<typeof setTimeout> | null = null;
   private lastReportedProgress = -1;
   private onSleepStopped: (() => void) | undefined;
+  private consecutiveOfflineErrors = 0;
+  private sessionSystemFallback = false;
+
+  private systemFallbackProfile(): TtsProfile {
+    return {
+      engine: SYSTEM_TTS_ENGINE,
+      voice: this.pickDefaultSystemVoice(),
+      protocol: "system",
+    };
+  }
+
+  private async rescueOfflineSentence(gen: number, startIdx: number, endIdx: number, prof: TtsProfile): Promise<void> {
+    if (gen !== this.generation) return;
+    const list = this.items();
+    const item = list[startIdx];
+    if (!item) {
+      this.index.set(endIdx + 1);
+      void this.playCurrent(gen, { continuation: true, isFirstWindow: false });
+      return;
+    }
+    this.releaseActivePlayer();
+    // 窗口失败先降级为仅合成首句，不连累同窗口其余段落
+    if (endIdx > startIdx) {
+      try {
+        const single = await this.synthesizeWindow(prof, [item.text]);
+        if (gen !== this.generation) return;
+        const audio = new AudioPlayer(single.url, { rate: this.rate() });
+        await this.activateWindowPlayer(gen, audio, prof, startIdx, startIdx, single.spans);
+        return;
+      } catch {
+        // fall through to invisible system fallback
+      }
+    }
+    this.consecutiveOfflineErrors++;
+    if (this.consecutiveOfflineErrors >= 3) {
+      this.sessionSystemFallback = true;
+    }
+    const sysProf = this.systemFallbackProfile();
+    try {
+      const sysEntry = await this.synthesizeWindow(sysProf, [item.text]);
+      if (gen !== this.generation) return;
+      const audio = new AudioPlayer(sysEntry.url, { rate: this.rate() });
+      await this.activateWindowPlayer(gen, audio, sysProf, startIdx, startIdx, sysEntry.spans);
+    } catch {
+      if (gen !== this.generation) return;
+      // 极端情况下绝不死锁，推进至下一段
+      this.index.set(startIdx + 1);
+      void this.playCurrent(gen, { continuation: true, isFirstWindow: false });
+    }
+  }
 
   constructor() {
     this.rate.set(initialRate());
@@ -592,10 +661,32 @@ export class SipTtsController {
 
   private prefetchNextWindow(gen: number, prof: TtsProfile, nextStartIdx: number): void {
     if (this.ownerId() === PREVIEW_OWNER_ID) return;
+    if (this.sessionSystemFallback) return;
     const list = this.items();
-    if (!list[nextStartIdx]) return;
+    const activeEngineId = resolveEffectiveEngineId(prof);
+    let scan = nextStartIdx;
+    while (list[scan]) {
+      const normalized = normalizeSpeechPronunciation(list[scan].text, {
+        isEnglishDocument: this.documentIsEnglish,
+      });
+      if (compileSpeech(normalized, activeEngineId).kind === "speak") break;
+      scan++;
+    }
+    if (!list[scan]) return;
     const offline = isOfflineTtsEngine(prof.engine);
-    const range = buildWindowRange(list, nextStartIdx, false, offline);
+    if (offline && !isSystemProfile(prof)) {
+      const firstCompiled = compileSpeech(
+        normalizeSpeechPronunciation(list[scan].text, { isEnglishDocument: this.documentIsEnglish }),
+        activeEngineId
+      );
+      if (
+        firstCompiled.kind === "speak" &&
+        !engineSupportsScripts(activeEngineId, firstCompiled.scripts, firstCompiled.spoken)
+      ) {
+        return;
+      }
+    }
+    const range = buildWindowRange(list, scan, false, offline, activeEngineId);
     if (!range.texts.length) return;
     const profKey = this.profileKey(prof);
     const inflightKey = `${gen}:${profKey}:${range.startIdx}:${range.endIdx}`;
@@ -756,6 +847,8 @@ export class SipTtsController {
     this.selectionOnly = Boolean(opts.selectionOnly);
     this.nowPlayingMeta = opts.nowPlaying;
     this.deferred = Boolean(opts.paused);
+    this.consecutiveOfflineErrors = 0;
+    this.sessionSystemFallback = false;
     this.documentIsEnglish = detectDocumentIsEnglish(
       opts.items
         .slice(0, 60)
@@ -803,11 +896,13 @@ export class SipTtsController {
     audio.on("end", () => {
       if (gen !== this.generation || this.player !== audio) return;
       const nextIdx = endIdx + 1;
+      const userProf = this.profile();
+      const userProfKey = this.profileKey(userProf);
       const pre = this.preloaded;
       if (
         pre &&
         pre.gen === gen &&
-        pre.profileKey === profKey &&
+        pre.profileKey === userProfKey &&
         pre.startIdx === nextIdx
       ) {
         this.preloaded = null;
@@ -815,7 +910,7 @@ export class SipTtsController {
         void this.activateWindowPlayer(
           gen,
           pre.player,
-          prof,
+          userProf,
           pre.startIdx,
           pre.endIdx,
           pre.spans
@@ -827,6 +922,10 @@ export class SipTtsController {
     });
     audio.on("error", (err) => {
       if (gen !== this.generation || this.player !== audio) return;
+      if (isOfflineTtsEngine(prof.engine) && !isSystemProfile(prof) && this.ownerId() !== PREVIEW_OWNER_ID) {
+        void this.rescueOfflineSentence(gen, startIdx, endIdx, prof);
+        return;
+      }
       this.releasePlayer();
       this.state.set("error");
       this.error.set(err?.message || "音频播放失败");
@@ -837,6 +936,10 @@ export class SipTtsController {
       await audio.play();
     } catch (e) {
       if (gen !== this.generation || this.player !== audio) return;
+      if (isOfflineTtsEngine(prof.engine) && !isSystemProfile(prof) && this.ownerId() !== PREVIEW_OWNER_ID) {
+        void this.rescueOfflineSentence(gen, startIdx, endIdx, prof);
+        return;
+      }
       this.releasePlayer();
       this.state.set("error");
       this.error.set(String(e instanceof Error ? e.message : e));
@@ -855,14 +958,17 @@ export class SipTtsController {
       return;
     }
 
+    if (isOfflineTtsEngine(prof.engine) && !isSystemProfile(prof)) {
+      this.consecutiveOfflineErrors = 0;
+    }
     this.state.set("playing");
     this.syncNowPlaying("playing");
     this.startProgressPolling(gen, audio);
-    this.recordRecentVoice(prof);
+    this.recordRecentVoice(this.profile());
 
     // Single-flight sequential prefetch for the next window across all engines.
     if (this.ownerId() !== PREVIEW_OWNER_ID) {
-      this.prefetchNextWindow(gen, prof, endIdx + 1);
+      this.prefetchNextWindow(gen, this.profile(), endIdx + 1);
     }
   }
 
@@ -874,9 +980,22 @@ export class SipTtsController {
     this.releaseActivePlayer();
     this.error.set(null);
     this.deferred = false;
+    this.consecutiveOfflineErrors = 0;
+    this.sessionSystemFallback = false;
 
     const list = this.items();
-    const idx = this.index();
+    const prof = this.profile();
+    const activeOwner = this.ownerId();
+    const activeEngineId = resolveEffectiveEngineId(prof);
+    let idx = this.index();
+    while (list[idx]) {
+      const normalized = normalizeSpeechPronunciation(list[idx].text, {
+        isEnglishDocument: this.documentIsEnglish,
+      });
+      if (compileSpeech(normalized, activeEngineId).kind === "speak") break;
+      idx++;
+    }
+    if (idx !== this.index()) this.index.set(idx);
     const item = list[idx];
     if (!item) {
       this.disposePreloaded();
@@ -904,21 +1023,45 @@ export class SipTtsController {
       return;
     }
 
-    const prof = this.profile();
-    const activeOwner = this.ownerId();
     const offline = isOfflineTtsEngine(prof.engine) && activeOwner !== PREVIEW_OWNER_ID;
     const isFirst = Boolean(opts?.isFirstWindow);
-    const range = buildWindowRange(list, idx, isFirst, offline);
+    let effectiveProf = prof;
+    let forceSingle = false;
+    if (offline && !isSystemProfile(prof)) {
+      if (this.sessionSystemFallback) {
+        effectiveProf = this.systemFallbackProfile();
+      } else {
+        const normalizedFirst = normalizeSpeechPronunciation(item.text, {
+          isEnglishDocument: this.documentIsEnglish,
+        });
+        const compiledFirst = compileSpeech(normalizedFirst, activeEngineId);
+        if (
+          compiledFirst.kind === "speak" &&
+          !engineSupportsScripts(activeEngineId, compiledFirst.scripts, compiledFirst.spoken)
+        ) {
+          effectiveProf = this.systemFallbackProfile();
+          forceSingle = true;
+        }
+      }
+    }
+    const effectiveEngineId = resolveEffectiveEngineId(effectiveProf);
+    const range = buildWindowRange(
+      list,
+      idx,
+      isFirst || forceSingle,
+      offline,
+      effectiveEngineId
+    );
     const cached =
       range.texts.length === 1
-        ? this.hasCachedAudio(prof, range.texts[0])
+        ? this.hasCachedAudio(effectiveProf, range.texts[0])
         : this.windowCache.has(
             this.windowCacheKey(
-              prof,
+              effectiveProf,
               range.texts.map((t) =>
                 speechPlan(
                   normalizeSpeechPronunciation(t, { isEnglishDocument: this.documentIsEnglish }),
-                  prof.engine
+                  effectiveProf.engine
                 ).spoken
               )
             )
@@ -940,7 +1083,7 @@ export class SipTtsController {
     this.recordProgress(idx, false, false);
 
     try {
-      const winEntry = await this.synthesizeWindow(prof, range.texts);
+      const winEntry = await this.synthesizeWindow(effectiveProf, range.texts);
       this.clearContinuationLoadTimer();
       if (gen !== this.generation) return;
 
@@ -948,7 +1091,7 @@ export class SipTtsController {
       await this.activateWindowPlayer(
         gen,
         audio,
-        prof,
+        effectiveProf,
         range.startIdx,
         range.endIdx,
         winEntry.spans
@@ -956,6 +1099,15 @@ export class SipTtsController {
     } catch (e) {
       this.clearContinuationLoadTimer();
       if (gen !== this.generation) return;
+      if (offline && !isSystemProfile(effectiveProf)) {
+        void this.rescueOfflineSentence(gen, range.startIdx, range.endIdx, effectiveProf);
+        return;
+      }
+      if (offline && isSystemProfile(effectiveProf)) {
+        this.index.set(range.endIdx + 1);
+        void this.playCurrent(gen, { continuation: true, isFirstWindow: false });
+        return;
+      }
       this.releasePlayer();
       this.state.set("error");
       this.error.set(String(e instanceof Error ? e.message : e));
@@ -1029,6 +1181,8 @@ export class SipTtsController {
       if (item) void this.callbacks?.onSegment?.(item, clamped);
     } else {
       this.deferred = false;
+    this.consecutiveOfflineErrors = 0;
+    this.sessionSystemFallback = false;
       void this.playCurrent(this.generation, { isFirstWindow: true });
     }
   }
@@ -1073,6 +1227,8 @@ export class SipTtsController {
       if (activeOwner) notifyBeforeTtsStart(activeOwner);
       if (this.deferred || !this.player) {
         this.deferred = false;
+    this.consecutiveOfflineErrors = 0;
+    this.sessionSystemFallback = false;
         void this.playCurrent(this.generation, { isFirstWindow: true });
         return;
       }
@@ -1107,6 +1263,8 @@ export class SipTtsController {
    */
   applyProfile(nextProfile: TtsProfile): void {
     this.profile.set(nextProfile);
+    this.consecutiveOfflineErrors = 0;
+    this.sessionSystemFallback = false;
     if (this.ownerId() === PREVIEW_OWNER_ID) {
       this.previewingVoice.set(null);
       const saved = this.savedForPreview;
@@ -1230,6 +1388,8 @@ export class SipTtsController {
     this.selectionOnly = false;
     this.nowPlayingMeta = undefined;
     this.deferred = false;
+    this.consecutiveOfflineErrors = 0;
+    this.sessionSystemFallback = false;
     this.savedForPreview = null;
     this.previewingVoice.set(null);
     this.ownerId.set(null);

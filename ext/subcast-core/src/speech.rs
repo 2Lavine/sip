@@ -108,7 +108,7 @@ fn cache_key(req: &TtsRequest, text: &str, rate: f64) -> String {
     let res = req.resource.as_deref().unwrap_or("").trim();
     let voice = req.voice.trim();
     let ver = if matches!(req.protocol.as_str(), "local" | "system" | "m5" | "neutts") {
-        "v2"
+        "v3"
     } else {
         "v1"
     };
@@ -124,7 +124,7 @@ fn window_cache_key(req: &TtsWindowRequest, texts: &[String], rate: f64) -> Stri
     let res = req.resource.as_deref().unwrap_or("").trim();
     let voice = req.voice.trim();
     let header = format!(
-        "win-v1|{}|{}|{}|{}|{}|{}|{:.2}|{}",
+        "win-v2|{}|{}|{}|{}|{}|{}|{:.2}|{}",
         req.engine, req.protocol, base, model, res, voice, rate, texts.len()
     );
     h.update(header.as_bytes());
@@ -428,6 +428,83 @@ pub async fn neu_wav(data: &Path, voice: &str, text: &str) -> Result<Vec<u8>> {
     tokio::task::spawn_blocking(move || crate::neutts::synthesize(&args.0, &args.1, &args.2)).await?
 }
 
+fn reset_offline_engine(protocol: &str, model: Option<&str>) {
+    match protocol {
+        "neutts" => crate::neutts::reset_engine(),
+        "local" => match model.unwrap_or("") {
+            "mili" => crate::mili_tts::clear_cache(),
+            "pokka" => crate::local_tts::reset_pokka_engine(),
+            _ => {}
+        },
+        _ => {}
+    }
+}
+
+async fn synthesize_offline_raw(data: &Path, req: &TtsRequest, text: &str, rate: f64) -> Result<Vec<u8>> {
+    match req.protocol.as_str() {
+        #[cfg(target_os = "macos")]
+        "m5" => crate::m5::synthesize(data, &req.voice, text).await,
+        "neutts" => neu_wav(data, &req.voice, text).await,
+        "system" => system_tts(&req.voice, text, rate).await,
+        "local" => {
+            let (samples, sr) = local_tts::synthesize_raw_pcm(
+                data,
+                req.model.as_deref().unwrap_or("melo"),
+                &req.voice,
+                text,
+                rate,
+            )
+            .await?;
+            Ok(tts_prosody::encode_wav_pcm16(&samples, sr))
+        }
+        other => Err(anyhow!("不支持的离线朗读引擎：{other}")),
+    }
+}
+
+fn synthesize_offline_with_bisect<'a>(
+    data: &'a Path,
+    req: &'a TtsRequest,
+    text: &'a str,
+    rate: f64,
+    depth: u8,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>>> + Send + 'a>> {
+    Box::pin(async move {
+        match synthesize_offline_raw(data, req, text, rate).await {
+            Ok(wav) => Ok(wav),
+            Err(err) => {
+                if depth == 0 {
+                    return Err(err);
+                }
+                let Some((left, right)) = tts_prosody::split_for_retry(text) else {
+                    return Err(err);
+                };
+                let left_wav = synthesize_offline_with_bisect(data, req, &left, rate, depth - 1).await?;
+                let right_wav = synthesize_offline_with_bisect(data, req, &right, rate, depth - 1).await?;
+                let (stitched, _, _) = tts_prosody::stitch_window_wav(&[
+                    (left_wav, left.as_str()),
+                    (right_wav, right.as_str()),
+                ])?;
+                Ok(stitched)
+            }
+        }
+    })
+}
+
+/// 同声救活管线：白名单净化 -> 纯符号静音转场 -> 同声合成 -> 自动二分降载 -> 引擎自愈重载。
+async fn synthesize_offline_resilient(data: &Path, req: &TtsRequest, raw_text: &str, rate: f64) -> Result<Vec<u8>> {
+    let clean = tts_prosody::sanitize_for_tts(raw_text);
+    if !tts_prosody::has_speakable_chars(&clean) {
+        return Ok(tts_prosody::silence_wav(420, 24_000));
+    }
+    match synthesize_offline_with_bisect(data, req, &clean, rate, 2).await {
+        Ok(wav) => Ok(wav),
+        Err(_) => {
+            reset_offline_engine(&req.protocol, req.model.as_deref());
+            synthesize_offline_raw(data, req, &clean, rate).await
+        }
+    }
+}
+
 pub async fn synthesize(data: &Path, mut req: TtsRequest) -> Result<TtsResult> {
     let text = req.text.trim().to_string();
     if text.is_empty() { return Err(anyhow!("没有可朗读的文字")); }
@@ -459,18 +536,21 @@ pub async fn synthesize(data: &Path, mut req: TtsRequest) -> Result<TtsResult> {
         }
         #[cfg(target_os = "macos")]
         "m5" => {
-            let raw = crate::m5::synthesize(data, &req.voice, &text).await?;
+            let raw = synthesize_offline_resilient(data, &req, &text, rate).await?;
             (tts_prosody::process_single_wav(&raw, &text), "wav")
         }
         "neutts" => {
-            let raw = neu_wav(data, &req.voice, &text).await?;
+            let raw = synthesize_offline_resilient(data, &req, &text, rate).await?;
             (tts_prosody::process_single_wav(&raw, &text), "wav")
         }
         "system" => {
-            let raw = system_tts(&req.voice, &text, rate).await?;
+            let raw = synthesize_offline_resilient(data, &req, &text, rate).await?;
             (tts_prosody::process_single_wav(&raw, &text), "wav")
         }
-        "local" => (local_tts::synthesize(data, req.model.as_deref().unwrap_or("melo"), &req.voice, &text, rate).await?, "wav"),
+        "local" => {
+            let raw = synthesize_offline_resilient(data, &req, &text, rate).await?;
+            (tts_prosody::process_single_wav(&raw, &text), "wav")
+        }
         "doubao" => (doubao_tts(&req, &text, rate).await?, "wav"),
         "mimo" => (mimo_tts(&req, &text, rate).await?, "wav"),
         "openai" => openai_tts(&req, &text, rate).await?,
@@ -546,49 +626,33 @@ pub async fn synthesize_window(data: &Path, mut req: TtsWindowRequest) -> Result
 
     let mut segments: Vec<(Vec<f32>, u32, String)> = Vec::with_capacity(cleaned_texts.len());
     for text in &cleaned_texts {
-        let (samples, sr) = match req.protocol.as_str() {
-            "local" => {
-                local_tts::synthesize_raw_pcm(
-                    data,
-                    req.model.as_deref().unwrap_or("melo"),
-                    &req.voice,
-                    text,
-                    rate,
-                )
-                .await?
-            }
-            #[cfg(target_os = "macos")]
-            "m5" => {
-                let raw = crate::m5::synthesize(data, &req.voice, text).await?;
-                tts_prosody::decode_wav_mono_f32(&raw)?
-            }
-            "neutts" => {
-                let raw = neu_wav(data, &req.voice, text).await?;
-                tts_prosody::decode_wav_mono_f32(&raw)?
-            }
-            "system" => {
-                let raw = system_tts(&req.voice, text, rate).await?;
-                tts_prosody::decode_wav_mono_f32(&raw)?
-            }
-            _ => {
-                let single_req = TtsRequest {
-                    engine: req.engine.clone(),
-                    protocol: req.protocol.clone(),
-                    base_url: req.base_url.clone(),
-                    model: req.model.clone(),
-                    voice: req.voice.clone(),
-                    resource: req.resource.clone(),
-                    text: text.clone(),
-                    rate: Some(rate),
-                    needs_key: req.needs_key,
-                    deepseek_key_source: None,
-                };
-                let single_res = synthesize(data, single_req).await?;
-                let bytes = tokio::fs::read(&single_res.path).await?;
-                tts_prosody::decode_wav_mono_f32(&bytes)?
-            }
+        let is_offline = matches!(req.protocol.as_str(), "local" | "m5" | "neutts" | "system");
+        let clean = tts_prosody::sanitize_for_tts(text);
+        if is_offline && !tts_prosody::has_speakable_chars(&clean) {
+            segments.push((vec![0.0f32; 24_000 * 420 / 1000], 24_000, text.clone()));
+            continue;
+        }
+        let single_req = TtsRequest {
+            engine: req.engine.clone(),
+            protocol: req.protocol.clone(),
+            base_url: req.base_url.clone(),
+            model: req.model.clone(),
+            voice: req.voice.clone(),
+            resource: req.resource.clone(),
+            text: text.clone(),
+            rate: Some(rate),
+            needs_key: req.needs_key,
+            deepseek_key_source: None,
         };
-        segments.push((samples, sr, text.clone()));
+        let (samples, sr) = if is_offline {
+            let raw = synthesize_offline_resilient(data, &single_req, &clean, rate).await?;
+            tts_prosody::decode_wav_mono_f32(&raw)?
+        } else {
+            let single_res = synthesize(data, single_req).await?;
+            let bytes = tokio::fs::read(&single_res.path).await?;
+            tts_prosody::decode_wav_mono_f32(&bytes)?
+        };
+        segments.push((samples, sr, if is_offline { clean } else { text.clone() }));
     }
 
     let (wav_bytes, seconds, spans) = tts_prosody::stitch_window_pcm(&segments)?;

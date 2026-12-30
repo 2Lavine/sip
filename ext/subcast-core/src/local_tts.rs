@@ -4,6 +4,7 @@
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 #[path = "pokka.rs"]
 mod pokka;
+pub(crate) fn reset_pokka_engine() { pokka::reset_engine(); }
 const POKKA: &str = "pokka";
 const MILI: &str = "mili";
 

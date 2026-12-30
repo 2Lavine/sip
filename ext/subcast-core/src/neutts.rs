@@ -393,6 +393,11 @@ fn segments(text: &str) -> Vec<String> {
     out
 }
 
+/// 释放并重建缓存的 NeuTTS 引擎（用于偶发故障自愈）。
+pub fn reset_engine() {
+    *ENGINE.lock().unwrap_or_else(|p| p.into_inner()) = None;
+}
+
 pub fn synthesize(data: &Path, voice: &str, text: &str) -> Result<Vec<u8>> {
     ensure!(
         (1..=1500).contains(&text.chars().count()),

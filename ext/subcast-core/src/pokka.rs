@@ -24,6 +24,10 @@ struct Engine {
     used: Instant,
 }
 
+pub(crate) fn reset_engine() {
+    *ENGINE.lock() = None;
+}
+
 pub(super) fn unload(dir: &Path) {
     let mut guard = ENGINE.lock();
     if guard.as_ref().is_some_and(|e| e.dir == dir) {

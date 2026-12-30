@@ -5,7 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { asrKeyUrl, modelKeyUrl } from "../src/utils/providerKeys";
-import { speechPlan, speechCut } from "../src/utils/speechPlan"
+import { compileSpeech, engineSupportsScripts, speechPlan, speechCut } from "../src/utils/speechPlan"
 import { expect, open, test } from "nsh/test";
 import {
   cleanTtsChoice, ttsRecommendation, ttsVoiceId,
@@ -348,6 +348,46 @@ test('中文语境按含义读数字，英文、日文和地址保持原样', ()
   expect(speechCut('甲乙GitHub平台',5)).toBe(2)
   expect(speechCut('甲乙𠮷山',3)).toBe(2)
   expect(speechCut('第一句。第二句。',96)).toBe(4)
+})
+
+test("Speech Compiler 严格白名单净化怪异字符、折叠圈号并正确声明脚本能力", () => {
+  expect(compileSpeech("※", "mili")).toEqual({ kind: "pause", ms: 420 });
+  expect(compileSpeech("***", "pokka")).toEqual({ kind: "pause", ms: 420 });
+  expect(compileSpeech("---", "neutts")).toEqual({ kind: "pause", ms: 420 });
+  expect(compileSpeech("😀✨", "mili")).toEqual({ kind: "pause", ms: 420 });
+  expect(speechPlan("她头脑一热※决定写小说★。", "mili").spoken).toBe("她头脑一热 决定写小说。");
+  expect(speechPlan("第⑭章", "mili").spoken).toBe("第十四章");
+
+  const en = compileSpeech("Hello world from English.", "mili");
+  expect(en.kind).toBe("speak");
+  if (en.kind === "speak") {
+    expect(engineSupportsScripts("mili", en.scripts, en.spoken)).toBe(false);
+    expect(engineSupportsScripts("pokka", en.scripts, en.spoken)).toBe(true);
+    expect(engineSupportsScripts("neutts", en.scripts, en.spoken)).toBe(true);
+    expect(engineSupportsScripts("system", en.scripts, en.spoken)).toBe(true);
+  }
+  const ja = compileSpeech("これは日本語です。", "pokka");
+  expect(ja.kind).toBe("speak");
+  if (ja.kind === "speak") {
+    expect(engineSupportsScripts("pokka", ja.scripts, ja.spoken)).toBe(true);
+    expect(engineSupportsScripts("mili", ja.scripts, ja.spoken)).toBe(false);
+    expect(engineSupportsScripts("neutts", ja.scripts, ja.spoken)).toBe(false);
+  }
+
+  // buildWindowRange 在不支持脚本的句子前停住，避免整组中文被拖去系统语音
+  const win = buildWindowRange(
+    [
+      { text: "第一句中文。" },
+      { text: "Hello world from English." },
+      { text: "第三句中文。" },
+    ],
+    0,
+    false,
+    true,
+    "mili"
+  );
+  expect(win.texts).toEqual(["第一句中文。"]);
+  expect(win.endIdx).toBe(0);
 })
 
 test("双语按段号匹配重复原文，缺译文不向语音服务发送原文", () => {
