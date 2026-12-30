@@ -18,11 +18,16 @@ import { LookupSentence, wordCardsEnabled } from "./WordCard";
 import { activeThemePalette, SIP_ACCENT, SIP_BACKDROP } from "../utils/tokens";
 import { cleanup, Clipboard, colorScheme, Overlay,type Bounds, computed, List, signal, Text, View,effect,untracked,type ListRef } from "nsh";
 import {Input} from "nsh/base";
-import { playbackTime, playhead, timedLines, finding, findTick, loopLine, shadowMode, matches, pane, editLine, missing } from "../store/study";
+import { sipApi } from "../api/client";
+import { alignBarOpen, anchorTimeMap, effectiveOffset, formatOffset, playbackTime, playhead, timedLines, finding, findTick, loopLine, shadowMode, matches, pane, editLine, missing } from "../store/study";
+import { MediaAlignBar } from "./MediaAlignBar";
+import { cancelCuePolish, polishEpisodeTranscript, polishState } from "../utils/cuePolish";
+import { needsSentencing } from "../utils/cueSentencing";
 import {Search,ChevronUp,ChevronDown,X} from "./Icons";
 import {
   activeEpisodeDetail,
   activeTasks,
+  applyEpisodeStudyDetail,
   cancelTranslateEpisode,
   fetchOfficialTranscript,
   getMediaAiJob,
@@ -33,6 +38,7 @@ import {
   openSettingsPage,
   proofreadActiveEpisode,
   retranslateEpisodeLine,
+  selectedEpisodeId,
   sipSettings,
   startEpisodeTranscribe,
   transcriptFetchErrors,
@@ -368,11 +374,37 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
     });
   });
   let key="";
+  let lastEpId="";
   effect(()=>{
     const d=props.detail(),next=d.episode.id+":"+d.study?.revision;
+    if(d.episode.id!==lastEpId){lastEpId=d.episode.id;alignBarOpen.set(false);}
     if(next===key)return;
     key=next;clearSettleTimers();lastFollowedKey="";lastFollowedIdx=-1;lastLayoutKey="";viewableMin=-1;viewableMax=-1;anchor.set(null);query.set("");hit.set(0);selectedLineIdx.set(null);toolsVisible.set(false);excerpt.set(null);loopLine.set(null);follow.set(true);
   });
+  const anchoring = signal(false);
+  async function anchorCueHere(refStart: number) {
+    if (anchoring()) return;
+    const det = props.detail();
+    const curId = det.episode.id;
+    const segs = det.transcript?.segments ?? [];
+    const totalDur = Math.max(det.episode.duration ?? 0, segs.length ? segs[segs.length - 1].end : 0, 60);
+    const playSec = props.currentTime?.() ?? playhead();
+    const nextMap = anchorTimeMap(det.study, refStart, playSec, totalDur);
+    anchoring.set(true);
+    try {
+      const updated = await sipApi.study<EpisodeDetail>(curId, "save_map", {
+        revision: det.study?.revision,
+        map: nextMap,
+      });
+      if (selectedEpisodeId() !== curId) return;
+      applyEpisodeStudyDetail(updated);
+      notify(`已对齐到此处（偏移 ${formatOffset(effectiveOffset(updated.study, refStart))}）`);
+    } catch (e) {
+      notify(String(e).replace(/^Error:\s*/, "") || "对齐失败");
+    } finally {
+      anchoring.set(false);
+    }
+  }
   function selectSegment(i: number, text: string, b?: Bounds | null) {
     clearSettleTimers();
     follow.set(false);
@@ -449,6 +481,10 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
             const showSpeaker = () => Boolean(seg().speaker) && seg().speaker !== prevSpeaker();
             const timeStr = () => formatClock(timeAt(seg().start));
             const toggleLineFocus = () => {
+              if (alignBarOpen()) {
+                void anchorCueHere(seg().start);
+                return;
+              }
               anchor.set(null);
               excerpt.set(null);
               if (selectedLineIdx() === idx() && !toolsVisible()) {
@@ -472,9 +508,13 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                 }
               >
                 <View class="flex-row gap-2.5 items-start">
-                  <View role="button" testID={`subtitle-line-${idx()}`} accessibilityLabel={"从 "+timeStr()+" 播放"}
+                  <View role="button" testID={`subtitle-line-${idx()}`} accessibilityLabel={alignBarOpen() ? "将这句对齐到当前播放位置" : "从 "+timeStr()+" 播放"}
                     style={{ cursor: "pointer", flexShrink: 0 }}
                     class="py-0.5 px-1 -ml-1 hover:bg-accent rounded active:opacity-70" onPress={()=>{
+                      if (alignBarOpen()) {
+                        void anchorCueHere(seg().start);
+                        return;
+                      }
                       anchor.set(null);excerpt.set(null);selectedLineIdx.set(idx());toolsVisible.set(true);
                       lastFollowedKey = det().episode.id + ":" + idx();
                       lastFollowedIdx = idx();
@@ -519,8 +559,15 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                     </View></If>
 
                     <If when={subMode() !== "zh" || !zhLine()}>
-                      <If when={wordCardsEnabled() && /[A-Za-z]/.test(seg().text)}
-                        else={<View selectable onPress={()=>{follow.set(false);selectedLineIdx.set(idx());toolsVisible.set(true);}} onSelectionChange={e=>{
+                      <If when={!alignBarOpen() && wordCardsEnabled() && /[A-Za-z]/.test(seg().text)}
+                        else={<View selectable={!alignBarOpen()} style={{ cursor: "pointer" }} onPress={()=>{
+                          if (alignBarOpen()) {
+                            void anchorCueHere(seg().start);
+                            return;
+                          }
+                          follow.set(false);selectedLineIdx.set(idx());toolsVisible.set(true);
+                        }} onSelectionChange={e=>{
+                        if (alignBarOpen()) return;
                         if(e.dragging){follow.set(false);return;}
                         const text=e.text.trim();
                         if(text)select(text,e.pageBounds);
@@ -945,12 +992,37 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
                       class="flex-row items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent active:opacity-75"
                       onPress={() => {
                         moreMenuOpen.set(false);
-                        editLine.set(null);
-                        pane.set("校准");
+                        alignBarOpen.set(true);
                       }}
                     >
                       <Ico icon={SlidersHorizontal} size={13} class="text-muted-foreground" />
-                      <Text class="text-[12px] text-foreground flex-1">时间校准</Text>
+                      <Text class="text-[12px] text-foreground flex-1">校准字幕时间</Text>
+                      <If when={Math.abs(effectiveOffset(props.detail().study)) >= 0.05}>
+                        <Text class="text-[10.5px] font-mono text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+                          {formatOffset(effectiveOffset(props.detail().study))}
+                        </Text>
+                      </If>
+                    </View>
+                    <View
+                      role="button"
+                      testID="sub-polish"
+                      style={{ cursor: polishState()?.episodeId === props.detail().episode.id ? "default" : "pointer" }}
+                      class={
+                        polishState()?.episodeId === props.detail().episode.id
+                          ? "flex-row items-center gap-2 rounded-lg px-2.5 py-1.5 opacity-50"
+                          : "flex-row items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-accent active:opacity-75"
+                      }
+                      onPress={() => {
+                        if (polishState()?.episodeId === props.detail().episode.id) return;
+                        moreMenuOpen.set(false);
+                        void polishEpisodeTranscript(props.detail());
+                      }}
+                    >
+                      <Ico icon={Feather} size={13} class="text-muted-foreground" />
+                      <Text class="text-[12px] text-foreground flex-1">AI 优化标点与断句</Text>
+                      <If when={needsSentencing(props.detail().transcript?.segments ?? [])}>
+                        <Text class="text-[10.5px] font-medium text-sip-accent">推荐</Text>
+                      </If>
                     </View>
                     <If when={!transcribeTask()}>
                       <View class="h-px bg-border/60 my-1" />
@@ -1044,6 +1116,32 @@ export function MediaTranscriptBody(props: MediaTranscriptBodyProps) {
               <SipButton size="xs" label="" icon={ChevronUp} variant="ghost" tooltip="上一处匹配" accessibilityLabel="上一处匹配" disabled={() => results().length <= 1} onPress={()=>step(-1)}/>
               <SipButton size="xs" label="" icon={ChevronDown} testID="sub-next" variant="ghost" tooltip="下一处匹配" accessibilityLabel="下一处匹配" disabled={() => results().length <= 1} onPress={()=>step(1)}/>
               <SipButton size="xs" label="" icon={X} testID="sub-close" variant="ghost" tooltip="关闭搜索" accessibilityLabel="关闭搜索" onPress={()=>finding.set(false)}/>
+            </View>
+          </If>
+
+          {/* Inline zero-jitter alignment bar */}
+          <If when={alignBarOpen()}>
+            <MediaAlignBar detail={props.detail} />
+          </If>
+
+          {/* Inline AI punctuation/sentencing polish strip */}
+          <If when={polishState()?.episodeId === props.detail().episode.id}>
+            <View class="mx-2.5 mt-1 mb-1 px-3 py-2 rounded-xl border border-border bg-secondary gap-1.5" style={{ flexShrink: 0 }}>
+              <View class="flex-row items-center justify-between gap-2">
+                <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+                  <SipSpinner size={12} color={SIP_ACCENT.mark} />
+                  <Text class="text-[11.5px] text-foreground line-clamp-1">
+                    {polishState()?.label ?? "正在优化标点与断句…"}
+                  </Text>
+                </View>
+                <SipButton size="xs" variant="ghost" label="取消" onPress={cancelCuePolish} />
+              </View>
+              <View class="h-1 rounded-full bg-black/[0.07] dark:bg-white/[0.1] overflow-hidden">
+                <View
+                  class="h-full rounded-full bg-sip-dot"
+                  style={{ width: `${Math.max(4, Math.min(100, Math.round((polishState()?.progress ?? 0) * 100)))}%` }}
+                />
+              </View>
             </View>
           </If>
 

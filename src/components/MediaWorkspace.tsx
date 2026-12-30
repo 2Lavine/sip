@@ -10,7 +10,9 @@ import { t } from "../utils/i18n";
 import { StudyDialog } from "./StudyDialog";
 import { LookupSentence, wordCardsEnabled, wordCardVisible, type WordSource } from "./WordCard";
 import { listeningSession } from "../store/listening";
-import { playbackTime,timedLines,upNext,pane,editLine,playhead,findTick,finding,loopLine } from "../store/study";
+import { alignBarOpen,autoAlignState,effectiveOffset,formatOffset,playbackTime,timedLines,upNext,pane,editLine,playhead,findTick,finding,loopLine } from "../store/study";
+import { polishEpisodeTranscript } from "../utils/cuePolish";
+import { needsSentencing } from "../utils/cueSentencing";
 import { sipWorkspaceMotion, sipButtonTransition, sipColorTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
@@ -72,7 +74,9 @@ import { MEDIA_RATES, RateMenu, SeekBar, VolumeMenu } from "./PlaybackControls";
 import { sipApi } from "../api/client";
 import {
   activeEpisodeDetail as sourceDetail,
+  applyEpisodeStudyDetail,
   savingEpisodeFavorite as favSaving,
+  selectedEpisodeId,
   toggleEpisodeFavorite,
   activeTasks,
   cardDeckNavTick,
@@ -144,6 +148,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
+  SlidersHorizontal,
   Subtitles,
   Tv,
 } from "./Icons";
@@ -224,6 +229,69 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       pendingChatFocus.set(null);
     }
   });
+  let lastAutoAlignKey = "";
+  let autoAlignTimer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => { if (autoAlignTimer !== undefined) { clearTimeout(autoAlignTimer); autoAlignTimer = undefined; } });
+  effect(() => {
+    const det = activeEpisodeDetail();
+    const epId = det?.episode.id ?? "";
+    const rev = det?.study?.revision ?? "";
+    const segCount = det?.transcript?.segments.length ?? 0;
+    if (!epId || segCount < 5) return;
+    const key = `${epId}:${rev}`;
+    if (key === lastAutoAlignKey) return;
+    // Skip if already manually calibrated.
+    const existingMethod = det?.study?.map?.method;
+    if (existingMethod === "manual" || (det?.study?.offset ?? 0) !== 0) {
+      lastAutoAlignKey = key;
+      return;
+    }
+    lastAutoAlignKey = key;
+    if (autoAlignTimer !== undefined) clearTimeout(autoAlignTimer);
+    autoAlignTimer = setTimeout(() => {
+      autoAlignTimer = undefined;
+      if (untracked(() => activeEpisodeDetail()?.episode.id) !== epId) return;
+      autoAlignState.set({ episodeId: epId, status: "checking" });
+      void sipApi
+        .study<{
+          status: "aligned" | "same" | "manual" | "unknown" | "failed";
+          method?: string;
+          offsetSecs?: number;
+          piecesCount?: number;
+          detail?: any;
+        }>(epId, "auto_align", { at: untracked(() => currentTime()) })
+        .then((res) => {
+          if (selectedEpisodeId() !== epId) return;
+          autoAlignState.set({
+            episodeId: epId,
+            status: res.status,
+            method: res.method,
+            offsetSecs: res.offsetSecs,
+            piecesCount: res.piecesCount,
+          });
+          if (res.status === "aligned" && res.detail) {
+            applyEpisodeStudyDetail(res.detail);
+            const methodText =
+              res.method === "vad"
+                ? "声学匹配"
+                : res.method === "fingerprint"
+                  ? "声纹匹配"
+                  : res.method === "probe"
+                    ? "识别对齐"
+                    : "自动校准";
+            const off = res.offsetSecs ?? 0;
+            const pieceHint = (res.piecesCount ?? 0) > 1 ? ` · ${res.piecesCount} 段` : "";
+            notify(`已自动对齐 ${formatOffset(off)}${pieceHint}（${methodText}）`);
+          }
+        })
+        .catch(() => {
+          if (autoAlignState()?.episodeId === epId) {
+            autoAlignState.set({ episodeId: epId, status: "unknown" });
+          }
+        });
+    }, 1200);
+  });
+
   effect(() => {
     const epId = activeEpisodeDetail()?.episode.id;
     const req = pendingMediaCompanionTab();
@@ -2811,6 +2879,61 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                     <MoreMenuDivider />
                     <MoreMenuItem icon={Subtitles} label={t("moreMenu.subtitles")}
                       onPress={() => { moreMenuOpen.set(false); editLine.set(null); pane.set("字幕"); }} />
+                    <If when={Boolean(det().transcript)}>
+                      <MoreMenuItem
+                        icon={SlidersHorizontal}
+                        label={() => {
+                          const off = effectiveOffset(det().study);
+                          return Math.abs(off) >= 0.05 ? `校准字幕时间 (${formatOffset(off)})` : "校准字幕时间";
+                        }}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          panelOpen.set(true);
+                          activeTab.set("transcript");
+                          alignBarOpen.set(true);
+                        }}
+                      />
+                      <MoreMenuItem
+                        icon={Feather}
+                        label={() => needsSentencing(det().transcript?.segments ?? []) ? "AI 优化标点与断句（推荐）" : "AI 优化标点与断句"}
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          panelOpen.set(true);
+                          activeTab.set("transcript");
+                          void polishEpisodeTranscript(det());
+                        }}
+                      />
+                    </If>
+                    <If when={Boolean(det().episode.videoId)}>
+                      <MoreMenuItem
+                        icon={Subtitles}
+                        label="切换 YouTube 字幕轨"
+                        onPress={() => {
+                          moreMenuOpen.set(false);
+                          editLine.set(null);
+                          pane.set("字幕");
+                        }}
+                      />
+                      <If when={Boolean(det().transcript) && !(det().transcript?.source ?? "").startsWith("youtube")}>
+                        <MoreMenuItem
+                          icon={RotateCcw}
+                          label="切回官方 YouTube 字幕"
+                          onPress={() => {
+                            moreMenuOpen.set(false);
+                            const curId = det().episode.id;
+                            const curRev = det().study?.revision;
+                            void sipApi
+                              .study<any>(curId, "restore_youtube", { revision: curRev })
+                              .then((updated) => {
+                                if (selectedEpisodeId() !== curId) return;
+                                applyEpisodeStudyDetail(updated);
+                                notify("已切回官方 YouTube 字幕，可在菜单中恢复上一版");
+                              })
+                              .catch((e) => notify(String(e).replace(/^Error:\s*/, "") || "未找到官方字幕"));
+                          }}
+                        />
+                      </If>
+                    </If>
                     <MoreMenuItem icon={Cpu}
                       label={t("moreMenu.transcribe")}
                       onPress={() => {
