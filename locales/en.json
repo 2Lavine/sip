@@ -171,7 +171,8 @@
     "subtitles": "Media subtitles now support zero-touch acoustic auto-alignment across all sources and mid-roll ads, plus an inline tap-to-align bar, AI punctuation & re-sentencing polish, and YouTube rolling cue overlap fixes.",
     "pdf": "Improved large PDF reading smoothness with HiDPI canvas caps and page virtualization, and fixed WebKit PNG fallback and PDF.js 6.x link navigation crashes.",
     "share": "Automatically hydrates community-shared chapters when opening episodes and adds a community sharing toggle in Settings.",
-    "books": "External book plugins now scan common install paths, augment exec PATH, refresh the plugin list before search, and verify Unix execute permissions."
+    "books": "External book plugins now scan common install paths, augment exec PATH, refresh the plugin list before search, and verify Unix execute permissions.",
+    "winUpdate": "Fixed Windows incremental auto-updates misclassifying the app folder after NeuTTS bundling, restoring background delta patching and install-on-quit."
   },
   "release0511": {
     "assistant": "Learning Assistant adds external MCP & interactive app cards, guided Teach-Me-Deeply lessons, a collapsible explore bar (Daily Surprise, A Letter to Me), calmer tool-call disclosures, and deeper self-awareness.",

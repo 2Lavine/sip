@@ -1,5 +1,5 @@
 # [INPUT]: 从 sip-native 锁文件统一 NSH 与图标库的 nsh-core。自动候选以 source 核对实际提交。正式标签、指定提交或 release.sh 的版本与构建号。使用 NSH 0.11.1 的 runner 配置。
-# [OUTPUT]: 计算摘要前加入 NeuTTS DLL 和许可。 在原生窗口核对更新开关与下载进度。截图核对 320 点播客浮窗的调色与倍速。截图检查四语 115% 字号的剪藏窄栏与听写控件。原生窗口核对会话草稿和图标解锁。运行原文分句与定位回归。独立构建原生测试窗口，留存同主题续读、剪藏窄栏、深色开关、长文跳转、窄窗完整选句、短答原文入口、中断重试、长划线展开收起、四语重答、前后文、Markdown 选读、划线译文提示和助理窄窗截图。解压并启动验证后的 Windows x64 ZIP 与 SHA-256。独立保留合成文章的 A4 样张、逐帧录制和双语烧录测试片。
+# [OUTPUT]: 计算摘要前加入 NeuTTS DLL 和许可。在冷启动与重启阶段通过 MCP 诊断核验 Windows 增量自动更新目录安全。在原生窗口核对更新开关与下载进度。截图核对 320 点播客浮窗的调色与倍速。截图检查四语 115% 字号的剪藏窄栏与听写控件。原生窗口核对会话草稿和图标解锁。运行原文分句与定位回归。独立构建原生测试窗口，留存同主题续读、剪藏窄栏、深色开关、长文跳转、窄窗完整选句、短答原文入口、中断重试、长划线展开收起、四语重答、前后文、Markdown 选读、划线译文提示和助理窄窗截图。解压并启动验证后的 Windows x64 ZIP 与 SHA-256。独立保留合成文章的 A4 样张、逐帧录制和双语烧录测试片。
 # [POS]: 首启与重启均不得运行本机助手。用隔离书库复验拖放导入和回读。检查与打包并行。用 Node 测试本机工具启动与控制台可见性，在隔离资料目录验证 ZIP 和 480 次 MCP 请求。候选包只传到 Actions。已带桌面包的发布不重复编译。
 # [PROTOCOL]: Update this header on change, then check AGENTS.md
 name: Build Windows Release
@@ -443,6 +443,29 @@ jobs:
             if ($events.Count) { throw "Unexpected CLI launch during $phase" }
             Write-Host "$phase OK, claude=0 codex=0 dsh=0"
           }
+          function Assert-WindowsUpdateSafe([string]$phase, [string]$configPath) {
+            $svc = Get-Content -LiteralPath $configPath -Raw -Encoding utf8 | ConvertFrom-Json
+            $body = '{"jsonrpc":"2.0","id":9001,"method":"tools/call","params":{"name":"sip_run_diagnostics","arguments":{}}}'
+            $headers = @{
+              Authorization = $svc.readOnlyAuthorization
+              Accept = 'application/json, text/event-stream'
+              'MCP-Protocol-Version' = '2025-03-26'
+            }
+            $resp = Invoke-RestMethod -Method Post -Uri $svc.url -NoProxy -MaximumRedirection 0 -TimeoutSec 15 -Headers $headers -ContentType 'application/json' -Body $body
+            $check = $resp.result.structuredContent.checks | Where-Object { $_.id -eq 'windows_updater' } | Select-Object -First 1
+            if (-not $check -or $check.status -ne 'ok') {
+              $appDir = Split-Path -Parent $exe
+              Write-Host "Top-level entries in ${appDir}:"
+              Get-ChildItem -LiteralPath $appDir -Force | ForEach-Object { Write-Host "  $($_.Name) (dir=$($_.PSIsContainer))" }
+              if ($check) {
+                Write-Host "windows_updater status=$($check.status) summary=$($check.summary) detail=$($check.detail)"
+              } else {
+                Write-Host "windows_updater check missing from diagnostics response"
+              }
+              throw "Windows incremental updater check failed during $phase"
+            }
+            Write-Host "$phase windows_updater OK: $($check.summary)"
+          }
           $app = Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) -PassThru
           try {
             $deadline = (Get-Date).AddSeconds(90)
@@ -463,6 +486,7 @@ jobs:
             }
             python -B scripts/check-mcp.py "$config"
             if ($LASTEXITCODE -ne 0) { throw "MCP transport check failed" }
+            Assert-WindowsUpdateSafe 'cold start' $config
             $app.Refresh()
             if ($app.HasExited -or !$app.Responding) { throw "Sip is not responding" }
             Write-Host "Extracted Sip.exe is running and responding"
@@ -480,6 +504,7 @@ jobs:
             Start-Sleep -Seconds 8
             $app.Refresh()
             if ($app.HasExited -or !$app.Responding -or !$app.MainWindowHandle) { throw "Sip did not reopen" }
+            Assert-WindowsUpdateSafe 'restart' $config
             Assert-NoCliStartup 'restart'
           } finally {
             if (!$app.HasExited) { Stop-Process -InputObject $app; $app.WaitForExit(5000) | Out-Null }
