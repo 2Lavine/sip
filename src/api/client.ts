@@ -89,6 +89,7 @@ import type {
   LocalAgentInfo,
   LocalAsrModel,
   MacOsVoiceItem,
+  EpisodeMonthCount,
   ExternalMcpSavePayload,
   ExternalMcpServerView,
   ExternalMcpTestResult,
@@ -654,7 +655,15 @@ export const sipApi = {
     collection?: "link" | "local" | "imported",
     platform?: string,
     scopeShowIds?: string[],
-    filters?: { onlyFavorites?: boolean; afterId?: string; titleQuery?: string; playbackFilter?: "unread" | "transcribed" }
+    filters?: {
+      onlyFavorites?: boolean;
+      afterId?: string;
+      titleQuery?: string;
+      playbackFilter?: "unread" | "watched" | "transcribed";
+      sortOrder?: "desc" | "asc";
+      month?: string;
+      tzOffsetMinutes?: number;
+    }
   ) =>
     rpc<{
       episodes: MediaEpisode[];
@@ -662,6 +671,7 @@ export const sipApi = {
       canLoadRemoteHistory?: boolean;
       remoteHistoryExhausted?: boolean;
       totalEpisodes?: number;
+      monthCounts?: EpisodeMonthCount[];
     }>("/media/episodes", {
       showId,
       limit,
@@ -1385,10 +1395,16 @@ export const sipApi = {
       unplayed?: number;
     }>("/media/episode/watched", { id, watched }),
 
-  markShowWatched: (showId: string) =>
-    rpc<{ ok: boolean; count: number; showId: string; shows: MediaShow[] }>(
+  markShowWatched: (showId: string, watched: "done" | "unseen" = "done") =>
+    rpc<{ ok: boolean; count: number; showId: string; watched?: string; shows: MediaShow[] }>(
       "/media/show/watched",
-      { showId }
+      { showId, watched }
+    ),
+
+  batchSetEpisodesWatched: (ids: string[], watched: "done" | "unseen") =>
+    rpc<{ ok: boolean; count: number; watched: string; shows: MediaShow[] }>(
+      "/media/episodes/batch-watched",
+      { ids, watched }
     ),
 
   listAsrModels: () => rpc<{ models: LocalAsrModel[] }>("/media/models"),

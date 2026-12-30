@@ -2776,14 +2776,62 @@ pub fn set_episode_watched(
     Ok(summary)
 }
 
-pub fn mark_show_watched(state: &SipState, show_id: &str) -> Result<Value> {
-    let conn = state.subcast.db.lock();
-    let count = db::mark_show_watched(&conn, show_id)?;
-    let shows = db::list_shows(&conn)?;
+pub fn mark_show_watched(state: &SipState, show_id: &str, watched: Option<&str>) -> Result<Value> {
+    let mode = match watched {
+        Some("unseen") => "unseen",
+        _ => "done",
+    };
+    let (count, shows, ep_ids) = {
+        let conn = state.subcast.db.lock();
+        let ep_ids = db::list_show_episode_ids(&conn, show_id).unwrap_or_default();
+        let count = if mode == "unseen" {
+            db::mark_show_unwatched(&conn, show_id)?
+        } else {
+            db::mark_show_watched(&conn, show_id)?
+        };
+        let shows = db::list_shows(&conn)?;
+        (count, shows, ep_ids)
+    };
+    for ep_id in ep_ids {
+        let _ = crate::visit_history::update_episode_watched(state, &ep_id, Some(mode));
+    }
     Ok(json!({
         "ok": true,
         "count": count,
         "showId": show_id,
+        "watched": mode,
+        "shows": shows,
+    }))
+}
+
+pub fn batch_set_episodes_watched(
+    state: &SipState,
+    ids: &[String],
+    watched: &str,
+) -> Result<Value> {
+    anyhow::ensure!(matches!(watched, "done" | "unseen"), "无效的观看状态: {watched}");
+    let mut resolved = Vec::with_capacity(ids.len());
+    for raw in ids {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let cid = resolve_episode_id(state, trimmed).unwrap_or_else(|_| trimmed.to_owned());
+        resolved.push(cid);
+    }
+    let (count, shows) = {
+        let conn = state.subcast.db.lock();
+        let count = db::batch_set_watched(&conn, &resolved, watched)?;
+        let shows = db::list_shows(&conn)?;
+        (count, shows)
+    };
+    for ep_id in resolved {
+        let _ = crate::visit_history::update_episode_watched(state, &ep_id, Some(watched));
+    }
+    Ok(json!({
+        "ok": true,
+        "count": count,
+        "watched": watched,
         "shows": shows,
     }))
 }

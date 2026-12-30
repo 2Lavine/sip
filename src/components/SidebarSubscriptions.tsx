@@ -1197,7 +1197,7 @@ export function SidebarSubscriptions(_props: SidebarSubscriptionsProps) {
         ? {
             label: isVideoShow ? "全部标为已看" : "全部标为已听",
             symbol: "checkmark.circle",
-            onSelect: () => void markShowAllWatched(target.id, target.title, isVideoShow),
+            onSelect: () => void markShowAllWatched(target.id, target.title, isVideoShow, "done"),
           }
         : {
             label: "全部标为已读",
@@ -1209,6 +1209,11 @@ export function SidebarSubscriptions(_props: SidebarSubscriptionsProps) {
                 target.title
               ),
           },
+      target.kind === "show" && {
+        label: isVideoShow ? "全部标为未看" : "全部标为未听",
+        symbol: "circle",
+        onSelect: () => void markShowAllWatched(target.id, target.title, isVideoShow, "unseen"),
+      },
       {
         label: isPinned ? "取消置顶" : "星标置顶",
         symbol: isPinned ? "star.slash" : "star",

@@ -37,7 +37,13 @@ import {
   loadOlderClips,
   listedUnreadIds,
   markCurrentAllRead,
+  markShowAllWatched,
+  batchSetEpisodesWatched,
   mediaCollections,
+  mediaMonthCounts,
+  mediaMonthFilter,
+  mediaShowTotalEpisodes,
+  mediaSortOrder,
   moreArticles,
   muteSourceForRecommendation,
   notify,
@@ -68,6 +74,7 @@ import {
   selectChannel,
   selectedArticleId,
   selectedEpisodeId,
+  setMediaMonthFilter,
   setStreamModality,
   setStreamSortMode,
   sidebarVisible,
@@ -88,6 +95,7 @@ import {
   toggleArticleBookmark,
   toggleArticleRead,
   toggleEpisodeWatched,
+  toggleMediaSortOrder,
   toggleSidebarPin,
   retranslateTitles,
   translatedTitles,
@@ -124,11 +132,14 @@ import {
 } from "../store/epubBasket";
 import { SIP_LAYOUT } from "../utils/tokens";
 import {
+  ArrowDownUp,
   BookOpen,
   Bookmark,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronUp,
+  Circle,
   Ellipsis,
   ExternalLink,
   Feather,
@@ -138,10 +149,12 @@ import {
   Globe,
   Headphones,
   Highlighter,
+  History,
   Ico,
   ImageIcon,
   Layers,
   Link2,
+  ListChecks,
   MessageSquare,
   Play,
   Plus,
@@ -155,6 +168,7 @@ import {
 import { SipListSkeleton, SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
 import { MediaDeleteDialog, MediaLinkImportDialog, MediaRenameDialog } from "./MediaStreamDialogs";
+import { MediaMonthCalendar, formatMonthChipLabel } from "./MediaMonthCalendar";
 import { SipEmptyState } from "./SipEmptyState";
 import type { SavedTab } from "../store/saved";
 import { xBookmarkCount, xDeleteDialogTarget, xFolders } from "../store/xBookmarks";
@@ -202,6 +216,11 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
   const menuOpen = signal(false);
   const filterMenuAnchor = popupAnchor();
   const filterMenuOpen = signal(false);
+  const monthCalendarAnchor = popupAnchor();
+  const monthCalendarOpen = signal(false);
+  const mediaBatchMode = signal(false);
+  const mediaBatchIds = signal<string[]>([]);
+  const mediaBatchBusy = signal<"done" | "unseen" | null>(null);
   const clipsImportAnchor = popupAnchor();
   const clipsImportOpen = signal(false);
   let articleListRef: ListRef | null = null;
@@ -269,6 +288,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
       lastEscTick = t;
       menuOpen.set(false);
       filterMenuOpen.set(false);
+      monthCalendarOpen.set(false);
       clipsImportOpen.set(false);
     }
   });
@@ -339,6 +359,9 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
     const ch = activeChannel();
     if (ch !== lastChannel) {
       lastChannel = ch;
+      monthCalendarOpen.set(false);
+      mediaBatchMode.set(false);
+      mediaBatchIds.set([]);
       lastScrolledArtId = lastScrolledEpId = lastScrolledClipKey = null;
       visibleArticleIds.clear();
       visibleEpisodeIds.clear();
@@ -540,6 +563,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
   const hasActiveFilter = computed(
     () =>
       streamFilter() !== "all" ||
+      Boolean(mediaMonthFilter()) ||
       (isSocial() && Boolean(sipSettings().socialOriginalOnly)) ||
       (isMediaImportCollection() && linkPlatformFilter() !== "all")
   );
@@ -548,9 +572,11 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
     const parts: string[] = [];
     const f = streamFilter();
     if (f === "unread") parts.push(t("stream.unreadOnly"));
+    else if (f === "watched") parts.push(t("stream.watchedOnly"));
     else if (f === "bookmarked") parts.push(t("stream.bookmarkedOnly"));
     else if (f === "highlighted") parts.push(t("stream.withHighlights"));
     else if (f === "transcribed") parts.push(t("stream.withSubtitles"));
+    if (mediaMonthFilter()) parts.push(formatMonthChipLabel(mediaMonthFilter()!));
     if (isSocial() && sipSettings().socialOriginalOnly) parts.push(t("stream.originalOnly"));
     if (isMediaImportCollection() && linkPlatformFilter() !== "all") {
       const platNames: Record<string, string> = {
@@ -607,7 +633,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
   );
 
   function FilterMenuRow(props: {
-    id: "all" | "unread" | "bookmarked" | "transcribed" | "highlighted";
+    id: "all" | "unread" | "watched" | "bookmarked" | "transcribed" | "highlighted";
     label: string;
     testID?: string;
   }) {
@@ -1131,13 +1157,28 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                 const selected = () => (activeChannel().mode !== "clips" || clipsActiveDetailKind() === "episode") && selectedEpisodeId() === ep().id;
                 const eligible = () => Boolean(ep().deep || ep().hasTranscript);
                 const inBasket = () => epubSelectMode() && isInEpubBasket("episode", ep().id);
+                const inMediaBatch = () => mediaBatchMode() && mediaBatchIds().includes(ep().id);
+                const watched = () => isEpisodeWatched(ep());
+                const progPct = () => {
+                  const p = ep().progress ?? 0;
+                  const d = ep().duration ?? 0;
+                  if (watched() || p <= 5 || d <= 0) return 0;
+                  return Math.min(99, Math.max(1, Math.round((p / d) * 100)));
+                };
                 return (
                   <View class="px-2 py-0.5">
                     <View
                       testID={`stream-episode-${ep().id}`}
                       accessibilityLabel={ep().matchedTitle || translatedTitles()[ep().id] || ep().title}
-                      accessibilityState={{ selected: selected() }}
+                      accessibilityState={{ selected: selected() || inMediaBatch() }}
                       onPress={() => {
+                        if (mediaBatchMode()) {
+                          const id = ep().id;
+                          mediaBatchIds.update((prev) =>
+                            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                          );
+                          return;
+                        }
                         if (epubSelectMode()) {
                           const item = ep();
                           if (!item.deep && !item.hasTranscript) {
@@ -1162,16 +1203,51 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                         const isLocal = item.origin === "local" || item.guid.startsWith("local:");
                         const isSingle = item.showId === "single";
                         const inQueue = upNext().some((e) => e.id === item.id);
-                        const watched = isEpisodeWatched(item);
+                        const isWatched = isEpisodeWatched(item);
                         const isVideo = Boolean(item.videoId);
+                        const listed = filteredEpisodes();
+                        const curIdx = listed.findIndex((x) => x.id === item.id);
+                        const olderUnwatchedIds = (() => {
+                          if (curIdx < 0) return [] as string[];
+                          const itemTs = item.published ?? 0;
+                          const matched = listed.filter((row, idx) => {
+                            if (isEpisodeWatched(row)) return false;
+                            if (row.id === item.id) return true;
+                            if (itemTs > 0 && (row.published ?? 0) > 0) {
+                              return (row.published ?? 0) <= itemTs;
+                            }
+                            return mediaSortOrder() === "asc" ? idx <= curIdx : idx >= curIdx;
+                          });
+                          return matched.map((r) => r.id);
+                        })();
                         const groups: MenuItem[][] = [
                           [
                             {
                               label: isVideo
-                                ? t(watched ? "moreMenu.unwatched" : "moreMenu.watched")
-                                : t(watched ? "moreMenu.unlistened" : "moreMenu.listened"),
-                              symbol: watched ? "circle" : "checkmark.circle",
+                                ? t(isWatched ? "moreMenu.unwatched" : "moreMenu.watched")
+                                : t(isWatched ? "moreMenu.unlistened" : "moreMenu.listened"),
+                              symbol: isWatched ? "circle" : "checkmark.circle",
                               onSelect: () => void toggleEpisodeWatched(item),
+                            },
+                            ...(olderUnwatchedIds.length >= 2
+                              ? [
+                                  {
+                                    label: isVideo
+                                      ? t("stream.markThisAndOlderWatched", { n: olderUnwatchedIds.length })
+                                      : t("stream.markThisAndOlderListened", { n: olderUnwatchedIds.length }),
+                                    symbol: "checkmark.circle.fill",
+                                    onSelect: () => void batchSetEpisodesWatched(olderUnwatchedIds, "done", isVideo),
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: t("stream.batchManageWatched"),
+                              symbol: "checklist",
+                              onSelect: () => {
+                                exitEpubSelectMode();
+                                mediaBatchMode.set(true);
+                                mediaBatchIds.set([item.id]);
+                              },
                             },
                           ],
                         ];
@@ -1310,7 +1386,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                       }}
                       role="button"
                       class={
-                        inBasket()
+                        inBasket() || inMediaBatch()
                           ? "rounded-[10px] bg-sip-dot/[0.08] border border-sip-dot/25 px-3 active:opacity-85"
                           : epubSelectMode() && !eligible()
                             ? "rounded-xl border border-transparent opacity-55 px-3"
@@ -1327,22 +1403,22 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                       <View
                         class="flex-row items-start gap-2.5"
                         style={{
-                          opacity: isEpisodeWatched(ep()) && !selected() && !inBasket() ? 0.62 : 1,
+                          opacity: watched() && !selected() && !inBasket() && !inMediaBatch() ? 0.62 : 1,
                           transitionProperty: reduceMotion() ? "none" : "opacity",
                           transitionDuration: reduceMotion() ? 0 : 180,
                         }}
                       >
-                        <If when={epubSelectMode()}>
+                        <If when={mediaBatchMode() || epubSelectMode()}>
                           <View
                             class={
-                              inBasket()
+                              inMediaBatch() || inBasket()
                                 ? "mt-0.5 h-4 w-4 rounded items-center justify-center bg-sip-accent shrink-0"
-                                : eligible()
-                                  ? "mt-0.5 h-4 w-4 rounded border border-border bg-background shrink-0"
-                                  : "mt-0.5 h-4 w-4 rounded border border-border bg-muted opacity-50 shrink-0"
+                                : epubSelectMode() && !eligible()
+                                  ? "mt-0.5 h-4 w-4 rounded border border-border bg-muted opacity-50 shrink-0"
+                                  : "mt-0.5 h-4 w-4 rounded border border-border bg-background shrink-0"
                             }
                           >
-                            <If when={inBasket()}>
+                            <If when={inMediaBatch() || inBasket()}>
                               <Ico icon={Check} size={11} class="text-white" />
                             </If>
                           </View>
@@ -1355,6 +1431,12 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                           </If>
                         <View class="flex-row items-center justify-between gap-2">
                           <View class="flex-row items-center gap-1.5 flex-1 overflow-hidden">
+                            <If when={!watched() && progPct() === 0}>
+                              <View
+                                class="rounded-full bg-sip-dot"
+                                style={{ width: 5, height: 5, flexShrink: 0 }}
+                              />
+                            </If>
                             <Ico
                               icon={playbackVideoId(ep()) ? Tv : Headphones}
                               size={11}
@@ -1388,7 +1470,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                           <View class="flex-1 min-w-0 gap-1">
                             <Text
                               class={
-                                isEpisodeWatched(ep()) && !selected() && !inBasket()
+                                watched() && !selected() && !inBasket() && !inMediaBatch()
                                   ? "line-clamp-2 text-[14px] leading-[20.5px] font-normal text-muted-foreground"
                                   : "line-clamp-2 text-[14px] leading-[20.5px] font-semibold text-foreground"
                               }
@@ -1409,6 +1491,14 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                               <If when={Boolean(ep().duration)}>
                                 <Text class="text-[11px] font-mono text-muted-foreground">
                                   {formatDuration(ep().duration)}
+                                </Text>
+                              </If>
+                              <If when={watched()}>
+                                <Ico icon={CheckCircle2} size={11} class="text-muted-foreground/75" />
+                              </If>
+                              <If when={progPct() > 0}>
+                                <Text class="text-[10.5px] tabular-nums font-medium text-sip-accent">
+                                  {`${progPct()}%`}
                                 </Text>
                               </If>
                               <If when={ep().hasTranscript}>
@@ -1491,7 +1581,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                 {isClipsHub() ? clipsTitle() : activeChannel().label}
               </Text>
             </If>
-            <If when={!isClipsHub() && !streamLoading() && !canRecommendSort() && !isHnView() && activeChannel().mode !== "bookmarks" && streamHeaderCount() > 0}>
+            <If when={!isClipsHub() && !streamLoading() && !canRecommendSort() && !isHnView() && !(isMedia() && !searchOpen() && activeChannel().mode !== "bookmarks" && !isClipsAll()) && activeChannel().mode !== "bookmarks" && streamHeaderCount() > 0}>
               <Text
                 testID="stream-header-count"
                 class="text-[11.5px] tabular-nums text-muted-foreground"
@@ -1795,9 +1885,142 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                     </Text>
                   </View>
                 </If>
+                <If when={isMedia() && !isClipsAll() && activeChannel().mode !== "bookmarks"}>
+                  {(() => {
+                    const ch = activeChannel();
+                    const showId = ch.mode === "media" ? ch.showId : undefined;
+                    const curShow = showId ? subscribedShows().find((s) => s.id === showId) : undefined;
+                    const isPureSingleShow =
+                      Boolean(showId) &&
+                      streamFilter() === "all" &&
+                      !searchQuery().trim() &&
+                      !mediaMonthFilter();
+                    const listed = filteredEpisodes();
+                    const listedUnwatchedIds = listed.filter((ep) => !isEpisodeWatched(ep)).map((ep) => ep.id);
+                    const listedWatchedIds = listed.filter((ep) => isEpisodeWatched(ep)).map((ep) => ep.id);
+                    const isVideoCtx =
+                      (curShow && (curShow.kind === "youtube" || curShow.kind === "bilibili" || curShow.kind === "ted")) ||
+                      (listed.length > 0 && listed.filter((ep) => Boolean(ep.videoId)).length * 2 >= listed.length);
+                    const unwatchedCount = isPureSingleShow
+                      ? Math.max(curShow?.unplayed ?? 0, listedUnwatchedIds.length)
+                      : listedUnwatchedIds.length;
+                    const watchedCount = isPureSingleShow
+                      ? Math.max(listedWatchedIds.length, (mediaShowTotalEpisodes() ?? episodes().length) - (curShow?.unplayed ?? 0))
+                      : listedWatchedIds.length;
+                    return (
+                      <View class="gap-0.5">
+                        <View
+                          testID="stream-media-mark-watched"
+                          role="button"
+                          accessibilityState={{ disabled: unwatchedCount === 0 }}
+                          style={{ cursor: unwatchedCount === 0 ? "not-allowed" : "pointer" }}
+                          onPress={() => {
+                            if (unwatchedCount === 0) return;
+                            menuOpen.set(false);
+                            if (isPureSingleShow && showId) {
+                              void markShowAllWatched(showId, ch.label, Boolean(isVideoCtx), "done");
+                            } else {
+                              void batchSetEpisodesWatched(listedUnwatchedIds, "done", Boolean(isVideoCtx));
+                            }
+                          }}
+                          class={
+                            unwatchedCount === 0
+                              ? "flex-row items-center gap-2 rounded-md px-2 py-1.5 opacity-45"
+                              : "flex-row items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent active:opacity-75"
+                          }
+                        >
+                          <Ico icon={CheckCircle2} size={13} class="text-muted-foreground" />
+                          <Text class="text-[12px] text-foreground">
+                            {isPureSingleShow
+                              ? t(isVideoCtx ? "stream.markAllWatched" : "stream.markAllListened", { n: unwatchedCount })
+                              : t(isVideoCtx ? "stream.markListedWatched" : "stream.markListedListened", { n: unwatchedCount })}
+                          </Text>
+                        </View>
+                        <View
+                          testID="stream-media-mark-unwatched"
+                          role="button"
+                          accessibilityState={{ disabled: watchedCount === 0 }}
+                          style={{ cursor: watchedCount === 0 ? "not-allowed" : "pointer" }}
+                          onPress={() => {
+                            if (watchedCount === 0) return;
+                            menuOpen.set(false);
+                            if (isPureSingleShow && showId) {
+                              void markShowAllWatched(showId, ch.label, Boolean(isVideoCtx), "unseen");
+                            } else {
+                              void batchSetEpisodesWatched(listedWatchedIds, "unseen", Boolean(isVideoCtx));
+                            }
+                          }}
+                          class={
+                            watchedCount === 0
+                              ? "flex-row items-center gap-2 rounded-md px-2 py-1.5 opacity-45"
+                              : "flex-row items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent active:opacity-75"
+                          }
+                        >
+                          <Ico icon={Circle} size={13} class="text-muted-foreground" />
+                          <Text class="text-[12px] text-foreground">
+                            {isPureSingleShow
+                              ? t(isVideoCtx ? "stream.markAllUnwatched" : "stream.markAllUnlistened")
+                              : t(isVideoCtx ? "stream.markListedUnwatched" : "stream.markListedUnlistened", { n: watchedCount })}
+                          </Text>
+                        </View>
+                        <View
+                          testID="stream-media-batch-select"
+                          role="button"
+                          style={{ cursor: "pointer" }}
+                          onPress={() => {
+                            menuOpen.set(false);
+                            exitEpubSelectMode();
+                            mediaBatchMode.set(true);
+                            mediaBatchIds.set([]);
+                          }}
+                          class="flex-row items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent active:opacity-75"
+                        >
+                          <Ico icon={ListChecks} size={13} class="text-muted-foreground" />
+                          <Text class="text-[12px] text-foreground">
+                            {t("stream.batchManageWatched")}
+                          </Text>
+                        </View>
+                        <If when={Boolean(showId) && canLoadRemoteHistory()}>
+                          <View
+                            testID="stream-menu-load-older"
+                            role="button"
+                            accessibilityState={{ disabled: loadingRemoteHistory() || remoteHistoryExhausted() }}
+                            style={{ cursor: loadingRemoteHistory() || remoteHistoryExhausted() ? "not-allowed" : "pointer" }}
+                            onPress={() => {
+                              if (!showId || loadingRemoteHistory() || remoteHistoryExhausted()) return;
+                              menuOpen.set(false);
+                              void loadMoreRemoteHistory(showId, 50);
+                            }}
+                            class={
+                              loadingRemoteHistory() || remoteHistoryExhausted()
+                                ? "flex-row items-center gap-2 rounded-md px-2 py-1.5 opacity-45"
+                                : "flex-row items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent active:opacity-75"
+                            }
+                          >
+                            <If
+                              when={loadingRemoteHistory()}
+                              else={<Ico icon={History} size={13} class="text-muted-foreground" />}
+                            >
+                              <SipSpinner size={12} color={SIP_ACCENT.mark} />
+                            </If>
+                            <Text class="text-[12px] text-foreground">
+                              {loadingRemoteHistory()
+                                ? t("stream.loadingOlderEpisodes")
+                                : remoteHistoryExhausted()
+                                  ? t("stream.allHistoryLoadedShort")
+                                  : t("stream.loadOlderEpisodes")}
+                            </Text>
+                          </View>
+                        </If>
+                      </View>
+                    );
+                  })()}
+                </If>
                 <View
                   onPress={() => {
                     menuOpen.set(false);
+                    mediaBatchMode.set(false);
+                    mediaBatchIds.set([]);
                     startEpubSelectMode();
                   }}
                   testID="stream-make-epub"
@@ -2172,6 +2395,248 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
           </View>
         </If>
 
+        {/* Borderless Media Sort & Month Locator Strip */}
+        <If when={isMedia() && !searchOpen() && activeChannel().mode !== "bookmarks" && !isClipsAll()}>
+          <View class="flex-row items-center justify-between gap-1.5 px-3 pt-2 pb-1">
+            <View class="flex-row items-center gap-1.5">
+              <View
+                testID="media-sort-toggle"
+                role="button"
+                accessibilityState={{ selected: mediaSortOrder() === "asc" }}
+                tooltip={
+                  <SipTooltip
+                    label={() =>
+                      mediaSortOrder() === "asc"
+                        ? t("stream.sortOldestTooltip")
+                        : t("stream.sortNewestTooltip")
+                    }
+                    placement="bottom"
+                  />
+                }
+                style={{ cursor: "pointer" }}
+                onPress={() => void toggleMediaSortOrder()}
+                class={
+                  mediaSortOrder() === "asc"
+                    ? "flex-row items-center gap-1 rounded-md border border-sip-accent/35 bg-sip-accent/10 px-2 py-0.5 active:opacity-75"
+                    : "flex-row items-center gap-1 rounded-md border border-transparent bg-muted/75 hover:bg-muted px-2 py-0.5 active:opacity-75"
+                }
+              >
+                <Ico
+                  icon={ArrowDownUp}
+                  size={11}
+                  class={mediaSortOrder() === "asc" ? SIP_ACCENT.icon : "text-muted-foreground"}
+                />
+                <Text
+                  class={
+                    mediaSortOrder() === "asc"
+                      ? "text-[11px] font-medium text-sip-accent"
+                      : "text-[11px] text-muted-foreground"
+                  }
+                >
+                  {mediaSortOrder() === "asc" ? t("stream.oldestFirst") : t("stream.newestFirst")}
+                </Text>
+              </View>
+
+              <If when={mediaMonthCounts().length >= 2 || Boolean(mediaMonthFilter())}>
+                <View class="flex-row items-center gap-0.5">
+                  <View
+                    ref={monthCalendarAnchor.ref}
+                    testID="media-month-toggle"
+                    role="button"
+                    accessibilityLabel={t("stream.monthCalendarTitle")}
+                    accessibilityState={{ selected: Boolean(mediaMonthFilter()) || monthCalendarOpen() }}
+                    tooltip={
+                      <SipTooltip
+                        label={() => t("stream.monthCalendarTitle")}
+                        placement="bottom"
+                        disabled={monthCalendarOpen}
+                      />
+                    }
+                    style={{ cursor: "pointer" }}
+                    onPress={() => {
+                      menuOpen.set(false);
+                      filterMenuOpen.set(false);
+                      monthCalendarOpen.update((v) => !v);
+                    }}
+                    class={
+                      mediaMonthFilter() || monthCalendarOpen()
+                        ? "flex-row items-center gap-1 rounded-md border border-sip-accent/35 bg-sip-accent/10 px-2 py-0.5 active:opacity-75"
+                        : "flex-row items-center gap-1 rounded-md border border-transparent bg-muted/75 hover:bg-muted px-2 py-0.5 active:opacity-75"
+                    }
+                  >
+                    <Ico
+                      icon={CalendarDays}
+                      size={11}
+                      class={mediaMonthFilter() || monthCalendarOpen() ? SIP_ACCENT.icon : "text-muted-foreground"}
+                    />
+                    <Text
+                      class={
+                        mediaMonthFilter() || monthCalendarOpen()
+                          ? "text-[11px] font-medium text-sip-accent"
+                          : "text-[11px] text-muted-foreground"
+                      }
+                    >
+                      {mediaMonthFilter()
+                        ? formatMonthChipLabel(mediaMonthFilter()!)
+                        : t("stream.byMonth")}
+                    </Text>
+                  </View>
+                  <If when={Boolean(mediaMonthFilter())}>
+                    <View
+                      testID="media-month-clear"
+                      role="button"
+                      accessibilityLabel={t("stream.clearMonth")}
+                      tooltip={<SipTooltip label={() => t("stream.clearMonth")} placement="bottom" />}
+                      style={{ cursor: "pointer", width: 20, height: 20 }}
+                      onPress={() => void setMediaMonthFilter(null)}
+                      class="items-center justify-center rounded-md hover:bg-accent active:opacity-75"
+                    >
+                      <Ico icon={X} size={11} class="text-muted-foreground" />
+                    </View>
+                  </If>
+                </View>
+              </If>
+            </View>
+            <View class="flex-1" />
+            <Text class="text-[11px] tabular-nums text-muted-foreground">
+              {streamCountText()}
+            </Text>
+          </View>
+        </If>
+
+        {/* Month Heat-Map Calendar Popup */}
+        <If when={monthCalendarOpen()}>
+          <Popup anchor={monthCalendarAnchor} close={() => monthCalendarOpen.set(false)}>
+            <MediaMonthCalendar
+              counts={mediaMonthCounts}
+              selectedMonth={mediaMonthFilter}
+              onSelect={(ym) => {
+                monthCalendarOpen.set(false);
+                void setMediaMonthFilter(ym);
+              }}
+              canLoadOlder={() => {
+                const ch = activeChannel();
+                return ch.mode === "media" && Boolean(ch.showId) && canLoadRemoteHistory() && !remoteHistoryExhausted();
+              }}
+              loadingOlder={loadingRemoteHistory}
+              onLoadOlder={() => {
+                const ch = activeChannel();
+                if (ch.mode === "media" && ch.showId && !loadingRemoteHistory()) {
+                  void loadMoreRemoteHistory(ch.showId, 50);
+                }
+              }}
+            />
+          </Popup>
+        </If>
+
+        {/* Batch Mark Watched/Unwatched Bar */}
+        <If when={mediaBatchMode() && isMedia()}>
+          {(() => {
+            const listedIds = () => filteredEpisodes().map((ep) => ep.id);
+            const allSelected = () => listedIds().length > 0 && listedIds().every((id) => mediaBatchIds().includes(id));
+            const isVideoCtx = () => {
+              const ch = activeChannel();
+              if (ch.mode === "media" && ch.showId) {
+                const s = subscribedShows().find((it) => it.id === ch.showId);
+                if (s && (s.kind === "youtube" || s.kind === "bilibili" || s.kind === "ted")) return true;
+              }
+              const list = filteredEpisodes();
+              return list.length > 0 && list.filter((ep) => Boolean(ep.videoId)).length * 2 >= list.length;
+            };
+            const runBatch = async (mode: "done" | "unseen") => {
+              if (mediaBatchBusy() || mediaBatchIds().length === 0) return;
+              mediaBatchBusy.set(mode);
+              try {
+                const n = await batchSetEpisodesWatched(mediaBatchIds(), mode, isVideoCtx());
+                if (n >= 0) {
+                  mediaBatchIds.set([]);
+                  mediaBatchMode.set(false);
+                }
+              } finally {
+                mediaBatchBusy.set(null);
+              }
+            };
+            return (
+              <View
+                testID="media-batch-bar"
+                class="flex-row items-center justify-between gap-1.5 border-b border-border bg-muted/40 px-3 py-1.5"
+              >
+                <View class="flex-row items-center gap-2">
+                  <View
+                    testID="media-batch-select-all"
+                    role="button"
+                    style={{ cursor: "pointer" }}
+                    onPress={() => {
+                      if (allSelected()) mediaBatchIds.set([]);
+                      else mediaBatchIds.set([...new Set(listedIds())]);
+                    }}
+                    class="rounded px-1.5 py-0.5 hover:bg-accent active:opacity-75"
+                  >
+                    <Text class="text-[11px] font-medium text-foreground">
+                      {allSelected() ? t("stream.batchClearAll") : t("stream.batchSelectAll")}
+                    </Text>
+                  </View>
+                  <Text class="text-[11px] tabular-nums text-muted-foreground">
+                    {t("stream.batchSelectedCount", { n: mediaBatchIds().length })}
+                  </Text>
+                </View>
+                <View class="flex-row items-center gap-1">
+                  <View
+                    testID="media-batch-mark-watched"
+                    role="button"
+                    accessibilityState={{ disabled: mediaBatchIds().length === 0 || Boolean(mediaBatchBusy()) }}
+                    style={{
+                      cursor: mediaBatchIds().length === 0 || mediaBatchBusy() ? "not-allowed" : "pointer",
+                      opacity: mediaBatchIds().length === 0 ? 0.45 : 1,
+                    }}
+                    onPress={() => void runBatch("done")}
+                    class="flex-row items-center gap-1 rounded-md border border-border bg-card hover:bg-accent px-2 py-0.5 active:opacity-75"
+                  >
+                    <If when={mediaBatchBusy() === "done"}>
+                      <SipSpinner size={10} color={SIP_ACCENT.mark} />
+                    </If>
+                    <Text class="text-[11px] font-medium text-foreground">
+                      {t(isVideoCtx() ? "stream.batchMarkWatched" : "stream.batchMarkListened")}
+                    </Text>
+                  </View>
+                  <View
+                    testID="media-batch-mark-unwatched"
+                    role="button"
+                    accessibilityState={{ disabled: mediaBatchIds().length === 0 || Boolean(mediaBatchBusy()) }}
+                    style={{
+                      cursor: mediaBatchIds().length === 0 || mediaBatchBusy() ? "not-allowed" : "pointer",
+                      opacity: mediaBatchIds().length === 0 ? 0.45 : 1,
+                    }}
+                    onPress={() => void runBatch("unseen")}
+                    class="flex-row items-center gap-1 rounded-md border border-border bg-card hover:bg-accent px-2 py-0.5 active:opacity-75"
+                  >
+                    <If when={mediaBatchBusy() === "unseen"}>
+                      <SipSpinner size={10} color={SIP_ACCENT.mark} />
+                    </If>
+                    <Text class="text-[11px] font-medium text-foreground">
+                      {t(isVideoCtx() ? "stream.batchMarkUnwatched" : "stream.batchMarkUnlistened")}
+                    </Text>
+                  </View>
+                  <View
+                    testID="media-batch-done"
+                    role="button"
+                    style={{ cursor: "pointer" }}
+                    onPress={() => {
+                      mediaBatchIds.set([]);
+                      mediaBatchMode.set(false);
+                    }}
+                    class="rounded-md px-1.5 py-0.5 hover:bg-accent active:opacity-75"
+                  >
+                    <Text class="text-[11px] font-medium text-sip-accent">
+                      {t("stream.batchDone")}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            );
+          })()}
+        </If>
+
         {/* Borderless Sort Strip (shown only when recommend sort or Hacker News sort applies) */}
         <If when={!searchOpen() && (canRecommendSort() || isHnView())}>
           <View class="flex-row items-center justify-between gap-1.5 px-3 pt-2 pb-1">
@@ -2224,6 +2689,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                     style={{ cursor: "pointer" }}
                     onPress={() => {
                       setStreamFilterFromUser("all");
+                      mediaMonthFilter.set(null);
                       if (isMediaImportCollection()) {
                         linkPlatformFilter.set("all");
                       }
@@ -2241,6 +2707,9 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
               </View>
               <FilterMenuRow id="all" label={t("stream.all")} testID="stream-filter-all" />
               <FilterMenuRow id="unread" label={t("stream.unreadOnly")} testID="stream-filter-unread" />
+              <If when={isMedia() || isClipsAll()}>
+                <FilterMenuRow id="watched" label={t("stream.watchedOnly")} testID="stream-filter-watched" />
+              </If>
               <If when={activeChannel().mode === "obsidian" || isClipsAll()}>
                 <FilterMenuRow id="highlighted" label={t("stream.withHighlights")} testID="stream-filter-highlighted" />
               </If>
@@ -2803,7 +3272,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                             else={
                               <View class="py-4 px-3 items-center">
                                 <Text class="text-[11.5px] text-muted-foreground/80">
-                                  已加载全部内容（共 {episodes().length} 集）
+                                  {t("stream.allHistoryLoaded", { n: mediaShowTotalEpisodes() ?? episodes().length })}
                                 </Text>
                               </View>
                             }
@@ -2827,7 +3296,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                                   <SipSpinner size={11.5} color={SIP_ACCENT.mark} />
                                 </If>
                                 <Text class="text-[12px] font-medium text-foreground">
-                                  {loadingRemoteHistory() ? "正在加载更早内容…" : "加载更多历史内容"}
+                                  {loadingRemoteHistory() ? t("stream.loadingOlderEpisodes") : t("stream.loadOlderEpisodes")}
                                 </Text>
                               </View>
                               <View
@@ -2849,7 +3318,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                                   <SipSpinner size={11.5} color={SIP_ACCENT.mark} />
                                 </If>
                                 <Text class="text-[11.5px] text-muted-foreground">
-                                  {isBulkRunning() ? "正在后台拉取… 点击停止" : "拉取全部历史"}
+                                  {isBulkRunning() ? t("stream.stopLoadAllHistory") : t("stream.loadAllHistory")}
                                 </Text>
                               </View>
                             </View>
@@ -2908,7 +3377,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                               <SipSpinner size={11.5} color={SIP_ACCENT.mark} />
                             </If>
                             <Text class="text-[11.5px] text-muted-foreground">
-                              {isBulkRunning() ? "正在后台拉取… 点击停止" : "拉取全部历史"}
+                              {isBulkRunning() ? t("stream.stopLoadAllHistory") : t("stream.loadAllHistory")}
                             </Text>
                           </View>
                         );
@@ -2948,7 +3417,7 @@ export function StreamList(props: { width?: number; sidebarInline?: boolean; hid
                 >
                   <If when={loadingRemoteHistory()}><SipSpinner size={12} color={SIP_ACCENT.mark} /></If>
                   <Text class="text-[12px] text-muted-foreground">
-                    {loadingRemoteHistory() ? "正在加载更早内容…" : "加载更多历史内容"}
+                    {loadingRemoteHistory() ? t("stream.loadingOlderEpisodes") : t("stream.loadOlderEpisodes")}
                   </Text>
                 </View>
               </If>

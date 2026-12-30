@@ -2021,7 +2021,25 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .get("showId")
                 .and_then(Value::as_str)
                 .ok_or_else(|| anyhow!("缺少 showId"))?;
-            media::mark_show_watched(&state, show_id)?
+            let watched = payload.get("watched").and_then(Value::as_str);
+            media::mark_show_watched(&state, show_id, watched)?
+        }
+        "/media/episodes/batch-watched" => {
+            let ids: Vec<String> = payload
+                .get("ids")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let watched = payload
+                .get("watched")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("缺少 watched 状态"))?;
+            media::batch_set_episodes_watched(&state, &ids, watched)?
         }
         "/media/models" => media::list_asr_models(&state)?,
         "/tts/model/download" => media::start_tts_download(&state, payload["id"].as_str().unwrap_or(""))?,

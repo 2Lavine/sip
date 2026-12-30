@@ -2665,6 +2665,13 @@ export interface StatsOverviewPayload {
 
 export type StreamModality = "all" | "article" | "social" | "media";
 
+export type MediaSortOrder = "desc" | "asc";
+
+export interface EpisodeMonthCount {
+  month: string;
+  count: number;
+}
+
 export type ClipsMixedItem =
   | { kind: "article"; key: string; sortTs: number; article: RssArticle }
   | { kind: "episode"; key: string; sortTs: number; episode: MediaEpisode };

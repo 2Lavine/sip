@@ -69,10 +69,12 @@ import type {
   SocialContentItem,
   SocialSearchPerson,
   EpisodeDetail,
+  EpisodeMonthCount,
   HighlightItem,
   LocalAgentInfo,
   MediaEpisode,
   MediaShow,
+  MediaSortOrder,
   ObsidianSource,
   PersonalFeed,
   PosterDraft,
@@ -1083,6 +1085,62 @@ export const canLoadRemoteHistory = signal(false);
 export const remoteHistoryExhausted = signal(false);
 export const loadingRemoteHistory = signal(false);
 export const loadingAllHistoryShowId = signal<string | null>(null);
+export const mediaSortOrder = signal<MediaSortOrder>("desc");
+export const mediaMonthFilter = signal<string | null>(null);
+export const mediaMonthCounts = signal<EpisodeMonthCount[]>([]);
+export const mediaShowTotalEpisodes = signal<number | null>(null);
+
+function localEpisodeMonthKey(published?: number | null): string | null {
+  if (!published || published <= 0) return null;
+  const ms = published < 1e12 ? published * 1000 : published;
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export async function setMediaSortOrder(order: MediaSortOrder) {
+  if (mediaSortOrder() === order) return;
+  mediaSortOrder.set(order);
+  await reloadFilteredStream();
+}
+
+export function toggleMediaSortOrder() {
+  return setMediaSortOrder(mediaSortOrder() === "asc" ? "desc" : "asc");
+}
+
+export async function setMediaMonthFilter(month: string | null) {
+  const next = month && month.trim() ? month.trim() : null;
+  if (mediaMonthFilter() === next) return;
+  mediaMonthFilter.set(next);
+  await reloadFilteredStream();
+}
+
+async function refreshMediaMonthCountsSilently(ch: ChannelSelection) {
+  if (!isEffectiveMediaView() || ch.mode === "bookmarks") return;
+  const request = streamReqSeq;
+  const generation = mediaPage;
+  const status = streamFilter();
+  const query = searchQuery().trim();
+  try {
+    const res = await fetchEpisodeListPage(ch, 0, 1);
+    if (
+      request !== streamReqSeq ||
+      generation !== mediaPage ||
+      activeChannel() !== ch ||
+      status !== streamFilter() ||
+      query !== searchQuery().trim()
+    ) {
+      return;
+    }
+    if (Array.isArray(res.monthCounts)) {
+      mediaMonthCounts.set(res.monthCounts);
+    }
+    if (typeof res.totalEpisodes === "number") {
+      mediaShowTotalEpisodes.set(res.totalEpisodes);
+    }
+  } catch {
+    // Non-fatal background facet refresh
+  }
+}
 
 const SHOW_INITIAL_PAGE_SIZE = 20;
 const SHOW_LOAD_MORE_PAGE_SIZE = 50;
@@ -1112,10 +1170,18 @@ export async function loadMoreRemoteHistory(showId?: string, count = SHOW_LOAD_M
     const sameShow = active.mode === "media" && active.showId === targetShowId;
     if (sameShow) {
       remoteHistoryExhausted.set(Boolean(res.exhausted));
+      if (typeof res.total === "number") {
+        mediaShowTotalEpisodes.set(res.total);
+      }
     }
     if (res.added > 0) {
       if (sameShow) {
-        await appendShowHistory(targetShowId, Math.max(SHOW_LOAD_MORE_PAGE_SIZE, res.added));
+        if (mediaSortOrder() === "desc" && !mediaMonthFilter()) {
+          await appendShowHistory(targetShowId, Math.max(SHOW_LOAD_MORE_PAGE_SIZE, res.added));
+          void refreshMediaMonthCountsSilently(active);
+        } else {
+          await reloadFilteredStream();
+        }
       }
       void sipApi.listShows().then((s) => {
         mediaShows.set(s.shows);
@@ -1386,7 +1452,10 @@ function fetchEpisodeListPage(
   return readSavedPage("episodes", () => sipApi.listEpisodes(showId, limit, offset, collection, platform, scopeShowIds, {
     afterId, titleQuery,
     onlyFavorites: ch.mode === "bookmarks" || status === "bookmarked" || undefined,
-    playbackFilter: status === "transcribed" || status === "unread" ? status : undefined,
+    playbackFilter: status === "transcribed" || status === "unread" || status === "watched" ? status : undefined,
+    sortOrder: mediaSortOrder(),
+    month: mediaMonthFilter() ?? undefined,
+    tzOffsetMinutes: -new Date().getTimezoneOffset(),
   }));
 }
 
@@ -1511,8 +1580,14 @@ export async function setStreamModality(next: StreamModality) {
   socialPlatformFilter.set("all");
   if (next === "media" && streamFilter() === "highlighted") {
     streamFilter.set("all");
-  } else if (next !== "media" && streamFilter() === "transcribed") {
+  } else if (next !== "media" && (streamFilter() === "transcribed" || streamFilter() === "watched")) {
     streamFilter.set("all");
+  }
+  if (next !== "media") {
+    mediaMonthFilter.set(null);
+    mediaMonthCounts.set([]);
+    mediaShowTotalEpisodes.set(null);
+    mediaSortOrder.set("desc");
   }
   await loadCurrentStream(false);
 }
@@ -3483,6 +3558,12 @@ export async function selectChannel(
     });
   }
   streamFilter.set("all");
+  if (channelChanged) {
+    mediaMonthFilter.set(null);
+    mediaMonthCounts.set([]);
+    mediaShowTotalEpisodes.set(null);
+    mediaSortOrder.set("desc");
+  }
   // 纯音视频分组没有形态切换条。直接进入节目列表，避免落在空文章页。
   const group = next.mode === "personal" && next.groupName ? getAggregatedGroupMembers(next.groupName) : null;
   const onlyShows = group && group.shows.length > 0 && group.feeds.length + group.qiaomu.length +
@@ -3856,6 +3937,8 @@ export async function loadCurrentStream(remoteRefresh: boolean, preserveArticleI
       remoteHistoryExhausted.set(false);
       const res = await fetchEpisodeListPage(ch, 0);
       if(generation!==mediaPage || isStale())return;
+      mediaMonthCounts.set(Array.isArray(res.monthCounts) ? res.monthCounts : []);
+      mediaShowTotalEpisodes.set(typeof res.totalEpisodes === "number" ? res.totalEpisodes : null);
       if (targetShowId && streamFilter() !== "bookmarked") {
         canLoadRemoteHistory.set(Boolean(res.canLoadRemoteHistory));
         remoteHistoryExhausted.set(Boolean(res.remoteHistoryExhausted));
@@ -4392,7 +4475,10 @@ export const visibleEpisodes = computed(() => {
     if ((ch.mode === "bookmarks" || f === "bookmarked") && !ep.isFavorite) return false;
     if (f === "transcribed" && !ep.hasTranscript) return false;
     if (f === "unread" && isEpisodeWatched(ep)) return false;
+    if (f === "watched" && !isEpisodeWatched(ep)) return false;
     if (f === "highlighted") return false;
+    const month = mediaMonthFilter();
+    if (month && localEpisodeMonthKey(ep.published) !== month) return false;
     if (platform !== "all") {
       const isLocal = ep.origin === "local" || ep.guid.startsWith("local:");
       if (platform === "local") {
@@ -4466,7 +4552,10 @@ export async function loadOlderClips() {
               afterId: loaded[loaded.length - 1]?.id,
               titleQuery: query || undefined,
               onlyFavorites: f === "bookmarked" || undefined,
-              playbackFilter: f === "transcribed" || f === "unread" ? f : undefined,
+              playbackFilter: f === "transcribed" || f === "unread" || f === "watched" ? f : undefined,
+              sortOrder: mediaSortOrder(),
+              month: mediaMonthFilter() ?? undefined,
+              tzOffsetMinutes: -new Date().getTimezoneOffset(),
             })
           );
           if (stale()) return;
@@ -4872,6 +4961,9 @@ export async function toggleEpisodeWatched(
   try {
     const res = await sipApi.setEpisodeWatched(ep.id, nextWatched);
     syncEpisodeProgressResult(ep.id, res.progress ?? ep.progress ?? 0, res);
+    if (streamFilter() === "unread" || streamFilter() === "watched") {
+      void refreshMediaMonthCountsSilently(activeChannel());
+    }
     const label = isVideo
       ? (nextWatched === "done" ? "已标为已看" : "已标为未看")
       : (nextWatched === "done" ? "已标为已听完" : "已标为未听");
@@ -4883,30 +4975,99 @@ export async function toggleEpisodeWatched(
   }
 }
 
-export async function markShowAllWatched(showId: string, label: string, isVideo = false) {
+export async function markShowAllWatched(
+  showId: string,
+  label: string,
+  isVideo = false,
+  mode: "done" | "unseen" = "done"
+) {
   try {
-    const res = await sipApi.markShowWatched(showId);
+    const res = await sipApi.markShowWatched(showId, mode);
     if (Array.isArray(res.shows)) {
       mediaShows.set(res.shows);
-    } else {
+    } else if (mode === "done") {
       mediaShows.update((list) =>
         list.map((s) => (s.id === showId ? { ...s, unplayed: 0 } : s))
       );
     }
     episodes.update((list) =>
-      list.map((ep) => (ep.showId === showId ? { ...ep, watchedOverride: "done" } : ep))
+      list.map((ep) =>
+        ep.showId === showId
+          ? { ...ep, watchedOverride: mode, ...(mode === "unseen" ? { progress: 0 } : {}) }
+          : ep
+      )
     );
     const cur = activeEpisodeDetail();
     if (cur && cur.episode.showId === showId) {
       activeEpisodeDetail.set({
         ...cur,
-        episode: { ...cur.episode, watchedOverride: "done" },
+        episode: {
+          ...cur.episode,
+          watchedOverride: mode,
+          ...(mode === "unseen" ? { progress: 0 } : {}),
+        },
       });
     }
-    const verb = isVideo ? "已看" : "已听";
-    notify(res.count > 0 ? `已将「${label}」${res.count} 集标为${verb}` : `「${label}」暂无未${isVideo ? "看" : "听"}单集`);
+    if (streamFilter() === "unread" || streamFilter() === "watched") {
+      void reloadFilteredStream();
+    }
+    const verb =
+      mode === "done"
+        ? isVideo ? "已看" : "已听"
+        : isVideo ? "未看" : "未听";
+    const emptyVerb =
+      mode === "done"
+        ? isVideo ? "未看" : "未听"
+        : isVideo ? "已看" : "已听";
+    notify(res.count > 0 ? `已将「${label}」${res.count} 集标为${verb}` : `「${label}」暂无${emptyVerb}单集`);
   } catch (e) {
-    notify(`标为已听失败：${String(e)}`, "error");
+    notify(mode === "done" ? `标为已听失败：${String(e)}` : `标为未听失败：${String(e)}`, "error");
+  }
+}
+
+export async function batchSetEpisodesWatched(
+  ids: string[],
+  mode: "done" | "unseen",
+  isVideo = false
+): Promise<number> {
+  const uniqueIds = [...new Set(ids.map((s) => s.trim()).filter(Boolean))];
+  if (!uniqueIds.length) return 0;
+  try {
+    const res = await sipApi.batchSetEpisodesWatched(uniqueIds, mode);
+    if (Array.isArray(res.shows)) {
+      mediaShows.set(res.shows);
+    }
+    const idSet = new Set(uniqueIds);
+    episodes.update((list) =>
+      list.map((ep) =>
+        idSet.has(ep.id)
+          ? { ...ep, watchedOverride: mode, ...(mode === "unseen" ? { progress: 0 } : {}) }
+          : ep
+      )
+    );
+    const cur = activeEpisodeDetail();
+    if (cur && idSet.has(cur.episode.id)) {
+      activeEpisodeDetail.set({
+        ...cur,
+        episode: {
+          ...cur.episode,
+          watchedOverride: mode,
+          ...(mode === "unseen" ? { progress: 0 } : {}),
+        },
+      });
+    }
+    if (streamFilter() === "unread" || streamFilter() === "watched") {
+      void reloadFilteredStream();
+    }
+    const verb =
+      mode === "done"
+        ? isVideo ? "已看" : "已听"
+        : isVideo ? "未看" : "未听";
+    notify(res.count > 0 ? `已将 ${res.count} 集标为${verb}` : `没有需要标为${verb}的单集`);
+    return res.count;
+  } catch (e) {
+    notify(`批量更新状态失败：${String(e)}`, "error");
+    return 0;
   }
 }
 
