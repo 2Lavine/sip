@@ -169,7 +169,7 @@
   },
   "release0514": {
     "gallery": "Explore illustrated plugin picks and browse by category, author or keyword in an adaptive gallery.",
-    "icons": "Choose original art or a Lucide icon for each plugin. Roll the dice to compare backgrounds, or let the agent choose.",
+    "icons": "Choose from 153 searchable illustrations or use a Lucide icon. Roll the dice to compare backgrounds, or let the agent choose.",
     "papers": "The Research Library has a new collection page for searching papers, reviewing recommendations and saving PDFs to your shelf."
   },
   "release0513": {
@@ -2601,6 +2601,10 @@
     "syncableShort": "Syncable",
     "studioHeadline": "Build with AI",
     "pickIcon": "Plugin icon",
+    "iconGroup": {"featured": "Picks", "reading": "Reading", "media": "Media", "tools": "Tools", "life": "Life"},
+    "rollIcon": "Shuffle",
+    "iconSearch": "Find an icon, e.g. headphones",
+    "noIcons": "No icons found. Try a different keyword.",
     "originalIcons": "Sip originals",
     "exploreTitle": "Explore plugins",
     "paperTitle": "Research Library",

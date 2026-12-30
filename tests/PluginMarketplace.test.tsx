@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PluginMarketplaceFixture.tsx with deterministic in-memory sipApi stubs.
- * [OUTPUT]: 验证图标草稿、复制指令、市场布局和论文检索。verifies Obsidian-style Safe Mode gate, browsing/filtering/permissions audit, installing obsidian-exporter with declarative Picker-First settings, AI Agent Studio prompt generation, and custom registry management.
+ * [OUTPUT]: 验证插画检索、图标草稿、复制指令、市场布局和论文检索。verifies Obsidian-style Safe Mode gate, browsing/filtering/permissions audit, installing obsidian-exporter with declarative Picker-First settings, AI Agent Studio prompt generation, and custom registry management.
  * [POS]: Headless NSH UI test suite for Sip Desktop Plugin Marketplace (sip-plugin/v2).
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -250,6 +250,27 @@ test("插画市场图标：骰子保留图形，确认后写入指令", async ()
   await app.press("id:market-studio");
   await app.waitFor("id:plugin-design");
   await app.press("id:plugin-design");
+  await app.waitFor("id:plugin-icon-sip:headphones");
+  await capture(app, "gallery");
+  await app.press("id:plugin-art-dice");
+  expect(app.shows("text:sip:book")).toBe(false);
+  await app.press("id:plugin-group-life");
+  await app.press("id:plugin-icon-sip:bike");
+  await capture(app, "life");
+  await app.press("id:plugin-group-reading");
+  await app.press("id:plugin-icon-sip:feather");
+  await capture(app, "reading-icons");
+  await app.press("id:plugin-group-media");
+  await app.press("id:plugin-icon-sip:podcast");
+  await capture(app, "media");
+  await app.press("id:plugin-group-tools");
+  await app.press("id:plugin-icon-sip:rocket");
+  await capture(app, "tools");
+  await app.type("id:plugin-icon-search", "耳机");
+  await app.waitFor("id:plugin-icon-sip:headphones");
+  expect(app.shows("id:plugin-icon-sip:bike")).toBe(false);
+  await app.press("id:plugin-icon-sip:headphones");
+  await app.press("id:plugin-group-lucide");
   await app.press("id:plugin-icon-lucide:headphones");
   await app.press("id:plugin-icon-dice");
   await app.waitFor("id:plugin-theme-plum");
@@ -258,6 +279,7 @@ test("插画市场图标：骰子保留图形，确认后写入指令", async ()
   await app.press("id:plugin-icon-apply");
   await app.waitFor("text:lucide:headphones@plum");
   await app.press("id:plugin-design");
+  await app.press("id:plugin-group-featured");
   await app.press("id:plugin-icon-sip:book");
   await app.press("id:plugin-designer-cancel");
   await app.waitFor("text:lucide:headphones@plum");
@@ -283,10 +305,11 @@ test("图标偏好保存并重开，开发指令包含自动设计方法与明�
   await app.press("id:agent-copy-prompt-btn");
   expect(app.clipboard()).toContain("六种不同背景");
   await app.press("id:plugin-design");
-  await app.press("id:plugin-icon-sip:crystal");
+  await app.press("id:plugin-group-tools");
+  await app.press("id:plugin-icon-sip:telescope");
   await app.press("id:plugin-icon-apply");
   await app.press("id:agent-copy-prompt-btn");
-  expect(app.clipboard()).toContain('"icon": "sip:crystal"');
+  expect(app.clipboard()).toContain('"icon": "sip:telescope"');
   expect(app.clipboard()).toContain("registryEntry.icon");
   expect(app.clipboard()?.includes("lucide:book-open@cobalt")).toBe(false);
 });

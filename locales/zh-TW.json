@@ -169,7 +169,7 @@
   },
   "release0514": {
     "gallery": "外掛市場新增插畫推薦與自適應版面，可依類別、作者或關鍵字探索外掛。",
-    "icons": "為外掛選擇原創插畫或 Lucide 圖示。用骰子比較不同背景，也能交給 Agent 設計。",
+    "icons": "可搜尋 153 枚原創插畫，選擇插畫或 Lucide 圖示。用骰子比較不同背景，也能交給 Agent 設計。",
     "papers": "全學科論文庫新增專題首頁，可搜尋論文、查看推薦理由並匯入書架。"
   },
   "release0513": {
@@ -2601,6 +2601,10 @@
     "syncableShort": "可同步",
     "studioHeadline": "用 AI 寫外掛",
     "pickIcon": "外掛圖示",
+    "iconGroup": {"featured": "精選", "reading": "閱讀", "media": "媒體", "tools": "工具", "life": "生活"},
+    "rollIcon": "隨機挑選",
+    "iconSearch": "搜尋圖示，例如耳機、機器人",
+    "noIcons": "沒有符合的圖示，請試試其他關鍵字",
     "originalIcons": "細品原創",
     "exploreTitle": "探索外掛",
     "paperTitle": "全學科論文庫",

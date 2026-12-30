@@ -169,7 +169,7 @@
   },
   "release0514": {
     "gallery": "プラグイン市場の特集にイラストを追加。画面幅に応じた一覧を分類、作者、キーワードで絞り込めます。",
-    "icons": "プラグインにオリジナルの絵や Lucide アイコンを設定。サイコロで背景を比較したり、Agent に任せたりできます。",
+    "icons": "153 種のイラストや Lucide アイコンを設定。サイコロで背景を比較したり、Agent に任せたりできます。",
     "papers": "論文庫に特集ページを追加。論文の検索、おすすめ理由の確認、本棚への追加ができます。"
   },
   "release0513": {
@@ -2601,6 +2601,10 @@
     "syncableShort": "同期可",
     "studioHeadline": "AI で作る",
     "pickIcon": "プラグインアイコン",
+    "iconGroup": {"featured": "おすすめ", "reading": "読書", "media": "メディア", "tools": "ツール", "life": "暮らし"},
+    "rollIcon": "おまかせ",
+    "iconSearch": "アイコンを検索（例：mic）",
+    "noIcons": "一致するアイコンがありません",
     "originalIcons": "Sip オリジナル",
     "exploreTitle": "プラグインを探す",
     "paperTitle": "分野横断論文庫",

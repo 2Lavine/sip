@@ -1,6 +1,6 @@
 /**
- * [INPUT]: icons.json、icon-styles.json、三张本地插画、目录编号和插件类别。动效沿用 Sip 的按压反馈。
- * [OUTPUT]: PluginIconPicker 选择清单图标。PluginPortrait 绘制图集或类别图标。PluginFeature 展示精选与创作入口。Observatory 提供论文封面。
+ * [INPUT]: icons.json、icon-styles.json、icon-search.json、五张 WebP 图集与两张封面、目录编号和插件类别。动效沿用 Sip 的按压反馈。
+ * [OUTPUT]: PluginIconPicker 分组检索并选择清单图标。PluginPortrait 绘制图集或类别图标。PluginFeature 展示精选与创作入口。Observatory 提供论文封面。
  * [POS]: 市场、安装列表、权限弹窗与论文首页共享插画。图片不承载权限、来源或安装状态。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,11 +8,17 @@ import styles from "../../plugins-marketplace/icon-styles.json";
 import { Dice5 } from "nsh-icon-lucide";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
-import { Canvas, Image, Scroll, signal, Text, View } from "nsh";
+import { Canvas, computed, Image, Scroll, signal, Text, View } from "nsh";
+import { Input } from "nsh/base";
+import aliases from "../../plugins-marketplace/icon-search.json";
 import names from "../../plugins-marketplace/icons.json";
 import { Bookmark, GraduationCap, FileText, Highlighter, PenLine, Globe, Compass, Search, Headphones,
-  Clapperboard, ImageIcon, Mic, Cloud, FolderSync, Send, Code2, Cpu, MessageSquare, Check } from "./Icons";
-import portraits from "../../assets/plugin-portraits.jpg";
+  Clapperboard, ImageIcon, Mic, Cloud, FolderSync, Send, Code2, Cpu, MessageSquare, Check, X } from "./Icons";
+import portraits from "../../assets/plugin-portraits.webp";
+import reading from "../../assets/plugin-reading.webp";
+import media from "../../assets/plugin-media.webp";
+import tools from "../../assets/plugin-tools.webp";
+import life from "../../assets/plugin-life.webp";
 import observatory from "../../assets/plugin-observatory.jpg";
 import studio from "../../assets/plugin-studio.jpg";
 import { t } from "../utils/i18n";
@@ -26,10 +32,20 @@ const defaults = new Map<string, string>([
   ["obsidian-exporter", "sip:crystal"], [PAPER_CATALOG, "sip:observatory"], ["openlist-opds-catalog", "sip:cloud"],
   ["notion-exporter", "sip:book"], ["webhook-pusher", "sip:plane"], ["komga-kavita-comic", "sip:comic"],
   ["cubox-importer", "sip:archive"], ["hf-daily-papers-feed", "sip:sunrise"], ["open-manga-atlas", "sip:column"],
-  ["raindrop-bookmarks-importer", "lucide:bookmark@denim"],
+  ["raindrop-bookmarks-importer", "sip:bookmark"],
 ]);
 const backgrounds = new Map(Object.entries(styles));
 const paintings = names.filter(n => n.startsWith("sip:"));
+// 图集按清单中的顺序取格。精选只重排预览，不改变清单编号。
+const sheets = [reading, media, tools, life];
+const groups = ["featured", "reading", "media", "tools", "life", "lucide"] as const;
+type Group = typeof groups[number];
+const featured = paintings.slice(0, 9).concat([
+  "headphones", "bot", "bookmark", "rss", "mic", "feather", "globe", "camera", "search",
+  "graduation-cap", "folder", "notebook", "languages", "music", "newspaper", "podcast", "clapperboard", "mail",
+  "brain", "zap", "code-xml", "cat", "calendar", "rocket", "palette", "target", "coffee",
+].map(n => "sip:" + n));
+const keywords = new Map(Object.entries(aliases));
 const lines = names.filter(n => n.startsWith("lucide:"));
 const glyphs = new Map([
   ["book-open", BookOpen], ["book-marked", BookMarked], ["bookmark", Bookmark], ["graduation-cap", GraduationCap],
@@ -84,8 +100,16 @@ export function PluginPortrait(p: { id: string; category: string; size?: number;
       }>
         <Canvas style={{ width: size, height: size }} draw={(cx, bounds) => {
           const i = Math.max(0, tile());
-          // 每格四周留两像素，避免缩放时采到相邻画面。
-          cx.drawImage(portraits, i % 3 * 192 + 2, Math.floor(i / 3) * 192 + 2, 188, 188, 0, 0, bounds.width, bounds.height);
+          const sheet = i < 9 ? portraits : sheets[Math.floor((i - 9) / 36)];
+          const cell = i < 9 ? i : (i - 9) % 36;
+          const columns = i < 9 ? 3 : 6;
+          // 每格 128 像素。避开接缝和工具图集末行向上偏移的边缘。
+          const x = (cell % columns) * 128;
+          const row = Math.floor(cell / columns);
+          const y = row * 128 - (sheet === tools && row === 5 ? 6 : 0);
+          const inset = sheet === tools && row === 4 ? 9 : 2;
+          cx.drawImage(sheet, x + inset, y + inset, 128 - inset * 2, 128 - inset * 2,
+            0, 0, bounds.width, bounds.height);
         }} />
       </If>
     </View>
@@ -105,8 +129,29 @@ export function PluginIconPicker(p: { value: () => string; change: (name: string
   const open = signal(false);
   const draft = signal("");
   const choices = signal(Object.keys(styles).slice(0, 6));
+  const group = signal<Group>("featured");
+  const query = signal("");
+  const filtering = () => query().trim() !== "";
+  const visible = computed(() => {
+    if (filtering()) {
+      const term = query().trim().toLowerCase();
+      return names.filter(n => {
+        const key = n.replace("lucide:", "sip:");
+        return (n + " " + (keywords.get(key) || "")).toLowerCase().includes(term);
+      });
+    }
+    if (group() === "lucide") return lines;
+    if (group() === "featured") return featured;
+    const start = 9 + (groups.indexOf(group()) - 1) * 36;
+    return paintings.slice(start, start + 36);
+  });
+  function rollArtwork() {
+    const pool = visible().filter(n => n !== draft() && n.startsWith("sip:"));
+    if (pool.length) draft.set(pool[Math.floor(Math.random() * pool.length)]);
+  }
   const symbol = () => draft().split("@")[0];
-  const line = () => pluginGlyph(symbol()) ? symbol() : ({
+  const line = () => pluginGlyph(symbol()) ? symbol() :
+    pluginGlyph(symbol().replace("sip:", "lucide:")) ? symbol().replace("sip:", "lucide:") : ({
     "sip:crystal": "lucide:pen-line", "sip:cloud": "lucide:cloud", "sip:observatory": "lucide:graduation-cap",
     "sip:plane": "lucide:send", "sip:comic": "lucide:message-square", "sip:archive": "lucide:inbox",
     "sip:sunrise": "lucide:image", "sip:column": "lucide:book-marked",
@@ -115,6 +160,10 @@ export function PluginIconPicker(p: { value: () => string; change: (name: string
   const reset = () => t(p.installed ? "plugins.defaultIcon" : "plugins.autoIcon");
   function show() {
     draft.set(current());
+    query.set("");
+    const index = paintings.indexOf(current());
+    group.set(current().startsWith("lucide:") ? "lucide" : index < 9 || featured.includes(current())
+      ? "featured" : groups[1 + Math.floor((index - 9) / 36)]);
     const theme = current().split("@")[1] || "cobalt";
     choices.set([theme, ...Object.keys(styles).filter(k => k !== theme).slice(0, 5)]);
     open.set(true);
@@ -124,14 +173,14 @@ export function PluginIconPicker(p: { value: () => string; change: (name: string
       draft.set(name + "@" + (draft().split("@")[1] || choices()[0]));
     } else draft.set(name);
   }
-  const option = (name: string, size: number) => {
-    const selected = () => symbol() === name;
+  const option = (name: () => string) => {
+    const selected = () => symbol() === name();
     return (
-      <View role="button" accessibilityLabel={name} accessibilityState={{ selected: selected() }}
-        testID={"plugin-icon-" + name} onPress={() => choose(name)} tooltip={<SipTooltip label={name} />}
+      <View role="button" accessibilityLabel={name()} accessibilityState={{ selected: selected() }}
+        testID={"plugin-icon-" + name()} onPress={() => choose(name())} tooltip={<SipTooltip label={name()} />}
         class={`p-1 rounded-xl border-2 active:opacity-70 ${selected() ? "border-foreground" : "border-transparent hover:bg-accent"}`}
         style={{ cursor: "pointer", ...sipButtonTransition() }}>
-        <PluginPortrait id="" icon={name} category="" size={size} />
+        <PluginPortrait id="" icon={name()} category="" size={44} />
       </View>
     );
   };
@@ -152,7 +201,7 @@ export function PluginIconPicker(p: { value: () => string; change: (name: string
       </View>
       <If when={open()}>
         <SipDialog title={t("plugins.designIcon")} testID="plugin-designer" closeTestID="plugin-designer-cancel"
-          width={612} height={586} onClose={() => open.set(false)}
+          width={612} height={620} onClose={() => open.set(false)}
           footerLeft={<Text class="text-[12px] text-muted-foreground">{draft()}</Text>}
           footerRight={<SipButton testID="plugin-icon-apply" variant="primary" icon={Check}
             label={t("plugins.applyIcon")} onPress={() => { p.change(draft()); open.set(false); }} />}>
@@ -165,32 +214,67 @@ export function PluginIconPicker(p: { value: () => string; change: (name: string
                   </View>
                 ))}
               </View>
-              <Text class="text-[13px] font-semibold text-foreground">{t("plugins.originalIcons")}</Text>
-              <View class="flex-row flex-wrap gap-1">{paintings.map(name => option(name, 44))}</View>
-              <View class="flex-row gap-2 items-center">
-                <Text class="text-[13px] font-semibold text-foreground">Lucide</Text>
-                <Text class="text-[12px] text-muted-foreground">{t("plugins.chooseGlyph")}</Text>
-              </View>
-              <View class="flex-row flex-wrap gap-0.5">{lines.map(name => option(name, 33))}</View>
-              <View class="flex-row items-center flex-wrap gap-2">
-                <SipButton testID="plugin-icon-dice" variant="secondary" icon={Dice5} label={t("plugins.changeStyle")}
-                  onPress={() => {
-                    const next = nextPluginStyles(choices());
-                    choices.set(next);
-                    draft.set(line() + "@" + next[0]);
-                  }} />
-                <Each of={choices()}>
-                  {(theme) => (
-                    <View role="button" testID={"plugin-theme-" + theme()} accessibilityLabel={theme()}
-                      accessibilityState={{ selected: draft().endsWith("@" + theme()) }}
-                      tooltip={<SipTooltip label={theme()} />} style={{ cursor: "pointer" }}
-                      class={`p-1 border-2 rounded-xl active:opacity-70 ${draft().endsWith("@" + theme()) ? "border-foreground" : "border-transparent hover:bg-accent"}`}
-                      onPress={() => choose(line() + "@" + theme())}>
-                      <PluginPortrait id="" category="" icon={line() + "@" + theme()} size={42} />
+              <View class="flex-row items-center justify-between gap-2 flex-wrap">
+                <View class="flex-row items-center gap-2">
+                  <Text class="text-[13px] font-semibold text-foreground">
+                    {group() === "lucide" && !filtering() ? "Lucide · " + lines.length : t("plugins.originalIcons") + " · " + paintings.length}
+                  </Text>
+                  <If when={group() !== "lucide" && !filtering()}>
+                    <SipButton testID="plugin-art-dice" icon={Dice5} variant="secondary" size="xs"
+                      label={t("plugins.rollIcon")} onPress={rollArtwork} />
+                  </If>
+                </View>
+                <View class="flex-row items-center gap-2 px-2.5 h-[32px] rounded-lg bg-muted" style={{ width: 248 }}>
+                  <Ico icon={Search} size={14} class="text-muted-foreground" />
+                  <Input testID="plugin-icon-search" placeholder={t("plugins.iconSearch")} value={query()}
+                    onChange={e => query.set(e.value)} class="flex-1 min-w-0 text-[12.5px] text-foreground bg-transparent" />
+                  <If when={query() !== ""}>
+                    <View role="button" accessibilityLabel={t("plugins.catalog.clearSearch")} onPress={() => query.set("")}
+                      class="p-1 hover:bg-accent rounded" style={{ cursor: "pointer" }}>
+                      <Ico icon={X} size={13} class="text-muted-foreground" />
                     </View>
-                  )}
-                </Each>
+                  </If>
+                </View>
               </View>
+              <View class="flex-row items-center flex-wrap gap-1">
+                {groups.map(g => (
+                  <View testID={"plugin-group-" + g} role="button" accessibilityState={{ selected: !filtering() && group() === g }}
+                    onPress={() => { query.set(""); group.set(g); }} style={{ cursor: "pointer" }}
+                    class={`rounded-full px-3 py-1.5 ${!filtering() && group() === g ? "bg-foreground" : "hover:bg-muted"}`}>
+                    <Text class={`text-[12.5px] font-medium ${!filtering() && group() === g ? "text-background" : "text-muted-foreground"}`}>
+                      {g === "lucide" ? "Lucide" : t("plugins.iconGroup." + g)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <View class="flex-row flex-wrap gap-1">
+                <Each of={visible()}>{name => option(name)}</Each>
+              </View>
+              <If when={visible().length === 0}>
+                <Text class="text-center py-6 text-[13px] text-muted-foreground">{t("plugins.noIcons")}</Text>
+              </If>
+              <If when={(!filtering() && group() === "lucide") || (filtering() && symbol().startsWith("lucide:"))}>
+                <Text class="text-[12px] text-muted-foreground">{t("plugins.chooseGlyph")}</Text>
+                <View class="flex-row items-center flex-wrap gap-2">
+                  <SipButton testID="plugin-icon-dice" variant="secondary" icon={Dice5} label={t("plugins.changeStyle")}
+                    onPress={() => {
+                      const next = nextPluginStyles(choices());
+                      choices.set(next);
+                      draft.set(line() + "@" + next[0]);
+                    }} />
+                  <Each of={choices()}>
+                    {(theme) => (
+                      <View role="button" testID={"plugin-theme-" + theme()} accessibilityLabel={theme()}
+                        accessibilityState={{ selected: draft().endsWith("@" + theme()) }}
+                        tooltip={<SipTooltip label={theme()} />} style={{ cursor: "pointer" }}
+                        class={`p-1 border-2 rounded-xl active:opacity-70 ${draft().endsWith("@" + theme()) ? "border-foreground" : "border-transparent hover:bg-accent"}`}
+                        onPress={() => choose(line() + "@" + theme())}>
+                        <PluginPortrait id="" category="" icon={line() + "@" + theme()} size={42} />
+                      </View>
+                    )}
+                  </Each>
+                </View>
+              </If>
             </View>
           </Scroll>
         </SipDialog>

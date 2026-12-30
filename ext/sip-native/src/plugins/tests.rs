@@ -758,6 +758,7 @@ fn plugin_icons_roundtrip_and_reject_unknown_sources() {
     let mut value: serde_json::Value = serde_json::from_str(raw).unwrap();
     for (name, valid) in [
         ("sip:observatory", true), ("lucide:book-open", true),
+        ("sip:headphones", true), ("sip:coffee", true), ("sip:headphones@plum", false),
         ("lucide:book-open@ink", true), ("lucide:book-open@unknown", false),
         ("sip:book@ink", false), ("lucide:book-open@ink@ember", false),
         ("sip:missing", false), ("https://example.org/icon.png", false), ("../local.svg", false),

@@ -169,7 +169,7 @@
   },
   "release0514": {
     "gallery": "插件市场新增插画推荐与自适应布局，可按类别、作者或关键词发现插件。",
-    "icons": "为插件选择原创插画或 Lucide 图标。用骰子比较不同背景，也可以交给 Agent 设计。",
+    "icons": "可搜索 153 枚原创插画，选择插画或 Lucide 图标。用骰子比较不同背景，也可以交给 Agent 设计。",
     "papers": "全学科论文库新增专题首页，可搜索论文、查看推荐理由并导入书架。"
   },
   "release0513": {
@@ -2601,6 +2601,10 @@
     "syncableShort": "可同步",
     "studioHeadline": "用 AI 写插件",
     "pickIcon": "插件图标",
+    "iconGroup": {"featured": "精选", "reading": "阅读", "media": "媒体", "tools": "工具", "life": "生活"},
+    "rollIcon": "随机挑选",
+    "iconSearch": "搜索图标，如耳机、机器人",
+    "noIcons": "没有匹配的图标，试试其他关键词",
     "originalIcons": "细品原创",
     "exploreTitle": "探索插件",
     "paperTitle": "全学科论文库",

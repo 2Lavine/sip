@@ -456,4 +456,4 @@ sip plugin publish ./my-plugin --repo <owner>/<repo> --tag v1.0.0 --dry-run
 
 在 manifest.json 顶层声明可选字符串 `icon`。例如 `"icon": "sip:observatory"` 或 `"icon": "lucide:headphones@denim"`。从 [图标目录](../plugins-marketplace/icons.json) 选择。仅 Lucide 可接一个 `@` 和 [背景名](../plugins-marketplace/icon-styles.json)，省略背景时用 cobalt。禁止外链、路径和自定义 SVG。
 
-执行 `sip plugin skill` 获取本版名单。确认图形与用途匹配后，在明暗背景检查小尺寸。用 `sip plugin validate` 校验清单，核对 `sip plugin pack` 输出的 `registryEntry.icon`。用户可在插件设置保存个人图标。设置键 `_sipIcon` 只影响自己的展示，清空即恢复清单选择。不要在 settingsSchema 占用该键。
+插画名以 `sip:` 开头。例如播放器用 `sip:headphones`，播客用 `sip:podcast`。图集按名称查找，清单不记录坐标。执行 `sip plugin skill` 获取本版名单。确认图形与用途匹配后，在明暗背景检查小尺寸。用 `sip plugin validate` 校验清单，核对 `sip plugin pack` 输出的 `registryEntry.icon`。用户可在插件设置保存个人图标。设置键 `_sipIcon` 只影响自己的展示，清空即恢复清单选择。不要在 settingsSchema 占用该键。

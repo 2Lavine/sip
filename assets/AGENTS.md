@@ -3,7 +3,11 @@
 
 - plugin-observatory.jpg — 论文市场封面和论文首页的天文台。
 - plugin-studio.jpg — 黑猫与打字机。引导打开 AI 写插件。
-- plugin-portraits.jpg — 九格原创图集。每格 192 像素。顺序与 icons.json 中的 sip 项一致。
+- plugin-portraits.webp — 首批九枚图标。五张图集每格 128 像素。顺序与 icons.json 的 sip 项一致。
+- plugin-reading.webp — 阅读与写作，六行六列。
+- plugin-media.webp — 媒体与设备，六行六列。
+- plugin-tools.webp — 创作与工具，六行六列。
+- plugin-life.webp — 生活与旅行，六行六列。
 - m5/ — Apple Silicon 本机安装可选的五音色。见 [音色清单](m5/AGENTS.md)。
 - AppIcon.icon/ — 图标源包。icon.json 定位鲜橘猫 Assets/Mark.svg。
 - app-icons/ — 经典 S 和四款解锁图标。见 [图标清单](app-icons/AGENTS.md)。
