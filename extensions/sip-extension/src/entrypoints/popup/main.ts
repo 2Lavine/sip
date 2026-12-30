@@ -1,6 +1,6 @@
 /**
  * [INPUT]: storage 直读本地设置。videoPlayerMount 识别播放页。工具栏固定状态、扩展连接状态、当前标签、页面语言探测、本地偏好与多倍率图标。
- * [OUTPUT]: 没有桌面或云端服务时显示浏览器朗读。快捷键缺失在弹窗只提示一次，Sip 内自定义过的不算缺失。先显示可用操作。异步补齐连接、朗读和页面信息。操作条预览保留末项。Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
+ * [OUTPUT]: 未选过服务时按已安装的本机模型标注朗读入口。没有桌面或云端服务时显示浏览器朗读。快捷键缺失在弹窗只提示一次，Sip 内自定义过的不算缺失。先显示可用操作。异步补齐连接、朗读和页面信息。操作条预览保留末项。Safari 用方向键选择阅读动作，按系统符号显示快捷键。可选择独立伴读窗。连接动作在站点偏好下方。极简原生菜单风弹窗：域名主标题 + 图标角连接圆点 + 本机与云端正文朗读 + 场景自适应主动作 + 统一清单 + 人话站点开关。
  * [POS]: 工具栏弹窗入口。保留打开弹窗时的标签编号供伴读、剪藏与语音使用；低频设置统一去完整设置页。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -38,7 +38,7 @@ import {
   type TranslatePersona,
   type VocabHighlightStyle,
 } from "../../lib/types";
-import type { TtsStatus } from "../../lib/voiceClient.ts";
+import { voiceOptions, type TtsStatus } from "../../lib/voiceClient.ts";
 import { videoPlatformFor } from "../../lib/videoPlayerMount.ts";
 
 interface TabState {
@@ -84,6 +84,7 @@ let tabState: TabState = {
 let checkingConnection = true;
 let translationChanged = false;
 let readerStatus: TtsStatus | null = null;
+let desktopVoiceReady = false;
 let pillSaveError = false;
 let pairingOpen = false;
 let quickOpen = false;
@@ -539,7 +540,7 @@ function render(): void {
   let menuHtml = "";
 
   const cloudReader = readerStatus?.cloud?.label;
-  const desktopReader = !cloudReader && !readerStatus?.browser && (settings.voiceTts || readerStatus?.configured);
+  const desktopReader = !cloudReader && !readerStatus?.browser && (settings.voiceTts || readerStatus?.configured || desktopVoiceReady);
   const useBrowser = !cloudReader && !(desktopReader && status.connected);
   const readRow = readerStatus?.ok && !(desktopReader && checkingConnection) ? `
     <button type="button" class="menu-row" data-browser-voice="${useBrowser}" data-voice-action="${tabState.bilingualActive ? "both" : "page"}">
@@ -1296,7 +1297,7 @@ async function init(): Promise<void> {
     refresh();
     if (!safariExtension()) void decideShortcutNotice().then(show => { if (show) refresh(); });
   }).catch(() => {});
-  void sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" }).then(st => {
+  const bridge = sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" }).then(st => {
     status = st;
   }).catch(() => {
     status = { connected: false, bridgeUrl: settings.bridgeUrl, error: "后台服务暂未就绪" };
@@ -1318,6 +1319,13 @@ async function init(): Promise<void> {
   void sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" }).then(tts => {
     readerStatus = tts;
     refresh();
+    // 未选过服务时与网页朗读一致，已连接且装有模型就用本机。
+    if (!tts.ok || tts.cloud || tts.browser || tts.configured || settings.voiceTts) return;
+    void bridge.then(() => status.connected ? voiceOptions("tts") : null).then(options => {
+      if (!options) return;
+      desktopVoiceReady = true;
+      refresh();
+    }).catch(() => {});
   }).catch(() => {});
 }
 

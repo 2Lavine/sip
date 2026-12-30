@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome MV3 生产包、隔离 Chromium、本地文章和模拟 Web Speech 事件。
-[OUTPUT]: 验证原位高亮、跳句、拖选操作条及右键选文校验。验证未配置服务的弹窗入口、手势重试、语言、倍速和停止。验证重载后选文、双语和再听一次。
+[OUTPUT]: 验证单词打断后续读、锚点变化不中断、大写与隐藏文字选区、文字片段链接。验证原位高亮、跳句、拖选操作条及右键选文校验。验证未配置服务的弹窗入口、手势重试、语言、倍速和停止。验证重载后选文、双语和再听一次。
 [POS]: 只在临时浏览器的扩展内容脚本中模拟语音，不依赖操作系统音色或外部账号。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -158,6 +158,45 @@ def run():
             page.wait_for_function("scrollY > 0")
             click("停止")
             assert not mark()
+            # 大写样式和隐藏文字会让浏览器选区与源码文字不同，操作条仍应朗读。
+            page.evaluate("""() => { document.querySelector("article").innerHTML =
+              '<p><span style="text-transform:uppercase">hello big title</span><span style="display:none">hidden</span></p>'; }""")
+            box = page.locator("article span").first.bounding_box()
+            page.mouse.move(box["x"] + 1, box["y"] + box["height"] / 2)
+            page.mouse.down()
+            page.mouse.move(box["x"] + box["width"] + 40, box["y"] + box["height"] / 2, steps=6)
+            page.mouse.up()
+            expect(toolbar).to_be_visible()
+            toolbar.get_by_role("button", name="朗读", exact=True).click()
+            click("暂停")
+            assert speech("events.at(-2)[0]") == "HELLO BIG TITLE", speech("events")
+            click("停止")
+            # 网站随滚动改写锚点时继续朗读。单词发音打断后从当前句接着读。真正换页才停止。
+            page.evaluate("""() => { document.querySelector("article").innerHTML = '<p>One here!</p><p>Two here!</p>';
+              getSelection().selectAllChildren(document.querySelector("article")); }""")
+            assert selection_action("READ_SELECTION", "One here! Two here!")
+            click("暂停")
+            click("继续")
+            page.evaluate("history.replaceState(null, '', '#section-2')")
+            page.wait_for_timeout(800)
+            speech("current.onend()")
+            assert speech("events.at(-1)[0]") == "Two here!" and mark() == "Two here!"
+            speech('current.onerror({error: "interrupted"})')
+            click("继续")
+            assert speech("events.at(-1)[0]") == "Two here!" and mark() == "Two here!"
+            page.evaluate("history.pushState(null, '', '/other')")
+            page.wait_for_function('!CSS.highlights.has("sip-reading-sentence")')
+            # 从搜索结果的「跳到文字」链接进入时，标签地址带片段，网页地址不带。
+            page.goto(url + "#:~:text=browser")
+            expect(page.get_by_role("button", name="Sip 快捷菜单")).to_be_visible()
+            world = next(w["id"] for w in reversed(worlds) if w["origin"] == base)
+            speech(SPEECH + "events.push('ready');")
+            assert ":~:" in worker.evaluate("async () => (await chrome.tabs.query({active:true,currentWindow:true}))[0].url")
+            page.evaluate("getSelection().selectAllChildren(document.querySelector('article p'))")
+            assert selection_action("READ_SELECTION", "Hello from the browser!")
+            click("停止")
+            assert not selection_action("READ_SELECTION", "stale selection")
+            click("关闭并停止")
             options = context.new_page()
             options.goto(base + "/options.html#media")
             service = options.locator("#ttsService")

@@ -1,11 +1,12 @@
 /**
  * [INPUT]: 当前网页、选文或用户选取的文件。voiceClient 提供本机和云端朗读。
- * [OUTPUT]: 标出原页当前句，支持跳读和跟随滚动。浏览器语音按句朗读正文与双语译文。展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
+ * [OUTPUT]: 无法朗读选区时说明原因。单词发音打断后可继续。锚点变化不中断朗读。连续跳句只合成停下的那一句。标出原页当前句，支持跳读和跟随滚动。浏览器语音按句朗读正文与双语译文。展示进度，控制播放与取消，导出字幕。页面切换后拒收旧结果。
  * [POS]: 用封闭影子树隔离网页控件。本地文件只在扩展页读取。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { claimReading, readingHighlights, selectedNodes } from "./readingHighlights.ts";
 import { browserSpeech } from "./browserSpeech.ts";
+import { samePage } from "./pageUrl.ts";
 import {
   clipUrl,
   readingVoice,
@@ -58,7 +59,7 @@ function panel(title: string, full = false) {
   const url = location.href;
   let dispose = () => {};
   let timer = 0;
-  const active = () => host.isConnected && location.href === url;
+  const active = () => host.isConnected && samePage(location.href, url);
   const close = () => {
     host.remove();
     window.removeEventListener("pagehide", close);
@@ -151,13 +152,30 @@ function panel(title: string, full = false) {
   };
 }
 
+// 连点跳句时只合成最后停下的一句，避免云端为跳过的句子计费。
+const SKIP_DELAY = 300;
+
 let reader: ReturnType<typeof panel> | undefined;
+let playing: typeof reader;
 export function closeReader() {
   reader?.close();
   reader = undefined;
 }
 
-export function readLocal(kind: string, browserOnly?: boolean) {
+export function readerActive(): boolean {
+  return Boolean(playing?.active());
+}
+
+export function readerNotice(message: string) {
+  if (readerActive()) return;
+  closeReader();
+  const ui = (reader = panel("朗读选文"));
+  ui.cleanup(() => { if (reader === ui) reader = undefined; });
+  ui.note.textContent = message;
+  ui.meter.hidden = true;
+}
+
+export function readLocal(kind: string, allowOnline = false) {
   const selection = kind === "selection" ? window.getSelection() : null;
   const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined;
   const nodes = range ? selectedNodes(range) : [];
@@ -166,10 +184,10 @@ export function readLocal(kind: string, browserOnly?: boolean) {
   const lines = sentences(text);
   const highlights = readingHighlights(lines, nodes, range);
   if (highlights) selection?.removeAllRanges();
-  playTrack(kind, lines, browserOnly, highlights);
+  playTrack(kind, lines, allowOnline, highlights);
 }
 
-function playTrack(kind: string, lines: string[], browserOnly: boolean | undefined, highlights: ReturnType<typeof readingHighlights>) {
+function playTrack(kind: string, lines: string[], allowOnline: boolean, highlights: ReturnType<typeof readingHighlights>) {
   closeReader();
   const ui = (reader = panel(kind === "both" ? "双语朗读" : kind === "selection" ? "朗读选文" : "朗读正文"));
   if (!lines.length || (kind === "both" && !document.querySelector(".sip-ext-tr:not([data-sip-loading],[data-sip-error])"))) {
@@ -179,13 +197,16 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
     return;
   }
   const unclaim = claimReading(ui.close);
+  playing = ui;
   let speech: ReturnType<typeof browserSpeech> | undefined;
   let audio: HTMLAudioElement | undefined;
   let revision = 0;
+  let waiting = 0;
   let pos = 0;
   let paused = false;
   function release() {
     revision++;
+    clearTimeout(waiting);
     if (!audio) return;
     audio.onended = null;
     audio.pause();
@@ -193,6 +214,7 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
     audio = undefined;
   }
   function stop() {
+    if (playing === ui) playing = undefined;
     speech?.stop();
     release();
     highlights?.clear();
@@ -203,7 +225,7 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
     stop();
   });
   ui.note.textContent = "正在准备朗读…";
-  const retry = () => playTrack(kind, lines, browserOnly, highlights);
+  const retry = () => playTrack(kind, lines, allowOnline, highlights);
   const failed = (e: unknown) => {
     stop();
     ui.problem(e, retry);
@@ -212,6 +234,11 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
     paused = true;
     toggle.textContent = "开始播放";
     ui.note.textContent = "浏览器需要点击后播放";
+  };
+  const interrupted = () => {
+    paused = true;
+    toggle.textContent = "继续";
+    ui.note.textContent = "已暂停，点「继续」从这一句接着读";
   };
   const play = (player: HTMLAudioElement) =>
     void player.play().catch((e) => {
@@ -228,10 +255,10 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
   }, true);
   ui.button("停止", ui.close);
   void (async () => {
-    const options = await readingVoice(browserOnly);
+    const options = await readingVoice(allowOnline);
     if (!ui.active()) return;
-    const prev = ui.button("上一句", () => seek(pos - 1));
-    const next = ui.button("下一句", () => seek(pos + 1));
+    const prev = ui.button("上一句", () => seek(pos - 1, SKIP_DELAY));
+    const next = ui.button("下一句", () => seek(pos + 1, SKIP_DELAY));
     if (lines.length === 1) { prev.remove(); next.remove(); }
     else ui.actions.prepend(prev, toggle, next);
     let follow = true;
@@ -259,7 +286,7 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
       ui.body.textContent = lines[pos];
       ui.note.textContent = `${pos + 1} / ${lines.length}　${options.label} · ${options.rate} ×`;
     }
-    const seek = (index: number) => {
+    const seek = (index: number, delay = 0) => {
       if (!ui.active() || index < 0 || index > lines.length) return;
       release();
       if (index === lines.length) return progress(index);
@@ -271,7 +298,8 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
           ended: () => progress(lines.length),
           failed: message => failed(new Error(message)),
           blocked,
-        }, index);
+          interrupted,
+        }, index, options.offlineOnly);
         if (paused) {
           progress(index);
           highlights?.show(index, follow);
@@ -281,7 +309,7 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
       progress(index);
       highlights?.clear();
       const request = revision;
-      void options.speak(lines[index]).then(clip => {
+      const load = () => void options.speak(lines[index]).then(clip => {
         if (request !== revision || !ui.active()) return;
         const player = audio = new Audio(clipUrl(clip));
         player.playbackRate = options.playbackRate;
@@ -290,6 +318,8 @@ function playTrack(kind: string, lines: string[], browserOnly: boolean | undefin
         if (paused) highlights?.show(index, follow);
         else play(player);
       }).catch(error => { if (request === revision) failed(error); });
+      if (delay) waiting = window.setTimeout(load, delay);
+      else load();
     };
     seek(0);
   })().catch(failed);

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 选区文本、短词标记及云端朗读 / 本机 Sip TTS / 浏览器 speechSynthesis。
- * [OUTPUT]: 在选区原位高亮朗读短句。浏览器模式与正文共用语速和分句语言。在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
+ * [OUTPUT]: 单词发音打断时转为暂停。本机失败时只回退离线音色。在选区原位高亮朗读短句。浏览器模式与正文共用语速和分句语言。在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
  * [POS]: SelectionPopover 的内联朗读控制器，支持浏览器直读和本机失败回退。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,13 +21,6 @@ export interface InlineTtsState {
 }
 
 const IDLE_STATE: InlineTtsState = { status: "idle", currentIndex: 0, total: 0 };
-
-function looksMostlyEnglish(text: string): boolean {
-  const sample = text.slice(0, 600);
-  const latin = (sample.match(/[A-Za-z]/g) ?? []).length;
-  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  return latin > 0 && latin >= cjk * 2;
-}
 
 export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void) {
   let epoch = 0;
@@ -90,26 +83,30 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     }
   };
 
-  const speakWithBrowser = (myEpoch: number, text: string, lines: string[], rate?: number, start = 0) => {
+  const speakWord = (myEpoch: number, word: string) => {
+    browserActive = true;
+    emit({ status: "playing", mode: "browser", currentIndex: 1, total: 1 });
+    speakEnglishWithBestVoice(word, "us", () => {
+      if (myEpoch !== epoch) return;
+      browserActive = false;
+      emit({ ...IDLE_STATE });
+    });
+  };
+
+  const speakWithBrowser = (myEpoch: number, lines: string[], rate: number, offlineOnly: boolean, start = 0) => {
     const total = lines.length;
     const ended = () => {
       if (myEpoch !== epoch) return;
-      browserActive = false;
       speech = undefined;
       emit({ ...IDLE_STATE });
     };
-    if (!rate && looksMostlyEnglish(text) && total === 1) {
-      browserActive = true;
-      emit({ status: "playing", mode: "browser", currentIndex: 1, total });
-      speakEnglishWithBestVoice(text, "us", ended);
-      return;
-    }
-    speech = browserSpeech(lines, rate ?? 1, {
+    speech = browserSpeech(lines, rate, {
       progress: index => emit({ status: "playing", mode: "browser", currentIndex: index + 1, total }),
       ended,
       boundary: highlights?.boundary,
+      interrupted: () => emit({ ...state, status: "paused" }),
       failed: error => emit({ status: "error", mode: "browser", currentIndex: 0, total, error }),
-    }, start);
+    }, start, offlineOnly);
     speech.play();
   };
 
@@ -133,7 +130,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
         el.onerror = () => {
           if (myEpoch !== epoch) return;
           cleanupAudio();
-          speakWithBrowser(myEpoch, word, [word]);
+          speakWord(myEpoch, word);
         };
         emit({ status: "playing", mode: "local", currentIndex: 1, total: 1, modelLabel: "发音" });
         await el.play();
@@ -143,7 +140,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
       // 回退浏览器朗读
     }
     if (myEpoch !== epoch) return;
-    speakWithBrowser(myEpoch, word, [word]);
+    speakWord(myEpoch, word);
   };
 
   const playPassage = async (myEpoch: number, text: string, range?: Range) => {
@@ -163,9 +160,9 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     }
     if (myEpoch !== epoch) return;
 
-    if (options?.mode === "browser") return speakWithBrowser(myEpoch, text, lines, options.rate);
+    if (options?.mode === "browser") return speakWithBrowser(myEpoch, lines, options.rate, options.offlineOnly);
     if (!options || typeof Audio === "undefined") {
-      speakWithBrowser(myEpoch, text, lines);
+      speakWithBrowser(myEpoch, lines, 1, true);
       return;
     }
 
@@ -175,7 +172,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
         emit({ status: "error", mode, currentIndex: index + 1, total: lines.length,
           error: error instanceof Error ? error.message : "云端语音播放失败" });
       } else {
-        speakWithBrowser(myEpoch, text, lines, undefined, index);
+        speakWithBrowser(myEpoch, lines, 1, true, index);
       }
     };
     let nextPromise: Promise<{ ok: true; clip: Awaited<ReturnType<typeof options.speak>> } | { ok: false; error: unknown }> | null = null;

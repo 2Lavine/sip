@@ -42,7 +42,8 @@ safari-app/: [原生宿主](safari-app/AGENTS.md)。 Safari 宿主和扩展的 X
 tests/study_e2e.py: 使用隔离的桌面进程与回环模型夹具，实测原句讲解、对读、临时选文、后台唤醒和原句定位。
 tests/voice.node.ts: 检查模型折叠和旧选择。核对 NeuTTS 可用时仍保留旧模型。 核对采样端序、分段、回环地址与下载权限。
 tests/browser_tts_e2e.py: 在 Chromium 内容脚本中模拟浏览器语音，验证未配对朗读、手势重试、双语、拖选、跨段高亮、跟随滚动与跳句。
-tests/cloudTts.node.ts: 验证 Azure SSML 和各服务的鉴权、请求、音频与错误边界。
+tests/browserSpeech.node.ts: 验证单词打断后续读、离线音色、语言判断、服务选择和同页地址。
+tests/cloudTts.node.ts: 验证 HD 与跨语言音色。验证 Azure SSML 和各服务的鉴权、请求、音频与错误边界。
 tests/cloud_tts_e2e.py: 用回环接口验证朗读高亮、试听、后台唤醒、正文、双语、选文和密钥隔离。
 tests/local_voice_e2e.py: 通过模拟任务验证无字幕启动、失败重试、取消和时间轴回填。
 tests/translationLayout.node.ts: 验证推文空行、网页换行、分批还原、缺译重试和笔记快照。

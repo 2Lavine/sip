@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 选区、来源位置和 Sip 词典与标注响应。
- * [OUTPUT]: 保留朗读选区和操作回调。绑定整段笔记的译文与原文有效性。保留搭配、记忆和追问展开状态。统一原句查询和选用的译文。分开跟踪已存译文和批注。计算卡片位置和稳定划线编号。
+ * [OUTPUT]: 保留浏览器给出的选区文字。保留朗读选区和操作回调。绑定整段笔记的译文与原文有效性。保留搭配、记忆和追问展开状态。统一原句查询和选用的译文。分开跟踪已存译文和批注。计算卡片位置和稳定划线编号。
  * [POS]: 网页划线与选区卡复用几何和来源判断。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -89,6 +89,7 @@ export interface PopoverOpenOptions {
   thumbnail?: string;
   targetLang?: "zh-CN" | "en";
   readingRange?: Range;
+  readingText?: string;
   onRead?: (text: string) => boolean;
   toolbarItems?: SelectionToolbarAction[];
   onAskSelection?: (payload: string | SelectionAskPayload) => void;

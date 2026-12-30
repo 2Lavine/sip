@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 后台云端朗读状态、扩展本机偏好、桌面模型清单和浏览器音频。
- * [OUTPUT]: 按连接状态选择选文服务。区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
+ * [OUTPUT]: 未选过服务时优先已安装的本机模型。选定本机但未连接时只用离线音色。区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
  * [POS]: Pokka 与 NeuTTS 在播放器变速。伴读、文件转写、字幕和朗读共用的语音协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -71,18 +71,23 @@ export function clipUrl(clip: AudioClip) {
   return URL.createObjectURL(new Blob([bytes], { type: clip.mime }));
 }
 
-export async function readingVoice(browserOnly?: boolean) {
-  const { cloud, browser, configured, ok, error }: TtsStatus = browserOnly
-    ? { ok: true, browser: true }
-    : await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
+// 每次播放和重试都重新确认服务，设置页的改动立即生效。
+// allowOnline 表示用户在弹窗点了标注「浏览器」的入口，未连接本机时可用联网音色。
+export async function readingVoice(allowOnline = false) {
+  const { cloud, browser, configured, ok, error } = await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
   if (!ok) throw new Error(error || "请重新打开朗读设置");
   const { voiceRate, voiceTts } = await loadSettings();
-  // 弹窗已经确认过服务。仅从选区直接发起时再查连接状态。
-  const useBrowser = browser || (!cloud && browserOnly === undefined &&
-    (!(configured || voiceTts) || !(await sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" })).connected));
-  if (useBrowser || cloud) {
-    const rate = voiceRate && voiceRate >= 0.5 && voiceRate <= 2 ? voiceRate : 1;
-    if (!cloud) return { mode: "browser" as const, label: "浏览器语音", rate };
+  const rate = voiceRate && voiceRate >= 0.5 && voiceRate <= 2 ? voiceRate : 1;
+  const choseDesktop = !cloud && !browser && Boolean(configured || voiceTts);
+  let options: Awaited<ReturnType<typeof voiceOptions>> | undefined;
+  if (!cloud && !browser && (await sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" })).connected) {
+    try {
+      options = await voiceOptions("tts");
+    } catch (reason) {
+      if (choseDesktop) throw reason;
+    }
+  }
+  if (cloud) {
     return {
       mode: "cloud" as const, label: cloud.label, rate, playbackRate: rate,
       async speak(text: string) {
@@ -94,7 +99,10 @@ export async function readingVoice(browserOnly?: boolean) {
       },
     };
   }
-  const options = await voiceOptions("tts");
+  if (!options) {
+    const offlineOnly = choseDesktop && !allowOnline;
+    return { mode: "browser" as const, label: offlineOnly ? "系统离线语音" : "浏览器语音", rate, offlineOnly };
+  }
   return {
     mode: "local" as const, label: options.model === "pokka" ? "Pokka Mini" : options.model === "neutts" ? "NeuTTS Mini 1" : options.model === "melo" ? "MeloTTS" : "Kokoro",
     rate: options.rate, playbackRate: options.model === "pokka" || options.model === "neutts" ? options.rate : 1,

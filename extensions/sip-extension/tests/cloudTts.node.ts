@@ -1,6 +1,6 @@
 /**
  * [INPUT]: cloudTts 协议适配器和内存 HTTP 回执。
- * [OUTPUT]: 验证 Azure SSML、区域限制和十种服务的请求字段、音频解码和错误脱敏。
+ * [OUTPUT]: 验证 Azure HD 音色与跨语言换音色。验证 Azure SSML、区域限制和十种服务的请求字段、音频解码和错误脱敏。
  * [POS]: 不使用真实密钥。实际浏览器播放由 cloud_tts_e2e.py 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -99,6 +99,20 @@ test("Azure 只允许固定域名，按资源区域发送转义后的原文", as
   await assert.rejects(synthesize({ ...p, voice: 'en-US-" />' }, input), /音色/);
   await synthesize(p, "A & B <break/>");
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("Azure 接受 HD 和带文字代码的音色，单语音色遇到其他语言时换用预设", async t => {
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", (_url: string, init: RequestInit) => { sent.push(String(init.body)); return new Response(mp3); });
+  const say = async (voice: string, text: string) => { await synthesize({ ...profile("azure"), voice }, text); return sent.at(-1)!; };
+  assert.match(await say("en-US-Ava:DragonHDLatestNeural", "你好"), /xml:lang="en-US".*name="en-US-Ava:DragonHDLatestNeural"/);
+  assert.match(await say("sr-Latn-RS-NicholasNeural", "Dobar dan"), /xml:lang="sr-Latn-RS".*name="sr-Latn-RS-NicholasNeural"/);
+  assert.match(await say("en-US-JennyNeural", "Hello"), /name="en-US-JennyNeural"/);
+  assert.match(await say("en-US-JennyNeural", "你好。"), /xml:lang="zh-CN".*name="zh-CN-XiaoxiaoNeural"/);
+  assert.match(await say("zh-CN-YunxiNeural", "Hello"), /name="zh-CN-YunxiNeural"/);
+  assert.match(await say("yue-CN-XiaoMinNeural", "你好。"), /name="yue-CN-XiaoMinNeural"/);
+  assert.match(await say("ja-JP-NanamiNeural", "東京都"), /name="ja-JP-NanamiNeural"/);
+  assert.match(await say("en-US-AvaMultilingualNeural", "你好。"), /name="en-US-AvaMultilingualNeural"/);
 });
 
 test("目的地校验、接口补全、空密钥与超长请求", async t => {

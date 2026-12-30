@@ -1,6 +1,6 @@
 /**
  * [INPUT]: cloudTts 的预设与试听接口，cloudTtsStore 的独立配置，设置页默认语速。
- * [OUTPUT]: 提供免密钥浏览器语音和 Azure Speech。选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
+ * [OUTPUT]: 试听例句跟随音色语言。提供免密钥浏览器语音和 Azure Speech。选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
  * [POS]: 设置页独立对话框。主界面刷新不丢失输入，密钥不进入通用偏好或导出文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -34,7 +34,7 @@ export function serviceRow() {
   const desc = unavailable ? "无法读取配置，请重新打开设置页。" : active
     ? [active.model, voice, "文字将发送至 " + new URL(endpoint).hostname].filter(Boolean).join(" · ")
     : state.active === "browser" ? "无需密钥或桌面端。音色由浏览器和系统提供，部分语音可能联网。"
-    : "本机使用 Sip 桌面端。未连接时可在弹窗使用浏览器语音。";
+    : "本机使用 Sip 桌面端。未连接时，选文改用系统离线音色，弹窗可另选浏览器语音。";
   return `<div class="item tts-service">
     <div class="item-info"><span class="item-label">朗读服务</span><span class="item-desc">${esc(desc)}</span></div>
     <div class="item-ctrl">
@@ -176,8 +176,10 @@ function edit(initial: string, rate: number, save: (update: (data: TtsState) => 
     feedback("正在合成示例…");
     try {
       const profile = draft();
-      const sample = profile.id === "elevenlabs" || /^en[_-]/i.test(profile.voice)
-        ? "Welcome to Sip. Let's read together." : "你好，欢迎使用细品。让我们一起读一段好文章。";
+      const sample = profile.id === "azure" && /^ja-/.test(profile.voice)
+        ? "こんにちは。一緒に記事を読みましょう。"
+        : profile.id === "elevenlabs" || (profile.id === "azure" ? !/^(zh|yue|wuu)-/.test(profile.voice) : /^en[_-]/i.test(profile.voice))
+          ? "Welcome to Sip. Let's read together." : "你好，欢迎使用细品。让我们一起读一段好文章。";
       const clip = await synthesize(profile, sample, controller.signal);
       if (controller.signal.aborted) return;
       audio = new Audio(clipUrl(clip));

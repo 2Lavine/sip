@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 选区快照、宿主影子树和选区卡打开回调。
- * [OUTPUT]: 点击朗读时核对原选区。笔记直达编辑器。翻译与加工仅在点击后打开。提供内联划线、批注、撤销。
+ * [OUTPUT]: 按浏览器选区文字核对，失效时提示重新选择。点击朗读时核对原选区。笔记直达编辑器。翻译与加工仅在点击后打开。提供内联划线、批注、撤销。
  * [POS]: 独立维护操作条和计时器。关闭操作条保留固定卡片。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -115,7 +115,9 @@ export class SelectionToolbar {
     pill.querySelector("[data-pill-act='read']")?.addEventListener("click", ev => {
       ev.stopPropagation();
       if (!ev.isTrusted || location.href !== this.openedUrl) return;
-      if (opts.onRead?.(opts.text)) this.hide();
+      // 网页可能改变大小写或隐藏部分文字。用划选时浏览器给出的文字核对。
+      if (opts.onRead?.(opts.readingText ?? opts.text)) this.hide();
+      else (ev.currentTarget as HTMLElement).textContent = "请重新选择";
     });
     pill.querySelector("[data-pill-act='highlight']")?.addEventListener("click", (ev) => {
       ev.stopPropagation();

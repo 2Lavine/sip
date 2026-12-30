@@ -1,9 +1,11 @@
 /**
  * [INPUT]: Sip 与 Subcast 的语音预设，用户在扩展设置页确认的服务和密钥。
- * [OUTPUT]: Azure Speech 使用区域端点和转义后的 SSML。校验服务目的地，将单段文字合成为带格式的音频。错误不携带请求或响应正文。
+ * [OUTPUT]: Azure 单语音色读不了的句子改用同语言的预设音色。Azure Speech 使用区域端点和转义后的 SSML。校验服务目的地，将单段文字合成为带格式的音频。错误不携带请求或响应正文。
  * [POS]: 仅供设置页试听和后台合成。播放端负责倍速，避免重复变速。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { speechLanguage } from "./browserSpeech.ts";
+
 export interface TtsPreset {
   name: string;
   url: string;
@@ -86,6 +88,21 @@ export function customEndpoint(value: string) {
   return base.endsWith("/audio/speech") ? base : base + "/audio/speech";
 }
 
+// 语言、可选文字代码、地区、名称，HD 音色在冒号后带型号。
+const azureVoice = /^([a-z]{2,3}(?:-[A-Z][a-z]{3})?-[A-Z]{2})-[a-zA-Z0-9-]+(?::[a-zA-Z0-9]+)?$/;
+
+// Azure 的单语音色遇到不支持的语言时不输出音频。双语朗读会因此停在译文上。
+const azureFallback: Record<string, string> = {
+  zh: "zh-CN-XiaoxiaoNeural", ja: "ja-JP-NanamiNeural", ko: "ko-KR-SunHiNeural",
+};
+export function azureVoiceFor(voice: string, text: string) {
+  if (/Multilingual|:/.test(voice)) return voice;
+  const family = (lang: string) => lang.split("-")[0].replace(/^(yue|wuu)$/, "zh");
+  const own = voice.match(azureVoice)?.[1] ?? "";
+  const wanted = family(speechLanguage(text, family(own) === "zh" ? "zh-CN" : own));
+  return wanted === family(own) ? voice : azureFallback[wanted] ?? voice;
+}
+
 // The model field holds the Speech resource region, never a user-supplied host.
 export function azureEndpoint(region: string) {
   if (!/^[a-z][a-z0-9]{1,39}$/.test(region)) throw new SpeechError("请填写 Azure 语音资源的区域代码");
@@ -101,7 +118,7 @@ export function validateProfile(p: CloudProfile) {
   if (p.id === "custom") customEndpoint(p.url);
   if (p.id === "azure") {
     azureEndpoint(p.model);
-    if (!/^[a-z]{2,3}-[A-Z]{2}-[a-zA-Z0-9-]+$/.test(p.voice)) throw new SpeechError("请检查 Azure 音色 ID");
+    if (!azureVoice.test(p.voice)) throw new SpeechError("请检查 Azure 音色 ID");
   }
   return p;
 }
@@ -112,12 +129,13 @@ function requestFor(p: CloudProfile, text: string) {
   const auth: Record<string, string> = key ? { Authorization: "Bearer " + key } : {};
   switch (id) {
     case "azure": {
-      const lang = voice.split("-").slice(0, 2).join("-");
+      const name = azureVoiceFor(voice, text);
+      const lang = name.match(azureVoice)?.[1];
       const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       return {
         url: azureEndpoint(model),
         auth: { "Ocp-Apim-Subscription-Key": key, "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3" },
-        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${voice}">${escaped}</voice></speak>`,
+        body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${name}">${escaped}</voice></speak>`,
       };
     }
     case "doubao":
