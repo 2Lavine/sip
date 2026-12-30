@@ -2616,6 +2616,7 @@
     "paperQuery": "「%{query}」を検索中",
     "paperUpdating": "%{seconds} 秒経過 · 更新中も下の論文を読めます",
     "paperSlow": "%{seconds} 秒経過 · 翻訳には時間がかかります。他の項目も閲覧できます。",
+    "paperStarting": "いつでも別の特集に移動したり、前の画面に戻ったりできます",
     "paperWaiting": "%{seconds} 秒経過 · 戻ると待機を終了します",
     "paperStop": "待機を終了",
     "paperCount": "論文 %{count} 件",

@@ -2616,6 +2616,7 @@
     "paperQuery": "Searching for “%{query}”",
     "paperUpdating": "%{seconds}s · Refreshing. You can keep reading below.",
     "paperSlow": "%{seconds}s · Bilingual results can take time. Feel free to browse another section.",
+    "paperStarting": "Switch collections or go back at any time",
     "paperWaiting": "%{seconds}s · Go back to stop waiting",
     "paperStop": "Stop waiting",
     "paperCount": "Papers · %{count}",

@@ -236,7 +236,13 @@ export function PluginCatalogView(props: {
   const normalizedMap = computed(() => {
     const m: Record<string, ReturnType<typeof normalizeCatalogItem>> = {};
     for (const item of session().items) {
-      m[item.id] = normalizeCatalogItem(item);
+      // 热榜把简介和作者合在 author 中。短句也应单独显示。
+      const raw = item.author || "";
+      const split = raw.lastIndexOf(" · ");
+      const combined = paper() && currentCrumb().path === "hf:daily" && !session().searchActive &&
+        !item.summary && !item.description && split > 0 && /[。！？.!?…]$/.test(raw.slice(0, split));
+      m[item.id] = normalizeCatalogItem(combined
+        ? { ...item, summary: raw.slice(0, split), author: raw.slice(split + 3) } : item);
     }
     return m;
   });
@@ -1040,12 +1046,12 @@ export function PluginCatalogView(props: {
             onPress={goForward}
           />
 
-          <View class="flex-row items-center gap-1 ml-1 flex-1 min-w-0">
-            <Each of={session().trail}>
+          <View class="flex-row items-center gap-1 ml-1 flex-1 min-w-0 overflow-hidden">
+            <Each of={paper() && paneWidth() < 800 ? session().trail.slice(0, 1) : session().trail}>
               {(crumb, index) => {
                 const isLast = () => index() === session().trail.length - 1 && !session().searchActive;
                 return (
-                  <View class="flex-row items-center gap-1 min-w-0" style={{ flexShrink: isLast() ? 1 : 0 }}>
+                  <View class="flex-row items-center gap-1 min-w-0" style={{ flexShrink: paper() || isLast() ? 1 : 0 }}>
                     <If when={index() > 0}>
                       <Ico icon={ChevronRight} size={13} class="text-muted-foreground/60 shrink-0" />
                     </If>
@@ -1056,7 +1062,7 @@ export function PluginCatalogView(props: {
                         if (!isLast()) jumpToCrumb(index());
                       }}
                       style={{ cursor: isLast() ? "default" : "pointer", borderCurve: "continuous" }}
-                      class={`px-1.5 py-1 rounded-md min-w-0 ${
+                      class={`px-1.5 py-1 rounded-md min-w-0 shrink ${
                         isLast() ? "" : "hover:bg-accent active:opacity-75"
                       }`}
                     >

@@ -2616,6 +2616,7 @@
     "paperQuery": "正在检索「%{query}」",
     "paperUpdating": "已等 %{seconds} 秒 · 正在更新，仍可阅读下方论文",
     "paperSlow": "已等 %{seconds} 秒 · 双语整理需要一点时间，可以先逛逛其他栏目",
+    "paperStarting": "可随时返回，或切换到其他栏目",
     "paperWaiting": "已等 %{seconds} 秒 · 返回即可停止等待",
     "paperStop": "停止等待",
     "paperCount": "共 %{count} 篇论文",

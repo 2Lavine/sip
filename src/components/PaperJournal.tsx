@@ -79,7 +79,7 @@ export function PaperWait(p: {
         <View class="flex-1 min-w-[180px] gap-1.5">
           <Text class="text-[15px] font-semibold text-foreground line-clamp-2">{p.label()}</Text>
           <Text class="text-[12.5px] text-muted-foreground leading-[19px] tabular-nums">
-            {t(p.compact() ? "plugins.paperUpdating" : elapsed() >= 8 ? "plugins.paperSlow" : "plugins.paperWaiting",
+            {elapsed() < 1 ? t("plugins.paperStarting") : t(p.compact() ? "plugins.paperUpdating" : elapsed() >= 8 ? "plugins.paperSlow" : "plugins.paperWaiting",
               { seconds: elapsed() })}
           </Text>
         </View>

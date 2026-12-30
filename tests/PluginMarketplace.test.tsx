@@ -336,6 +336,8 @@ test("插画市场论文热榜：停止等待、复用请求、保留列表刷�
   await capture(app, "daily-dark");
   await app.setViewport(640, 790);
   await capture(app, "daily-narrow");
+  const root = app.layout("id:catalog-crumb-0")!;
+  expect(root.x + root.width).toBeLessThan(app.layout("id:catalog-search-input")!.x);
   await app.press("id:catalog-quick-overview");
   await app.waitFor("id:paper-library");
   await app.press("id:catalog-folder-hf:daily");
@@ -348,4 +350,10 @@ test("插画市场论文热榜：停止等待、复用请求、保留列表刷�
   await app.press("id:catalog-retry");
   await app.waitFor("id:catalog-item-arxiv:cast-updated");
   expect(app.shows("id:paper-wait")).toBe(false);
+  await app.press("id:catalog-refresh-btn");
+  await app.waitFor("id:paper-stop");
+  await app.press("id:catalog-quick-overview");
+  await app.waitFor("id:paper-library");
+  await new Promise(r => setTimeout(r, 450));
+  expect(app.shows("id:paper-library")).toBe(true);
 });
