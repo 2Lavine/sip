@@ -148,6 +148,7 @@ mod social_filter;
 pub mod stats;
 mod weibo;
 pub mod wechat_mp;
+mod weread_catalog;
 mod weread_policy;
 pub mod state;
 mod desktop_files;

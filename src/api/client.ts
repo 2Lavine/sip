@@ -72,6 +72,8 @@ import type {
   ExternalBookCandidate,
   InstalledBookPlugin,
   OpdsCatalog,
+  WeReadCatalogCategory,
+  WeReadCatalogPage,
   WeReadUploadAccount,
   WeReadUploadQrPoll,
   WeReadUploadQrStart,
@@ -1802,6 +1804,12 @@ export const sipApi = {
 
   hackerbooksToggleList: (workId: string, listKind: "want" | "read") =>
     rpc<{ want: string[]; read: string[] }>("/books/discovery/list-toggle", { workId, listKind }),
+
+  wereadCatalog: (
+    params:
+      | { action: "list"; category: WeReadCatalogCategory; offset?: number }
+      | { action: "search"; query: string; offset?: number }
+  ) => rpc<WeReadCatalogPage>("/books/discovery/weread-catalog", params),
 
   bookAliases: (query: string) =>
     rpc<{ aliases: string[] }>("/books/discovery/aliases", { query }),

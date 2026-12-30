@@ -2766,6 +2766,9 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             response
         }
         "/books/discovery/lists" => book_discovery::hackerbooks_get_lists(&state),
+        "/books/discovery/weread-catalog" => {
+            state.rt.block_on(crate::weread_catalog::request(&payload))?
+        }
         "/books/discovery/list-toggle" => {
             let work_id = payload.get("workId").and_then(Value::as_str).ok_or_else(|| anyhow!("缺少 workId"))?;
             let list_kind = payload.get("listKind").and_then(Value::as_str).unwrap_or("want");

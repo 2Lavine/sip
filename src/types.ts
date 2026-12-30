@@ -2016,6 +2016,34 @@ export interface BookLookupResponse {
   sentence?: string;
 }
 
+export type WeReadCatalogCategory =
+  | "all"
+  | "rising"
+  | "newbook"
+  | "newrating_publish"
+  | "newrating_potential_publish"
+  | "hot_search";
+
+export interface WeReadCatalogBook {
+  id: string;
+  title: string;
+  author: string;
+  cover: string;
+  intro: string;
+  category: string;
+  rating: number;
+  readingCount: number;
+  publisher: string;
+  rank: number;
+}
+
+export interface WeReadCatalogPage {
+  items: WeReadCatalogBook[];
+  hasMore: boolean;
+  nextOffset: number;
+  total: number;
+}
+
 export interface HackerBookEntry {
   id: string;
   t: string;
