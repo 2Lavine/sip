@@ -52,6 +52,25 @@
     }
     .pill.active { background: var(--accent-soft); color: var(--accent); border-color: #f0cbb0; font-weight: 600; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+    .showcase { margin-top: 36px; }
+    .showcase-head { margin-bottom: 14px; }
+    .showcase-head h2 { font-family: "LXGW WenKai", "Noto Sans SC", serif; font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+    .showcase-head p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+    .tpl-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .tpl-card:hover { border-color: #cfc8bc; }
+    .tpl-card h3 { margin: 0; font-size: 15px; font-weight: 600; }
+    .tpl-card p { margin: 0; font-size: 13px; color: var(--muted); flex: 1; }
+    .btn.done { background: #eaf5ee; border-color: #b7dec3; color: #246b3b; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -132,6 +151,14 @@
     </div>
 
     <div class="grid" id="grid"></div>
+
+    <section class="showcase">
+      <div class="showcase-head">
+        <h2>小白 30 秒让 AI Agent 帮你写插件</h2>
+        <p>不用会写代码。点一下复制指令，发给你的 Claude Code / Codex / Antigravity / Cursor，它会自动编写、在真沙箱测试并装进 Sip。</p>
+      </div>
+      <div class="tpl-grid" id="tpl-grid"></div>
+    </section>
 
     <div class="notice">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
@@ -265,8 +292,87 @@
       }
     }
 
+    const TEMPLATES = [
+      {
+        id: "flomo",
+        title: "Flomo 浮墨笔记导出器",
+        desc: "自动生成仅访问 flomoapp.com 的导出插件，把文章金句与读书笔记一键写入浮墨并附带标签。",
+        prompt: `请为 Sip（细品）桌面端开发一个 Flomo 浮墨笔记导出插件（sip-plugin/v2）。
+要求：
+1. 先运行 sip plugin skill 读取完整开发规范与安全规则。
+2. 运行 sip plugin init flomo-exporter --kind exporter 创建脚手架。
+3. manifest.json 仅声明最小权限：domains: ["flomoapp.com"]、localNetwork: false、fs: "none"、secrets: ["webhookUrl"]。
+4. main.js 实现 testConnection、exportItem 和 exportBatch，把标题、原文、划线和批注整理成清晰文本通过 Flomo API Webhook 发送（禁止 eval / new Function / require / import / child_process）。
+5. 依次运行 sip plugin validate、sip plugin test、sip plugin install 本地试装。
+6. 最后运行 sip plugin pack 并告诉我如何以固定 Tag 提交到社区市场（合规与法律责任由作者本人承担）。`
+      },
+      {
+        id: "notion-custom",
+        title: "Notion 数据库双语同步",
+        desc: "基于官方 notion-exporter 模板改造，支持自定义数据库字段（摘要、评分、双语对照与标签）和批量导出。",
+        prompt: `请参考 Sip 官方 notion-exporter（sip-plugin/v2）为我改造一个定制版 Notion 数据库双语同步插件。
+要求：
+1. 先运行 sip plugin skill 读取规范。
+2. 运行 sip plugin init my-notion-exporter --kind exporter。
+3. domains 仅声明 ["api.notion.com"]，secret 字段放 Notion Token，支持配置数据库 ID、标题列名、摘要/标签/评分等自定义属性映射与双语划线排版。
+4. 依次运行 sip plugin validate、sip plugin test 与 sip plugin install。
+5. 运行 sip plugin pack 生成 SHA-256 与提交 PR 的清单（合规与法律责任由提交者本人承担）。`
+      },
+      {
+        id: "obsidian-custom",
+        title: "Obsidian / Logseq 本地知识库",
+        desc: "零网络请求，严格限制在用户亲选目录内写入，可定制双链格式、YAML 模板与按日期归档规则。",
+        prompt: `请参考 Sip 官方 obsidian-exporter（sip-plugin/v2）为我开发一个 Obsidian / Logseq 本地笔记导出插件。
+要求：
+1. 先运行 sip plugin skill 读取规范。
+2. 运行 sip plugin init my-obsidian-exporter --kind exporter。
+3. 声明零网络权限（domains: []），fs: "user-picked-dir"（仅写入用户通过系统选择器亲选的单个目录），支持自定义 YAML Frontmatter、双链 [[标签]] 与按日期/书名归档。
+4. 使用 sip plugin validate、sip plugin test（带临时 --user-dir 验证真实写盘）和 sip plugin install 完成验收。
+5. 运行 sip plugin pack 输出 SHA-256 与提交流程（责任由提交者本人承担）。`
+      },
+      {
+        id: "openlist-opds",
+        title: "OpenList / 私有网盘 & OPDS 书库",
+        desc: "接入你自己的 OpenList/AList 网盘、NAS 或私有 OPDS 1.2 书库，在 Sip 内浏览目录并一键导入书架。",
+        prompt: `请参考 Sip 官方 openlist-opds-catalog（sip-plugin/v2）为我开发一个网盘/私有书库浏览器插件。
+要求：
+1. 先运行 sip plugin skill 读取规范。
+2. 运行 sip plugin init my-catalog-plugin --kind catalog。
+3. 按实际服务地址声明最小 domains 白名单（连接自建/NAS 局域网服务时设 localNetwork: true），Token/密码放入 secret 配置项。
+4. 实现 testConnection、catalogList、catalogSearch 和 catalogResolveDownload（支持返回直链供 Sip 导入书架）。
+5. 依次运行 sip plugin validate、sip plugin test 和 sip plugin install 验证。
+6. 运行 sip plugin pack 输出固定版本 SHA-256 与社区提交清单（仅接入合法自有资源，责任由提交者本人承担）。`
+      }
+    ];
+
+    function renderTemplates() {
+      const box = document.getElementById("tpl-grid");
+      box.innerHTML = "";
+      for (const tpl of TEMPLATES) {
+        const card = document.createElement("div");
+        card.className = "tpl-card";
+        const btn = document.createElement("button");
+        btn.className = "btn";
+        btn.textContent = "一键复制发给 Agent";
+        btn.onclick = async () => {
+          await navigator.clipboard.writeText(tpl.prompt);
+          btn.textContent = "已复制";
+          btn.classList.add("done");
+          showToast("已复制「" + tpl.title + "」Agent 指令");
+          setTimeout(() => {
+            btn.textContent = "一键复制发给 Agent";
+            btn.classList.remove("done");
+          }, 1800);
+        };
+        card.innerHTML = `<h3>${tpl.title}</h3><p>${tpl.desc}</p>`;
+        card.appendChild(btn);
+        box.appendChild(card);
+      }
+    }
+
     async function init() {
       renderCats();
+      renderTemplates();
       document.getElementById("search").oninput = e => { state.q = e.target.value; renderGrid(); };
       document.getElementById("sort").onchange = e => { state.sort = e.target.value; renderGrid(); };
       document.getElementById("d-close").onclick = () => document.getElementById("detail").close();
