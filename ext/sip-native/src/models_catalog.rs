@@ -250,6 +250,13 @@ async fn request_json(
             .header("HTTP-Referer", "https://sip.qiaomu.ai")
             .header("X-Title", "Sip");
     }
+    if reqwest::Url::parse(&url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.eq_ignore_ascii_case("api.perplexity.ai")))
+        .unwrap_or(false)
+    {
+        req = req.header("X-Pplx-Integration", "sip");
+    }
 
     let resp = req
         .send()
