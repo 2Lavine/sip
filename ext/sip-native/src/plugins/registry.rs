@@ -209,6 +209,38 @@ pub fn browse_marketplace(state: &SipState, query: &str, category: &str, sort: &
     })
 }
 
+fn http_client_for(url: &str) -> Client {
+    if url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost") {
+        crate::http_client::direct_client()
+    } else {
+        crate::http_client::client()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum UncachedFallback<'a> {
+    UseManifestUrl(&'a str),
+    RefreshRegistry,
+}
+
+pub(super) fn resolve_uncached_fallback<'a>(manifest_url: Option<&'a str>) -> UncachedFallback<'a> {
+    match manifest_url.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(url) => UncachedFallback::UseManifestUrl(url),
+        None => UncachedFallback::RefreshRegistry,
+    }
+}
+
+pub(super) fn verify_expected_plugin_id(expected_id: &str, report: &PluginValidationReport) -> Result<()> {
+    if let Some(ref m) = report.manifest {
+        ensure!(
+            m.id == expected_id,
+            "插件 ID 不匹配：链接期望 {expected_id}，实际清单为 {}",
+            m.id
+        );
+    }
+    Ok(())
+}
+
 fn report_remote_metric(state: &SipState, plugin_id: &str, kind: &str) {
     let client_id = sha256_hex(format!("sip-client:{}", state.data_dir.display()).as_bytes())[..16].to_string();
     let endpoints: Vec<String> = list_registries(state)
@@ -230,12 +262,11 @@ fn report_remote_metric(state: &SipState, plugin_id: &str, kind: &str) {
     let pid = plugin_id.to_string();
     let handle = state.rt.handle().clone();
     handle.spawn(async move {
-        let Ok(client) = Client::builder().timeout(Duration::from_secs(4)).build() else {
-            return;
-        };
         for url in endpoints {
+            let client = http_client_for(&url);
             let _ = client
                 .post(&url)
+                .timeout(Duration::from_secs(6))
                 .json(&json!({ "pluginId": pid, "clientId": client_id }))
                 .send()
                 .await;
@@ -259,7 +290,6 @@ pub fn record_plugin_view(state: &SipState, plugin_id: &str) -> Value {
 }
 
 pub async fn refresh_registries(state: &SipState) -> Result<Value> {
-    let client = Client::builder().timeout(Duration::from_secs(12)).build()?;
     let mut registries = list_registries(state);
     let mut fetched_entries = Vec::new();
     let mut merged_stats: HashMap<String, PluginStatsEntry> = HashMap::new();
@@ -268,7 +298,8 @@ pub async fn refresh_registries(state: &SipState) -> Result<Value> {
         if !reg.enabled {
             continue;
         }
-        match client.get(&reg.url).send().await {
+        let client = http_client_for(&reg.url);
+        match client.get(&reg.url).timeout(Duration::from_secs(15)).send().await {
             Ok(resp) if resp.status().is_success() => {
                 if let Ok(text) = resp.text().await {
                     if let Ok(doc) = serde_json::from_str::<RegistryDocument>(&text) {
@@ -423,8 +454,14 @@ async fn fetch_remote_plugin_bundle(
     expected_sha256: Option<&str>,
 ) -> Result<(String, Option<String>, PluginValidationReport)> {
     validate_remote_url_pinned(manifest_url, "manifestUrl")?;
-    let client = Client::builder().timeout(Duration::from_secs(15)).build()?;
-    let manifest_raw = client.get(manifest_url).send().await?.text().await?;
+    let client = http_client_for(manifest_url);
+    let manifest_resp = client.get(manifest_url).timeout(Duration::from_secs(20)).send().await?;
+    ensure!(
+        manifest_resp.status().is_success(),
+        "拉取插件清单失败（HTTP {}）",
+        manifest_resp.status().as_u16()
+    );
+    let manifest_raw = manifest_resp.text().await?;
     ensure!(
         manifest_raw.len() <= MAX_MANIFEST_BYTES,
         "远端 manifest.json 超过 256 KB 上限"
@@ -439,7 +476,17 @@ async fn fetch_remote_plugin_bundle(
             base.join(&manifest.entry)?.to_string()
         };
         validate_remote_url_pinned(&script_url, "scriptUrl")?;
-        let code = client.get(&script_url).send().await?.text().await?;
+        let script_resp = http_client_for(&script_url)
+            .get(&script_url)
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await?;
+        ensure!(
+            script_resp.status().is_success(),
+            "拉取入口脚本失败（HTTP {}）",
+            script_resp.status().as_u16()
+        );
+        let code = script_resp.text().await?;
         ensure!(code.len() <= MAX_SCRIPT_BYTES, "远端脚本超过 512 KB 上限");
         Some(code)
     } else {
@@ -461,13 +508,25 @@ pub async fn preview_plugin(state: &SipState, payload: &Value) -> Result<PluginV
         let (_, _, report) = read_local_plugin_bundle(Path::new(local_path.trim()))?;
         return Ok(report);
     }
-    if let Some(plugin_id) = payload.get("pluginId").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-        if let Some((m, s, _)) = bundled_starter_bundle(plugin_id) {
+    let plugin_id = payload
+        .get("pluginId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let manifest_url = payload
+        .get("manifestUrl")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let expected = payload.get("expectedSha256").and_then(Value::as_str);
+
+    if let Some(pid) = plugin_id {
+        if let Some((m, s, _)) = bundled_starter_bundle(pid) {
             let manifest: PluginManifestV2 = serde_json::from_str(m)?;
             return Ok(validate_manifest(&manifest, m, Some(s)));
         }
-        let entries = load_cached_entries(state);
-        if let Some(entry) = entries.into_iter().find(|e| e.id == plugin_id) {
+        let cached = load_cached_entries(state);
+        if let Some(entry) = cached.into_iter().find(|e| e.id == pid) {
             let (_, _, report) = fetch_remote_plugin_bundle(
                 &entry.manifest_url,
                 entry.script_url.as_deref(),
@@ -476,16 +535,31 @@ pub async fn preview_plugin(state: &SipState, payload: &Value) -> Result<PluginV
             .await?;
             return Ok(report);
         }
-        return Err(anyhow!("未找到插件：{plugin_id}"));
+        // Deep-link fallback: sip://install-plugin carries pluginId + manifestUrl + sha256
+        // even before the local registry cache has refreshed from remote.
+        match resolve_uncached_fallback(manifest_url) {
+            UncachedFallback::UseManifestUrl(url) => {
+                let (_, _, report) = fetch_remote_plugin_bundle(url, None, expected).await?;
+                verify_expected_plugin_id(pid, &report)?;
+                return Ok(report);
+            }
+            UncachedFallback::RefreshRegistry => {
+                let _ = refresh_registries(state).await;
+                if let Some(entry) = load_cached_entries(state).into_iter().find(|e| e.id == pid) {
+                    let (_, _, report) = fetch_remote_plugin_bundle(
+                        &entry.manifest_url,
+                        entry.script_url.as_deref(),
+                        Some(&entry.sha256),
+                    )
+                    .await?;
+                    return Ok(report);
+                }
+                return Err(anyhow!("未找到插件：{pid}"));
+            }
+        }
     }
-    let manifest_url = payload
-        .get("manifestUrl")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| anyhow!("请提供 pluginId、localPath 或 manifestUrl"))?;
-    let expected = payload.get("expectedSha256").and_then(Value::as_str);
-    let (_, _, report) = fetch_remote_plugin_bundle(manifest_url, None, expected).await?;
+    let url = manifest_url.ok_or_else(|| anyhow!("请提供 pluginId、localPath 或 manifestUrl"))?;
+    let (_, _, report) = fetch_remote_plugin_bundle(url, None, expected).await?;
     Ok(report)
 }
 
@@ -502,21 +576,28 @@ pub async fn install_plugin(state: &SipState, payload: &Value) -> Result<Install
         }
     }
 
+    let plugin_id = payload
+        .get("pluginId")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let manifest_url = payload
+        .get("manifestUrl")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let expected = payload.get("expectedSha256").and_then(Value::as_str);
+
     let (manifest_raw, script_js, report, source_kind, source_ref) =
         if let Some(local_path) = payload.get("localPath").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
             let (m, s, r) = read_local_plugin_bundle(Path::new(local_path.trim()))?;
             (m, s, r, "local".to_string(), local_path.trim().to_string())
-        } else if let Some(plugin_id) = payload.get("pluginId").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-            if let Some((m, s, _)) = bundled_starter_bundle(plugin_id) {
+        } else if let Some(pid) = plugin_id {
+            if let Some((m, s, _)) = bundled_starter_bundle(pid) {
                 let manifest: PluginManifestV2 = serde_json::from_str(m)?;
                 let r = validate_manifest(&manifest, m, Some(s));
-                (m.to_string(), Some(s.to_string()), r, "builtin".to_string(), plugin_id.to_string())
-            } else {
-                let entries = load_cached_entries(state);
-                let entry = entries
-                    .into_iter()
-                    .find(|e| e.id == plugin_id)
-                    .ok_or_else(|| anyhow!("目录中未找到插件：{plugin_id}"))?;
+                (m.to_string(), Some(s.to_string()), r, "builtin".to_string(), pid.to_string())
+            } else if let Some(entry) = load_cached_entries(state).into_iter().find(|e| e.id == pid) {
                 let (m, s, r) = fetch_remote_plugin_bundle(
                     &entry.manifest_url,
                     entry.script_url.as_deref(),
@@ -524,15 +605,32 @@ pub async fn install_plugin(state: &SipState, payload: &Value) -> Result<Install
                 )
                 .await?;
                 (m, s, r, "registry".to_string(), entry.manifest_url)
+            } else {
+                match resolve_uncached_fallback(manifest_url) {
+                    UncachedFallback::UseManifestUrl(url) => {
+                        let (m, s, r) = fetch_remote_plugin_bundle(url, None, expected).await?;
+                        verify_expected_plugin_id(pid, &r)?;
+                        (m, s, r, "url".to_string(), url.to_string())
+                    }
+                    UncachedFallback::RefreshRegistry => {
+                        let _ = refresh_registries(state).await;
+                        let entry = load_cached_entries(state)
+                            .into_iter()
+                            .find(|e| e.id == pid)
+                            .ok_or_else(|| anyhow!("目录中未找到插件：{pid}"))?;
+                        let (m, s, r) = fetch_remote_plugin_bundle(
+                            &entry.manifest_url,
+                            entry.script_url.as_deref(),
+                            Some(&entry.sha256),
+                        )
+                        .await?;
+                        (m, s, r, "registry".to_string(), entry.manifest_url)
+                    }
+                }
             }
         } else {
-            let raw_url = payload
-                .get("manifestUrl")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
+            let raw_url = manifest_url
                 .ok_or_else(|| anyhow!("请提供 pluginId、localPath 或 manifestUrl"))?;
-            let expected = payload.get("expectedSha256").and_then(Value::as_str);
             let (m, s, r) = fetch_remote_plugin_bundle(raw_url, None, expected).await?;
             (m, s, r, "url".to_string(), raw_url.to_string())
         };

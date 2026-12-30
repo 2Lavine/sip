@@ -4,7 +4,10 @@
  * [POS]: Regression suite for ext/sip-native/src/plugins
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-use super::registry::{bundled_registry_entries, bundled_starter_bundle};
+use super::registry::{
+    bundled_registry_entries, bundled_starter_bundle, resolve_uncached_fallback,
+    verify_expected_plugin_id, UncachedFallback,
+};
 use super::sandbox::{execute_js_action, MemoryKv, SandboxEnv};
 use super::schema::{PluginFsScope, PluginManifestV2, PluginPermissions};
 use super::security::{
@@ -163,4 +166,31 @@ fn notion_exporter_blocks_offline_network_and_scrubs_secrets() {
     );
     assert!(!scrubbed.contains("secret_super_sensitive_12345"));
     assert!(scrubbed.contains("***"));
+}
+
+#[test]
+fn verify_expected_plugin_id_accepts_match_and_rejects_spoof() {
+    let (m, s, _) = bundled_starter_bundle("obsidian-exporter").unwrap();
+    let manifest: PluginManifestV2 = serde_json::from_str(m).unwrap();
+    let report = validate_manifest(&manifest, m, Some(s));
+    assert!(verify_expected_plugin_id("obsidian-exporter", &report).is_ok());
+    let err = verify_expected_plugin_id("arxiv-paper-catalog", &report).unwrap_err();
+    assert!(err.to_string().contains("插件 ID 不匹配"));
+}
+
+#[test]
+fn uncached_plugin_fallback_prefers_deep_link_manifest_url() {
+    let url = "https://raw.githubusercontent.com/joeseesun/linyan-sip-plugins/v1.0.0/arxiv-paper-catalog/manifest.json";
+    assert_eq!(
+        resolve_uncached_fallback(Some(url)),
+        UncachedFallback::UseManifestUrl(url)
+    );
+    assert_eq!(
+        resolve_uncached_fallback(Some("  ")),
+        UncachedFallback::RefreshRegistry
+    );
+    assert_eq!(
+        resolve_uncached_fallback(None),
+        UncachedFallback::RefreshRegistry
+    );
 }
