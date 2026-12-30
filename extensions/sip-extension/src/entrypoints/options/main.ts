@@ -1,12 +1,12 @@
 /**
  * [INPUT]: companionReading 提供与侧栏同步的排版控件。扩展本地设置、Sip 本机桥接状态、AI 模型目录、本机语音清单与云端 ASR、TTS 配置。
- * [OUTPUT]: 仅本机模式展示桌面模型。英语与网页工具分区挂载 X 分组（常用 @、浏览量、传播表现与常用联系人），#x-tools 直达该分组。一键安装 NeuTTS，下载期间保留原有声音。 说明轻按 Shift 译选文、按住译段落和操作条笔记、加工入口。双击单词翻译独立于拖选。区分悬停译图入口与右键操作。Safari 在设置内修改快捷键并分别说明网站与系统授权。区分视频整体缩放和逐行字号。渲染双栏设置页：支持乔木剪藏式可编辑三连击快捷键（默认 t/b/s/h）、Sip 桌面端式 AI 三分页（模型与 CLI + 拉取模型弹窗 / 6 场景分配 / 角色与排版）、ASR 弹窗与云端朗读服务选择。
+ * [OUTPUT]: 微软在线语音可选音色和试听。仅本机模式展示桌面模型。英语与网页工具分区挂载 X 分组（常用 @、浏览量、传播表现与常用联系人），#x-tools 直达该分组。一键安装 NeuTTS，下载期间保留原有声音。 说明轻按 Shift 译选文、按住译段落和操作条笔记、加工入口。双击单词翻译独立于拖选。区分悬停译图入口与右键操作。Safari 在设置内修改快捷键并分别说明网站与系统授权。区分视频整体缩放和逐行字号。渲染双栏设置页：支持乔木剪藏式可编辑三连击快捷键（默认 t/b/s/h）、Sip 桌面端式 AI 三分页（模型与 CLI + 拉取模型弹窗 / 6 场景分配 / 角色与排版）、ASR 弹窗与云端朗读服务选择。
  * [POS]: 未安装的旧朗读模型按需展开。Sip 浏览器扩展独立设置页入口控制器。严禁原生 alert/confirm/prompt/title、左竖线、悬停抖动或 AI 闪烁星星图标。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { visibleOffline } from "../../lib/voiceClient.ts";
 import { safariExtension } from "../../lib/companionWindow.ts";
-import { bindCloudTts, usesDesktopVoice, loadTtsSettings, serviceRow } from "./cloudTtsSettings.ts";
+import { bindCloudTts, edgeRow, usesDesktopVoice, loadTtsSettings, serviceRow } from "./cloudTtsSettings.ts";
 import { bindXTools, renderXTools } from "./xToolsSettings.ts";
 import {
   cbIcon,
@@ -140,6 +140,7 @@ interface LocalVoiceCatalog {
     supported: boolean;
     models: Array<{ id: string; installed: boolean; bytes: number }>;
   };
+  edge?: Array<{ id: string; name: string }>;
   downloads: Array<{ id: string; progress: number; done: boolean; error?: string }>;
 }
 
@@ -566,6 +567,7 @@ async function loadLocalVoiceCatalog(silent = false): Promise<void> {
       localVoiceCatalog = {
         asr: res.asr,
         tts: res.tts,
+        edge: res.edge,
         downloads: Array.isArray(res.downloads) ? res.downloads : [],
       };
       localVoiceError = "";
@@ -1843,6 +1845,7 @@ function renderMedia(): string {
       <div class="group-title">朗读（TTS）</div>
       <div class="items">
         ${serviceRow()}
+        ${edgeRow(Boolean(status.connected), localVoiceCatalog?.edge, localVoiceBusy, settings.voiceEdgeSpeaker)}
         ${!usesDesktopVoice() ? "" : `
         <div class="item">
           <div class="item-info">
@@ -3307,6 +3310,9 @@ function bind(): void {
   app.querySelector<HTMLSelectElement>("#ttsSpeakerSelect")?.addEventListener("change", (e) => {
     const el = e.target as HTMLSelectElement;
     void savePatch(el.dataset.model === "pokka" ? { voicePokkaSpeaker: el.value } : el.dataset.model === "neutts" ? { voiceNeuSpeaker: el.value } : { voiceSpeaker: el.value });
+  });
+  app.querySelector<HTMLSelectElement>("#edgeVoiceSelect")?.addEventListener("change", (e) => {
+    void savePatch({ voiceEdgeSpeaker: (e.target as HTMLSelectElement).value });
   });
   app.querySelector<HTMLSelectElement>("#ttsRateSelect")?.addEventListener("change", (e) => {
     void savePatch({ voiceRate: Number((e.target as HTMLSelectElement).value) });

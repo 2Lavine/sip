@@ -1,6 +1,6 @@
 //! [INPUT]: 已授权的插件传入媒体链接、单声道采样或短句。
-//! [OUTPUT]: 把可用的 NeuTTS 列在首位。首推 NeuTTS。配对扩展共用固定下载源和安装进度。 返回本机模型、任务回执、时间轴或 WAV。听写不入库。
-//! [POS]: 网页转写复用媒体任务。短录音与朗读直连本机引擎。
+//! [OUTPUT]: 按固定清单转接微软在线语音，返回音频和格式。把可用的 NeuTTS 列在首位。首推 NeuTTS。配对扩展共用固定下载源和安装进度。 返回本机模型、任务回执、时间轴或 WAV。听写不入库。
+//! [POS]: 网页转写复用媒体任务。短录音与离线朗读直连本机引擎。在线语音复用桌面朗读的缓存、限流与回退。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::{Reply, SipState, StatusCode, json_reply};
 use crate::{media, transcription};
@@ -8,11 +8,67 @@ use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use std::sync::{Arc, atomic::AtomicBool};
-use subcast_core::{asr, db, local_tts};
+use subcast_core::{asr, db, local_tts, speech};
 
 static AUDIO: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 static TTS_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 static DOWNLOAD: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// 与 src/utils/ttsCatalog.ts 的 edge 音色保持一致。音色名会写入 SSML，只接受清单内的值。
+const EDGE_VOICES: [(&str, &str); 10] = [
+    ("zh-CN-YunxiNeural", "云希 · 沉稳男声"),
+    ("zh-CN-XiaoxiaoNeural", "晓晓 · 自然女声"),
+    ("zh-CN-YunjianNeural", "云健 · 旁白男声"),
+    ("zh-CN-XiaoyiNeural", "晓伊 · 温和女声"),
+    ("zh-CN-YunyangNeural", "云扬 · 新闻男声"),
+    ("zh-HK-HiuGaaiNeural", "晓佳 · 粤语女声"),
+    ("zh-TW-HsiaoChenNeural", "晓臻 · 台湾女声"),
+    ("en-US-AndrewMultilingualNeural", "Andrew · 多语男声"),
+    ("en-US-AvaMultilingualNeural", "Ava · 多语女声"),
+    ("en-US-AriaNeural", "Aria · 英文女声"),
+];
+
+/// 单语音色读不了假名、谚文或另一种文字时没有音频。中英长句由 speech 自动切换，这里补上其余情况。
+fn edge_voice(requested: &str, text: &str) -> Result<&'static str> {
+    let voice = if requested.is_empty() {
+        EDGE_VOICES[0].0
+    } else {
+        EDGE_VOICES
+            .iter()
+            .find(|(id, _)| *id == requested)
+            .context("请重新选择微软在线音色")?
+            .0
+    };
+    if voice.contains("Multilingual") {
+        return Ok(voice);
+    }
+    let has = |test: fn(char) -> bool| text.chars().any(test);
+    Ok(if has(|c| matches!(c, 'ぁ'..='ヿ')) {
+        "ja-JP-NanamiNeural"
+    } else if has(|c| matches!(c, '가'..='힣')) {
+        "ko-KR-SunHiNeural"
+    } else if voice.starts_with("en-")
+        && has(|c| matches!(c, '\u{3400}'..='\u{9fff}'))
+        && !has(|c| c.is_ascii_alphabetic())
+    {
+        "zh-CN-XiaoxiaoNeural"
+    } else {
+        voice
+    })
+}
+
+async fn edge_speak(state: &SipState, voice: &str, text: &str, rate: f64) -> Result<Value> {
+    ensure!((1..=240).contains(&text.chars().count()), "请检查短句长度");
+    let request = serde_json::from_value(json!({
+        "engine":"edge", "protocol":"edge", "voice":edge_voice(voice, text)?, "text":text, "rate":rate
+    }))?;
+    let clip = speech::synthesize(&state.subcast.data, request)
+        .await
+        .context("微软在线语音暂时不可用，请检查网络后重试")?;
+    let mime = if clip.path.ends_with(".wav") { "audio/wav" } else { "audio/mpeg" };
+    let audio = tokio::fs::read(&clip.path).await.context("朗读音频已失效，请重试")?;
+    Ok(json!({"ok":true,"audio":STANDARD.encode(audio),"mime":mime}))
+}
 
 pub(super) async fn dispatch(state: &Arc<SipState>, action: &str, bytes: &[u8]) -> Reply {
     let Ok(v) = serde_json::from_slice::<Value>(bytes) else {
@@ -67,7 +123,8 @@ fn catalog(state: &SipState) -> Value {
             "error":if phase == "failed" { Some("安装失败") } else { None }
         }));
     }
-    json!({"ok":true,"asr":models,"tts":tts,"downloads":downloads})
+    let edge: Vec<_> = EDGE_VOICES.iter().map(|(id, name)| json!({"id":id,"name":name})).collect();
+    json!({"ok":true,"asr":models,"tts":tts,"edge":edge,"downloads":downloads})
 }
 
 fn install(state: &Arc<SipState>, id: &str) -> Result<Value> {
@@ -176,6 +233,10 @@ async fn request(state: &Arc<SipState>, action: &str, v: &Value) -> Result<Value
         "models" => Ok(catalog(state)),
         "install" => install(state, model),
         "recognize" => recognize(state, model, field("pcm")).await,
+        "speak" if model == "edge" => {
+            let rate = v["rate"].as_f64().unwrap_or(1.).clamp(0.5, 2.);
+            edge_speak(state, field("voice"), field("text"), rate).await
+        }
         "speak" => {
             let _slot = TTS_SLOT.acquire().await.context("语音引擎不可用")?;
             let text = field("text");
@@ -253,6 +314,39 @@ mod tests {
             assert!(samples(malformed).is_err());
         }
         assert!(samples(&STANDARD.encode(vec![0; 120 * 32000 + 2])).is_err());
+    }
+
+    #[test]
+    fn edge_voices_are_listed_and_follow_text_language() {
+        let pick = |voice, text| edge_voice(voice, text).unwrap();
+        assert_eq!(pick("", "你好"), "zh-CN-YunxiNeural");
+        assert_eq!(pick("zh-CN-XiaoxiaoNeural", "Hello"), "zh-CN-XiaoxiaoNeural");
+        assert_eq!(pick("zh-CN-XiaoxiaoNeural", "これは"), "ja-JP-NanamiNeural");
+        assert_eq!(pick("en-US-AriaNeural", "안녕"), "ko-KR-SunHiNeural");
+        assert_eq!(pick("en-US-AriaNeural", "你好。"), "zh-CN-XiaoxiaoNeural");
+        assert_eq!(pick("en-US-AvaMultilingualNeural", "これは"), "en-US-AvaMultilingualNeural");
+        for bad in ["zh-CN-Unknown", "x'/><break/>"] {
+            assert!(edge_voice(bad, "你好").is_err());
+        }
+        let desktop = include_str!("../../../../src/utils/ttsCatalog.ts");
+        let list = desktop.split("  edge: {").nth(1).unwrap().split("  doubao: {").next().unwrap();
+        let ids: Vec<_> = list
+            .lines()
+            .filter_map(|line| line.split("{ id: \"").nth(1)?.split('"').next())
+            .collect();
+        assert_eq!(ids, EDGE_VOICES.map(|(id, _)| id));
+    }
+
+    #[test]
+    fn edge_speak_rejects_bad_input_before_going_online() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = Arc::new(crate::test_state::make_test_state(dir.path()));
+        let speak = |body: Value| state.rt.block_on(request(&state, "speak", &body));
+        assert!(speak(json!({"model":"edge","text":""})).is_err());
+        assert!(speak(json!({"model":"edge","text":"字".repeat(241)})).is_err());
+        assert!(speak(json!({"model":"edge","voice":"other","text":"你好"})).is_err());
+        let listed = state.rt.block_on(request(&state, "models", &json!({}))).unwrap();
+        assert_eq!(listed["edge"].as_array().unwrap().len(), EDGE_VOICES.len());
     }
 
     #[test]

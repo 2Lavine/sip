@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 后台云端朗读状态、扩展本机偏好、桌面模型清单和浏览器音频。
- * [OUTPUT]: 未选过服务时优先已安装的本机模型。选定本机但未连接时只用离线音色。区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
+ * [OUTPUT]: 微软在线语音经已连接的桌面端合成，未连接时改用离线音色。未选过服务时优先已安装的本机模型。选定本机但未连接时只用离线音色。区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
  * [POS]: Pokka 与 NeuTTS 在播放器变速。伴读、文件转写、字幕和朗读共用的语音协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -11,6 +11,7 @@ import type { BridgeStatus, CaptionCue } from "./types.ts";
 export interface Catalog {
   asr: { id: string; name: string; size: number; installed: boolean }[];
   tts: { supported: boolean; models: { id: string; bytes: number; installed: boolean }[] };
+  edge?: { id: string; name: string }[];
   downloads: { id: string; progress: number; done: boolean; error?: string }[];
 }
 export interface JobReply {
@@ -62,8 +63,15 @@ export interface TtsStatus {
   ok: boolean;
   configured?: boolean;
   browser?: boolean;
+  edge?: boolean;
   cloud?: { label: string; revision: string } | null;
   error?: string;
+}
+
+// 桌面端按语速合成，播放时不再变速。
+export async function edgeSpeak(text: string, speaker = "", rate = 1): Promise<AudioClip> {
+  const { audio, mime } = await voice<{ audio: string; mime: string }>("speak", { model: "edge", voice: speaker, text, rate });
+  return { data: audio, mime };
 }
 
 export function clipUrl(clip: AudioClip) {
@@ -74,13 +82,21 @@ export function clipUrl(clip: AudioClip) {
 // 每次播放和重试都重新确认服务，设置页的改动立即生效。
 // allowOnline 表示用户在弹窗点了标注「浏览器」的入口，未连接本机时可用联网音色。
 export async function readingVoice(allowOnline = false) {
-  const { cloud, browser, configured, ok, error } = await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
+  const { cloud, browser, edge, configured, ok, error } = await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
   if (!ok) throw new Error(error || "请重新打开朗读设置");
-  const { voiceRate, voiceTts } = await loadSettings();
+  const { voiceRate, voiceTts, voiceEdgeSpeaker } = await loadSettings();
   const rate = voiceRate && voiceRate >= 0.5 && voiceRate <= 2 ? voiceRate : 1;
   const choseDesktop = !cloud && !browser && Boolean(configured || voiceTts);
   let options: Awaited<ReturnType<typeof voiceOptions>> | undefined;
-  if (!cloud && !browser && (await sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" })).connected) {
+  const desktop = !cloud && !browser ? await sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" }) : undefined;
+  if (desktop?.connected && edge) {
+    if (!desktop.capabilities?.includes("edgeVoice")) throw new Error("请更新 Sip 桌面端后使用微软在线语音");
+    return {
+      mode: "cloud" as const, label: "微软在线语音", rate, playbackRate: 1,
+      speak: (text: string) => edgeSpeak(text, voiceEdgeSpeaker, rate),
+    };
+  }
+  if (desktop?.connected) {
     try {
       options = await voiceOptions("tts");
     } catch (reason) {

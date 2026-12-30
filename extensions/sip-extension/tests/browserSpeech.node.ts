@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 模拟的 speechSynthesis、扩展消息和朗读配置。
- * [OUTPUT]: 验证单词打断后续读、离线音色限定、语言判断、服务选择与同页地址判断。
+ * [OUTPUT]: 验证微软在线语音的连接、版本和参数。验证单词打断后续读、离线音色限定、语言判断、服务选择与同页地址判断。
  * [POS]: 不发声，不访问网络。真实页面的交互由 browser_tts_e2e.py 验证。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -107,14 +107,16 @@ test("同页判断忽略锚点和文字片段，保留井号路由", () => {
 });
 
 test("朗读服务：未选过时优先本机模型，选定本机但离线时不用联网音色", async () => {
-  const setup = (tts: object, connected: boolean, installed: boolean, settings: object = {}) => {
+  const sent: Array<{ action?: string; data?: object }> = [];
+  const setup = (tts: object, connected: boolean, installed: boolean, settings: object = {}, capabilities: string[] = []) => {
     Object.assign(globalThis, { browser: {
-      storage: { local: { get: async () => ({ sipSettings: settings, settings }) } },
-      runtime: { sendMessage: async (msg: { type: string; action?: string }) => {
+      storage: { local: { get: async () => ({ sip_ext_settings_v1: settings }) } },
+      runtime: { sendMessage: async (msg: { type: string; action?: string; data?: object }) => {
         if (msg.type === "SIP_TTS_STATUS") return { ok: true, ...tts };
-        if (msg.type === "SIP_STATUS") return { connected };
+        if (msg.type === "SIP_STATUS") return { connected, capabilities };
         if (msg.action === "models") return { ok: true, asr: [], downloads: [],
           tts: { supported: true, models: [{ id: "kokoro", installed }] } };
+        if (msg.action === "speak") { sent.push(msg); return { ok: true, audio: "QUJD", mime: "audio/mpeg" }; }
         return { ok: false };
       } },
     } });
@@ -133,4 +135,15 @@ test("朗读服务：未选过时优先本机模型，选定本机但离线时�
   // 失败后在设置页换成云端服务，同一入口重试立即使用新服务。
   setup({ configured: true, cloud: { label: "Azure", revision: "r" } }, false, false);
   assert.equal((await readingVoice(true)).mode, "cloud");
+  // 微软在线语音由已连接的桌面端合成。旧版提示更新，断开后只用离线音色。
+  setup({ configured: true, edge: true }, true, false, { voiceRate: 1.5, voiceEdgeSpeaker: "zh-CN-XiaoxiaoNeural" }, ["edgeVoice"]);
+  const edge = await readingVoice();
+  assert.ok(edge.mode === "cloud");
+  assert.deepEqual([edge.label, edge.rate, edge.playbackRate], ["微软在线语音", 1.5, 1]);
+  assert.deepEqual(await edge.speak("你好"), { data: "QUJD", mime: "audio/mpeg" });
+  assert.deepEqual(sent.at(-1)?.data, { model: "edge", voice: "zh-CN-XiaoxiaoNeural", text: "你好", rate: 1.5 });
+  setup({ configured: true, edge: true }, true, true);
+  await assert.rejects(readingVoice(), /请更新 Sip/);
+  setup({ configured: true, edge: true }, false, false);
+  assert.equal((await readingVoice() as { offlineOnly: boolean }).offlineOnly, true);
 });

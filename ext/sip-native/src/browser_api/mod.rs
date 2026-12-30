@@ -32,6 +32,7 @@ pub(super) const EXT_CAPABILITIES: &[&str] = &[
     "scopedClipV1",
     "mediaTranscribe",
     "localVoice",
+    "edgeVoice",
     "vision",
     "spotlight",
     "epubExport",

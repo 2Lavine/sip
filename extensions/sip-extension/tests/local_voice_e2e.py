@@ -1,11 +1,14 @@
 """
 [INPUT]: 已构建的 Chrome 插件、本地网页和隔离的模拟任务回执。
-[OUTPUT]: 验证无字幕启动、停止、重试、字幕回填与模型偏好。
+[OUTPUT]: 验证微软在线语音的选择、试听和网页朗读。验证无字幕启动、停止、重试、字幕回填与模型偏好。
 [POS]: 用临时资料运行真实扩展。浏览器不会访问外部站点或日用 Sip。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
+from base64 import b64encode
+from io import BytesIO
 from pathlib import Path
 import os
+import wave
 from tempfile import TemporaryDirectory
 from playwright.sync_api import expect, sync_playwright
 from e2e_harness import install_fast_screenshot_patch
@@ -18,7 +21,7 @@ FIXTURE = """() => {
   globalThis.scenario = 'idle';
   globalThis.fetch = async (input, init) => {
     const path = new URL(input).pathname;
-    if (path === '/api/ext/handshake') return Response.json({ok:true, app:'Sip fixture', protocolVersion:4});
+    if (path === '/api/ext/handshake') return Response.json({ok:true, app:'Sip fixture', protocolVersion:4, capabilities:['localVoice','edgeVoice']});
     if (!path.startsWith('/api/ext/voice/')) return before(input,init);
     const data = JSON.parse(init.body);
     const action = path.split('/').pop();
@@ -26,7 +29,9 @@ FIXTURE = """() => {
     let reply = {ok:true};
     if(action==='models') reply={...reply, asr:[{id:'qwen3-asr',name:'Qwen3-ASR',installed:true},
       {id:'base',name:'Whisper',installed:true}],tts:{supported:true,models:[{id:'melo',installed:true},
-      {id:'kokoro',installed:true}]},downloads:[]};
+      {id:'kokoro',installed:true}]},downloads:[],
+      edge:[{id:'zh-CN-YunxiNeural',name:'云希 · 沉稳男声'},{id:'zh-CN-XiaoxiaoNeural',name:'晓晓 · 自然女声'}]};
+    if(action==='speak') reply={...reply,audio:globalThis.clip,mime:'audio/wav'};
     if(action==='start') reply={...reply,episodeId:'test',transcribing:scenario!=='idle'};
     if(action==='progress') reply=scenario==='run'?{...reply,progress:.4,message:'正在本机识别'}:
       {...reply,done:true,stage:'done',segments:[{start:0,end:10,text:'这是本机转写字幕'}]};
@@ -106,6 +111,43 @@ def check():
               return (await chrome.tabs.sendMessage(t.id,{type:'EXTRACT_PAGE_CONTEXT'})).transcript;}""")
             assert not worker.evaluate("requests.some(r=>r.action==='install')")
             page.screenshot(path=evidence / "video.png")
+            # 微软在线语音：设置页选音色并试听，弹窗标明服务，网页按句经桌面端合成。
+            buf = BytesIO()
+            with wave.open(buf, "wb") as wav:
+                wav.setparams((1, 2, 16000, 0, "NONE", ""))
+                wav.writeframes(bytes(12800))
+            worker.evaluate("clip => { globalThis.clip = clip; }", b64encode(buf.getvalue()).decode())
+            options = context.new_page()
+            options.goto(base + "/options.html#media")
+            options.locator("#ttsService").select_option("edge")
+            expect(options.locator("#ttsModelSelect")).to_have_count(0)
+            options.get_by_label("微软音色", exact=True).select_option("zh-CN-XiaoxiaoNeural")
+            expect(options.get_by_label("微软音色", exact=True)).to_have_value("zh-CN-XiaoxiaoNeural")
+            options.locator("#edgePreview").click()
+            expect(options.locator("#edgeStatus")).to_have_text("试听完成")
+            options.locator(".group", has=options.locator("#ttsService")).screenshot(path=evidence / "edge-options.png")
+            options.close()
+            page.route("https://article.test/**", lambda route: route.fulfill(content_type="text/html; charset=utf-8",
+                body="<html lang=zh-CN><body><main><article><h1>测试文章</h1>" + "".join(
+                    f"<p>这是第{n}段正文，用来确认网页朗读会按句发送给桌面端，并且逐句播放完成。</p>" for n in "一二三") + "</article></main></body></html>"))
+            page.goto("https://article.test/read")
+            expect(page.locator("article")).to_be_visible()
+            popup = context.new_page()
+            popup.set_viewport_size({"width": 348, "height": 578})
+            page.bring_to_front()
+            popup.goto(base + "/popup.html")
+            button = popup.locator('[data-voice-action="page"]')
+            expect(button).to_contain_text("微软语音")
+            popup.locator(".wrap").screenshot(path=evidence / "edge-popup.png")
+            worker.evaluate("requests.length = 0")
+            button.click()
+            wait_for("微软在线语音")
+            page.screenshot(path=evidence / "edge-reading.png")
+            wait_for("朗读完成")
+            spoken = worker.evaluate("requests.filter(r => r.action === 'speak')")
+            assert any("第三段" in r["text"] for r in spoken), spoken
+            assert all(r["model"] == "edge" and r["voice"] == "zh-CN-XiaoxiaoNeural" for r in spoken), spoken
+            print("PASS Edge voice selection, preview, popup label, page reading")
             print("PASS empty captions, model selection, rejection, retry, stop, caption return")
         finally:
             context.close()

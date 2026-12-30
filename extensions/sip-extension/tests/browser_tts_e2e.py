@@ -63,13 +63,18 @@ def run():
                 return response["result"].get("value")
 
             def click(name):
+                # 面板填入正文后按钮会移位。连续两次位置相同才点击。
+                previous = None
                 for _ in range(80):
                     nodes = audit.send("Accessibility.getFullAXTree")["nodes"]
-                    for node in nodes:
-                        if node["role"]["value"] == "button" and node.get("name", {}).get("value") == name:
-                            box = audit.send("DOM.getBoxModel", {"backendNodeId": node["backendDOMNodeId"]})["model"]["border"]
-                            page.mouse.click((box[0]+box[4])/2, (box[1]+box[5])/2)
-                            return
+                    node = next((n for n in nodes if n["role"]["value"] == "button"
+                                 and n.get("name", {}).get("value") == name), None)
+                    box = node and audit.send("DOM.getBoxModel", {
+                        "backendNodeId": node["backendDOMNodeId"]})["model"]["border"]
+                    if box and box == previous:
+                        page.mouse.click((box[0]+box[4])/2, (box[1]+box[5])/2)
+                        return
+                    previous = box
                     page.wait_for_timeout(50)
                 raise AssertionError(name)
 

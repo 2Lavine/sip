@@ -1,11 +1,11 @@
 /**
  * [INPUT]: cloudTts 的预设与试听接口，cloudTtsStore 的独立配置，设置页默认语速。
- * [OUTPUT]: 试听例句跟随音色语言。提供免密钥浏览器语音和 Azure Speech。选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
+ * [OUTPUT]: 经桌面端免密钥使用微软在线语音，可选音色和试听。试听例句跟随音色语言。提供免密钥浏览器语音和 Azure Speech。选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
  * [POS]: 设置页独立对话框。主界面刷新不丢失输入，密钥不进入通用偏好或导出文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { escapeHtml as esc } from "../../lib/companionPresentation.ts";
-import { clipUrl } from "../../lib/voiceClient.ts";
+import { clipUrl, edgeSpeak } from "../../lib/voiceClient.ts";
 import { azureEndpoint, customEndpoint, presets, synthesize, validateProfile, type CloudProfile } from "../../lib/cloudTts.ts";
 import { readTtsState, type TtsState } from "../../lib/cloudTtsStore.ts";
 
@@ -22,6 +22,22 @@ export function usesDesktopVoice() {
   return !state.active;
 }
 
+let edgePreview: HTMLAudioElement | undefined;
+export function edgeRow(connected: boolean, voices: { id: string; name: string }[] | undefined, loading: boolean, current?: string) {
+  if (state.active !== "edge") return "";
+  const ready = connected && voices?.length;
+  const desc = !connected ? "请先启动并连接本机 Sip。未连接时，选文改用系统离线音色。"
+    : ready ? "日文、韩文等音色读不了的句子会换用对应语言的音色。"
+    : loading ? "正在读取音色…" : "请更新 Sip 桌面端后使用。";
+  return `<div class="item">
+    <div class="item-info"><span class="item-label">朗读音色</span><span class="item-desc" id="edgeStatus" role="status">${esc(desc)}</span></div>
+    ${ready ? `<div class="item-ctrl">
+      <select class="select" id="edgeVoiceSelect" aria-label="微软音色">${voices.map(v => option(v.id, v.name, v.id === (current || voices[0].id))).join("")}</select>
+      <button type="button" class="btn" id="edgePreview">试听</button>
+    </div>` : ""}
+  </div>`;
+}
+
 function option(value: string, label: string, selected: boolean) {
   return `<option value="${esc(value)}" ${selected ? "selected" : ""}>${esc(label)}</option>`;
 }
@@ -33,6 +49,7 @@ export function serviceRow() {
   const endpoint = active && (active.id === "azure" ? azureEndpoint(active.model) : active.url || preset.url);
   const desc = unavailable ? "无法读取配置，请重新打开设置页。" : active
     ? [active.model, voice, "文字将发送至 " + new URL(endpoint).hostname].filter(Boolean).join(" · ")
+    : state.active === "edge" ? "无需密钥，由 Sip 桌面端连接微软 Edge 在线朗读。文字会发送给微软。非官方接口，可能限流。"
     : state.active === "browser" ? "无需密钥或桌面端。音色由浏览器和系统提供，部分语音可能联网。"
     : "本机使用 Sip 桌面端。未连接时，选文改用系统离线音色，弹窗可另选浏览器语音。";
   return `<div class="item tts-service">
@@ -40,6 +57,7 @@ export function serviceRow() {
     <div class="item-ctrl">
       <select class="select" aria-label="朗读服务" id="ttsService" ${unavailable ? "disabled" : ""}>
         ${option("", "本机 Sip", !state.active)}
+        ${option("edge", "微软在线语音（免密钥，需 Sip）", state.active === "edge")}
         ${option("browser", "浏览器语音（免密钥）", state.active === "browser")}
         ${Object.keys(state.profiles).map(id => option(id, id === "custom" ? "云端 · 自定义" : "云端 · " + presets[id].name, id === state.active)).join("")}
         ${option("add", "添加云端服务…", false)}
@@ -58,7 +76,25 @@ export function bindCloudTts(app: HTMLElement, rate: number, render: () => void,
     render();
     report("朗读设置已保存");
   };
-  app.querySelector<HTMLButtonElement>("#ttsConfigure")!.onclick = () => edit(state.active, rate, save);
+  app.querySelector<HTMLButtonElement>("#ttsConfigure")!.onclick = () => edit(presets[state.active] ? state.active : "", rate, save);
+  const listen = app.querySelector<HTMLButtonElement>("#edgePreview");
+  if (listen) listen.onclick = async () => {
+    edgePreview?.pause();
+    const speaker = app.querySelector<HTMLSelectElement>("#edgeVoiceSelect")!.value;
+    const note = app.querySelector<HTMLElement>("#edgeStatus")!;
+    listen.disabled = true;
+    note.textContent = "正在合成示例…";
+    try {
+      const url = clipUrl(await edgeSpeak(speaker.startsWith("en-")
+        ? "Welcome to Sip. Let's read together." : "你好，欢迎使用细品。让我们一起读一段好文章。", speaker, rate));
+      edgePreview = new Audio(url);
+      edgePreview.onended = () => { URL.revokeObjectURL(url); note.textContent = "试听完成"; };
+      await edgePreview.play();
+      note.textContent = "正在试听 · " + rate + " ×";
+    } catch (error) {
+      note.textContent = error instanceof Error ? error.message : "试听失败";
+    } finally { listen.disabled = false; }
+  };
   picker.onchange = async () => {
     const id = picker.value;
     picker.value = state.active;
