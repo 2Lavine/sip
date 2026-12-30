@@ -167,6 +167,13 @@
     "detail": "Checks at startup and every 6 hours. Downloads a patch when available, or the full app if needed. Keep personal files outside the app folder.",
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
+  "release0515": {
+    "media": "Added concurrent resumable media downloads and progressive first-batch subtitles, podcast sorting, monthly calendar and batch watched actions, plus fixes for inline RSS videos and YouTube VPN playback.",
+    "pdf": "Added double-click word lookup and dual-track progressive translation in PDF reflow mode, fixed blank initial PDF spreads, retained partial replies on stop, and moved reading history to an opt-in sidebar menu.",
+    "tts": "Manage and delete downloaded offline TTS voices individually with file sizes, alongside more resilient speech compilation, same-voice retry, and crisp single-layer inverse read-aloud highlights.",
+    "plugins": "Added single-highlight export, upgraded Obsidian and Notion exporters to structured batch layouts, and accelerated plugin catalog and research library browsing with instant caching.",
+    "agents": "Added official Doubao CLI assistant and Perplexity integration support, excluded device-local logins from cloud AI sync, and removed desktop WeChat MP login."
+  },
   "release0514": {
     "gallery": "Explore illustrated plugin picks and browse by category, author or keyword in an adaptive gallery.",
     "icons": "Choose from 153 searchable illustrations or use a Lucide icon. Roll the dice to compare backgrounds, or let the agent choose.",
