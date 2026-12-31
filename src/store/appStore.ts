@@ -5509,17 +5509,18 @@ export async function toggleArticleBookmark(article: RssArticle) {
 export const listedUnreadIds = computed(() => visibleArticles().filter((a) => !a.isRead).map((a) => a.id));
 
 export async function markArticlesReadById(ids: string[]) {
-  if (!ids.length) return;
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) return;
   try {
-    const res = await sipApi.batchMarkArticlesRead(ids);
-    const selected = new Set(ids);
+    const res = await sipApi.batchMarkArticlesRead(uniqueIds);
+    const selected = new Set(uniqueIds);
     articles.update((list) => list.map((a) => selected.has(a.id) ? { ...a, isRead: true } : a));
     const current = activeArticle();
     if (current && selected.has(current.id)) activeArticle.set({ ...current, isRead: true });
     personalFeeds.set(res.personalFeeds);
     if (res.obsidianSources) obsidianSources.set(res.obsidianSources);
     if (res.qiaomuSources) qiaomuSources.set(res.qiaomuSources);
-    notify(t("stream.markedRead", { n: res.count }));
+    if (res.count > 0) notify(t("stream.markedRead", { n: res.count }));
   } catch (e) {
     notify(t("stream.markReadFailed", { error: String(e) }), "error");
   }

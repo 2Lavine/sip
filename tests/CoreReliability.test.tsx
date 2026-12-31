@@ -600,7 +600,7 @@ test("终审打磨：阅读/切未读实时同步个人源与动态源侧栏未�
       submitted = ids;
       return { count: ids.length, personalFeeds: personalFeeds() };
     };
-    await markArticlesReadById(above);
+    await markArticlesReadById(["soc-x-1", "soc-x-1"]);
     expect(submitted).toEqual(["soc-x-1"]);
     expect(activeArticle()?.isRead).toBe(false);
     expect(listedUnreadIds()).toEqual(["soc-x-2"]);
