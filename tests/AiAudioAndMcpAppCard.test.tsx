@@ -19,9 +19,11 @@ test("renders multi-version audio card, switches tracks, cycles rate, toggles ly
   await app.press("id:ai-audio-lyrics-toggle");
   await app.waitFor("text:穿过晚风去往海边");
 
-  // Cycle rate
+  // Open rate menu and pick 1.25×
   await app.press("id:ai-audio-rate-btn");
-  await app.waitFor("text:1.25x");
+  await app.waitFor("text:1.25×");
+  await app.press("text:1.25×");
+  await app.waitFor("text:1.25×");
 
   // Switch to version 2
   await app.press("id:ai-audio-version-1");
