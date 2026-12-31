@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on expect, test from "nsh/test", ttsText, and ttsCatalog
- * [OUTPUT]: 验证本机导入、管理列表、删除确认、重试与重新下载。校验推荐、已安装、折叠与跨模型试听。核对 NeuTTS 下载后启用、显式选择和首次切换。 核对 DeepSeek 复用、音色、开通链接和推荐顺序。验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
+ * [OUTPUT]: 验证完整版与 Mini 并存、目录切换、按需补齐、本机导入、管理列表、删除确认、重试与重新下载。校验推荐、已安装、折叠与跨模型试听。核对 NeuTTS 下载后启用、显式选择和首次切换。 核对 DeepSeek 复用、音色、开通链接和推荐顺序。验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
  * [POS]: Automated regression suite guarding Sip's unified read-aloud TTS architecture
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -223,6 +223,28 @@ test("ttsPreviewTextForVoice picks concise Chinese or English sample text by voi
   expect(ttsPreviewTextForVoice("edge", "zh-CN-YunxiNeural")).toBe(TTS_PREVIEW_ZH);
   expect(ttsPreviewTextForVoice("edge", "en-US-AriaNeural")).toBe(TTS_PREVIEW_EN);
   expect(ttsPreviewTextForVoice("elevenlabs", "6WwXjDDEMyNmFG95zycZ")).toBe(TTS_PREVIEW_EN);
+});
+
+test("完整版与 Mini 可独立选择，换目录保留原存储并更新 NeuTTS 提示", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:tts-cache-pokka-full");
+  await app.press("id:tts-cache-pokka-full");
+  await app.waitFor("id:tts-local-pokka-full");
+  await app.press("id:tts-local-pokka-full");
+  await app.waitFor("text:model:pokka-full");
+  await app.waitFor("id:tts-voice-chip-auto");
+  await app.press("id:tts-local-pokka");
+  await app.waitFor("text:model:pokka");
+  await app.press("id:tts-storage-pick");
+  await app.waitFor("text:D:/Example/Sip-TTS");
+  await app.waitFor("text:protocol:system");
+  await app.waitFor("id:tts-cache-pokka-q8");
+  await app.waitFor("text:补齐并启用 NeuTTS Mini 1 · 预计 17 MB");
+  expect(app.shows("id:tts-local-pokka-full")).toBe(false);
+  await app.press("id:tts-storage-reset");
+  await app.waitFor("id:tts-engine-neutts");
+  expect(app.shows("id:tts-storage-reset")).toBe(false);
+  expect(app.shows("id:tts-cache-pokka-q8")).toBe(false);
 });
 
 test("导入本机缓存前可取消选目录，导入后保留当前引擎", async () => {

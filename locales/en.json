@@ -169,7 +169,8 @@
   },
   "release0517": {
     "markAboveRead": "Right-click an article or social post to mark unread items above it as read in the current list.",
-    "macosInstall": "On macOS, launching from a disk image or read-only location prompts a one-click move to Applications with automatic relaunch and disk eject."
+    "macosInstall": "On macOS, launching from a disk image or read-only location prompts a one-click move to Applications with automatic relaunch and disk eject.",
+    "ttsStorage": "Offline read-aloud adds full Pokka Q8 (alongside Mini), NeuTTS cached-weight partial download, and custom model folder selection on Windows and macOS."
   },
   "macInstall": {
     "title": "Move Sip to Applications?",
@@ -460,6 +461,10 @@
     "story_blocks": "Seven pieces light up the S at night."
   },
   "offlineVoice": {
+    "defaultFolder": "Default model folder",
+    "changeFolder": "Change model folder",
+    "resetFolder": "Use default",
+    "folderHint": "Only models in the selected folder appear. Existing files stay where they are.",
     "importCached": "Import local %{label}",
     "importFolder": "Import from folder",
     "importing": "Importing…",
@@ -482,6 +487,7 @@
     "ukF": "UK · Female"
   },
   "neu": {
+    "complete": "Complete and enable NeuTTS Mini 1 · about %{mb} MB",
     "label": "NeuTTS Mini 1 · Recommended offline",
     "import": "Import a .sipvoice file",
     "failed": "Check the .sipvoice file",

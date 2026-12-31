@@ -1,6 +1,6 @@
 /**
  * [INPUT]: providerKeys 提供密钥入口。M5 可用性取自 Mac 原生预设。desktopPlatform 统一系统识别。depends on sipApi from ../api/client, unifiedSettings from ../store/appStore, and MacOsVoiceItem from ../types
- * [OUTPUT]: 首推已就绪的 NeuTTS，独立保存三个音色。 提供云端开通入口和推荐顺序。保存跨引擎高亮和双语朗读侧。 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
+ * [OUTPUT]: Pokka Mini 与完整版共享音色。首推已就绪的 NeuTTS，独立保存三个音色。 提供云端开通入口和推荐顺序。保存跨引擎高亮和双语朗读侧。 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
  * [POS]: 两个选择器共享本机模型与音色映射。Single source of truth for TTS voice/model catalogs, active profile resolution, preview sample copy, and recent voice history across SettingsVoicePanel, TtsVoicePopover, and SipTtsController
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -240,6 +240,7 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
   local: {
     models: [
       { id: "pokka", label: "Pokka Mini" },
+      { id: "pokka-full", label: "Pokka Q8" },
       { id: "mili", label: "MiliTTS" },
       { id: "melo", label: "MeloTTS" },
       { id: "kokoro", label: "Kokoro" },
@@ -273,7 +274,7 @@ export function loadSystemVoices(): void {
 }
 
 export function localVoices(model: string): TtsVoiceOption[] {
-  if (model === "pokka") return [
+  if (model === "pokka" || model === "pokka-full") return [
     { id: "auto", label: t("offlineVoice.auto") },
     { id: "zh", label: t("offlineVoice.mandarin") },
     { id: "en-us-f", label: t("offlineVoice.usF") },

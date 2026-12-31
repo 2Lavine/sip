@@ -169,7 +169,8 @@
   },
   "release0517": {
     "markAboveRead": "在文章或動態上按右鍵，可將目前清單中位於它上方的未讀內容標為已讀。",
-    "macosInstall": "macOS 從安裝磁碟或唯讀位置啟動時，提示一鍵移入「應用程式」並自動重啟及退出磁碟。"
+    "macosInstall": "macOS 從安裝磁碟或唯讀位置啟動時，提示一鍵移入「應用程式」並自動重啟及退出磁碟。",
+    "ttsStorage": "離線朗讀新增 Pokka Q8 完整版（可與 Mini 並存）、NeuTTS 快取權重按需補齊下載，並支援在 Windows 和 macOS 自訂模型儲存目錄。"
   },
   "macInstall": {
     "title": "移至「應用程式」資料夾？",
@@ -460,6 +461,10 @@
     "story_blocks": "七塊拼齊，夜色裡的 S 亮了。"
   },
   "offlineVoice": {
+    "defaultFolder": "模型儲存在預設目錄",
+    "changeFolder": "變更模型目錄",
+    "resetFolder": "恢復預設",
+    "folderHint": "只顯示所選目錄中的模型。切換目錄會保留原始檔案。",
     "importCached": "匯入本機 %{label}",
     "importFolder": "從資料夾匯入",
     "importing": "匯入中…",
@@ -482,6 +487,7 @@
     "ukF": "英式女聲"
   },
   "neu": {
+    "complete": "補齊並啟用 NeuTTS Mini 1 · 預計 %{mb} MB",
     "label": "NeuTTS Mini 1 · 離線首選",
     "import": "匯入 .sipvoice 檔案",
     "failed": "請檢查 .sipvoice 離線套件",

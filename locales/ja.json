@@ -169,7 +169,8 @@
   },
   "release0517": {
     "markAboveRead": "記事や投稿を右クリックすると、現在の一覧でその上にある未読項目を既読にできます。",
-    "macosInstall": "macOS でディスクイメージや読み取り専用の場所から起動した際、「アプリケーション」へのワンクリック移動・再起動・ディスク取り出しを案内します。"
+    "macosInstall": "macOS でディスクイメージや読み取り専用の場所から起動した際、「アプリケーション」へのワンクリック移動・再起動・ディスク取り出しを案内します。",
+    "ttsStorage": "オフライン読み上げで Pokka Q8 完全版（Mini と共存可）、NeuTTS のキャッシュ再利用による差分ダウンロード、Windows / macOS のモデル保存先変更に対応しました。"
   },
   "macInstall": {
     "title": "「アプリケーション」フォルダへ移動しますか？",
@@ -460,6 +461,10 @@
     "story_blocks": "7 ピースが揃い、夜の S が光りました。"
   },
   "offlineVoice": {
+    "defaultFolder": "既定のモデルフォルダ",
+    "changeFolder": "保存先を変更",
+    "resetFolder": "既定に戻す",
+    "folderHint": "選択したフォルダのモデルのみ表示します。元のファイルは移動しません。",
     "importCached": "端末の %{label} を取り込む",
     "importFolder": "フォルダから取り込む",
     "importing": "インポート中…",
@@ -482,6 +487,7 @@
     "ukF": "英国英語・女性"
   },
   "neu": {
+    "complete": "NeuTTS Mini 1 の不足分を取得して有効化 · 約 %{mb} MB",
     "label": "NeuTTS Mini 1 · オフライン推奨",
     "import": ".sipvoice ファイルを読み込む",
     "failed": " .sipvoice ファイルを確認してください",

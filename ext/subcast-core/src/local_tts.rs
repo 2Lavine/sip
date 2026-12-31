@@ -1,16 +1,19 @@
 //! [INPUT]: 固定清单、共享下载器、内置 Pokka/Mili 和外部 sherpa-onnx C-API/CLI 运行时。
-//! [OUTPUT]: 按模型报告就绪状态，支持从缓存或本机目录导入、下载、移除、melo/kokoro 常驻 C-API 进程内推理（120s 空闲卸载）、synthesize_raw_pcm 及统一韵律处理的 WAV 合成。
+//! [OUTPUT]: 按模型报告就绪状态，支持自定义存储位置、从缓存或本机目录导入 Pokka Mini、Pokka Q8 和 MiliTTS、下载、移除、melo/kokoro 常驻 C-API 进程内推理（120s 空闲卸载）、synthesize_raw_pcm 及统一韵律处理的 WAV 合成。
 //! [POS]: 统一桌面和浏览器的本机朗读。只有旧模型下载运行程序。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+#[path = "tts_storage.rs"]
+pub mod storage;
 #[path = "local_tts_import.rs"]
 pub mod local_import;
 #[path = "pokka.rs"]
 mod pokka;
 pub(crate) fn reset_pokka_engine() { pokka::reset_engine(); }
 const POKKA: &str = "pokka";
+const FULL: &str = "pokka-full";
 const MILI: &str = "mili";
 
-fn is_in_process(id: &str) -> bool { id == POKKA || id == MILI }
+fn is_in_process(id: &str) -> bool { matches!(id, POKKA | FULL | MILI) }
 use crate::{asr, net, tts_prosody};
 use anyhow::{anyhow, Result};
 use futures_util::StreamExt;
@@ -46,6 +49,7 @@ struct FileSpec {
 }
 
 fn manifest(id: &str) -> Result<ModelFiles> {
+    if id == FULL { return Ok(serde_json::from_str(include_str!("pokka_q8.json"))?); }
     if id == POKKA { return Ok(serde_json::from_str(include_str!("pokka_mini.json"))?); }
     let mut all: std::collections::HashMap<String, ModelFiles> = serde_json::from_str(MANIFEST)?;
     all.remove(id).ok_or_else(|| anyhow!("未知的本地语音模型：{}", id))
@@ -71,7 +75,7 @@ pub fn supported() -> bool { cfg!(any(target_arch = "aarch64", target_arch = "x8
 
 pub fn supported_model(id: &str) -> bool {
     match id {
-        POKKA | MILI => supported(),
+        POKKA | FULL | MILI => supported(),
         "melo" | "kokoro" => sherpa_asset().is_some(),
         _ => false,
     }
@@ -79,7 +83,9 @@ pub fn supported_model(id: &str) -> bool {
 
 fn runtime_dir(data: &Path) -> PathBuf { data.join("bin").join(format!("sherpa-onnx-{SHERPA_VERSION}")) }
 fn runtime_bin(data: &Path) -> PathBuf { runtime_dir(data).join("bin").join("sherpa-onnx-offline-tts") }
-pub fn models_dir(data: &Path) -> PathBuf { data.join("tts-models") }
+pub fn models_dir(data: &Path) -> PathBuf {
+    storage::selected(data).unwrap_or_else(|| data.to_owned()).join("tts-models")
+}
 fn model_dir(data: &Path, id: &str) -> PathBuf { models_dir(data).join(id) }
 fn done_marker(data: &Path, id: &str) -> PathBuf { model_dir(data, id).join(".complete") }
 
@@ -109,19 +115,20 @@ fn onnxruntime_lib(data: &Path) -> PathBuf {
 fn runtime_ready(data: &Path) -> bool { runtime_bin(data).is_file() || c_api_lib(data).is_file() }
 fn installed_manifest(data: &Path, id: &str) -> Option<ModelFiles> {
     if !is_in_process(id) { return None; }
-    let revision = std::fs::read_to_string(done_marker(data, id)).ok()?;
+    let dir = storage::root(data).ok()?.join("tts-models").join(id);
+    let revision = std::fs::read_to_string(dir.join(".complete")).ok()?;
     let mut m = manifest(id).ok()?;
     if id == POKKA && m.revision != revision {
         m = local_import::mini_q8().ok()?;
     }
     (m.revision == revision && m.files.iter().all(|f|
-        file_ok_by_size(&model_dir(data, id).join(&f.path), f.size)
+        file_ok_by_size(&dir.join(&f.path), f.size)
     )).then_some(m)
 }
 
 fn model_ready(data: &Path, id: &str) -> bool {
     if !supported_model(id) { return false; }
-    if !is_in_process(id) { return runtime_ready(data) && done_marker(data, id).is_file(); }
+    if !is_in_process(id) { return runtime_ready(data) && storage::root(data).is_ok() && done_marker(data, id).is_file(); }
     installed_manifest(data, id).is_some()
 }
 
@@ -143,7 +150,7 @@ pub struct Status {
 }
 
 pub fn status(data: &Path) -> Status {
-    let models = [POKKA, MILI, "melo", "kokoro"].iter().filter(|id| supported_model(id)).map(|id| {
+    let models = [POKKA, MILI, "melo", "kokoro", FULL].iter().filter(|id| supported_model(id)).map(|id| {
         let installed = installed_manifest(data, id);
         ModelState {
             id: id.to_string(),
@@ -157,8 +164,8 @@ pub fn status(data: &Path) -> Status {
 
 pub fn delete(data: &Path, id: &str) -> Result<()> {
     manifest(id)?;
-    let dir = model_dir(data, id);
-    if id == POKKA { pokka::unload(&dir); }
+    let dir = storage::root(data)?.join("tts-models").join(id);
+    if matches!(id, POKKA | FULL) { pokka::unload(&dir); }
     if id == MILI { crate::mili_tts::clear_cache(); }
     if !is_in_process(id) {
         let _ = WORKER_TX.send(WorkerCmd::Evict {
@@ -174,12 +181,12 @@ pub fn delete(data: &Path, id: &str) -> Result<()> {
 pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_first: bool, mut progress: impl FnMut(u64, Option<u64>)) -> Result<()> {
     anyhow::ensure!(supported_model(id), "这个系统暂不支持该语音模型");
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
+    let dir = storage::root(data)?.join("tts-models").join(id);
     // Recheck the installed variant instead of replacing a local Q8 import with Web.
     let m = match installed_manifest(data, id) {
         Some(m) => m,
         None => manifest(id)?,
     };
-    let dir = model_dir(data, id);
     let mut missing = Vec::new();
     for f in &m.files {
         anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
@@ -197,9 +204,9 @@ pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_firs
         if !ready { missing.push(f.clone()); }
     }
     if !missing.is_empty() && is_in_process(id) {
-        if id == POKKA { pokka::unload(&dir); }
+        if matches!(id, POKKA | FULL) { pokka::unload(&dir); }
         if id == MILI { crate::mili_tts::clear_cache(); }
-        let marker = done_marker(data, id);
+        let marker = dir.join(".complete");
         if marker.exists() { std::fs::remove_file(marker)?; }
     }
     let model_total: u64 = missing.iter().map(|f| f.size).sum();
@@ -238,7 +245,7 @@ pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_firs
     }
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
     let version = if is_in_process(id) { m.revision.as_str() } else { SHERPA_VERSION };
-    std::fs::write(done_marker(data, id), version)?;
+    std::fs::write(dir.join(".complete"), version)?;
     progress(total, Some(total));
     Ok(())
 }
@@ -717,7 +724,7 @@ pub async fn synthesize_raw_pcm(data: &Path, model: &str, voice: &str, text: &st
     if !model_ready(data, model) {
         return Err(anyhow!("本地语音模型还没下载，请先在 设置 › 朗读 里下载"));
     }
-    if model == POKKA {
+    if matches!(model, POKKA | FULL) {
         let wav = pokka::synthesize(model_dir(data, model), voice, text).await?;
         return tts_prosody::decode_wav_mono_f32(&wav);
     }

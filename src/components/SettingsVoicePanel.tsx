@@ -1,6 +1,6 @@
 /**
  * [INPUT]: providerKeys 选择服务的密钥入口。desktopFiles 提供本机路径或文件操作文案。recognition 读取本机默认模型。SIP_ACCENT 提供品牌橙。SettingsSegmentedTabs 与 SettingsSecretField 提供子标签切换与已保存密钥安全态。depends on nsh primitives (AudioPlayer, cleanup, computed, effect, signal, Text, View), Input from "nsh/base", sipApi, appStore, ttsCatalog (TTS_VOICE_CATALOG, persistTtsProfile, ttsPreviewTextForVoice), Icons, SipArt (SipSpinner), SipButton, SipTooltip
- * [OUTPUT]: 下载或导入 NeuTTS 后启用。倍速交给播放器。 所有引擎共用朗读高亮偏好。 DeepSeek 和 M5 试听只在播放器应用倍速。exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
+ * [OUTPUT]: 两种 Pokka 由播放器变速。下载或导入 NeuTTS 后启用。倍速交给播放器。 所有引擎共用朗读高亮偏好。 DeepSeek 和 M5 试听只在播放器应用倍速。exports SettingsVoicePanel (ASR + TTS sub-tabs), SettingsAsrSection (local/cloud tabbed switcher), and SettingsTtsSection with state hydration, saved-key masking, click-to-preview voice chips with sequence-token cancellation, and automatic persistence on ready engines
  * [POS]: 本机模型选择、下载与删除交给 LocalVoiceModels。Mounted as Settings › 语音与朗读 inside SettingsView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -705,7 +705,7 @@ export function SettingsTtsSection() {
     const p = activePreset();
     const targetVoice = voiceId.trim() || p?.voice || "";
     const rate = normalizeRate(rateOverride ?? ttsRate());
-    const localRate = (engine === "local" && localModel() === "pokka") || engine === "neutts" || engine === "m5" || engine === "deepseek";
+    const localRate = (engine === "local" && (localModel() === "pokka" || localModel() === "pokka-full")) || engine === "neutts" || engine === "m5" || engine === "deepseek";
     const synthRate = localRate ? 1 : rate > 2 ? 1.5 : 1;
     const playRate = localRate ? Math.min(2, rate) : rate > 2 ? Math.min(2, rate / 1.5) : rate;
     previewTargetVoice.set(targetVoice);
