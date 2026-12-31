@@ -1309,6 +1309,11 @@ pub(crate) async fn load_briefing(
     };
 
     let initial_issue = state.rss_read().get_kv(&cache_key);
+    let fallback_issue = if initial_issue.is_none() && target == "zh-TW" {
+        state.rss_read().get_kv(&format!("daily_briefing_v5:{today}"))
+    } else {
+        None
+    };
 
     let cached_issue = |raw: Option<&str>, require_ai: bool| {
         serde_json::from_str::<DailyBriefingPayload>(raw?).ok()
@@ -1316,14 +1321,15 @@ pub(crate) async fn load_briefing(
             .filter(|issue| !require_ai || issue.generated_by_ai)
     };
     if !force {
-        if let Some(cached) = cached_issue(initial_issue.as_deref(), use_ai) {
+        let source_issue = initial_issue.as_deref().or(fallback_issue.as_deref());
+        if let Some(cached) = cached_issue(source_issue, use_ai) {
             let has_external = cached.deep_reads.iter().any(|d| d.is_external)
                 || cached.briefs.iter().any(|b| b.is_external);
             if has_external {
                 let _ = load_public_newsletter_pool(state, false, None, None, &today).await;
             }
             return cached_current_issue(
-                state, &cache_key, initial_issue.as_deref().unwrap_or_default(), cached, translate,
+                state, &cache_key, source_issue.unwrap_or_default(), cached, translate,
             ).await;
         }
     }
