@@ -167,6 +167,9 @@
     "detail": "Checks at startup and every 6 hours. Downloads a patch when available, or the full app if needed. Keep personal files outside the app folder.",
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
+  "release0517": {
+    "markAboveRead": "Right-click an article or social post to mark unread items above it as read in the current list."
+  },
   "release0516": {
     "toc": "Added collapsible article and podcast deep-read outlines with scroll tracking, heading jumps, and customizable in-app reading and selection shortcuts.",
     "traditional": "Added a global translation language setting (Follow app / Simplified / Traditional Chinese) across bilingual articles, subtitles, titles, and briefings.",
@@ -995,6 +998,9 @@
     "densityCompact": "Compact",
     "coverThumbnails": "Thumbnails",
     "articleSummary": "Summaries",
+    "markAboveRead": "Mark Above as Read (%{n})",
+    "markedRead": "Marked as read (%{n})",
+    "markReadFailed": "Couldn’t mark as read. %{error}",
     "markUnreadRead": "Mark %{n} unread as read",
     "pasteMediaUrl": "Paste audio/video URL…",
     "pickLocalMedia": "Import local audio/video…",
