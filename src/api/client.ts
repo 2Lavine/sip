@@ -1787,6 +1787,9 @@ export const sipApi = {
   exportBookNoteToFile: (id: string, filePath: string) =>
     rpc<{ path: string; merged: boolean }>("/books/export-note-file", { id, filePath }),
 
+  saveBookAs: (id: string, targetPath?: string) =>
+    rpc<{ ok: boolean; path: string; bytes: number }>("/books/save-as", { id, targetPath }),
+
   savePdfTableCsv: (filename: string, csv: string) =>
     rpc<{ path: string; bytes: number }>("/books/export-csv", { filename, csv }),
 
@@ -3177,6 +3180,9 @@ export const sipApi = {
   revealPath: (path: string) =>
     rpc<{ ok: boolean; path: string }>("/system/reveal-path", { path }),
 
+  pickSaveFile: (opts?: { prompt?: string; defaultName?: string }) =>
+    rpc<{ path: string | null }>("/system/pick-save-file", opts ?? {}),
+
   // ── Personal Learning Assistant (Personas, Layered Memory & Heartbeat) ────
   xiaowaiWatch: (payload: {action: "peek"; language: string} | {action: "dismiss"; id: string} |
     {action: "search"; query: string} | {action: "clear" | "clearSearches" | "list"}) =>
@@ -3510,6 +3516,21 @@ export const sipApi = {
       fileName,
       ...(opts?.format ? { format: opts.format } : {}),
       ...(opts?.variantId ? { variantId: opts.variantId } : {}),
+    }),
+
+  downloadPluginCatalogItem: (
+    id: string,
+    itemId: string,
+    fileName: string,
+    opts?: { format?: string; variantId?: string; targetPath?: string },
+  ) =>
+    rpc<{ ok: boolean; path: string; bytes: number }>("/plugins/catalog/download", {
+      id,
+      itemId,
+      fileName,
+      ...(opts?.format ? { format: opts.format } : {}),
+      ...(opts?.variantId ? { variantId: opts.variantId } : {}),
+      ...(opts?.targetPath ? { targetPath: opts.targetPath } : {}),
     }),
 
   fetchPluginFeed: (id: string, cursor?: string) =>

@@ -115,6 +115,18 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         }
         "/system/windows-update-safe" => json!(crate::desktop_release::can_replace_windows(&state)),
         "/system/windows-release" => state.rt.block_on(crate::desktop_release::latest_windows())?,
+        "/system/pick-save-file" => {
+            let prompt = payload
+                .get("prompt")
+                .and_then(Value::as_str)
+                .unwrap_or("选择文件保存位置");
+            let default_name = payload
+                .get("defaultName")
+                .and_then(Value::as_str)
+                .unwrap_or("Sip-Export");
+            let path = crate::desktop_files::pick_save_file(prompt, default_name)?;
+            json!({ "path": path.map(|p| p.to_string_lossy().to_string()) })
+        }
         "/system/reveal-path" => {
             let raw = payload
                 .get("path")
@@ -2814,6 +2826,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             book_ai::export_book_reading_note(&state, id)?
         }
         "/books/export-note-file" => book_ai::export_book_reading_note_to_file(&state, &payload)?,
+        "/books/save-as" => book_tools::save_book_as(&state, &payload)?,
         "/books/export-csv" => crate::pdf_export::save_csv_to_downloads(&payload)?,
         "/books/glossary/get" => {
             let id = payload.get("bookId").and_then(Value::as_str).ok_or_else(|| anyhow!("缺少 bookId"))?;
@@ -3158,6 +3171,23 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             let variant_id = payload.get("variantId").and_then(Value::as_str);
             state.rt.block_on(crate::plugins::run_catalog_import(
                 &state, id, item_id, file_name, format, variant_id,
+            ))?
+        }
+        "/plugins/catalog/download" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let item_id = payload.get("itemId").and_then(Value::as_str).unwrap_or("");
+            let file_name = payload.get("fileName").and_then(Value::as_str).unwrap_or("paper.pdf");
+            let format = payload.get("format").and_then(Value::as_str);
+            let variant_id = payload.get("variantId").and_then(Value::as_str);
+            let target_path = payload.get("targetPath").and_then(Value::as_str);
+            state.rt.block_on(crate::plugins::run_catalog_download(
+                &state,
+                id,
+                item_id,
+                file_name,
+                format,
+                variant_id,
+                target_path,
             ))?
         }
         "/plugins/feed/fetch" => {
