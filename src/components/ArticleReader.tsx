@@ -1446,6 +1446,7 @@ export function ArticleReader(props: {
         startIdx = at;
       } else if (opts.fromSelectionText?.trim() || opts.fromPosition != null) {
         const selNorm = (opts.fromSelectionText || "").replace(/\s+/g, "").toLowerCase();
+        const headNorm = selNorm.slice(0, 18);
         const plain = plainReading();
         const posHint = opts.fromPosition ?? -1;
         const targetSnippet = posHint >= 0 ? plain.slice(posHint, posHint + 18).trim() : "";
@@ -1455,7 +1456,11 @@ export function ArticleReader(props: {
           let cumulative = 0;
           for (let i = 0; i < sentences.length; i++) {
             const sNorm = sentences[i].replace(/\s+/g, "").toLowerCase();
-            if (sNorm.includes(selNorm)) {
+            if (
+              sNorm.includes(selNorm) ||
+              (headNorm.length >= 4 && sNorm.includes(headNorm)) ||
+              (sNorm.length >= 4 && selNorm.startsWith(sNorm))
+            ) {
               const dist = posHint >= 0 ? Math.abs(cumulative - posHint) : 0;
               if (dist < bestDist) {
                 bestDist = dist;
@@ -1505,6 +1510,7 @@ export function ArticleReader(props: {
       fingerprint = speechFingerprint(sentences.join("\n"));
       if (opts.fromSelectionText?.trim() || opts.fromPosition !== undefined) {
         const selNorm = (opts.fromSelectionText || "").replace(/\s+/g, "").toLowerCase();
+        const headNorm = selNorm.slice(0, 18);
         const plain = plainReading();
         const posHint = opts.fromPosition;
         const target = posHint !== undefined ? plain.slice(posHint, posHint + 18).trim() : "";
@@ -1514,7 +1520,12 @@ export function ArticleReader(props: {
         let matchedBySel = false;
         for (let i = 0; i < sentences.length; i++) {
           const sNorm = sentences[i].replace(/\s+/g, "").toLowerCase();
-          if (selNorm.length >= 1 && sNorm.includes(selNorm)) {
+          if (
+            selNorm.length >= 1 &&
+            (sNorm.includes(selNorm) ||
+              (headNorm.length >= 4 && sNorm.includes(headNorm)) ||
+              (sNorm.length >= 4 && selNorm.startsWith(sNorm)))
+          ) {
             const dist = posHint !== undefined ? Math.abs(cumulative - posHint) : 0;
             if (!matchedBySel || dist < bestDist) {
               bestDist = dist;
@@ -3475,12 +3486,13 @@ export function ArticleReader(props: {
       },
       searchMatch: (() => {
         if (!passageMatch() && playingMatches().length > 0) {
-          const pal = activeThemePalette(colorScheme());
-          const ttsInkBg = colorScheme() === "dark" ? "#DBDBDF" : "#38383D";
+          const ttsLine = colorScheme() === "dark" ? "#FFA45C" : "#E96F1A";
           return {
-            backgroundColor: ttsInkBg,
-            color: pal.article,
-            borderRadius: 3,
+            backgroundColor: "transparent",
+            textDecorationLine: "underline" as const,
+            textDecorationStyle: "solid" as const,
+            textDecorationColor: ttsLine,
+            textDecorationThickness: 2,
           };
         }
         return {
@@ -3490,12 +3502,13 @@ export function ArticleReader(props: {
       })(),
       currentSearchMatch: (() => {
         if (!passageMatch() && playingMatches().length > 0) {
-          const pal = activeThemePalette(colorScheme());
-          const ttsInkBg = colorScheme() === "dark" ? "#DBDBDF" : "#38383D";
+          const ttsLine = colorScheme() === "dark" ? "#FFA45C" : "#E96F1A";
           return {
-            backgroundColor: ttsInkBg,
-            color: pal.article,
-            borderRadius: 3,
+            backgroundColor: "transparent",
+            textDecorationLine: "underline" as const,
+            textDecorationStyle: "solid" as const,
+            textDecorationColor: ttsLine,
+            textDecorationThickness: 2,
           };
         }
         return {

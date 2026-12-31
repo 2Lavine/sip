@@ -21,6 +21,7 @@ import {
 import {
   buildWindowRange,
   isOfflineTtsEngine,
+  sipTts,
 } from "../src/utils/ttsController";
 import {
   articleSpeechBlocks, chunkingForEngine,
@@ -559,4 +560,31 @@ test("自定义协议切换驱动模型目录、连接测试与保存回读", as
   await app.press("id:ai-test-provider");
   await app.waitFor("text:test:openai");
   await app.waitFor("text:saved:openai");
+});
+
+test("sipTts 保留 follow:false 且在关闭跟随时仍触发跨章续读回调", () => {
+  let needed = 0;
+  try {
+    sipTts.start({
+      ownerId: "test-book-follow",
+      items: [{ text: "最后一句话。", page: 1, cfi: "c1" }],
+      index: 0,
+      paused: true,
+      follow: false,
+      callbacks: {
+        hasNextSection: () => true,
+        onNeedNextSection: () => {
+          needed += 1;
+        },
+      },
+    });
+    expect(sipTts.follow()).toBe(false);
+    // Simulate chapter end transition by invoking internal playCurrent past last item.
+    sipTts.index.set(1);
+    const ctrl = sipTts as unknown as { playCurrent: (gen: number) => Promise<void>; generation: number };
+    void ctrl.playCurrent(ctrl.generation);
+    expect(needed).toBe(1);
+  } finally {
+    sipTts.stop("test-book-follow");
+  }
 });

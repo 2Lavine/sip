@@ -80,6 +80,7 @@ export interface TtsStartOptions {
   index?: number;
   rate?: number;
   paused?: boolean;
+  follow?: boolean;
   profile?: TtsProfile;
   progressKey?: string;
   fingerprint?: string;
@@ -295,6 +296,10 @@ export class SipTtsController {
   private nowPlayingMeta: TtsNowPlayingMeta | undefined;
   private sleepInterval: ReturnType<typeof setInterval> | null = null;
   private progressInterval: ReturnType<typeof setInterval> | null = null;
+  private progressUnsub: (() => void) | null = null;
+  private lastAudioTime = 0;
+  private lastAudioTickAt = 0;
+  private hasNativeProgressTick = false;
   private continuationLoadTimer: ReturnType<typeof setTimeout> | null = null;
   private lastReportedProgress = -1;
   private onSleepStopped: (() => void) | undefined;
@@ -409,11 +414,64 @@ export class SipTtsController {
   }
 
   private stopProgressPolling(): void {
+    if (this.progressUnsub) {
+      try {
+        this.progressUnsub();
+      } catch {
+        // ignore unsubscribe errors
+      }
+      this.progressUnsub = null;
+    }
     if (this.progressInterval) {
       clearInterval(this.progressInterval);
       this.progressInterval = null;
     }
     this.lastReportedProgress = -1;
+    this.lastAudioTime = 0;
+    this.lastAudioTickAt = 0;
+    this.hasNativeProgressTick = false;
+  }
+
+  private applyAudioProgressTime(cur: number, duration?: number): void {
+    if (!Number.isFinite(cur) || cur < 0) return;
+    const activeWin = this.activeWindow;
+    if (activeWin && activeWin.spans.length > 1) {
+      let localIdx = 0;
+      for (let i = activeWin.spans.length - 1; i >= 0; i--) {
+        if (cur >= activeWin.spans[i].start - 0.03) {
+          localIdx = i;
+          break;
+        }
+      }
+      const span = activeWin.spans[localIdx];
+      const globalIdx = activeWin.startIdx + localIdx;
+      if (globalIdx !== this.index()) {
+        this.index.set(globalIdx);
+        this.recordProgress(globalIdx, false, false);
+        this.syncNowPlaying("playing");
+        this.lastReportedProgress = -1;
+        const item = this.items()[globalIdx];
+        if (item) void this.callbacks?.onSegment?.(item, globalIdx);
+      }
+      if (this.callbacks?.onProgress) {
+        const spanDur = Math.max(0.05, span.end - span.start);
+        const ratio = Math.max(0, Math.min(1, (cur - span.start) / spanDur));
+        if (Math.abs(ratio - this.lastReportedProgress) >= 0.04 || ratio === 0) {
+          this.lastReportedProgress = ratio;
+          this.callbacks.onProgress(ratio);
+        }
+      }
+      return;
+    }
+
+    if (!this.callbacks?.onProgress) return;
+    const dur = Number(duration);
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    const ratio = Math.max(0, Math.min(1, cur / dur));
+    if (Math.abs(ratio - this.lastReportedProgress) >= 0.04 || ratio === 0) {
+      this.lastReportedProgress = ratio;
+      this.callbacks.onProgress(ratio);
+    }
   }
 
   private startProgressPolling(gen: number, audio: AudioPlayer): void {
@@ -421,53 +479,50 @@ export class SipTtsController {
     const win = this.activeWindow;
     const multiSpan = Boolean(win && win.spans.length > 1);
     if (!this.callbacks?.onProgress && !multiSpan) return;
+    const anyAudioInit = audio as unknown as { currentTime?: number; duration?: number };
+    const initCur = Number(anyAudioInit.currentTime);
+    this.lastAudioTime = Number.isFinite(initCur) && initCur > 0 ? initCur : 0;
+    this.lastAudioTickAt = Date.now();
+    this.hasNativeProgressTick = false;
+
+    if (typeof audio.on === "function") {
+      try {
+        this.progressUnsub = audio.on("progress", (ev) => {
+          if (gen !== this.generation || this.player !== audio || this.state() !== "playing") return;
+          const evCur = Number(ev?.currentTime);
+          if (!Number.isFinite(evCur) || evCur < 0) return;
+          this.lastAudioTime = evCur;
+          this.lastAudioTickAt = Date.now();
+          this.hasNativeProgressTick = true;
+          this.applyAudioProgressTime(evCur, ev?.duration ?? anyAudioInit.duration);
+        });
+      } catch {
+        this.progressUnsub = null;
+      }
+    }
+
     this.progressInterval = setInterval(() => {
       if (gen !== this.generation || this.player !== audio || this.state() !== "playing") {
         this.stopProgressPolling();
         return;
       }
       const anyAudio = audio as unknown as { currentTime?: number; duration?: number };
-      const cur = Number(anyAudio.currentTime);
-      if (!Number.isFinite(cur) || cur < 0) return;
-
-      const activeWin = this.activeWindow;
-      if (activeWin && activeWin.spans.length > 1) {
-        let localIdx = activeWin.spans.length - 1;
-        for (let i = 0; i < activeWin.spans.length; i++) {
-          if (cur < activeWin.spans[i].end) {
-            localIdx = i;
-            break;
-          }
-        }
-        const span = activeWin.spans[localIdx];
-        const globalIdx = activeWin.startIdx + localIdx;
-        if (globalIdx !== this.index()) {
-          this.index.set(globalIdx);
-          this.recordProgress(globalIdx, false, false);
-          this.syncNowPlaying("playing");
-          this.lastReportedProgress = -1;
-          const item = this.items()[globalIdx];
-          if (item) void this.callbacks?.onSegment?.(item, globalIdx);
-        }
-        if (this.callbacks?.onProgress) {
-          const spanDur = Math.max(0.05, span.end - span.start);
-          const ratio = Math.max(0, Math.min(1, (cur - span.start) / spanDur));
-          if (Math.abs(ratio - this.lastReportedProgress) >= 0.04 || ratio === 0) {
-            this.lastReportedProgress = ratio;
-            this.callbacks.onProgress(ratio);
-          }
-        }
-        return;
+      const rawCur = Number(anyAudio.currentTime);
+      if (Number.isFinite(rawCur) && rawCur >= 0 && rawCur !== this.lastAudioTime) {
+        this.lastAudioTime = rawCur;
+        this.lastAudioTickAt = Date.now();
       }
-
-      if (!this.callbacks?.onProgress) return;
+      const playRate = this.playbackRatesFor(this.profile()).playRate;
+      const deltaSec =
+        this.hasNativeProgressTick || this.lastAudioTime > 0
+          ? Math.min(0.28, Math.max(0, (Date.now() - this.lastAudioTickAt) / 1000) * playRate)
+          : 0;
       const dur = Number(anyAudio.duration);
-      if (!Number.isFinite(dur) || dur <= 0) return;
-      const ratio = Math.max(0, Math.min(1, cur / dur));
-      if (Math.abs(ratio - this.lastReportedProgress) >= 0.04 || ratio === 0) {
-        this.lastReportedProgress = ratio;
-        this.callbacks.onProgress(ratio);
-      }
+      const est =
+        Number.isFinite(dur) && dur > 0
+          ? Math.min(dur, this.lastAudioTime + deltaSec)
+          : this.lastAudioTime + deltaSec;
+      this.applyAudioProgressTime(est, dur);
     }, 60);
   }
 
@@ -900,7 +955,7 @@ export class SipTtsController {
     this.rate.set(nextRate);
     this.profile.set(prof);
     this.error.set(null);
-    this.follow.set(true);
+    this.follow.set(opts.follow ?? true);
     this.awayFromReader.set(false);
     this.callbacks = opts.callbacks;
     this.progressKey = opts.progressKey;
@@ -1071,7 +1126,7 @@ export class SipTtsController {
         this.onSleepStopped?.();
         return;
       }
-      if (this.callbacks?.hasNextSection?.() && this.follow()) {
+      if (this.callbacks?.hasNextSection?.()) {
         this.state.set("loading");
         this.callbacks.onNeedNextSection?.();
         return;
@@ -1225,6 +1280,8 @@ export class SipTtsController {
           this.index.set(clamped);
           this.error.set(null);
           this.lastReportedProgress = -1;
+          this.lastAudioTime = span.start;
+          this.lastAudioTickAt = Date.now();
           this.recordProgress(clamped, false, false);
           const item = list[clamped];
           if (item) void this.callbacks?.onSegment?.(item, clamped);

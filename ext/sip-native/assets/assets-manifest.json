@@ -53,13 +53,13 @@
     },
     {
       "path": "book-engine/book-engine.css",
-      "sha256": "89a0603e8c87ebc9c0dfc26c86d3f6924bea98f63b9b042d60afe1fc1b7ae27d",
-      "bytes": 26224
+      "sha256": "127a82dfefd3aef48c1428c76a26ccec52271a1c96fe63b57a1463e01282b5d1",
+      "bytes": 26158
     },
     {
       "path": "book-engine/book-engine.js.gz",
-      "sha256": "a30f35e44d8cdd33dc5d7dcb07b4b0671e36121ef579582a5aa2445681417431",
-      "bytes": 1625702
+      "sha256": "355d0be29653028ae449268a8f766458c2ea12aeb3f53a927d3d6d56689b34d9",
+      "bytes": 1626726
     },
     {
       "path": "book-engine/kindle-converter.cjs.gz",

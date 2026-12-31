@@ -446,9 +446,27 @@ function matchingOcrLineRects(sentence, lines, width, height, progressRatio = 0)
 }
 
 function getTtsFallbackHighlightColor(appearance) {
-  return resolveTheme(appearance?.theme).dark
-    ? "rgba(219, 219, 223, 0.22)"
-    : "rgba(56, 56, 61, 0.14)";
+  if (appearance?.eink) return "#000000";
+  return resolveTheme(appearance?.theme).dark ? "#FFA45C" : "#E96F1A";
+}
+
+function drawTtsUnderlineShape(rects, opts) {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const shape = document.createElementNS(svgNS, "g");
+  const stroke = opts?.color || "#E96F1A";
+  for (const r of rects || []) {
+    if (r.width < 1 || r.height < 1) continue;
+    const line = document.createElementNS(svgNS, "line");
+    line.setAttribute("x1", String(r.left));
+    line.setAttribute("x2", String(r.right));
+    line.setAttribute("y1", String(r.bottom + 1.5));
+    line.setAttribute("y2", String(r.bottom + 1.5));
+    line.setAttribute("stroke", stroke);
+    line.setAttribute("stroke-width", "2");
+    line.setAttribute("stroke-linecap", "round");
+    shape.appendChild(line);
+  }
+  return shape;
 }
 const TEXT_EXTENSIONS = new Set(["md", "markdown", "txt", "html", "htm"]);
 const CHAPTER_RE = /^(?:第[零〇一二三四五六七八九十百千万两\d]+[章回卷部节篇](?:\s.*|[^\s]{0,35})|(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+)\b.*|序章|序言|前言|楔子|尾声|后记)$/iu;
@@ -583,6 +601,7 @@ function buildSectionCss(appearance) {
     ? "*{transition:none!important;animation:none!important;} html,body{background:#ffffff!important;color:#000000!important;}\n"
     : "";
   const imgCss = appearance.showImages === false ? "img,svg,picture{display:none!important;}\n" : "";
+  const ttsLineColor = getTtsFallbackHighlightColor(appearance);
 
   return `${BUNDLED_FONT_FACES}${customFace}${latinFaceCss}
 html {
@@ -603,6 +622,7 @@ body, body p, body li, body blockquote, body dd, body dt {
   font-kerning: normal;
   font-feature-settings: "palt" 1;
   line-break: strict;
+  text-underline-offset: 0.22em;
 }
 body.sip-tts-spotlight p,
 body.sip-tts-spotlight li,
@@ -636,15 +656,18 @@ a[href] {
   background: rgba(233, 111, 26, 0.22);
 }
 ::highlight(sip-tts) {
-  background-color: ${theme.dark ? "#DBDBDF" : "#38383D"};
-  color: ${theme.bg};
+  background-color: transparent;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: ${ttsLineColor};
+  text-decoration-thickness: 2px;
 }
 .-epub-media-overlay-active,
 .media-overlay-active,
 .sip-smil-active {
-  background: ${theme.dark ? "#DBDBDF" : "#38383D"} !important;
-  color: ${theme.bg} !important;
-  border-radius: 3px !important;
+  background: transparent !important;
+  text-decoration: underline solid ${ttsLineColor} 2px !important;
+  text-underline-offset: 0.22em !important;
 }
 img {
   max-width: 100%;
@@ -1064,12 +1087,18 @@ class SipBookController {
     this.activeTtsDoc = null;
     this.activeTtsRange = null;
     this.activeTtsPaintKind = null;
+    this.ttsRangeMap?.clear?.();
+    this.ttsHighlightSeq = (this.ttsHighlightSeq || 0) + 1;
+    this.userNavigatingUntil = 0;
     this.activeTtsSentence = "";
     this.activeTtsPage = 0;
     this.ttsTurnedForSentence = false;
+    this.ttsRangeMap = new Map();
+    this.ttsHighlightSeq = 0;
     this.ttsNavigating = false;
     this.ttsNavigatingUntil = 0;
     this.ttsNavTimer = null;
+    this.userNavigatingUntil = 0;
     this.foliateNoteBadges = new Map();
     this.boundaryArmedDir = 0;
     this.boundaryArmTimer = null;
@@ -1157,6 +1186,9 @@ class SipBookController {
     this.activeTtsDoc = null;
     this.activeTtsRange = null;
     this.activeTtsPaintKind = null;
+    this.ttsRangeMap?.clear?.();
+    this.ttsHighlightSeq = (this.ttsHighlightSeq || 0) + 1;
+    this.userNavigatingUntil = 0;
     hideNoteTooltip();
     document.getElementById("sip-lightbox")?.remove();
     const fHost = document.getElementById("sip-foliate-host");
@@ -1221,7 +1253,9 @@ class SipBookController {
       this.cancelResizeHighlight();
       const d = e.detail || {};
       if (d.cfi) this.lastFoliateCfi = d.cfi;
-      const reason = this.isTtsNavigating() ? "tts-follow" : (d.reason || "");
+      const reason = this.isTtsNavigating()
+        ? "tts-follow"
+        : (this.isUserNavigating() ? "user" : (d.reason || ""));
       this.readingGeneration = (this.readingGeneration || 0) + 1;
       postToHost("relocate", {
         bookId: this.bookId,
@@ -1231,7 +1265,8 @@ class SipBookController {
         page: d.location?.current ? d.location.current + 1 : (d.pageItem?.label ? Number(d.pageItem.label) || 1 : 1),
         totalPages: d.location?.total || 0,
         chapterTitle: d.tocItem?.label || "",
-        chapterIndex: Number.isInteger(d.index) ? d.index : 0,
+        chapterIndex: this.foliateSectionIndex(d) ?? 0,
+        activeTtsVisible: this.isActiveTtsVisibleInViewport(),
         reason,
       });
     });
@@ -1257,11 +1292,7 @@ class SipBookController {
       const { draw, annotation, doc } = e.detail || {};
       if (!draw || !annotation) return;
       if (annotation.isTts) {
-        draw((rects, opts) => {
-          const shape = Overlayer.highlight(rects, opts);
-          shape.style.removeProperty("opacity");
-          return shape;
-        }, { color: getTtsFallbackHighlightColor(this.appearance) });
+        draw(drawTtsUnderlineShape, { color: getTtsFallbackHighlightColor(this.appearance) });
         return;
       }
       const colorId = annotation.colorId || "amber";
@@ -1525,7 +1556,9 @@ class SipBookController {
         onRelocate: (detail) => {
           if (!this.waterfallActive) return;
           if (detail.cfi) this.lastFoliateCfi = detail.cfi;
-          const emitReason = this.isTtsNavigating() ? "tts-follow" : (detail.reason || "scroll");
+          const emitReason = this.isTtsNavigating()
+            ? "tts-follow"
+            : (this.isUserNavigating() ? "user" : (detail.reason || "scroll"));
           postToHost("relocate", {
             cfi: detail.cfi || "",
             fraction: Number.isFinite(detail.fraction) ? detail.fraction : 0,
@@ -1533,6 +1566,7 @@ class SipBookController {
             totalPages: detail.totalPages || 0,
             chapterTitle: detail.chapterTitle || "",
             chapterIndex: Number.isInteger(detail.chapterIndex) ? detail.chapterIndex : 0,
+            activeTtsVisible: this.isActiveTtsVisibleInViewport(),
             reason: emitReason,
           });
         },
@@ -3921,6 +3955,39 @@ class SipBookController {
     return Boolean(this.ttsNavigating || Date.now() < (this.ttsNavigatingUntil || 0));
   }
 
+  markUserNavigating(ms = 900) {
+    this.userNavigatingUntil = Math.max(this.userNavigatingUntil || 0, Date.now() + ms);
+  }
+
+  isUserNavigating() {
+    return Date.now() < (this.userNavigatingUntil || 0);
+  }
+
+  isActiveTtsVisibleInViewport() {
+    const range = this.activeTtsRange;
+    if (!range || !range.startContainer?.isConnected) return false;
+    try {
+      const rects = Array.from(range.getClientRects?.() || []).filter((r) => r.width >= 1 && r.height >= 1);
+      if (!rects.length) return false;
+      const win = range.startContainer?.ownerDocument?.defaultView;
+      const frame = win?.frameElement;
+      const fRect = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      if (this.waterfallActive && this.continuousScroller) {
+        return rects.some((r) => fRect.top + r.bottom > 0 && fRect.top + r.top < vh);
+      }
+      return rects.some((r) =>
+        fRect.left + r.right > 0 &&
+        fRect.left + r.left < vw &&
+        fRect.top + r.bottom > 0 &&
+        fRect.top + r.top < vh
+      );
+    } catch {
+      return false;
+    }
+  }
+
   emitPdfRelocate(reason = "") {
     const fraction = this.pdfTotalPages > 1
       ? (this.pdfPage - 1) / (this.pdfTotalPages - 1)
@@ -3941,6 +4008,8 @@ class SipBookController {
   async navigate(cmd) {
     if (cmd?.reason === "tts-follow") {
       this.markTtsNavigating(700);
+    } else {
+      this.markUserNavigating(900);
     }
     const rawAction = cmd.action;
     const action =
@@ -4464,22 +4533,37 @@ class SipBookController {
     return Number.isInteger(index) && index >= 0 ? index : null;
   }
 
-  async extractTtsItems(scope = "currentPage") {
-    if (scope === "selection" && this.activeSelection?.text) {
-      const items = splitSentences(this.activeSelection.text).map((text, idx) => ({
+  async extractTtsItems(scope = "currentPage", opts = {}) {
+    this.ttsRangeMap?.clear?.();
+    const clearDomSelection = () => {
+      if (typeof window !== "undefined") {
+        try { window.getSelection?.()?.removeAllRanges?.(); } catch {}
+      }
+      try {
+        for (const c of this.getActiveFoliateContents?.() || []) {
+          c.doc?.getSelection?.()?.removeAllRanges?.();
+        }
+      } catch {}
+      this.activeSelection = null;
+    };
+    const sel = this.activeSelection || opts?.selection || null;
+
+    if (scope === "selection" && sel?.text) {
+      const items = splitSentences(sel.text).map((text, idx) => ({
         id: `sel-${idx}`,
         text,
-        cfi: this.activeSelection.cfi || "",
-        page: this.activeSelection.page || 1,
+        cfi: sel.cfi || "",
+        page: sel.page || 1,
       }));
+      clearDomSelection();
       postToHost("ttsItemsReady", { scope, items, hasNext: false });
       return;
     }
 
     if (this.mode === "pdf" && this.pdfDoc) {
-      const fromSelection = scope === "fromSelection" && Boolean(this.activeSelection);
+      const fromSelection = scope === "fromSelection" && Boolean(sel);
       let targetPage = fromSelection
-        ? (this.activeSelection.page || this.pdfPage)
+        ? (sel.page || this.pdfPage)
         : (scope === "nextSection" ? this.pdfPage + 1 : this.pdfPage);
       while (targetPage <= this.pdfTotalPages) {
         let text = this.pdfTextCache.get(targetPage);
@@ -4495,12 +4579,19 @@ class SipBookController {
         }
         let sentences = splitSentences(text);
         if (sentences.length) {
-          if (fromSelection && targetPage === (this.activeSelection.page || this.pdfPage)) {
-            const needleRaw = String(this.activeSelection.text || "").replace(/\s+/g, "");
-            const sentNeedle = String(this.activeSelection.sentence || "").replace(/\s+/g, "");
+          if (fromSelection && targetPage === (sel.page || this.pdfPage)) {
+            const needleRaw = String(sel.text || "").replace(/\s+/g, "");
+            const sentNeedle = String(sel.sentence || "").replace(/\s+/g, "");
             let matchIdx = -1;
             if (needleRaw) {
               matchIdx = sentences.findIndex((s) => s.replace(/\s+/g, "").includes(needleRaw));
+            }
+            if (matchIdx < 0 && needleRaw.length >= 4) {
+              const head = needleRaw.slice(0, 18);
+              matchIdx = sentences.findIndex((s) => {
+                const ns = s.replace(/\s+/g, "");
+                return ns.includes(head) || (ns.length >= 4 && needleRaw.startsWith(ns));
+              });
             }
             if (matchIdx < 0 && sentNeedle) {
               matchIdx = sentences.findIndex((s) => {
@@ -4510,9 +4601,10 @@ class SipBookController {
             }
             if (matchIdx >= 0) {
               sentences = sentences.slice(matchIdx);
-              if (needleRaw.length >= 2) {
+              const trimmedSel = String(sel.text || "").trim();
+              if (needleRaw.length >= 2 && trimmedSel) {
                 const first = sentences[0];
-                const idx = first.indexOf(this.activeSelection.text.trim());
+                const idx = first.indexOf(trimmedSel);
                 if (idx > 0 && first.slice(idx).replace(/\s+/g, "").length >= 2) {
                   sentences[0] = first.slice(idx);
                 }
@@ -4524,6 +4616,7 @@ class SipBookController {
             this.pdfPage = targetPage;
             await this.navigate({ action: "gotoPage", target: targetPage, reason: "tts-follow" });
           }
+          if (fromSelection) clearDomSelection();
           postToHost("ttsItemsReady", {
             scope,
             page: targetPage,
@@ -4545,26 +4638,81 @@ class SipBookController {
 
     if (this.mode === "foliate" && this.foliateView) {
       const total = this.foliateView.book?.sections?.length ?? 0;
+      const follow = opts?.follow !== false;
       let curIdx = this.foliateSectionIndex();
       if (scope === "nextSection") {
-        try {
-          if (curIdx === null || curIdx + 1 >= total) {
-            postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
-            return;
-          }
-          const nextIdx = curIdx + 1;
-          this.markTtsNavigating?.(700);
-          // Foliate 在跳转失败时返回空值。此时旧章节仍在画布中。
-          const target = await this.foliateView.goTo(nextIdx);
-          if (target?.index !== nextIdx) {
-            postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
-            return;
-          }
-          curIdx = nextIdx;
-        } catch {
+        const baseIdx = Number.isInteger(opts?.afterSectionIndex) ? opts.afterSectionIndex : curIdx;
+        if (baseIdx === null || baseIdx + 1 >= total) {
           postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
           return;
         }
+        let nextIdx = baseIdx + 1;
+        while (nextIdx < total) {
+          if (this.foliateView.book?.sections?.[nextIdx]?.linear === "no") {
+            nextIdx++;
+            continue;
+          }
+          if (this.waterfallActive && this.continuousScroller) {
+            try {
+              if (follow) {
+                this.markTtsNavigating?.(1200);
+                await this.continuousScroller.goTo(nextIdx, "tts-follow");
+              } else {
+                await this.continuousScroller.mountSection(nextIdx);
+              }
+            } catch {
+              postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+              return;
+            }
+            const contents = this.getActiveFoliateContents();
+            if (!contents.some((c) => c.index === nextIdx)) {
+              postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+              return;
+            }
+            const secContents = contents.filter((c) => c.index === nextIdx);
+            const items = this.extractSectionSentencesWithCfi(secContents, nextIdx, null);
+            if (items.length > 0) {
+              postToHost("ttsItemsReady", {
+                scope,
+                page: nextIdx + 1,
+                items,
+                hasNext: nextIdx + 1 < total,
+              });
+              return;
+            }
+          } else {
+            try {
+              this.markTtsNavigating?.(1200);
+              // Foliate 在跳转失败时返回空值。此时旧章节仍在画布中。
+              const target = await this.foliateView.goTo(nextIdx);
+              if (target?.index !== nextIdx) {
+                postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+                return;
+              }
+            } catch {
+              postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+              return;
+            }
+            const contents = this.getActiveFoliateContents();
+            if (!contents.some((c) => c.index === nextIdx)) {
+              postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+              return;
+            }
+            const items = this.extractSectionSentencesWithCfi(contents, nextIdx, null);
+            if (items.length > 0) {
+              postToHost("ttsItemsReady", {
+                scope,
+                page: nextIdx + 1,
+                items,
+                hasNext: nextIdx + 1 < total,
+              });
+              return;
+            }
+          }
+          nextIdx++;
+        }
+        postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
+        return;
       }
       const contents = this.getActiveFoliateContents();
       const loc = this.foliateView.lastLocation || {};
@@ -4573,27 +4721,63 @@ class SipBookController {
           ? (this.continuousScroller?.activeIndex ?? contents[0]?.index ?? 0)
           : (contents[0]?.index ?? loc.index ?? 0);
       }
-      if (scope === "nextSection" && !contents.some(c => c.index === curIdx)) {
-        postToHost("ttsItemsReady", { scope, items: [], hasNext: false });
-        return;
-      }
       let items;
-      if (scope === "fromSelection" && this.activeSelection) {
-        const sel = this.activeSelection;
-        const targetIdx = Number.isInteger(sel.index) ? sel.index : curIdx;
+      if (scope === "fromSelection" && sel) {
+        let targetIdx = Number.isInteger(sel.index)
+          ? sel.index
+          : (Number.isInteger(sel.page) && sel.page > 0 ? sel.page - 1 : curIdx);
+        let selRange = sel.range?.startContainer?.isConnected ? sel.range : null;
+        if (!selRange && sel.cfi && this.foliateView.resolveNavigation) {
+          try {
+            const nav = await this.foliateView.resolveNavigation(sel.cfi);
+            if (nav && Number.isInteger(nav.index)) {
+              targetIdx = nav.index;
+              const navHit = contents.find((c) => c.index === nav.index);
+              if (navHit?.doc) {
+                selRange = typeof nav.anchor === "function" ? nav.anchor(navHit.doc) : nav.anchor;
+              }
+            }
+          } catch {}
+        }
         const selContents = contents.some((c) => c.index === targetIdx)
           ? contents.filter((c) => c.index === targetIdx)
           : contents;
-        if (sel.range?.startContainer?.isConnected) {
-          items = this.extractSectionSentencesWithCfi(selContents, targetIdx, sel.range, { trimFirstToStart: true });
+        if (selRange?.startContainer?.isConnected) {
+          items = this.extractSectionSentencesWithCfi(selContents, targetIdx, selRange, { trimFirstToStart: true });
         }
         if (!items || !items.length) {
           const all = this.extractSectionSentencesWithCfi(selContents, targetIdx, null);
           const needle = String(sel.text || "").replace(/\s+/g, "");
-          const idx = needle ? all.findIndex((it) => it.text.replace(/\s+/g, "").includes(needle)) : -1;
+          const head = needle.slice(0, 18);
+          const sentNeedle = String(sel.sentence || "").replace(/\s+/g, "");
+          let idx = -1;
+          if (needle) {
+            idx = all.findIndex((it) => it.text.replace(/\s+/g, "").includes(needle));
+          }
+          if (idx < 0 && head.length >= 4) {
+            idx = all.findIndex((it) => {
+              const nt = it.text.replace(/\s+/g, "");
+              return nt.includes(head) || (nt.length >= 4 && needle.startsWith(nt));
+            });
+          }
+          if (idx < 0 && sentNeedle) {
+            idx = all.findIndex((it) => {
+              const nt = it.text.replace(/\s+/g, "");
+              return nt.includes(sentNeedle.slice(0, 16)) || sentNeedle.includes(nt.slice(0, 16));
+            });
+          }
           items = idx >= 0 ? all.slice(idx) : all;
+          const trimmedSel = String(sel.text || "").trim();
+          if (idx >= 0 && items.length && trimmedSel.length >= 2) {
+            const firstText = String(items[0].text || "");
+            const pos = firstText.indexOf(trimmedSel);
+            if (pos > 0 && firstText.slice(pos).replace(/\s+/g, "").length >= 2) {
+              items[0] = { ...items[0], text: firstText.slice(pos) };
+            }
+          }
         }
         curIdx = targetIdx;
+        clearDomSelection();
       } else {
         items = this.extractSectionSentencesWithCfi(
           contents,
@@ -4657,14 +4841,16 @@ class SipBookController {
           let cfi = "";
           let text = seg.text;
           let skipBeforeVisible = false;
+          let range = null;
           if (sPos && ePos) {
             try {
-              const range = doc.createRange();
+              range = doc.createRange();
               range.setStart(sPos.node, sPos.offset);
               range.setEnd(ePos.node, ePos.offset);
               if (visibleRange && visibleRange.startContainer?.ownerDocument === doc) {
+                // Per DOM spec, Range.START_TO_END compares this.end against sourceRange.start.
                 if (trimFirstToStart) {
-                  if (range.compareBoundaryPoints(Range.END_TO_START, visibleRange) <= 0) {
+                  if (range.compareBoundaryPoints(Range.START_TO_END, visibleRange) <= 0) {
                     skipBeforeVisible = true;
                   } else if (!trimmedFirst && range.compareBoundaryPoints(Range.START_TO_START, visibleRange) < 0) {
                     range.setStart(visibleRange.startContainer, visibleRange.startOffset);
@@ -4678,8 +4864,8 @@ class SipBookController {
                   } else {
                     trimmedFirst = true;
                   }
-                } else if (range.compareBoundaryPoints(Range.END_TO_START, visibleRange) < 0) {
-                  // Skip sentences that ended strictly before the currently visible page start
+                } else if (range.compareBoundaryPoints(Range.START_TO_END, visibleRange) <= 0) {
+                  // Skip sentences that ended at or before the currently visible page start.
                   skipBeforeVisible = true;
                 }
               }
@@ -4689,8 +4875,19 @@ class SipBookController {
             } catch {}
           }
           if (skipBeforeVisible) continue;
+          const id = `sec-${secIndex}-${out.length}`;
+          if (range) {
+            const cachedEntry = {
+              doc,
+              index: secIndex,
+              range: typeof range.cloneRange === "function" ? range.cloneRange() : range,
+              overlayer: content.overlayer || null,
+            };
+            this.ttsRangeMap?.set?.(id, cachedEntry);
+            if (cfi) this.ttsRangeMap?.set?.(cfi, cachedEntry);
+          }
           out.push({
-            id: `sec-${secIndex}-${out.length}`,
+            id,
             text,
             cfi,
             page: secIndex + 1,
@@ -4861,7 +5058,15 @@ class SipBookController {
     const win = doc?.defaultView;
     if (win?.CSS?.highlights && typeof win.Highlight === "function" && range) {
       try {
+        // Delete first and force a layout flush so WKWebView multi-column Custom Highlights always repaint.
+        win.CSS.highlights.delete?.("sip-tts");
+        void doc.documentElement?.offsetWidth;
         win.CSS.highlights.set("sip-tts", new win.Highlight(range));
+        const startEl = range.startContainer?.nodeType === 1
+          ? range.startContainer
+          : range.startContainer?.parentElement;
+        const hostEl = startEl?.closest?.("p,li,blockquote,h1,h2,h3,h4,h5,h6,dd,dt,div") || startEl;
+        if (hostEl?.dataset) hostEl.dataset.sipTtsTick = String(this.ttsHighlightSeq || 0);
         return "css-highlight";
       } catch {}
     }
@@ -4870,11 +5075,7 @@ class SipBookController {
         overlayer.add(
           cfi,
           range,
-          (rects, opts) => {
-            const shape = Overlayer.highlight(rects, opts);
-            shape.style.removeProperty("opacity");
-            return shape;
-          },
+          drawTtsUnderlineShape,
           { color: getTtsFallbackHighlightColor(this.appearance) }
         );
         return "overlayer";
@@ -4889,6 +5090,7 @@ class SipBookController {
   }
 
   clearTtsHighlight() {
+    this.ttsHighlightSeq = (this.ttsHighlightSeq || 0) + 1;
     if (this.activeTtsDoc) {
       try { this.activeTtsDoc.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
     }
@@ -4904,6 +5106,9 @@ class SipBookController {
     this.activeTtsDoc = null;
     this.activeTtsRange = null;
     this.activeTtsPaintKind = null;
+    this.ttsRangeMap?.clear?.();
+    this.ttsHighlightSeq = (this.ttsHighlightSeq || 0) + 1;
+    this.userNavigatingUntil = 0;
     this.activeTtsSentence = "";
     this.activeTtsPage = 0;
     this.ttsTurnedForSentence = false;
@@ -4962,6 +5167,7 @@ class SipBookController {
   }
 
   async highlightTtsSentence(cmd) {
+    const seq = (this.ttsHighlightSeq = (this.ttsHighlightSeq || 0) + 1);
     const follow = cmd.follow !== false;
     const paintHighlight = cmd.highlight !== false;
     if (typeof cmd.spotlight === "boolean") {
@@ -4980,13 +5186,27 @@ class SipBookController {
       const prevCfi = this.activeTtsCfi;
       const prevDoc = this.activeTtsDoc;
       const prevPaintKind = this.activeTtsPaintKind;
+      const cached =
+        (cmd.id && this.ttsRangeMap?.get?.(cmd.id)) ||
+        (cfi && this.ttsRangeMap?.get?.(cfi)) ||
+        null;
       let nav = null;
-      try {
-        nav = await this.foliateView.resolveNavigation?.(cfi);
-      } catch {}
+      let hit = null;
+      let preRange = null;
 
-      let hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
-      let preRange = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : null;
+      if (cached?.range?.startContainer?.isConnected) {
+        hit = this.getActiveFoliateContents().find((c) => c.doc === cached.doc) || null;
+        if (hit?.doc) preRange = cached.range;
+      }
+
+      if (!hit || !preRange) {
+        try {
+          nav = await this.foliateView.resolveNavigation?.(cfi);
+        } catch {}
+        if (seq !== this.ttsHighlightSeq) return;
+        hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
+        preRange = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : null;
+      }
 
       if (follow) {
         if (this.waterfallActive && this.continuousScroller) {
@@ -4994,11 +5214,13 @@ class SipBookController {
           try {
             await this.continuousScroller.ensureVisible(cfi, "tts-follow");
           } catch {}
+          if (seq !== this.ttsHighlightSeq) return;
         } else if (!preRange || !this.isRangeVisibleInPaginatedViewport(preRange)) {
           this.markTtsNavigating(700);
           try {
             await this.foliateView.goTo(cfi);
           } catch {}
+          if (seq !== this.ttsHighlightSeq) return;
         }
       }
 
@@ -5007,6 +5229,14 @@ class SipBookController {
         this.activeTtsSentence = String(cmd.text || "");
         this.activeTtsPage = Number(cmd.page || this.pdfPage || 0);
         try {
+          if (cached?.range?.startContainer?.isConnected) {
+            const cHit = this.getActiveFoliateContents().find((c) => c.doc === cached.doc);
+            if (cHit?.doc) {
+              this.activeTtsDoc = cHit.doc;
+              this.activeTtsRange = cached.range;
+              return;
+            }
+          }
           if (!nav) nav = await this.foliateView.resolveNavigation?.(cfi);
           hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
           this.activeTtsDoc = hit?.doc || null;
@@ -5016,10 +5246,22 @@ class SipBookController {
       }
 
       try {
-        if (!nav) nav = await this.foliateView.resolveNavigation?.(cfi);
-        hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
-        const range = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : preRange;
+        let range = null;
+        if (cached?.range?.startContainer?.isConnected) {
+          const cHit = this.getActiveFoliateContents().find((c) => c.doc === cached.doc);
+          if (cHit?.doc) {
+            hit = cHit;
+            range = cached.range;
+          }
+        }
+        if (!hit || !range) {
+          if (!nav) nav = await this.foliateView.resolveNavigation?.(cfi);
+          if (seq !== this.ttsHighlightSeq) return;
+          hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
+          range = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : preRange;
+        }
 
+        if (seq !== this.ttsHighlightSeq) return;
         if (prevDoc && prevDoc !== hit?.doc) {
           try { prevDoc.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
         }
@@ -5029,6 +5271,7 @@ class SipBookController {
 
         if (hit?.doc && range) {
           const nextKind = await this.applyTtsRangeHighlight(hit.doc, cfi, range, hit.overlayer);
+          if (seq !== this.ttsHighlightSeq) return;
           if (nextKind === "css-highlight" && prevCfi && (prevPaintKind === "overlayer" || prevPaintKind === "annotation")) {
             this.removeTtsOverlayCfi(prevCfi);
           }
@@ -5038,7 +5281,9 @@ class SipBookController {
           this.activeTtsRange = range;
         }
       } catch {}
-      this.syncTtsSpotlightClasses(Boolean(this.appearance.ttsSpotlight));
+      if (seq === this.ttsHighlightSeq) {
+        this.syncTtsSpotlightClasses(Boolean(this.appearance.ttsSpotlight));
+      }
       return;
     }
 
@@ -5208,7 +5453,7 @@ class SipBookController {
         void this.extractAiContext(msg.mode || "auto", msg.requestId);
         break;
       case "ttsExtract":
-        void this.extractTtsItems(msg.scope || "currentPage");
+        void this.extractTtsItems(msg.scope || "currentPage", msg);
         break;
       case "ttsHighlight":
         void this.highlightTtsSentence(msg);

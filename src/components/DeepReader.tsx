@@ -4,10 +4,9 @@
  * [POS]: 仅在精读面板朗读时挂载，与 GlobalMiniPlayer 协同实现跨页持续朗读与高亮同步。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { cleanup, effect, List, type ListRef, Text, View } from "nsh";
+import { cleanup, colorScheme, effect, List, type ListRef, Text, View } from "nsh";
 import { companionPrefs } from "../store/appStore";
 import { resolveFontFamily } from "../utils/fonts";
-import { SIP_ACCENT } from "../utils/tokens";
 import { speechHighlight, resolveActiveTtsProfile } from "../utils/ttsCatalog";
 import { sipTts, type TtsOwnerCallbacks, type TtsSessionActions } from "../utils/ttsController";
 import {
@@ -182,20 +181,24 @@ export function DeepReader(p: {
             }}
           >
             <View
-              class={
-                activeIndex() === i()
-                  ? "rounded-lg px-3 py-2 bg-sip-dot/12"
-                  : "rounded-lg px-3 py-2 hover:bg-accent active:opacity-80"
-              }
+              class="rounded-lg px-3 py-2 hover:bg-accent active:opacity-80"
             >
               <Text
-                class={activeIndex() === i() ? SIP_ACCENT.text : "text-foreground"}
+                class="text-foreground"
                 style={{
                   fontSize: companionPrefs().readFontSize,
                   fontFamily: resolveFontFamily(companionPrefs().readFont),
                   lineHeight: Math.round(
                     companionPrefs().readFontSize * companionPrefs().readLineHeight
                   ),
+                  ...(activeIndex() === i()
+                    ? {
+                        textDecorationLine: "underline" as const,
+                        textDecorationStyle: "solid" as const,
+                        textDecorationColor: colorScheme() === "dark" ? "#FFA45C" : "#E96F1A",
+                        textDecorationThickness: 2,
+                      }
+                    : {}),
                 }}
               >
                 {line()}

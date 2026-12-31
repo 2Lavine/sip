@@ -1167,9 +1167,10 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           ? Boolean(activeItem && activeItem.page !== pg)
           : Boolean(
               activeItem &&
-                ((chIdx >= 0 && activeItem.page && chIdx + 1 !== activeItem.page) ||
-                  reason === "user" ||
-                  (cfi && activeItem.cfi && cfi !== activeItem.cfi))
+                msg.activeTtsVisible !== true &&
+                (reason === "user" ||
+                  reason === "scroll" ||
+                  (chIdx >= 0 && activeItem.page && chIdx + 1 !== activeItem.page))
             );
         if (manualAway) {
           sipTts.markManualScroll();
@@ -1651,13 +1652,17 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       ttsHasNextSection.set(Boolean(msg.hasNext));
       if (!items.length || !b || !owner) {
         if (owner) sipTts.stop(owner);
-        notify("当前页没有可朗读的文字内容");
+        if (msg.scope !== "nextSection") {
+          notify("当前页没有可朗读的文字内容");
+        }
         return;
       }
+      const keepFollow = msg.scope === "nextSection" ? sipTts.follow() : true;
       sipTts.start({
         ownerId: owner,
         items,
         index: 0,
+        follow: keepFollow,
         selectionOnly: ttsSelectionScope(),
         nowPlaying: {
           title: b.title || "Sip · 细品",
@@ -1901,6 +1906,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         if (!hl && !fl) return postToCanvas({ type: "ttsClear" });
         postToCanvas({
           type: "ttsHighlight",
+          id: item.id,
           cfi: item.cfi,
           page: item.page,
           text: item.text,
@@ -1914,7 +1920,17 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       },
       onClearHighlight: () => postToCanvas({ type: "ttsClear" }),
       hasNextSection: () => !ttsSelectionScope() && ttsHasNextSection(),
-      onNeedNextSection: () => postToCanvas({ type: "ttsExtract", scope: "nextSection" }),
+      onNeedNextSection: () => {
+        const list = sipTts.items();
+        const lastPage = list[list.length - 1]?.page;
+        const afterSectionIndex = typeof lastPage === "number" && lastPage > 0 ? lastPage - 1 : undefined;
+        postToCanvas({
+          type: "ttsExtract",
+          scope: "nextSection",
+          follow: sipTts.follow(),
+          afterSectionIndex,
+        });
+      },
     };
   }
 
@@ -1940,12 +1956,23 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     postToCanvas({ type: "ttsClear" });
   }
 
-  function startReadAloud(scope: "currentPage" | "selection" | "fromSelection" = "currentPage") {
+  function startReadAloud(
+    scope: "currentPage" | "selection" | "fromSelection" = "currentPage",
+    selectionOverride?: SelectionPayload | null
+  ) {
     if (readAlongOpen()) readAlongOpen.set(false);
     if (smilPlaying()) smilPlaying.set(false);
     ttsExtracting.set(true);
     ttsSelectionScope.set(scope === "selection");
-    postToCanvas({ type: "ttsExtract", scope });
+    const sel = selectionOverride ?? selection();
+    postToCanvas({
+      type: "ttsExtract",
+      scope,
+      selection:
+        (scope === "selection" || scope === "fromSelection") && sel
+          ? { text: sel.text, sentence: sel.sentence, cfi: sel.cfi, page: sel.page }
+          : undefined,
+    });
   }
 
   const bookTtsActive = computed(() => {
@@ -1963,6 +1990,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     if (item && untracked(() => speechHighlight())) {
       postToCanvas({
         type: "ttsHighlight",
+        id: item.id,
         cfi: item.cfi,
         page: item.page,
         text: item.text,
@@ -1979,6 +2007,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     else if (it.page) postToCanvas({ type: "navigate", action: "gotoPage", target: it.page, reason: "tts-follow" });
     postToCanvas({
       type: "ttsHighlight",
+      id: it.id,
       cfi: it.cfi,
       page: it.page,
       text: it.text,
@@ -2784,12 +2813,14 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                         noteOpen={selectionNoteOpen}
                         ask={askAboutSelection}
                         read={() => {
-                          startReadAloud("selection");
+                          const sel = selection();
+                          startReadAloud("selection", sel);
                           selection.set(null);
                           held.set(false);
                         }}
                         readFromHere={() => {
-                          startReadAloud("fromSelection");
+                          const sel = selection();
+                          startReadAloud("fromSelection", sel);
                           selection.set(null);
                           held.set(false);
                         }}
