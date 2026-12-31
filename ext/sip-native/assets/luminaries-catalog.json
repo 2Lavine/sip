@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.31-v4",
+  "version": "2026.12.31-v4.1",
   "updatedAt": "2026-12-31T18:30:00Z",
   "people": [
     {
@@ -2615,15 +2615,6 @@
           "searchQuery": "The Thinking Machine Stephen Witt",
           "source": "Open Library",
           "detailUrl": "https://openlibrary.org/search?q=The+Thinking+Machine+Stephen+Witt"
-        },
-        {
-          "title": "The Thinking Machine",
-          "titleZh": "思考的机器：黄仁勋与英伟达帝国",
-          "author": "Stephen Witt",
-          "year": 2025,
-          "relation": "about",
-          "blurb": "聚焦深度学习崛起与 AI 算力霸权形成过程的高口碑科技商业纪实。",
-          "searchQuery": "The Thinking Machine Stephen Witt"
         }
       ],
       "archiveSources": [
@@ -3311,15 +3302,6 @@
           "searchQuery": "Founders at Work",
           "source": "Open Library",
           "detailUrl": "https://openlibrary.org/search?q=Founders+at+Work"
-        },
-        {
-          "title": "Founders at Work",
-          "titleZh": "创业维艰：YC 早期创始人访谈录",
-          "author": "Jessica Livingston",
-          "year": 2007,
-          "relation": "about",
-          "blurb": "由 Paul Graham 的搭档兼夫人撰写，收录数十位硅谷传奇创始人真实的起步故事。",
-          "searchQuery": "Founders at Work"
         }
       ]
     },
@@ -3898,22 +3880,15 @@
           "detailUrl": "https://openlibrary.org/search?q=Attention+Factory+ByteDance"
         },
         {
-          "title": "字节跳动：从0到1的秘密",
-          "titleZh": "字节跳动：从 0 到 1 的秘密",
-          "author": "商业研究合集",
-          "year": 2021,
-          "relation": "about",
-          "blurb": "梳理今日头条、抖音、飞书与全球化组织方法论的中文商业分析。",
-          "searchQuery": "字节跳动"
-        },
-        {
           "title": "TikTok Boom",
           "titleZh": "TikTok 崛起史：算法与全球化博弈",
           "author": "Chris Stokel-Walker",
           "year": 2021,
           "relation": "about",
           "blurb": "从海外观察者视角拆解字节跳动如何打造风靡全球的内容分发引擎。",
-          "searchQuery": "TikTok Boom"
+          "searchQuery": "TikTok Boom",
+          "coverUrl": "https://img2.doubanio.com/view/subject/l/public/s34043461.jpg",
+          "source": "豆瓣读书"
         }
       ]
     },
@@ -4499,7 +4474,9 @@
           "year": 2023,
           "relation": "authored",
           "blurb": "按时间顺序完整沉淀芒格 35 年伯克希尔与 Daily Journal 股东会原话精选。",
-          "searchQuery": "芒格之道"
+          "searchQuery": "芒格之道",
+          "coverUrl": "https://img9.doubanio.com/view/subject/l/public/s34559695.jpg",
+          "source": "豆瓣读书"
         }
       ]
     },
@@ -5105,7 +5082,9 @@
           "year": 2021,
           "relation": "authored",
           "blurb": "横跨 500 年储备货币兴衰的大历史框架，帮助在宏观风暴中看清大周期位置。",
-          "searchQuery": "应对变化中的世界秩序"
+          "searchQuery": "应对变化中的世界秩序",
+          "coverUrl": "https://img3.doubanio.com/view/subject/l/public/s34091938.jpg",
+          "source": "豆瓣读书"
         }
       ]
     },
@@ -5673,7 +5652,9 @@
           "year": 2010,
           "relation": "about",
           "blurb": "以华尔街深度调查视角还原苏世民与彼得森如何在并购浪潮中打造私募之王。",
-          "searchQuery": "资本之王 黑石"
+          "searchQuery": "资本之王 黑石",
+          "coverUrl": "https://covers.openlibrary.org/b/id/14354318-L.jpg",
+          "source": "Open Library"
         }
       ]
     },
@@ -6199,7 +6180,9 @@
           "year": 2020,
           "relation": "authored",
           "blurb": "精选段永平多年博客与雪球一手问答，系统呈现本分、消费者导向与企业文化思考。",
-          "searchQuery": "段永平投资问答录"
+          "searchQuery": "段永平投资问答录",
+          "coverUrl": "https://img9.doubanio.com/view/subject/l/public/s33758445.jpg",
+          "source": "豆瓣读书"
         },
         {
           "title": "段永平投资问答录（投资逻辑篇）",
@@ -6208,7 +6191,9 @@
           "year": 2020,
           "relation": "authored",
           "blurb": "聚焦「买股票就是买公司」、能力圈与长期持有心法的最纯粹中文实录。",
-          "searchQuery": "段永平投资问答录 投资逻辑"
+          "searchQuery": "段永平投资问答录 投资逻辑",
+          "coverUrl": "https://img3.doubanio.com/view/subject/l/public/s33773072.jpg",
+          "source": "豆瓣读书"
         }
       ]
     },
@@ -6780,7 +6765,9 @@
           "year": 2013,
           "relation": "authored",
           "blurb": "晚年对中美欧日及全球能源、人口与治理格局的冷静研判。",
-          "searchQuery": "李光耀观天下"
+          "searchQuery": "李光耀观天下",
+          "coverUrl": "https://img3.doubanio.com/view/subject/l/public/s28095832.jpg",
+          "source": "豆瓣读书"
         }
       ]
     },
@@ -7420,7 +7407,9 @@
           "year": 2017,
           "relation": "authored",
           "blurb": "短促有力的行动手册，覆盖早起、心理抗压、训练纪律与日常执行系统。",
-          "searchQuery": "Discipline Equals Freedom"
+          "searchQuery": "Discipline Equals Freedom",
+          "coverUrl": "https://covers.openlibrary.org/b/id/10464684-L.jpg",
+          "source": "Open Library"
         }
       ]
     },
@@ -7606,7 +7595,7 @@
           "year": 2011,
           "relation": "about",
           "blurb": "乔布斯唯一正式授权的传记，基于四十余次深度访谈与百位亲友同事口述。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/12374726-L.jpg",
           "rating": 8.7,
           "searchQuery": "史蒂夫·乔布斯传",
           "source": "Curated",
@@ -7619,7 +7608,7 @@
           "year": 2023,
           "relation": "authored",
           "blurb": "官方档案库精选的乔布斯一手演讲、邮件与采访合集，最贴近他本人声音。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/15657945-L.jpg",
           "rating": 9.1,
           "searchQuery": "Make Something Wonderful Steve Jobs",
           "source": "Steve Jobs Archive",
@@ -7632,7 +7621,7 @@
           "year": 2015,
           "relation": "about",
           "blurb": "聚焦乔布斯从偏执青年蜕变为成熟领袖的真实过程，库克与艾维高度推荐。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/8191112-L.jpg",
           "rating": 8.8,
           "searchQuery": "成为乔布斯",
           "source": "Curated",
@@ -8168,7 +8157,7 @@
           "year": 2014,
           "relation": "authored",
           "blurb": "源自斯坦福 CS183 课程笔记，全球创业必读的逆向商业哲学经典。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/9002334-L.jpg",
           "rating": 8.2,
           "searchQuery": "从 0 到 1 彼得·蒂尔",
           "source": "Curated",
@@ -8181,7 +8170,7 @@
           "year": 2021,
           "relation": "about",
           "blurb": "深度剖析蒂尔如何从 PayPal 走向 Palantir 与美国政治幕后的争议传记。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/11433880-L.jpg",
           "rating": 7.6,
           "searchQuery": "The Contrarian Peter Thiel",
           "source": "Curated",
@@ -8194,7 +8183,7 @@
           "year": 2022,
           "relation": "about",
           "blurb": "详尽还原蒂尔、马斯克、列夫琴等人创立 PayPal 的惊险历程。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/13561373-L.jpg",
           "rating": 8.5,
           "searchQuery": "The Founders Jimmy Soni",
           "source": "Curated",
@@ -8732,7 +8721,7 @@
           "year": 2020,
           "relation": "authored",
           "blurb": "完整收录 1997–2019 亚马逊致股东信与核心演讲，是理解贝索斯思想的一手圣经。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/10229085-L.jpg",
           "rating": 8.6,
           "searchQuery": "发明与漫游 贝索斯",
           "source": "Curated",
@@ -8745,7 +8734,7 @@
           "year": 2013,
           "relation": "about",
           "blurb": "获金融时报年度商业图书大奖，全景式再现亚马逊从卖书到吞噬一切的狠辣与远见。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/7264584-L.jpg",
           "rating": 8.3,
           "searchQuery": "一网打尽 贝佐斯",
           "source": "Curated",
@@ -8758,7 +8747,7 @@
           "year": 2021,
           "relation": "about",
           "blurb": "两位前亚马逊核心高管手把手拆解 PR/FAQ、6-Pager 与抬杆招聘法。",
-          "coverUrl": null,
+          "coverUrl": "https://covers.openlibrary.org/b/id/10297403-L.jpg",
           "rating": 8.4,
           "searchQuery": "逆向工作法 亚马逊",
           "source": "Curated",

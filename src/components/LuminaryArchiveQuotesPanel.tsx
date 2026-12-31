@@ -15,7 +15,7 @@ import type {
   LuminaryArchiveSummary,
 } from "../types";
 import { t } from "../utils/i18n";
-import { DiscoverFilterInput } from "./DiscoverPrimitives";
+import { chunkRows, DiscoverFilterInput } from "./DiscoverPrimitives";
 import { ExternalLink, Ico } from "./Icons";
 import { SipButton } from "./SipButton";
 
@@ -186,6 +186,69 @@ export function LuminaryArchiveQuotesPanel(props: {
           </If>
         </View>
 
+        {/* Economist-style Accountability Scoreboard */}
+        <If when={predCounts().all > 0}>
+          {() => {
+            const total = () => Math.max(1, predCounts().kept + predCounts().late + predCounts().missed + predCounts().open);
+            const pct = (n: number) => `${Math.round((n / total()) * 100)}%`;
+            return (
+              <View class="rounded-2xl border border-border/75 bg-card p-5 gap-3.5">
+                <View class="flex-row items-stretch">
+                  <View class="flex-1 min-w-0 pr-3 gap-0.5 border-r border-border/55">
+                    <Text class="text-[10.5px] font-semibold tracking-wider text-emerald-700 dark:text-emerald-300">
+                      {t("luminaries.predictionsKept")}
+                    </Text>
+                    <Text class="text-[22px] leading-[28px] font-semibold tabular-nums text-foreground">
+                      {predCounts().kept}
+                    </Text>
+                  </View>
+                  <View class="flex-1 min-w-0 px-3 gap-0.5 border-r border-border/55">
+                    <Text class="text-[10.5px] font-semibold tracking-wider text-amber-800 dark:text-amber-300">
+                      {t("luminaries.predictionsLate")}
+                    </Text>
+                    <Text class="text-[22px] leading-[28px] font-semibold tabular-nums text-foreground">
+                      {predCounts().late}
+                    </Text>
+                  </View>
+                  <View class="flex-1 min-w-0 px-3 gap-0.5 border-r border-border/55">
+                    <Text class="text-[10.5px] font-semibold tracking-wider text-rose-700 dark:text-rose-300">
+                      {t("luminaries.predictionsMissed")}
+                    </Text>
+                    <Text class="text-[22px] leading-[28px] font-semibold tabular-nums text-foreground">
+                      {predCounts().missed}
+                    </Text>
+                  </View>
+                  <View class="flex-1 min-w-0 pl-3 gap-0.5">
+                    <Text class="text-[10.5px] font-semibold tracking-wider text-muted-foreground">
+                      {t("luminaries.predictionsOpen")}
+                    </Text>
+                    <Text class="text-[22px] leading-[28px] font-semibold tabular-nums text-foreground">
+                      {predCounts().open}
+                    </Text>
+                  </View>
+                </View>
+                <View class="w-full flex-row rounded-full overflow-hidden bg-muted/60" style={{ height: 7 }}>
+                  <If when={predCounts().kept > 0}>
+                    <View class="bg-emerald-500" style={{ flex: predCounts().kept }} />
+                  </If>
+                  <If when={predCounts().late > 0}>
+                    <View class="bg-amber-500" style={{ flex: predCounts().late }} />
+                  </If>
+                  <If when={predCounts().missed > 0}>
+                    <View class="bg-rose-500" style={{ flex: predCounts().missed }} />
+                  </If>
+                  <If when={predCounts().open > 0}>
+                    <View class="bg-muted-foreground/30" style={{ flex: predCounts().open }} />
+                  </If>
+                </View>
+                <Text class="text-[11px] tabular-nums text-muted-foreground">
+                  {`已兑现率（不含待验证）：${predCounts().kept + predCounts().late + predCounts().missed > 0 ? `${Math.round(((predCounts().kept + predCounts().late) / (predCounts().kept + predCounts().late + predCounts().missed)) * 100)}%` : "—"} · 共计 ${predCounts().all} 条追踪 · ${pct(predCounts().open)} 待验证`}
+                </Text>
+              </View>
+            );
+          }}
+        </If>
+
         {/* Status Pills */}
         <View class="flex-row items-center gap-1.5 flex-wrap">
           {(["all", "kept", "late", "missed", "open"] as const).map((st) => {
@@ -253,7 +316,7 @@ export function LuminaryArchiveQuotesPanel(props: {
                 return (
                   <View
                     testID={`luminary-pred-row-${idx()}`}
-                    class="rounded-2xl bg-muted/45 px-4 py-3.5 gap-2"
+                    class="rounded-2xl border border-border/70 bg-card px-5 py-4 gap-2.5"
                   >
                     <View class="flex-row items-center justify-between gap-2 flex-wrap">
                       <View class="flex-row items-center gap-2 flex-wrap">
@@ -402,38 +465,58 @@ export function LuminaryArchiveQuotesPanel(props: {
             </View>
           }
         >
-          <View class="gap-3">
-            <Each of={quotes()}>
-              {(q, idx) => (
-                <View
-                  testID={`luminary-quote-row-${idx()}`}
-                  class="rounded-2xl bg-card/80 border border-border/60 px-5 py-4 gap-2"
-                >
-                  <Text class="text-[16px] leading-[1.68] text-foreground">
-                    “{q().textZh || q().textEn}”
-                  </Text>
-                  <If when={Boolean(q().textZh && q().textEn && q().textZh !== q().textEn)}>
-                    <Text class="text-[12.5px] leading-relaxed text-muted-foreground">
-                      {q().textEn}
-                    </Text>
+          <View class="gap-3.5">
+            <Each of={chunkRows(quotes(), 2)}>
+              {(row, rIdx) => (
+                <View class="flex-row gap-3.5">
+                  <Each of={row()}>
+                    {(q, cIdx) => {
+                      const absIdx = () => rIdx() * 2 + cIdx();
+                      return (
+                        <View
+                          testID={`luminary-quote-row-${absIdx()}`}
+                          class="flex-1 min-w-0 rounded-2xl border border-border/70 bg-card p-5 justify-between gap-3"
+                        >
+                          <View class="gap-2">
+                            <Text
+                              style={{ fontSize: 30, lineHeight: 24, fontWeight: "700" }}
+                              class="text-sip-accent/35"
+                            >
+                              “
+                            </Text>
+                            <Text class="text-[15.5px] leading-[25px] font-medium text-foreground">
+                              {q().textZh || q().textEn}
+                            </Text>
+                            <If when={Boolean(q().textZh && q().textEn && q().textZh !== q().textEn)}>
+                              <Text class="text-[12.5px] leading-[19px] text-muted-foreground pt-0.5">
+                                {q().textEn}
+                              </Text>
+                            </If>
+                          </View>
+                          <View class="flex-row items-center justify-between gap-2 pt-2.5 border-t border-border/50 flex-wrap">
+                            <Text class="text-[11px] tabular-nums text-muted-foreground line-clamp-1 flex-1 min-w-0">
+                              {q().dateStr || (q().year ? String(q().year) : "")}
+                              {q().sourceTitle ? ` · ${q().sourceTitle}` : ""}
+                            </Text>
+                            <If when={Boolean(q().sourceUrl)}>
+                              <View
+                                role="button"
+                                onPress={() => void openUrl(q().sourceUrl!)}
+                                style={{ cursor: "pointer" }}
+                                class="flex-row items-center gap-1 hover:opacity-80 active:opacity-65"
+                              >
+                                <Ico icon={ExternalLink} size={11} class="text-sip-accent" />
+                                <Text class="text-[11px] font-medium text-sip-accent">出处</Text>
+                              </View>
+                            </If>
+                          </View>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                  <If when={row().length < 2}>
+                    <View class="flex-1" />
                   </If>
-                  <View class="flex-row items-center justify-between gap-2 pt-1 flex-wrap">
-                    <Text class="text-[11.5px] text-muted-foreground line-clamp-1 flex-1 min-w-0">
-                      {q().dateStr || (q().year ? String(q().year) : "")}
-                      {q().sourceTitle ? ` · ${q().sourceTitle}` : ""}
-                    </Text>
-                    <If when={Boolean(q().sourceUrl)}>
-                      <View
-                        role="button"
-                        onPress={() => void openUrl(q().sourceUrl!)}
-                        style={{ cursor: "pointer" }}
-                        class="flex-row items-center gap-1 hover:opacity-80 active:opacity-65"
-                      >
-                        <Ico icon={ExternalLink} size={11.5} class="text-sip-accent" />
-                        <Text class="text-[11.5px] text-sip-accent">出处</Text>
-                      </View>
-                    </If>
-                  </View>
                 </View>
               )}
             </Each>

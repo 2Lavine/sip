@@ -96,150 +96,156 @@ export function LuminaryArchiveMediaPanel(props: {
   const yearOptions = computed(() => (props.summary()?.years ?? []).slice(0, 12));
   const hasMore = computed(() => episodes().length < totalCount());
 
-  return (
-    <View testID="luminary-archive-media-panel" class="gap-4 pt-1">
-      {/* Search + Sync + Scope */}
-      <View class="flex-row items-center gap-2.5 flex-wrap">
-        <View class="flex-1 min-w-0" style={{ minWidth: 220 }}>
-          <DiscoverFilterInput
-            testID="luminary-archive-search"
-            value={searchQuery}
-            onChange={searchQuery.set}
-            placeholder={t("luminaries.archiveSearchPlaceholder")}
-          />
-        </View>
-        <View class="flex-row items-center gap-1.5">
-          {([false, true] as const).map((isPick) => {
-            const active = () => picksOnly() === isPick;
-            return (
-              <View
-                testID={isPick ? "luminary-archive-picks-toggle" : "luminary-archive-all-toggle"}
-                role="button"
-                accessibilityState={{ selected: active() }}
-                onPress={() => picksOnly.set(isPick)}
-                style={{ cursor: "pointer", height: 28 }}
-                class={
-                  active()
-                    ? "rounded-full bg-primary px-3 items-center justify-center active:opacity-75"
-                    : "rounded-full border border-border bg-card px-3 items-center justify-center hover:bg-accent active:opacity-75"
-                }
-              >
-                <Text
-                  class={
-                    active()
-                      ? "text-[11.5px] font-medium text-primary-foreground"
-                      : "text-[11.5px] text-muted-foreground"
-                  }
-                >
-                  {isPick ? t("luminaries.archivePicksOnly") : t("luminaries.archiveAllEpisodes")}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
-        <SipButton
-          testID="luminary-archive-sync-btn"
-          size="xs"
-          variant="secondary"
-          icon={RefreshCw}
-          label={() => t("luminaries.archiveSyncBtn")}
-          loadingLabel={t("luminaries.archiveSyncing")}
-          loading={syncing}
-          onPress={() => void syncLuminaryArchive(props.personId(), true)}
-        />
-      </View>
+  const hasHeroLead = computed(
+    () => !searchQuery().trim() && selectedYear() === null && episodes().length > 0,
+  );
 
-      {/* Year pills + sort + count */}
-      <View class="flex-row items-center justify-between gap-3 flex-wrap pb-1 border-b border-border/60">
-        <View class="flex-row items-center gap-1 flex-wrap flex-1 min-w-0">
-          <View
-            role="button"
-            onPress={() => selectedYear.set(null)}
-            style={{ cursor: "pointer", height: 22 }}
-            class={
-              selectedYear() === null
-                ? "rounded-full bg-sip-dot/15 px-2.5 items-center justify-center"
-                : "rounded-full px-2.5 items-center justify-center hover:bg-accent"
-            }
-          >
-            <Text
-              class={
-                selectedYear() === null
-                  ? "text-[11px] font-semibold text-sip-accent"
-                  : "text-[11px] text-muted-foreground"
-              }
-            >
-              {t("luminaries.archiveAllYears")}
-            </Text>
+  return (
+    <View testID="luminary-archive-media-panel" class="gap-5 pt-2">
+      {/* Unified Two-Tier Editorial Screening Console */}
+      <View class="rounded-2xl border border-border/70 bg-muted/25 p-3.5 gap-3">
+        <View class="flex-row items-center gap-2.5 flex-wrap">
+          <View class="flex-1 min-w-0" style={{ minWidth: 220 }}>
+            <DiscoverFilterInput
+              testID="luminary-archive-search"
+              value={searchQuery}
+              onChange={searchQuery.set}
+              placeholder={t("luminaries.archiveSearchPlaceholder")}
+            />
           </View>
-          <Each of={yearOptions()}>
-            {(yr) => {
-              const active = () => selectedYear() === yr();
+          <View class="flex-row items-center gap-1.5">
+            {([false, true] as const).map((isPick) => {
+              const active = () => picksOnly() === isPick;
               return (
                 <View
+                  testID={isPick ? "luminary-archive-picks-toggle" : "luminary-archive-all-toggle"}
                   role="button"
-                  onPress={() => selectedYear.set(active() ? null : yr())}
-                  style={{ cursor: "pointer", height: 22 }}
+                  accessibilityState={{ selected: active() }}
+                  onPress={() => picksOnly.set(isPick)}
+                  style={{ cursor: "pointer", height: 28 }}
                   class={
                     active()
-                      ? "rounded-full bg-sip-dot/15 px-2 items-center justify-center"
-                      : "rounded-full px-2 items-center justify-center hover:bg-accent"
+                      ? "rounded-full bg-primary px-3.5 items-center justify-center active:opacity-75"
+                      : "rounded-full border border-border bg-card px-3.5 items-center justify-center hover:bg-accent active:opacity-75"
                   }
                 >
                   <Text
                     class={
                       active()
-                        ? "text-[11px] font-semibold tabular-nums text-sip-accent"
-                        : "text-[11px] tabular-nums text-muted-foreground"
+                        ? "text-[11.5px] font-medium text-primary-foreground"
+                        : "text-[11.5px] text-muted-foreground"
                     }
                   >
-                    {yr()}
+                    {isPick ? t("luminaries.archivePicksOnly") : t("luminaries.archiveAllEpisodes")}
                   </Text>
                 </View>
               );
-            }}
-          </Each>
+            })}
+          </View>
+          <SipButton
+            testID="luminary-archive-sync-btn"
+            size="xs"
+            variant="secondary"
+            icon={RefreshCw}
+            label={() => t("luminaries.archiveSyncBtn")}
+            loadingLabel={t("luminaries.archiveSyncing")}
+            loading={syncing}
+            onPress={() => void syncLuminaryArchive(props.personId(), true)}
+          />
         </View>
 
-        <View class="flex-row items-center gap-2">
-          <Text class="text-[11.5px] tabular-nums text-muted-foreground">
-            {totalCount()}
-          </Text>
-          {(["newest", "oldest", "longest"] as const).map((sm) => {
-            const active = () => sortMode() === sm;
-            return (
-              <View
-                role="button"
-                onPress={() => sortMode.set(sm)}
-                style={{ cursor: "pointer" }}
-                class="px-1.5 py-0.5 active:opacity-70"
+        <View class="flex-row items-center justify-between gap-3 flex-wrap pt-2 border-t border-border/50">
+          <View class="flex-row items-center gap-1 flex-wrap flex-1 min-w-0">
+            <View
+              role="button"
+              onPress={() => selectedYear.set(null)}
+              style={{ cursor: "pointer", height: 23 }}
+              class={
+                selectedYear() === null
+                  ? "rounded-full bg-sip-dot/15 px-2.5 items-center justify-center"
+                  : "rounded-full px-2.5 items-center justify-center hover:bg-accent"
+              }
+            >
+              <Text
+                class={
+                  selectedYear() === null
+                    ? "text-[11px] font-semibold text-sip-accent"
+                    : "text-[11px] text-muted-foreground"
+                }
               >
-                <Text
-                  class={
-                    active()
-                      ? "text-[11.5px] font-semibold text-foreground"
-                      : "text-[11.5px] text-muted-foreground hover:text-foreground"
-                  }
+                {t("luminaries.archiveAllYears")}
+              </Text>
+            </View>
+            <Each of={yearOptions()}>
+              {(yr) => {
+                const active = () => selectedYear() === yr();
+                return (
+                  <View
+                    role="button"
+                    onPress={() => selectedYear.set(active() ? null : yr())}
+                    style={{ cursor: "pointer", height: 23 }}
+                    class={
+                      active()
+                        ? "rounded-full bg-sip-dot/15 px-2.5 items-center justify-center"
+                        : "rounded-full px-2.5 items-center justify-center hover:bg-accent"
+                    }
+                  >
+                    <Text
+                      class={
+                        active()
+                          ? "text-[11px] font-semibold tabular-nums text-sip-accent"
+                          : "text-[11px] tabular-nums text-muted-foreground"
+                      }
+                    >
+                      {yr()}
+                    </Text>
+                  </View>
+                );
+              }}
+            </Each>
+          </View>
+
+          <View class="flex-row items-center gap-2.5">
+            <Text class="text-[11.5px] font-medium tabular-nums text-muted-foreground">
+              {`${totalCount()} 期`}
+            </Text>
+            <Text class="text-[11px] text-border">·</Text>
+            {(["newest", "oldest", "longest"] as const).map((sm) => {
+              const active = () => sortMode() === sm;
+              return (
+                <View
+                  role="button"
+                  onPress={() => sortMode.set(sm)}
+                  style={{ cursor: "pointer" }}
+                  class="px-1 py-0.5 active:opacity-70"
                 >
-                  {t(
-                    sm === "newest"
-                      ? "luminaries.archiveSortNewest"
-                      : sm === "oldest"
-                        ? "luminaries.archiveSortOldest"
-                        : "luminaries.archiveSortLongest",
-                  )}
-                </Text>
-              </View>
-            );
-          })}
+                  <Text
+                    class={
+                      active()
+                        ? "text-[11.5px] font-semibold text-foreground"
+                        : "text-[11.5px] text-muted-foreground hover:text-foreground"
+                    }
+                  >
+                    {t(
+                      sm === "newest"
+                        ? "luminaries.archiveSortNewest"
+                        : sm === "oldest"
+                          ? "luminaries.archiveSortOldest"
+                          : "luminaries.archiveSortLongest",
+                    )}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
         </View>
       </View>
 
-      {/* Episode List */}
+      {/* Episode List (with Widescreen Cinema Hero Card for Episode 0) */}
       <If
         when={!loading() || episodes().length > 0}
         else={
-          <View class="py-12 items-center">
+          <View class="py-14 items-center">
             <Text class="text-[13px] text-muted-foreground">
               {syncing() ? t("luminaries.archiveSyncing") : "加载中…"}
             </Text>
@@ -249,17 +255,18 @@ export function LuminaryArchiveMediaPanel(props: {
         <If
           when={episodes().length > 0}
           else={
-            <View class="py-12 items-center gap-2">
-              <Text class="text-[13px] text-muted-foreground">
+            <View class="py-14 items-center gap-2">
+              <Text class="text-[13.5px] text-muted-foreground">
                 {syncing() ? t("luminaries.archiveSyncing") : t("luminaries.archiveNoResults")}
               </Text>
             </View>
           }
         >
-          <View class="gap-1">
+          <View class="gap-2">
             <Each of={episodes()}>
               {(ep, idx) => {
                 const broken = signal(false);
+                const isHero = () => hasHeroLead() && idx() === 0;
                 const busyMedia = () =>
                   luminaryOpeningItemKey() === `media:${props.personId()}:${ep().url}`;
                 const busyDeep = () =>
@@ -272,10 +279,16 @@ export function LuminaryArchiveMediaPanel(props: {
                     ep().url,
                     ep().titleZh || ep().title,
                   );
+                const thumbW = () => (isHero() ? 336 : 196);
+                const thumbH = () => (isHero() ? 190 : 110);
                 return (
                   <View
                     testID={`luminary-archive-ep-${idx()}`}
-                    class="flex-row items-start gap-4 py-4 border-b border-border/55"
+                    class={
+                      isHero()
+                        ? "flex-row items-center gap-6 rounded-2xl border border-border/80 bg-card p-5 mb-2"
+                        : "flex-row items-start gap-4 py-4 px-2.5 rounded-2xl border-b border-border/50 hover:bg-muted/25"
+                    }
                   >
                     {/* 16:9 Thumbnail / Editorial Typographic Mini-Poster */}
                     <View
@@ -283,23 +296,57 @@ export function LuminaryArchiveMediaPanel(props: {
                       role="button"
                       accessibilityLabel={ep().titleZh || ep().title}
                       onPress={openEp}
-                      style={{ width: 164, height: 92, flexShrink: 0, cursor: "pointer", position: "relative" }}
-                      class="rounded-xl overflow-hidden border border-border/65 bg-muted/60 items-center justify-center hover:opacity-90 active:opacity-80"
+                      style={{
+                        width: thumbW(),
+                        height: thumbH(),
+                        flexShrink: 0,
+                        cursor: "pointer",
+                        position: "relative",
+                      }}
+                      class="rounded-xl overflow-hidden border border-border/70 bg-muted/60 items-center justify-center hover:opacity-92 active:opacity-82"
                     >
                       <If
                         when={Boolean(ep().thumbnailUrl) && !broken()}
                         else={
-                          <View class="w-full h-full p-2.5 justify-between bg-muted/70">
-                            <View class="flex-row items-center justify-between gap-1">
-                              <Text class="text-[9.5px] font-semibold tabular-nums text-sip-accent">
-                                {ep().year || ep().dateStr || ""}
+                          <View
+                            class="w-full h-full justify-between"
+                            style={{
+                              padding: isHero() ? 18 : 11,
+                              backgroundColor: "rgba(24, 24, 27, 0.90)",
+                            }}
+                          >
+                            <View class="flex-row items-center justify-between gap-2">
+                              <Text
+                                style={{
+                                  color: "rgba(255,255,255,0.68)",
+                                  fontSize: isHero() ? 10.5 : 9.5,
+                                  fontWeight: "600",
+                                  letterSpacing: 1.1,
+                                }}
+                                class="tabular-nums"
+                              >
+                                {ep().year || ep().dateStr || "ARCHIVE"}
                               </Text>
-                              <Ico icon={Play} size={11} class="text-muted-foreground" />
+                              <Ico icon={Play} size={isHero() ? 14 : 11} class="text-white/80" />
                             </View>
-                            <Text class="text-[11px] leading-[15px] font-semibold text-foreground/85 line-clamp-2">
+                            <Text
+                              style={{
+                                color: "#FFFFFF",
+                                fontSize: isHero() ? 16 : 11.5,
+                                lineHeight: isHero() ? 22 : 16,
+                                fontWeight: "600",
+                              }}
+                              class="line-clamp-3"
+                            >
                               {ep().titleZh || ep().title}
                             </Text>
-                            <Text class="text-[9.5px] text-muted-foreground line-clamp-1">
+                            <Text
+                              style={{
+                                color: "rgba(255,255,255,0.58)",
+                                fontSize: isHero() ? 11 : 9.5,
+                              }}
+                              class="line-clamp-1"
+                            >
                               {ep().channel || ep().kind || ""}
                             </Text>
                           </View>
@@ -307,7 +354,7 @@ export function LuminaryArchiveMediaPanel(props: {
                       >
                         <Image
                           src={ep().thumbnailUrl!}
-                          style={{ width: 164, height: 92 }}
+                          style={{ width: thumbW(), height: thumbH() }}
                           class="w-full h-full object-cover"
                           onError={() => broken.set(true)}
                         />
@@ -316,34 +363,41 @@ export function LuminaryArchiveMediaPanel(props: {
                         <View
                           style={{
                             position: "absolute",
-                            right: 6,
-                            bottom: 6,
-                            backgroundColor: "rgba(15, 23, 42, 0.78)",
-                            borderRadius: 5,
-                            paddingLeft: 6,
-                            paddingRight: 6,
+                            right: 8,
+                            bottom: 8,
+                            backgroundColor: "rgba(15, 23, 42, 0.80)",
+                            borderRadius: 6,
+                            paddingLeft: 7,
+                            paddingRight: 7,
                             paddingTop: 2,
                             paddingBottom: 2,
                           }}
                         >
-                          <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "600" }} class="tabular-nums">
+                          <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "600" }} class="tabular-nums">
                             {formatDuration(ep().durationSec)}
                           </Text>
                         </View>
                       </If>
                     </View>
 
-                    {/* Metadata & Actions */}
-                    <View class="flex-1 min-w-0 gap-1.5">
+                    {/* Metadata & Direct-Open Actions */}
+                    <View class="flex-1 min-w-0 gap-2">
                       <View class="flex-row items-center justify-between gap-2">
                         <View class="flex-row items-center gap-1.5 flex-wrap flex-1 min-w-0">
-                          <If when={ep().isPick}>
+                          <If when={isHero()}>
+                            <View class="rounded-full bg-foreground px-2.5 py-0.5">
+                              <Text class="text-[10px] font-semibold tracking-wider text-background">
+                                精选首映
+                              </Text>
+                            </View>
+                          </If>
+                          <If when={ep().isPick && !isHero()}>
                             <View class="rounded-full bg-sip-dot/12 px-2 py-0.5">
-                              <Text class="text-[10.5px] font-semibold text-sip-accent">精选</Text>
+                              <Text class="text-[10px] font-semibold text-sip-accent">精选</Text>
                             </View>
                           </If>
                           <If when={Boolean(ep().dateStr || ep().year)}>
-                            <Text class="text-[11.5px] tabular-nums text-muted-foreground">
+                            <Text class="text-[11.5px] font-medium tabular-nums text-muted-foreground">
                               {ep().dateStr || String(ep().year)}
                             </Text>
                           </If>
@@ -365,10 +419,10 @@ export function LuminaryArchiveMediaPanel(props: {
                           role="button"
                           accessibilityLabel={t("luminaries.openExternal")}
                           onPress={() => void openUrl(ep().url)}
-                          style={{ cursor: "pointer", width: 24, height: 24, flexShrink: 0 }}
+                          style={{ cursor: "pointer", width: 26, height: 26, flexShrink: 0 }}
                           class="rounded-md items-center justify-center hover:bg-accent active:opacity-65"
                         >
-                          <Ico icon={ExternalLink} size={12} class="text-muted-foreground" />
+                          <Ico icon={ExternalLink} size={12.5} class="text-muted-foreground" />
                         </View>
                       </View>
 
@@ -379,27 +433,33 @@ export function LuminaryArchiveMediaPanel(props: {
                         accessibilityLabel={ep().titleZh || ep().title}
                         onPress={openEp}
                         style={{ cursor: "pointer" }}
-                        class="gap-1 hover:opacity-80 active:opacity-65"
+                        class="gap-1.5 hover:opacity-80 active:opacity-65"
                       >
-                        <Text class="text-[15.5px] font-semibold text-foreground leading-[22px] line-clamp-2">
+                        <Text
+                          class={
+                            isHero()
+                              ? "text-[20.5px] leading-[28px] font-semibold text-foreground line-clamp-2"
+                              : "text-[16px] leading-[23px] font-semibold text-foreground line-clamp-2"
+                          }
+                        >
                           {ep().titleZh || ep().title}
                         </Text>
 
                         <If when={Boolean(ep().titleZh && ep().titleZh !== ep().title)}>
-                          <Text class="text-[12px] text-muted-foreground line-clamp-1">
+                          <Text class="text-[12px] leading-[17px] text-muted-foreground line-clamp-1">
                             {ep().title}
                           </Text>
                         </If>
 
                         <If when={Boolean(ep().pickWhyZh || ep().pickWhy)}>
-                          <Text class="text-[12.5px] text-foreground/78 leading-[19px] line-clamp-2">
+                          <Text class="text-[13px] leading-[20px] text-foreground/78 line-clamp-2">
                             {ep().pickWhyZh || ep().pickWhy}
                           </Text>
                         </If>
                       </View>
 
                       <If when={ep().hasDeepread || ep().hasTranscript}>
-                        <View class="flex-row items-center gap-2 pt-0.5 flex-wrap">
+                        <View class="flex-row items-center gap-2 pt-1 flex-wrap">
                           <If when={ep().hasDeepread}>
                             <SipButton
                               testID={`luminary-archive-deepread-${idx()}`}
@@ -438,7 +498,7 @@ export function LuminaryArchiveMediaPanel(props: {
           </View>
 
           <If when={hasMore()}>
-            <View class="pt-4 items-center">
+            <View class="pt-5 items-center">
               <SipButton
                 size="sm"
                 variant="secondary"

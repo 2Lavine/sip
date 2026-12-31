@@ -101,7 +101,7 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.press("id:luminary-tab-quotes");
   await app.waitFor("id:luminary-panel-quotes");
   await app.waitFor("text:YC 将在五年内每年投资 716 家公司。");
-  await app.waitFor("text:“复利是商业世界里最接近魔法的力量。”");
+  await app.waitFor("text:复利是商业世界里最接近魔法的力量。");
   await app.press("id:luminary-pred-filter-kept");
   await app.waitFor("text:AI 智能体将进入真实工作流。");
 

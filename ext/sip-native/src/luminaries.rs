@@ -409,12 +409,35 @@ fn hydrate_detail_thumbnails(
     for item in &mut detail.items {
         item.thumbnail_url = resolve_item_thumbnail(item, book_server);
     }
+    for book in &mut detail.books {
+        if let Some(cov) = book.cover_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            book.cover_url = Some(book_server.cached_thumb_url(cov));
+        }
+    }
     detail.avatar_url = resolve_avatar_url(detail.avatar_url.take(), book_server);
     if let Some(dos) = detail.dossier.as_mut() {
         for ch in &mut dos.feature_chapters {
             if let Some(img) = ch.image_url.clone() {
                 if needs_proxy_host(&img) {
                     ch.image_url = Some(book_server.proxy_image_url(&img));
+                }
+            }
+        }
+    }
+}
+
+fn hydrate_books_json_covers(val: &mut Value, book_server: &crate::book_server::BookAssetServer) {
+    if let Some(arr) = val.get_mut("books").and_then(Value::as_array_mut) {
+        for book in arr {
+            let raw = book
+                .get("coverUrl")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from);
+            if let Some(url) = raw {
+                if !url.starts_with("http://127.0.0.1:") {
+                    book["coverUrl"] = Value::String(book_server.cached_thumb_url(&url));
                 }
             }
         }
@@ -2318,7 +2341,7 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("缺少人物 id"))?;
     let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
-    let cache_key = format!("books:v3:{id}");
+    let cache_key = format!("books:v4:{id}");
     let now = now_ms();
 
     let (detail, cached) = {
@@ -2332,31 +2355,21 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         };
         (d, c)
     };
-    if let Some(val) = cached {
+    if let Some(mut val) = cached {
         let ts = val.get("fetchedAt").and_then(Value::as_i64).unwrap_or(0);
         if now - ts < 24 * 60 * 60 * 1000 {
+            hydrate_books_json_covers(&mut val, &state.book_server);
             return Ok(val);
         }
     }
 
-    let proxy_cover = |raw: &str| -> String {
-        if raw.trim().is_empty() {
-            return String::new();
-        }
-        if raw.contains("doubanio.com") || raw.contains("douban.com") {
-            state.book_server.proxy_image_url(raw)
-        } else {
-            raw.to_string()
-        }
-    };
-
     let mut enriched: Vec<LuminaryBook> = Vec::new();
 
     for mut b in detail.books.clone() {
-        // Always proxy pre-populated Douban covers so WebView/Image never hits 403
-        if let Some(existing_cov) = b.cover_url.clone() {
-            if !existing_cov.trim().is_empty() {
-                b.cover_url = Some(proxy_cover(&existing_cov));
+        // Keep raw upstream URLs in SQLite cache so port/token changes across restarts never break covers.
+        if let Some(existing_cov) = b.cover_url.as_deref().map(str::trim) {
+            if existing_cov.is_empty() {
+                b.cover_url = None;
             }
         }
         let q = if !b.search_query.trim().is_empty() {
@@ -2391,9 +2404,9 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
                         }))
                     {
                         if b.cover_url.as_deref().unwrap_or("").is_empty() {
-                            let cov = best["coverUrl"].as_str().unwrap_or("");
+                            let cov = best["coverUrl"].as_str().unwrap_or("").trim();
                             if !cov.is_empty() {
-                                b.cover_url = Some(proxy_cover(cov));
+                                b.cover_url = Some(cov.to_string());
                             }
                         }
                         if b.rating.is_none() {
@@ -2486,7 +2499,7 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
             year,
             relation: "discovered".to_string(),
             blurb: desc.chars().take(140).collect(),
-            cover_url: (!cov.is_empty()).then(|| proxy_cover(cov)),
+            cover_url: (!cov.trim().is_empty()).then(|| cov.trim().to_string()),
             rating,
             search_query: title.to_string(),
             source: c["sourceLabel"].as_str().map(String::from),
@@ -2510,7 +2523,7 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
             .then_with(|| b.rating.unwrap_or(0.0).total_cmp(&a.rating.unwrap_or(0.0)))
     });
 
-    let out = json!({
+    let mut out = json!({
         "personId": id,
         "fetchedAt": now,
         "books": enriched,
@@ -2519,6 +2532,7 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         let db = state.rss_db.lock();
         let _ = set_meta(db.conn(), &cache_key, &out.to_string());
     }
+    hydrate_books_json_covers(&mut out, &state.book_server);
     Ok(out)
 }
 
@@ -2754,6 +2768,10 @@ mod tests {
                     || extract_youtube_video_id(&mi.url).is_some()
                     || mi.alt_sources.iter().any(|a| extract_youtube_video_id(&a.url).is_some());
                 assert!(has_thumb, "{} media item {} missing thumbnail_url and youtube id", p.id, mi.id);
+            }
+            for b in &d.books {
+                let has_cov = b.cover_url.as_deref().is_some_and(|s| s.starts_with("http://") || s.starts_with("https://"));
+                assert!(has_cov, "{} book '{}' missing http(s) cover_url", p.id, b.title);
             }
             if p.id == "sam-altman" {
                 for b in &d.books {
