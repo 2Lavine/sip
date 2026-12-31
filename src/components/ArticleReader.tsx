@@ -3657,7 +3657,7 @@ export function ArticleReader(props: {
                   }
                   activeStyle={sipIconPressStyle(false)}
                   style={{ cursor: "pointer", height: SIP_LAYOUT.TOOLBAR_BTN_H, width: SIP_LAYOUT.TOOLBAR_BTN_H, ...sipButtonTransition() }}
-                  class={() =>
+                  class={
                     tocOpen()
                       ? "items-center justify-center rounded-md bg-[#F2F1EE] dark:bg-[#252421]"
                       : "items-center justify-center rounded-md hover:bg-accent"
@@ -3666,7 +3666,7 @@ export function ArticleReader(props: {
                   <Ico
                     icon={ListTree}
                     size={14}
-                    class={() => (tocOpen() ? "text-sip-accent" : "text-muted-foreground")}
+                    class={tocOpen() ? "text-sip-accent" : "text-muted-foreground"}
                   />
                 </View>
               </If>

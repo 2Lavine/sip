@@ -50,7 +50,7 @@ export function LocalVoiceModels(props: {
       if (settings && current) {
         unifiedSettings.set({ ...current, localTts: settings.localTts });
         void sipApi.localVoiceSources().then(result => sources.set(result)).catch(() => {});
-        notify(t("offlineVoice.imported"), "success");
+        notify(t("offlineVoice.imported"));
       }
     } catch (error) {
       notify(String(error), "error");

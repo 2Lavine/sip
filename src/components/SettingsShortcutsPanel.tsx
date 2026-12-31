@@ -112,9 +112,9 @@ export function SettingsShortcutsPanel() {
   const resolvedApp = computed(() => resolveAppShortcuts(sipSettings()));
   const appAtDefault = computed(() => areAppShortcutsAtDefault(sipSettings()));
   const appCategories = [
-    { id: "toc" as const, titleKey: "appShortcuts.catToc" },
-    { id: "selection" as const, titleKey: "appShortcuts.catSelection" },
-    { id: "reading" as const, titleKey: "appShortcuts.catReading" },
+    { id: "toc" as const, titleKey: "appShortcuts.catToc" as const },
+    { id: "selection" as const, titleKey: "appShortcuts.catSelection" as const },
+    { id: "reading" as const, titleKey: "appShortcuts.catReading" as const },
   ];
 
   async function applyAppShortcut(id: AppShortcutActionId, canonical: string) {

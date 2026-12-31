@@ -24,13 +24,9 @@ export function ArticleTocPanel(props: ArticleTocPanelProps) {
   return (
     <View
       testID={props.testID ?? "article-toc-panel"}
-      class="w-[248px] rounded-2xl border border-border bg-card overflow-hidden"
+      class="w-[248px] rounded-2xl border border-border bg-card shadow-lg overflow-hidden"
       style={{
         maxHeight: props.maxHeight ? props.maxHeight() : 420,
-        shadowColor: "#000000",
-        shadowOpacity: 0.08,
-        shadowRadius: 16,
-        shadowOffset: { width: 0, height: 6 },
       }}
     >
       <View class="flex-row items-center justify-between gap-2 px-3.5 py-2.5 border-b border-border">
@@ -75,7 +71,7 @@ export function ArticleTocPanel(props: ArticleTocPanelProps) {
                     paddingBottom: 6,
                   }}
                   onPress={() => props.onSelect(heading(), idx())}
-                  class={() =>
+                  class={
                     active()
                       ? "flex-row items-center gap-2 rounded-lg bg-accent active:opacity-75"
                       : "flex-row items-center gap-2 rounded-lg hover:bg-accent/60 active:opacity-75"
@@ -92,7 +88,7 @@ export function ArticleTocPanel(props: ArticleTocPanelProps) {
                     class="bg-sip-accent"
                   />
                   <Text
-                    class={() =>
+                    class={
                       active()
                         ? "flex-1 min-w-0 line-clamp-2 text-[12px] leading-[17px] font-medium text-foreground"
                         : heading().depth === 0

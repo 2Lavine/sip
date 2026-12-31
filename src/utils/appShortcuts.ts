@@ -6,7 +6,10 @@
  */
 import type { KeyEvent } from "nsh";
 import type { SipSettings } from "../types";
+import type { t } from "./i18n";
 import { type KeyCaptureResult, normalizeShortcut } from "./globalShortcuts";
+
+type TranslationKey = Parameters<typeof t>[0];
 
 export type AppShortcutActionId =
   | "toggleToc"
@@ -31,8 +34,8 @@ export interface AppShortcutDef {
   category: AppShortcutCategory;
   defaultShortcut: string;
   selectionScoped?: boolean;
-  titleKey: string;
-  descKey: string;
+  titleKey: TranslationKey;
+  descKey: TranslationKey;
 }
 
 export const APP_SHORTCUT_DEFS: readonly AppShortcutDef[] = [
@@ -258,9 +261,10 @@ export function buildAppShortcutsPatch(
 export function keyEventToAppShortcut(e: KeyEvent): KeyCaptureResult {
   const rawKey = (e.key || "").trim();
   const lower = rawKey.toLowerCase();
+  const modsObj = e.modifiers ?? { control: false, alt: false, shift: false, platform: false };
+  const hasMod = Boolean(modsObj.control || modsObj.alt || modsObj.shift || modsObj.platform);
   if (!lower) return { kind: "ignore" };
   if (lower === "escape" || lower === "esc") return { kind: "cancel" };
-  const hasMod = Boolean(e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
   if ((lower === "backspace" || lower === "delete") && !hasMod) {
     return { kind: "clear" };
   }
@@ -278,10 +282,10 @@ export function keyEventToAppShortcut(e: KeyEvent): KeyCaptureResult {
   }
 
   const mods: string[] = [];
-  if (e.metaKey) mods.push("mod");
-  else if (e.ctrlKey) mods.push("ctrl");
-  if (e.altKey) mods.push("alt");
-  if (e.shiftKey) mods.push("shift");
+  if (modsObj.platform) mods.push("mod");
+  else if (modsObj.control) mods.push("ctrl");
+  if (modsObj.alt) mods.push("alt");
+  if (modsObj.shift) mods.push("shift");
 
   const combo = normalizeShortcut([...mods, key].join("+"));
   if (!combo) return { kind: "invalid", reason: "无效按键" };

@@ -726,16 +726,27 @@ export function SipShell(props: PosterOptions = {}) {
   // Reactive customizable in-app reading, TOC & selection shortcuts
   effect(() => {
     const bindings = resolveAppShortcuts(sipSettings());
-    const handlers: Record<string, () => void> = {};
+    const handlers: Record<string, (e: { keystroke: any }) => void> = {};
     const add = (combo: string, fn: () => void) => {
       if (!combo) return;
+      const wrapped = ({ keystroke }: { keystroke: any }) => {
+        if (isRecordingShortcut()) {
+          feedRecordedKeystroke(keystroke);
+          return;
+        }
+        fn();
+      };
       const prev = handlers[combo];
       handlers[combo] = prev
-        ? () => {
-            prev();
+        ? (ev) => {
+            if (isRecordingShortcut()) {
+              feedRecordedKeystroke(ev.keystroke);
+              return;
+            }
+            prev(ev);
             fn();
           }
-        : fn;
+        : wrapped;
     };
     const selHighlight = bindings.selectionHighlight;
     const selNote = bindings.selectionNote;

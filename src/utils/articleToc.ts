@@ -24,7 +24,7 @@ function inlinePlainText(inlines: readonly TextViewInline[] | undefined): string
       out += node.text;
     } else if ("content" in node && Array.isArray(node.content)) {
       out += inlinePlainText(node.content);
-    } else if (node.type === "break" || node.type === "softBreak") {
+    } else if (node.type === "break") {
       out += " ";
     }
   }

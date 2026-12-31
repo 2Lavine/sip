@@ -89,11 +89,17 @@ describe("appShortcuts", () => {
   });
 
   test("captures single keys and modifier combos", () => {
-    expect(keyEventToAppShortcut({ key: "g" } as any)).toEqual({
+    expect(keyEventToAppShortcut({
+      key: "g",
+      modifiers: { control: false, alt: false, shift: false, platform: false },
+    } as any)).toEqual({
       kind: "shortcut",
       shortcut: "g",
     });
-    expect(keyEventToAppShortcut({ key: "ArrowUp", altKey: true } as any)).toEqual({
+    expect(keyEventToAppShortcut({
+      key: "ArrowUp",
+      modifiers: { control: false, alt: true, shift: false, platform: false },
+    } as any)).toEqual({
       kind: "shortcut",
       shortcut: "alt+up",
     });
