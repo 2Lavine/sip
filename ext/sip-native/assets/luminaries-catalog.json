@@ -1,0 +1,2479 @@
+{
+  "version": "2026.12.31-v1",
+  "updatedAt": "2026-12-31T08:00:00Z",
+  "people": [
+    {
+      "id": "sam-altman",
+      "slug": "sam-altman",
+      "name": "山姆·奥特曼",
+      "nameEn": "Sam Altman",
+      "aliases": ["Sam Altman", "山姆·奥特曼", "萨姆·奥尔特曼", "奥特曼", "OpenAI CEO"],
+      "tagline": "OpenAI CEO · 通用人工智能时代的核心推手",
+      "domain": "ai-tech",
+      "status": "active",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Meeting_with_Masayoshi_Son_and_Sam_Altman_%28February_3%2C_2025%29_%283x4_cropped_on_Altman%29.jpg/330px-Meeting_with_Masayoshi_Son_and_Sam_Altman_%28February_3%2C_2025%29_%283x4_cropped_on_Altman%29.jpg",
+      "bio": "前 Y Combinator 总裁、OpenAI 联合创始人兼 CEO。长期关注指数级复利、能源与算力基础设施，以及通用人工智能对社会与个体的重塑。",
+      "signatureQuote": "复利、独立思考与对未来高度确信的雄心，是少数能带来非线性回报的变量。",
+      "themes": ["AGI 路线图", "创业与杠杆", "算力与能源", "独立思考"],
+      "timeline": [
+        { "year": "2005", "event": "从斯坦福辍学创立位置社交公司 Loopt" },
+        { "year": "2014", "event": "接任 Y Combinator 总裁，主导斯坦福创业课程" },
+        { "year": "2015", "event": "联合创立 OpenAI" },
+        { "year": "2019", "event": "出任 OpenAI CEO，转向有限盈利架构" },
+        { "year": "2022", "event": "发布 ChatGPT，开启生成式 AI 普及浪潮" },
+        { "year": "2024", "event": "经历董事会风波后重返掌舵，推进多模态与推理模型" }
+      ],
+      "officialSources": [
+        { "label": "Sam Altman Blog", "platform": "rss", "url": "https://blog.samaltman.com/posts.atom" },
+        { "label": "@sama", "platform": "x", "url": "https://x.com/sama" }
+      ],
+      "items": [
+        {
+          "id": "sam-lex-419",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Sam Altman: OpenAI, GPT-5, Sora, Board Saga, Elon Musk, Ilya, Power & AGI | Lex Fridman Podcast #419",
+          "titleZh": "Lex Fridman #419：董事会风波、Sora、算力与 AGI",
+          "url": "https://www.youtube.com/watch?v=jvqFAi7vkBc",
+          "altSources": [
+            { "label": "B站中英字幕", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1RJ4m1b7wZ" }
+          ],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2024,
+          "duration": "1h 55m",
+          "featured": true,
+          "whyWatch": "首次系统复盘 OpenAI 董事会危机，并谈清能源、算力与 AGI 治理思路。",
+          "takeaways": [
+            "算力与电力是下一阶段智能扩张的硬约束",
+            "安全对齐必须通过真实部署中的渐进迭代完成",
+            "从危机中沉淀治理结构比追求零失误更重要"
+          ],
+          "themes": ["AGI 路线图", "算力与能源"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-ted-2025",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "OpenAI’s Sam Altman Talks ChatGPT, AI Agents and Superintelligence — Live at TED2025",
+          "titleZh": "TED2025 对话 Sam Altman：AI 智能体与超级智能",
+          "url": "https://www.youtube.com/watch?v=5MWT_doo68k",
+          "altSources": [],
+          "authorOrHost": "TED · Chris Anderson",
+          "publishedYear": 2025,
+          "duration": "48m",
+          "featured": true,
+          "whyWatch": "面向公众最直白的问答场，聚焦智能体落地、版权争议与安全边界。",
+          "takeaways": [
+            "AI 正从单轮对话工具转向可长期协作的智能体",
+            "技术红利与社会适应速度之间的张力将持续放大"
+          ],
+          "themes": ["AGI 路线图"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-essay-successful",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "How To Be Successful",
+          "titleZh": "如何取得超常成功（13 条底层原则）",
+          "url": "https://blog.samaltman.com/how-to-be-successful",
+          "altSources": [],
+          "authorOrHost": "Sam Altman Blog",
+          "publishedYear": 2019,
+          "duration": "12m 阅读",
+          "featured": true,
+          "whyWatch": "他传播最广的个人方法论长文，字字精炼，值得每年重读一次。",
+          "takeaways": [
+            "让自己处于指数复利曲线之上，而非线性出卖时间",
+            "近乎偏执的自信要与对事实的诚实校准并存",
+            "学会销售和独立思考，是跨越平庸的关键杠杆"
+          ],
+          "themes": ["创业与杠杆", "独立思考"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-lex-367",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Sam Altman: OpenAI CEO on GPT-4, ChatGPT, and the Future of AI | Lex Fridman Podcast #367",
+          "titleZh": "Lex Fridman #367：GPT-4、ChatGPT 与 AI 的未来",
+          "url": "https://www.youtube.com/watch?v=L_Guz73e6fw",
+          "altSources": [
+            { "label": "B站中英字幕", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1PX4y1R71T" }
+          ],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2023,
+          "duration": "2h 24m",
+          "featured": false,
+          "whyWatch": "GPT-4 刚发布时的历史性长谈，记录了他早期对对齐与幻觉的真实判断。",
+          "takeaways": [
+            "推理能力与真实世界反馈将逐步降低模型幻觉",
+            "让社会早日接触不完美的系统，有助于共同制定规则"
+          ],
+          "themes": ["AGI 路线图"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-senra-2026",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Sam Altman on Building OpenAI & Betting on the Impossible",
+          "titleZh": "David Senra 专访：打造 OpenAI 与押注不可能",
+          "url": "https://www.youtube.com/watch?v=kG8AoExkX40",
+          "altSources": [],
+          "authorOrHost": "David Senra",
+          "publishedYear": 2026,
+          "duration": "1h 18m",
+          "featured": false,
+          "whyWatch": "创始人心态向的深度对谈，拆解如何在不确定性中持续下重注。",
+          "takeaways": [
+            "顶尖创始人往往在共识形成前很久就已做出长期承诺",
+            "执行密度和人才吸引形成最强护城河"
+          ],
+          "themes": ["创业与杠杆", "独立思考"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-bill-gates",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Episode 6: OpenAI CEO Sam Altman on the future of AI",
+          "titleZh": "比尔·盖茨对话 Sam Altman：AI 将如何改写工作与生活",
+          "url": "https://www.youtube.com/watch?v=PkXELH6Y2lM",
+          "altSources": [],
+          "authorOrHost": "Bill Gates · Unconfuse Me",
+          "publishedYear": 2024,
+          "duration": "33m",
+          "featured": false,
+          "whyWatch": "两位平台时代掌门人的跨代对谈，讨论能源、医疗与劳动力转型。",
+          "takeaways": [
+            "未来十年的关键变化在于多模态、长记忆与个性化",
+            "核聚变与电网升级会成为智能时代的底座"
+          ],
+          "themes": ["算力与能源", "AGI 路线图"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-yc-lecture-1",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Lecture 1 - How to Start a Startup (Sam Altman, Dustin Moskovitz)",
+          "titleZh": "斯坦福创业课第一讲：好点子、好产品与团队",
+          "url": "https://www.youtube.com/watch?v=CBYhVcO4WgI",
+          "altSources": [],
+          "authorOrHost": "Y Combinator · Stanford",
+          "publishedYear": 2014,
+          "duration": "48m",
+          "featured": false,
+          "whyWatch": "YC 最经典的创业必修课开篇，逻辑至今毫不过时。",
+          "takeaways": [
+            "先做出一小撮用户极度热爱的产品，再谈增长",
+            "早期团队和创始人执行力决定公司上限"
+          ],
+          "themes": ["创业与杠杆"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-stripe-collison",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Sam Altman in conversation with Patrick Collison",
+          "titleZh": "Stripe Sessions 对话 Patrick Collison",
+          "url": "https://www.youtube.com/watch?v=5eouRdDYM2c",
+          "altSources": [],
+          "authorOrHost": "Stripe",
+          "publishedYear": 2026,
+          "duration": "56m",
+          "featured": false,
+          "whyWatch": "聚焦开发者生态、科学发现与算力经济的最新一手对话。",
+          "takeaways": [
+            "AI 工具正在大幅压缩从想法到全球产品的组织半径"
+          ],
+          "themes": ["创业与杠杆", "算力与能源"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-essay-reflections",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Reflections",
+          "titleZh": "Reflections：两年风云与通向 AGI 的反思",
+          "url": "https://blog.samaltman.com/reflections",
+          "altSources": [],
+          "authorOrHost": "Sam Altman Blog",
+          "publishedYear": 2025,
+          "duration": "8m 阅读",
+          "featured": false,
+          "whyWatch": "他亲自回看 ChatGPT 爆发两年来的判断演进与下一阶段目标。",
+          "takeaways": [
+            "我们现在已基本知道如何构建传统意义上的 AGI",
+            "智能体的加入将真实改变各行业的知识生产方式"
+          ],
+          "themes": ["AGI 路线图"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Sam Altman — Biography & Career Timeline",
+          "titleZh": "维基百科人物档案：山姆·奥特曼完整生平",
+          "url": "https://en.wikipedia.org/wiki/Sam_Altman",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "快速校准关键任职时间、投资版图与历史争议节点。",
+          "takeaways": [
+            "完整串联 Loopt、YC、OpenAI 与核能/生物投资履历"
+          ],
+          "themes": ["创业与杠杆"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-obs-perell",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Sam Altman's Method for Clear Thinking",
+          "titleZh": "拆解 Sam Altman 的清晰思考与写作方法",
+          "url": "https://www.youtube.com/watch?v=tDmjz6HB-yw",
+          "altSources": [],
+          "authorOrHost": "David Perell",
+          "publishedYear": 2025,
+          "duration": "5m",
+          "featured": false,
+          "whyWatch": "从写作博主视角提炼他短句直给、抓主矛盾的表达框架。",
+          "takeaways": [
+            "把复杂战略压成清晰短句本身就是一种思考检验"
+          ],
+          "themes": ["独立思考"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sam-obs-bili-musk",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "ChatGPT之父Sam Altman评价埃隆·马斯克",
+          "titleZh": "观察切片：Sam Altman 谈他与马斯克的关系与分歧",
+          "url": "https://www.bilibili.com/video/BV15h411V7LF",
+          "altSources": [],
+          "authorOrHost": "瓦砾村夫",
+          "publishedYear": 2023,
+          "duration": "5m",
+          "featured": false,
+          "whyWatch": "中文社区高赞解读片段，帮助理解两位 AI 巨头的理念分野。",
+          "takeaways": [
+            "开源与闭源路线之争背后是对安全风险的不同假设"
+          ],
+          "themes": ["AGI 路线图"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "dario-amodei",
+      "slug": "dario-amodei",
+      "name": "达里奥·阿莫代伊",
+      "nameEn": "Dario Amodei",
+      "aliases": ["Dario Amodei", "达里奥·阿莫代伊", "达里奥", "Anthropic CEO"],
+      "tagline": "Anthropic CEO · 规模定律与安全对齐的科学家掌舵人",
+      "domain": "ai-tech",
+      "status": "active",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Dario_Amodei_at_TechCrunch_Disrupt_2023_01_%28cropped%29.jpg/330px-Dario_Amodei_at_TechCrunch_Disrupt_2023_01_%28cropped%29.jpg",
+      "bio": "计算神经科学博士，前 OpenAI 研究副总裁，Anthropic 联合创始人兼 CEO。在技术乐观与风险审慎之间保持少见的学术严谨与政策清晰度。",
+      "signatureQuote": "强大的 AI 可能成为人类历史上压缩百年的科学加速器，前提是我们安全走过技术的青春期。",
+      "themes": ["AI 安全与可解释性", "规模定律", "生物与科学", "治理与政策"],
+      "timeline": [
+        { "year": "2011", "event": "获得普林斯顿大学生物物理学博士学位" },
+        { "year": "2016", "event": "加入 OpenAI，后续担任研究副总裁并主导 GPT-2/GPT-3" },
+        { "year": "2021", "event": "携核心安全团队创立 Anthropic" },
+        { "year": "2024", "event": "发表长文《Machines of Loving Grace》，系统阐述 AI 上行空间" },
+        { "year": "2025", "event": "发表《The Urgency of Interpretability》推动机制可解释性" },
+        { "year": "2026", "event": "发表《The Adolescence of Technology》与前沿治理框架" }
+      ],
+      "officialSources": [
+        { "label": "Dario Amodei Essays", "platform": "web", "url": "https://darioamodei.com/" },
+        { "label": "@DarioAmodei", "platform": "x", "url": "https://x.com/DarioAmodei" }
+      ],
+      "items": [
+        {
+          "id": "dario-machines",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Machines of Loving Grace",
+          "titleZh": "《Machines of Loving Grace》：强大 AI 可能带来的美好图景",
+          "url": "https://darioamodei.com/machines-of-loving-grace",
+          "altSources": [],
+          "authorOrHost": "Dario Amodei",
+          "publishedYear": 2024,
+          "duration": "45m 阅读",
+          "featured": true,
+          "whyWatch": "近万字里程碑长文，用科学家口吻拆解 AI 在生物、神经科学、经济与治理上的百年加速。",
+          "takeaways": [
+            "AI 最大红利不在娱乐，而在生物学与复杂疾病攻克",
+            "把百年科学进展压缩到 5–10 年，同时受限于物理实验周期",
+            "谈安全的同时必须看清不发展或滥用的双面代价"
+          ],
+          "themes": ["生物与科学", "规模定律"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-lex-452",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Dario Amodei: Anthropic CEO on Claude, AGI & the Future of AI & Humanity | Lex Fridman Podcast #452",
+          "titleZh": "Lex Fridman #452：Claude、AGI 与 AI 的未来（含核心团队）",
+          "url": "https://www.youtube.com/watch?v=ugvHCXCOmm4",
+          "altSources": [
+            { "label": "B站中英精校", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1qCmtYPELG" }
+          ],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2024,
+          "duration": "5h 15m",
+          "featured": true,
+          "whyWatch": "与 Amanda Askell、Chris Olah 同台 5 小时硬核对谈，深入模型性格与可解释性前沿。",
+          "takeaways": [
+            "可解释性是打开神经网络黑箱的「核磁共振」",
+            "Claude 的训练哲学强调诚实、细腻与原则内化",
+            "数据中心里的「天才国家」将是 AGI 的直观形态"
+          ],
+          "themes": ["AI 安全与可解释性", "规模定律"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-dwarkesh-2026",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Dario Amodei — “We are near the end of the exponential”",
+          "titleZh": "Dwarkesh 深度对话：我们正逼近指数曲线的尾声",
+          "url": "https://www.youtube.com/watch?v=n1E9IZfvGMA",
+          "altSources": [],
+          "authorOrHost": "Dwarkesh Patel",
+          "publishedYear": 2026,
+          "duration": "2h 22m",
+          "featured": true,
+          "whyWatch": "2026 年最具信息密度的 AI 访谈之一，直面经济扩散、算力资本开支与商业壁垒。",
+          "takeaways": [
+            "模型能力指数攀升与社会组织缓慢吸收之间存在巨大时滞",
+            "前沿算力投入是一场极高容错成本的长期判断"
+          ],
+          "themes": ["规模定律", "治理与政策"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-dwarkesh-2023",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Dario Amodei (Anthropic CEO) — The hidden pattern behind every AI breakthrough",
+          "titleZh": "Dwarkesh 2023 访谈：每次 AI 突破背后的隐藏规律",
+          "url": "https://www.youtube.com/watch?v=Nlkk3glap_U",
+          "altSources": [],
+          "authorOrHost": "Dwarkesh Patel",
+          "publishedYear": 2023,
+          "duration": "1h 59m",
+          "featured": false,
+          "whyWatch": "对照 2026 年访谈一起看，能清晰验证他关于 Scaling Law 预测的惊人准确度。",
+          "takeaways": [
+            "简洁的规模定律往往战胜复杂的局部工程巧思",
+            "算力、数据与目标函数共同决定涌现边界"
+          ],
+          "themes": ["规模定律"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-60min",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Extended Interview: Anthropic CEO Dario Amodei",
+          "titleZh": "60 Minutes 加长专访：前沿风险与公共责任",
+          "url": "https://www.youtube.com/watch?v=drOg1MMECHI",
+          "altSources": [],
+          "authorOrHost": "60 Minutes",
+          "publishedYear": 2026,
+          "duration": "1h 21m",
+          "featured": false,
+          "whyWatch": "主流媒体高规格追问，测试他在尖锐质询下的一贯立场与表达逻辑。",
+          "takeaways": [
+            "前沿实验室必须在商业竞赛中保留透明评估与刹车机制"
+          ],
+          "themes": ["治理与政策", "AI 安全与可解释性"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-urgency-interp",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "The Urgency of Interpretability",
+          "titleZh": "《可解释性的紧迫性》",
+          "url": "https://darioamodei.com/post/the-urgency-of-interpretability",
+          "altSources": [],
+          "authorOrHost": "Dario Amodei",
+          "publishedYear": 2025,
+          "duration": "20m 阅读",
+          "featured": false,
+          "whyWatch": "清晰解释为什么人类「生长」而非「编写」了大模型，以及如何看懂它的内部电路。",
+          "takeaways": [
+            "可解释性是验证模型是否欺骗、对齐是否真实的关键抓手"
+          ],
+          "themes": ["AI 安全与可解释性"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-adolescence",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "The Adolescence of Technology",
+          "titleZh": "《技术的青春期》：直面强大 AI 的五类风险",
+          "url": "https://darioamodei.com/essay/the-adolescence-of-technology",
+          "altSources": [],
+          "authorOrHost": "Dario Amodei",
+          "publishedYear": 2026,
+          "duration": "50m 阅读",
+          "featured": false,
+          "whyWatch": "《Machines of Loving Grace》的姊妹篇，系统补齐风险与应对方案。",
+          "takeaways": [
+            "将 AI 风险拆解为自主失控、生物滥用、集权监控与经济冲击",
+            "务实的应对策略胜过末日论或盲目乐观"
+          ],
+          "themes": ["AI 安全与可解释性", "治理与政策"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-obs-dwarkesh-wall",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Mr. Amodei, tear down this wall",
+          "titleZh": "Dwarkesh 评析：对 Dario 治理与监管立场的尖锐追问",
+          "url": "https://www.youtube.com/watch?v=f-D4266zN_U",
+          "altSources": [],
+          "authorOrHost": "Dwarkesh Patel",
+          "publishedYear": 2026,
+          "duration": "25m",
+          "featured": false,
+          "whyWatch": "难得的高水准反方思辨，帮助避免盲从单一叙事。",
+          "takeaways": [
+            "开放与受控之间存在深刻的博弈权衡"
+          ],
+          "themes": ["治理与政策"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dario-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Dario Amodei — Biography & Research Background",
+          "titleZh": "维基百科档案：从生物物理到 Anthropic",
+          "url": "https://en.wikipedia.org/wiki/Dario_Amodei",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "10m 阅读",
+          "featured": false,
+          "whyWatch": "快速了解他的学术背景、早期论文与创办 Anthropic 的来龙去脉。",
+          "takeaways": [
+            "跨学科背景塑造了他用物理直觉理解深度学习的方式"
+          ],
+          "themes": ["规模定律"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "elon-musk",
+      "slug": "elon-musk",
+      "name": "埃隆·马斯克",
+      "nameEn": "Elon Musk",
+      "aliases": ["Elon Musk", "埃隆·马斯克", "马斯克", "Tesla", "SpaceX", "xAI"],
+      "tagline": "SpaceX / Tesla / xAI · 第一性原理与极端工程执行",
+      "domain": "ai-tech",
+      "status": "active",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Elon_Musk_-_54820081119_%283x4_cropped%2C_Rule_of_thirds%29.jpg/330px-Elon_Musk_-_54820081119_%283x4_cropped%2C_Rule_of_thirds%29.jpg",
+      "bio": "横跨航天、电动车、脑机接口、AI 与社交平台的连续创业者。以物理第一性原理拆解成本与工程瓶颈，推动多行星文明与可持续能源转型。",
+      "signatureQuote": "把问题拆回最基本的物理真理，再从那里向上推理，而不是按类比做事。",
+      "themes": ["第一性原理", "火箭与制造", "AI 与机器人", "文明尺度"],
+      "timeline": [
+        { "year": "1999", "event": "出售 Zip2，随后创立 X.com（后合并为 PayPal）" },
+        { "year": "2002", "event": "创立 SpaceX，押注可回收火箭" },
+        { "year": "2004", "event": "领投并加入特斯拉，推动纯电汽车量产" },
+        { "year": "2016", "event": "创立 Neuralink 与 The Boring Company" },
+        { "year": "2022", "event": "收购 Twitter（后更名 X）" },
+        { "year": "2023", "event": "创立 xAI，推进星舰轨道试飞与人形机器人" }
+      ],
+      "officialSources": [
+        { "label": "马斯克公开档案（乔木整理）", "platform": "web", "url": "https://elon.qiaomu.ai/" },
+        { "label": "@elonmusk", "platform": "x", "url": "https://x.com/elonmusk" }
+      ],
+      "items": [
+        {
+          "id": "elon-ted-future",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Elon Musk: A future worth getting excited about | Tesla Texas Gigafactory interview | TED",
+          "titleZh": "TED 得州超级工厂专访：一个值得期待的未来",
+          "url": "https://www.youtube.com/watch?v=YRvf00NooN8",
+          "altSources": [
+            { "label": "B站中英字幕", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1Lu411k7cv" }
+          ],
+          "authorOrHost": "TED · Chris Anderson",
+          "publishedYear": 2022,
+          "duration": "1h 06m",
+          "featured": true,
+          "whyWatch": "在特斯拉工厂现场展开的完整愿景对话，涵盖自动驾驶、星舰、Optimus 与火星。",
+          "takeaways": [
+            "真正稀缺的是制造机器的机器，而不是单一原型机",
+            "让人对未来充满期待本身就能吸引全球顶尖人才"
+          ],
+          "themes": ["火箭与制造", "AI 与机器人", "文明尺度"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "elon-lex-400",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Elon Musk: War, AI, Aliens, Politics, Physics, Video Games, and Humanity | Lex Fridman Podcast #400",
+          "titleZh": "Lex Fridman #400：战争、AI、物理、游戏与人类未来",
+          "url": "https://www.youtube.com/watch?v=JN3KPFbWCy8",
+          "altSources": [],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2023,
+          "duration": "2h 17m",
+          "featured": true,
+          "whyWatch": "跨度极宽的长对话，最能还原他日常思考的跳跃密度与价值排序。",
+          "takeaways": [
+            "追求「最大程度求真」是 AI 安全最重要的底层约束",
+            "理解现实需要不断检验自己的隐含假设"
+          ],
+          "themes": ["第一性原理", "AI 与机器人", "文明尺度"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "elon-ted-2022",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Elon Musk talks Twitter, Tesla and how his brain works — live at TED2022",
+          "titleZh": "TED2022 现场：谈推特收购、特斯拉与大脑运作方式",
+          "url": "https://www.youtube.com/watch?v=cdZZpaB2kDM",
+          "altSources": [
+            { "label": "B站中文版", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1iY4y1h7JJ" }
+          ],
+          "authorOrHost": "TED · Chris Anderson",
+          "publishedYear": 2022,
+          "duration": "55m",
+          "featured": true,
+          "whyWatch": "他罕见地坦诚谈及童年经历、思维习惯与为何决定买下 Twitter。",
+          "takeaways": [
+            "把公共广场看作数字城镇的底层基础设施",
+            "极度聚焦问题本身而非社交礼仪"
+          ],
+          "themes": ["第一性原理"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "elon-lex-252",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Elon Musk: SpaceX, Mars, Tesla Autopilot, Self-Driving, Robotics, and AI | Lex Fridman Podcast #252",
+          "titleZh": "Lex Fridman #252：SpaceX、火星与自动驾驶工程细节",
+          "url": "https://www.youtube.com/watch?v=DxREm3s1scA",
+          "altSources": [],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2021,
+          "duration": "2h 30m",
+          "featured": false,
+          "whyWatch": "大量工程决策细节与年轻创业者建议，节奏扎实。",
+          "takeaways": [
+            "尽量变得「有用」，并持续为社会创造高于消耗的价值",
+            "先质疑需求再删步骤，最后才谈加速与自动化"
+          ],
+          "themes": ["火箭与制造", "第一性原理"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "elon-jre-2404",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Joe Rogan Experience #2404 - Elon Musk",
+          "titleZh": "Joe Rogan #2404：3 小时畅谈最新科技与宏观趋势",
+          "url": "https://www.youtube.com/watch?v=O4wBUysNe2k",
+          "altSources": [],
+          "authorOrHost": "PowerfulJRE",
+          "publishedYear": 2025,
+          "duration": "3h 18m",
+          "featured": false,
+          "whyWatch": "无稿件的松弛长聊，集中呈现他对 AI、能源与政策的最新判断。",
+          "takeaways": [
+            "从能源、算力与制造业三个维度观察大国竞争"
+          ],
+          "themes": ["AI 与机器人", "文明尺度"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "elon-archive-site",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Elon Musk Public Transcript & Deep-Read Archive",
+          "titleZh": "elon.qiaomu.ai：马斯克数十年公开访谈中英档案库",
+          "url": "https://elon.qiaomu.ai/",
+          "altSources": [],
+          "authorOrHost": "向阳乔木整理",
+          "publishedYear": 2026,
+          "duration": "持续更新",
+          "featured": false,
+          "whyWatch": "收录数百场英文原稿、中文精读与金句演变，适合按主题跨年份对照。",
+          "takeaways": [
+            "追踪马斯克在不同年代对 AI、火星和自动驾驶观点的演进"
+          ],
+          "themes": ["第一性原理", "文明尺度"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "elon-obs-waitbutwhy",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Elon Musk: The World's Raddest Man — Wait But Why",
+          "titleZh": "Wait But Why 长篇特写：马斯克的思维底层操作系统",
+          "url": "https://waitbutwhy.com/2015/05/elon-musk-the-worlds-raddest-man.html",
+          "altSources": [],
+          "authorOrHost": "Tim Urban",
+          "publishedYear": 2015,
+          "duration": "45m 阅读",
+          "featured": false,
+          "whyWatch": "互联网史上最经典的商业人物剖析长文之一，用图解讲透「厨师与食谱」隐喻。",
+          "takeaways": [
+            "大多数人像照菜谱做饭，第一性原理者像厨师从原料重新发明菜品"
+          ],
+          "themes": ["第一性原理"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "elon-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Elon Musk — Biography",
+          "titleZh": "维基百科人物档案：埃隆·马斯克",
+          "url": "https://en.wikipedia.org/wiki/Elon_Musk",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "20m 阅读",
+          "featured": false,
+          "whyWatch": "按时间核验创业里程碑、关键收购与工程节点。",
+          "takeaways": [
+            "清晰还原从 Zip2 到星舰与 xAI 的跨行业路径"
+          ],
+          "themes": ["火箭与制造"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "jensen-huang",
+      "slug": "jensen-huang",
+      "name": "黄仁勋",
+      "nameEn": "Jensen Huang",
+      "aliases": ["Jensen Huang", "黄仁勋", "NVIDIA CEO", "老黄"],
+      "tagline": "NVIDIA 创始人兼 CEO · 加速计算时代的长期主义者",
+      "domain": "ai-tech",
+      "status": "active",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Jensen_Huang_Stanford_2026-04-30_010_%28cropped%29.jpg/330px-Jensen_Huang_Stanford_2026-04-30_010_%28cropped%29.jpg",
+      "bio": "1993 年在 Denny's 餐厅创立英伟达，掌舵超过三十年。把一次次濒临破产的危机转化为押注 CUDA 与加速计算的护城河，重塑全球 AI 基础设施。",
+      "signatureQuote": "伟大从来不是天生的，伟大来自于承受足够的痛苦与挫折并持续进化。",
+      "themes": ["加速计算", "企业文化", "长期押注", "逆境韧性"],
+      "timeline": [
+        { "year": "1993", "event": "联合创立英伟达（NVIDIA）" },
+        { "year": "1999", "event": "发布全球首款 GPU GeForce 256 并上市" },
+        { "year": "2006", "event": "力排众议推出 CUDA 通用计算平台" },
+        { "year": "2012", "event": "AlexNet 引爆深度学习，GPU 成为 AI 核心算力" },
+        { "year": "2023", "event": "英伟达市值突破万亿美元" },
+        { "year": "2024", "event": "发布 Blackwell 架构，成为全球最高市值公司之一" }
+      ],
+      "officialSources": [
+        { "label": "NVIDIA Newsroom", "platform": "rss", "url": "https://nvidianews.nvidia.com/releases.xml" }
+      ],
+      "items": [
+        {
+          "id": "jensen-stanford-gsb",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jensen Huang, Founder and CEO of NVIDIA",
+          "titleZh": "斯坦福商学院对话：企业韧性、扁平组织与 AI 未来",
+          "url": "https://www.youtube.com/watch?v=lXLBTBBil2U",
+          "altSources": [
+            { "label": "B站中英精校", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV15S421w7pd" }
+          ],
+          "authorOrHost": "Stanford GSB",
+          "publishedYear": 2024,
+          "duration": "56m",
+          "featured": true,
+          "whyWatch": "黄仁勋最被广泛传颂的一场校园访谈，金句密集且极其真诚。",
+          "takeaways": [
+            "「希望你们经历足够多的痛苦与挫折」——这是性格韧性的必经之路",
+            "高管直汇报人数越扁平，信息失真越小、战略响应越快",
+            "从零成本市场开始耕耘，等浪潮来临时你已在场"
+          ],
+          "themes": ["企业文化", "逆境韧性"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jensen-acquired",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "NVIDIA CEO Jensen Huang",
+          "titleZh": "Acquired 专访黄仁勋：三十年创业生死时刻",
+          "url": "https://www.youtube.com/watch?v=y6NfxiemvHg",
+          "altSources": [],
+          "authorOrHost": "Acquired",
+          "publishedYear": 2023,
+          "duration": "1h 12m",
+          "featured": true,
+          "whyWatch": "罕见的长篇创业复盘，还原英伟达如何从濒死边缘押注 CUDA 赢得全场。",
+          "takeaways": [
+            "如果重来一次，他说可能不会选择创业——因为真实痛苦远超想象",
+            "一旦看清第一性原理，就要敢于在华尔街反对时坚持十年"
+          ],
+          "themes": ["加速计算", "长期押注"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jensen-stripe",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "A conversation with NVIDIA’s Jensen Huang",
+          "titleZh": "Stripe Sessions 对话 Patrick Collison：全栈思维与组织设计",
+          "url": "https://www.youtube.com/watch?v=8Pfa8kPjUio",
+          "altSources": [],
+          "authorOrHost": "Stripe",
+          "publishedYear": 2024,
+          "duration": "1h 05m",
+          "featured": true,
+          "whyWatch": "信息密度极高的一场 CEO 对谈，讲透他为何不爱看一对一汇报而偏爱白板集体推演。",
+          "takeaways": [
+            "软件定义硬件、架构与生态的协同远比单颗芯片更难复制",
+            "公开透明的 Top-5 邮件文化让整个公司共用同一个信息面板"
+          ],
+          "themes": ["企业文化", "加速计算"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jensen-bg2-ep17",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Ep17. Welcome Jensen Huang | BG2 w/ Bill Gurley & Brad Gerstner",
+          "titleZh": "BG2 播客 Ep17：推理算力、主权 AI 与基础设施周期",
+          "url": "https://www.youtube.com/watch?v=bUrCR4jQQg8",
+          "altSources": [],
+          "authorOrHost": "BG2 Pod",
+          "publishedYear": 2024,
+          "duration": "1h 10m",
+          "featured": false,
+          "whyWatch": "顶级科技投资人与黄仁勋的正面交锋，算清 AI 工厂的资本账。",
+          "takeaways": [
+            "数据中心正从「存储文件」转型为「生产 Token 的 AI 工厂」"
+          ],
+          "themes": ["加速计算", "长期押注"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jensen-bg2-latest",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "NVIDIA: OpenAI, Future of Compute, and the American Dream | BG2 w/ Bill Gurley and Brad Gerstner",
+          "titleZh": "BG2 深度二访：OpenAI、计算的未来与长期竞争力",
+          "url": "https://www.youtube.com/watch?v=pE6sw_E9Gh0",
+          "altSources": [],
+          "authorOrHost": "BG2 Pod",
+          "publishedYear": 2025,
+          "duration": "1h 32m",
+          "featured": false,
+          "whyWatch": "系统回应算力过剩担忧、ASIC 竞争与未来五年技术路线。",
+          "takeaways": [
+            "思考型推理模型让推理侧算力需求呈数量级放大"
+          ],
+          "themes": ["加速计算"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jensen-siepr",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Keynote by NVIDIA CEO Jensen Huang at 2024 SIEPR Economic Summit",
+          "titleZh": "斯坦福 SIEPR 经济峰会演讲：算力成本与 AGI 边界",
+          "url": "https://www.youtube.com/watch?v=cEg8cOx7UZk",
+          "altSources": [
+            { "label": "B站中英精校", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1Fm411f7n3" }
+          ],
+          "authorOrHost": "Stanford SIEPR",
+          "publishedYear": 2024,
+          "duration": "55m",
+          "featured": false,
+          "whyWatch": "清晰给出关于 AI 超越人类测试、能源与产业重构的时间框架。",
+          "takeaways": [
+            "降低期望值、拉高行动力，是穿越漫长技术周期的心法"
+          ],
+          "themes": ["逆境韧性", "加速计算"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jensen-obs-acquired-series",
+          "tab": "observer",
+          "mediaType": "podcast",
+          "platform": "podcast",
+          "title": "Nvidia Part II: The Machine Learning Company (2006–2022)",
+          "titleZh": "Acquired 商业史拆解：英伟达如何押中机器学习时代",
+          "url": "https://www.acquired.fm/episodes/nvidia-the-machine-learning-company-2006-2022",
+          "altSources": [],
+          "authorOrHost": "Acquired",
+          "publishedYear": 2022,
+          "duration": "2h 40m",
+          "featured": false,
+          "whyWatch": "商业播客界的封神之作，完整讲清 CUDA 护城河是如何熬出来的。",
+          "takeaways": [
+            "英伟达真正的壁垒不是某一代芯片，而是横跨十余年的生态栈"
+          ],
+          "themes": ["加速计算", "长期押注"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jensen-obs-acquired-p1",
+          "tab": "observer",
+          "mediaType": "podcast",
+          "platform": "podcast",
+          "title": "Nvidia Part I: The GPU Company (1993–2006)",
+          "titleZh": "Acquired 商业史（上）：从 Denny's 餐厅到 GPU 霸主",
+          "url": "https://www.acquired.fm/episodes/nvidia-the-gpu-company-1993-2006",
+          "altSources": [],
+          "authorOrHost": "Acquired",
+          "publishedYear": 2022,
+          "duration": "2h 15m",
+          "featured": false,
+          "whyWatch": "还原 RIVA 128 救命一战与早期险些倒闭的惊险历史。",
+          "takeaways": [
+            "承认错误并果断转向的速度，是早期硬件公司的生死线"
+          ],
+          "themes": ["逆境韧性"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "paul-graham",
+      "slug": "paul-graham",
+      "name": "保罗·格雷厄姆",
+      "nameEn": "Paul Graham",
+      "aliases": ["Paul Graham", "保罗·格雷厄姆", "PG", "Y Combinator"],
+      "tagline": "Y Combinator 联合创始人 · 硅谷最具影响力的思想家与随笔作家",
+      "domain": "builders-thinkers",
+      "status": "active",
+      "avatarUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Paulgraham_240x320.jpg",
+      "bio": "程序员、画家与 Y Combinator 联合创始人。二十余年来以极度清澈的英文随笔定义了硅谷创业常识、创作者时间表与「创始人模式」。",
+      "signatureQuote": "做点无法规模化的事，然后用一生去做真正伟大的工作。",
+      "themes": ["创业本质", "写作与思考", "创始人模式", "超线性回报"],
+      "timeline": [
+        { "year": "1995", "event": "用 Lisp 创办 Viaweb（首个 Web 电商建站应用）" },
+        { "year": "1998", "event": "将 Viaweb 出售给 Yahoo，开始撰写随笔" },
+        { "year": "2004", "event": "出版黑客文化经典《黑客与画家》" },
+        { "year": "2005", "event": "联合创立 Y Combinator，重塑早期创投范式" },
+        { "year": "2023", "event": "发表万字长文《How to Do Great Work》" },
+        { "year": "2024", "event": "发表《Founder Mode》，引发全球管理学大讨论" }
+      ],
+      "officialSources": [
+        { "label": "Paul Graham Essays", "platform": "rss", "url": "http://www.aaronsw.com/2002/feeds/pgessays.rss" },
+        { "label": "@paulg", "platform": "x", "url": "https://x.com/paulg" }
+      ],
+      "items": [
+        {
+          "id": "pg-greatwork",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "How to Do Great Work",
+          "titleZh": "《如何做出伟大的工作》",
+          "url": "https://paulgraham.com/greatwork.html",
+          "altSources": [],
+          "authorOrHost": "paulgraham.com",
+          "publishedYear": 2023,
+          "duration": "35m 阅读",
+          "featured": true,
+          "whyWatch": "他历时多年打磨的集大成之作，适用于任何创造性领域。",
+          "takeaways": [
+            "选择兼具天性匹配、强烈兴趣与成长空间的方向",
+            "把注意力放在未被正统答案填满的「异常角落」",
+            "保持好奇心、愉悦感与长期高产的复合动力"
+          ],
+          "themes": ["写作与思考", "超线性回报"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-ds",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Do Things that Don't Scale",
+          "titleZh": "《做那些无法规模化的事》",
+          "url": "https://paulgraham.com/ds.html",
+          "altSources": [],
+          "authorOrHost": "paulgraham.com",
+          "publishedYear": 2013,
+          "duration": "15m 阅读",
+          "featured": true,
+          "whyWatch": "创业史上被引用次数最多的文章之一，粉碎「好产品自动增长」的幻想。",
+          "takeaways": [
+            "早期必须靠创始人亲手一个个招募用户、打磨极致体验",
+            "手工服务是发现真实需求最高效的雷达"
+          ],
+          "themes": ["创业本质"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-foundermode",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Founder Mode",
+          "titleZh": "《创始人模式》：为什么职业经理人法则常失效",
+          "url": "https://paulgraham.com/foundermode.html",
+          "altSources": [],
+          "authorOrHost": "paulgraham.com",
+          "publishedYear": 2024,
+          "duration": "10m 阅读",
+          "featured": true,
+          "whyWatch": "由 Brian Chesky 分享引出的现象级随笔，重新定义高速成长企业的管理方式。",
+          "takeaways": [
+            "不要盲目照搬「雇好高管然后彻底放手」的经理人手册",
+            "跨层级直接了解一线细节不等于低效微管理"
+          ],
+          "themes": ["创始人模式"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-superlinear",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Superlinear Returns",
+          "titleZh": "《超线性回报》：为什么极少数领域赢家通吃",
+          "url": "https://paulgraham.com/superlinear.html",
+          "altSources": [],
+          "authorOrHost": "paulgraham.com",
+          "publishedYear": 2023,
+          "duration": "18m 阅读",
+          "featured": false,
+          "whyWatch": "用极其干净的逻辑讲透复利与绩效驱动分布。",
+          "takeaways": [
+            "只有当「做得更好」直接带来「更多机会」，才存在超线性回报"
+          ],
+          "themes": ["超线性回报"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-makersschedule",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Maker's Schedule, Manager's Schedule",
+          "titleZh": "《创作者日程表与管理者日程表》",
+          "url": "https://paulgraham.com/makersschedule.html",
+          "altSources": [],
+          "authorOrHost": "paulgraham.com",
+          "publishedYear": 2009,
+          "duration": "8m 阅读",
+          "featured": false,
+          "whyWatch": "解释为什么一个下午两点的会议会毁掉程序员/作者一整天的深度产出。",
+          "takeaways": [
+            "创作者以半天为单位思考，管理者以一小时为单位切块"
+          ],
+          "themes": ["写作与思考", "创业本质"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-tyler",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Paul Graham on Ambition, Art, and Evaluating Talent | Conversations with Tyler",
+          "titleZh": "Conversations with Tyler：野心、艺术与识人之道",
+          "url": "https://www.youtube.com/watch?v=cma-CXWT1F8",
+          "altSources": [],
+          "authorOrHost": "Mercatus Center · Tyler Cowen",
+          "publishedYear": 2023,
+          "duration": "55m",
+          "featured": false,
+          "whyWatch": "少见的 PG 深度长访谈，两位思想密度极高的人的快节奏交锋。",
+          "takeaways": [
+            "判断早期人才时，真诚的好奇心与自我驱动是最强信号"
+          ],
+          "themes": ["创业本质", "写作与思考"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-yc-ralston",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "A Conversation with Paul Graham - Moderated by Geoff Ralston",
+          "titleZh": "Startup School 深度对谈：YC 方法论的由来",
+          "url": "https://www.youtube.com/watch?v=4WO5kJChg3w",
+          "altSources": [],
+          "authorOrHost": "Y Combinator",
+          "publishedYear": 2019,
+          "duration": "45m",
+          "featured": false,
+          "whyWatch": "与老搭档复盘 YC 如何从实验演变成全球创业加速器标杆。",
+          "takeaways": [
+            "保持小规模、重直觉、跟真正做事的人站在一起"
+          ],
+          "themes": ["创业本质"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-stockholm",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Paul Graham, Founder of Y Combinator, Live from Stockholm",
+          "titleZh": "斯德哥尔摩演讲：创业生态与顶尖网络效应",
+          "url": "https://www.youtube.com/watch?v=QHJkUw31YX8",
+          "altSources": [],
+          "authorOrHost": "Y Combinator",
+          "publishedYear": 2026,
+          "duration": "22m",
+          "featured": false,
+          "whyWatch": "探讨一座城市如何孕育出下一个硅谷级创新生态。",
+          "takeaways": [
+            "高密度雄心与相互启发的同伴网络不可替代"
+          ],
+          "themes": ["创业本质", "超线性回报"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-book-hackers",
+          "tab": "firsthand",
+          "mediaType": "book",
+          "platform": "book",
+          "title": "Hackers & Painters: Big Ideas from the Computer Age",
+          "titleZh": "《黑客与画家》",
+          "url": "https://paulgraham.com/hp.html",
+          "altSources": [],
+          "authorOrHost": "Paul Graham",
+          "publishedYear": 2004,
+          "duration": "经典著作",
+          "featured": false,
+          "whyWatch": "启发无数中国互联网产品经理与工程师的经典文集。",
+          "takeaways": [
+            "优秀的程序员和画家一样，都是在创造中不断发现问题"
+          ],
+          "themes": ["写作与思考"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Paul Graham — Biography & Works",
+          "titleZh": "维基百科档案：保罗·格雷厄姆",
+          "url": "https://en.wikipedia.org/wiki/Paul_Graham_(programmer)",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "10m 阅读",
+          "featured": false,
+          "whyWatch": "梳理他从编程语言研究者到硅谷教父的完整脉络。",
+          "takeaways": [
+            "理解 Lisp、Viaweb、YC 与随笔写作之间的内在一致性"
+          ],
+          "themes": ["创业本质"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pg-obs-default-alive",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Will Your Startup Survive Without New Money? Paul Graham's Default Alive Test",
+          "titleZh": "解析 Paul Graham 的「默认存活」创业测试",
+          "url": "https://www.youtube.com/watch?v=mAFCW1_YD_A",
+          "altSources": [],
+          "authorOrHost": "Founder Wisdom Podcast",
+          "publishedYear": 2026,
+          "duration": "31m",
+          "featured": false,
+          "whyWatch": "从外部视角解读他最实用的财务生死线模型。",
+          "takeaways": [
+            "越早知道自己是否处于「默认存活」，越不容易被融资节奏绑架"
+          ],
+          "themes": ["创业本质"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "zhang-yiming",
+      "slug": "zhang-yiming",
+      "name": "张一鸣",
+      "nameEn": "Zhang Yiming",
+      "aliases": ["张一鸣", "Zhang Yiming", "Yiming Zhang", "字节跳动创始人"],
+      "tagline": "字节跳动创始人 · 理性、延迟满足感与全球化组织思考者",
+      "domain": "builders-thinkers",
+      "status": "active",
+      "avatarUrl": null,
+      "bio": "字节跳动创始人，打造了今日头条、抖音与 TikTok。极少接受高频媒体曝光，但其早期微博思考、周年庆演讲与人才管理原则长期被创业者反复研读。",
+      "signatureQuote": "保持平常心，不逃避事实，用延迟满足感与高标准面对长期难题。",
+      "themes": ["延迟满足感", "全球化与本地化", "人才与组织", "AI 与长期主义"],
+      "timeline": [
+        { "year": "2005", "event": "毕业于南开大学软件工程专业" },
+        { "year": "2009", "event": "创立垂直房产搜索网站九九房" },
+        { "year": "2012", "event": "创立字节跳动，上线今日头条" },
+        { "year": "2016", "event": "内部孵化抖音，随后推出海外版 TikTok" },
+        { "year": "2021", "event": "卸任字节跳动 CEO，提出「平常心」并转向长期探索" }
+      ],
+      "officialSources": [],
+      "items": [
+        {
+          "id": "zym-bili-collection",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "【字节跳动】张一鸣演讲访谈合集",
+          "titleZh": "张一鸣公开演讲与深度访谈珍贵合集（约 2 小时）",
+          "url": "https://www.bilibili.com/video/BV1dY4y1u7nP",
+          "altSources": [],
+          "authorOrHost": "滚雪球之路 · B站",
+          "publishedYear": 2022,
+          "duration": "1h 58m",
+          "featured": true,
+          "whyWatch": "一次听全他早期关于算法推荐、组织建设、文化与全球化的核心一手表达。",
+          "takeaways": [
+            "优秀公司应当靠「上下文（Context）」而不是「控制（Control）」协同",
+            "延迟满足感是最被低估的个人复利能力",
+            "招最好的人、给足信息透明度、容忍理性试错"
+          ],
+          "themes": ["人才与组织", "延迟满足感"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "zym-bili-youth",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "抖音创始人张一鸣：给青年人的建议",
+          "titleZh": "张一鸣对年轻人的建议：逃避平庸与保持好奇心",
+          "url": "https://www.bilibili.com/video/BV1Rz4y1n7Ev",
+          "altSources": [],
+          "authorOrHost": "ForbesTalk · B站",
+          "publishedYear": 2023,
+          "duration": "18m",
+          "featured": true,
+          "whyWatch": "高度浓缩了他对自我约束、理性判断与长期职业成长的真诚分享。",
+          "takeaways": [
+            "追求不设边界的自我进化，警惕过早进入舒适区",
+            "对事不对人，把情绪与事实分开处理"
+          ],
+          "themes": ["延迟满足感"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "zym-yt-apartment",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "ByteDance CEO returns to the apartment where he first started the company",
+          "titleZh": "重返字节跳动创业起点：锦秋家园民宅回忆",
+          "url": "https://www.youtube.com/watch?v=TIYPXpfA7_Q",
+          "altSources": [],
+          "authorOrHost": "ByteDance Official",
+          "publishedYear": 2020,
+          "duration": "4m",
+          "featured": true,
+          "whyWatch": "官方珍贵影像，看他如何平静回看从四人挤民宅到全球巨头的第一步。",
+          "takeaways": [
+            "伟大组织往往始于朴素务实的工作环境与清晰问题定义"
+          ],
+          "themes": ["人才与组织"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "zym-yt-global-local",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "TikTok CEO: You Need to Be Global and Local",
+          "titleZh": "谈全球化核心原则：Go Global, Stay Local",
+          "url": "https://www.youtube.com/watch?v=sVQ11mFOLxE",
+          "altSources": [],
+          "authorOrHost": "David Rubenstein",
+          "publishedYear": 2022,
+          "duration": "2m",
+          "featured": false,
+          "whyWatch": "简短点破字节跳动出海破局的关键哲学。",
+          "takeaways": [
+            "既要共享全球统一的技术与产品底层，又要彻底尊重本地文化语境"
+          ],
+          "themes": ["全球化与本地化"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "zym-bili-douyin",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "字节跳动创始人张一鸣谈竞争对手模仿抖音为何不成功",
+          "titleZh": "谈竞争壁垒：为什么只模仿抖音表面功能无法成功",
+          "url": "https://www.bilibili.com/video/BV1cE41137Bj",
+          "altSources": [],
+          "authorOrHost": "B站档案",
+          "publishedYear": 2020,
+          "duration": "3m",
+          "featured": false,
+          "whyWatch": "直白拆解推荐引擎、内容生态与团队审美之间的系统耦合。",
+          "takeaways": [
+            "真正难抄的是底层组织文化、产品直觉与反馈闭环"
+          ],
+          "themes": ["全球化与本地化", "人才与组织"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "zym-yt-ordinary-mind",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "The Ordinary Mind - Concept from Zhang Yiming's speech in 9th anniversary of ByteDance",
+          "titleZh": "字节跳动九周年演讲核心概念：「平常心」解读",
+          "url": "https://www.youtube.com/watch?v=uN8A-1sqb3o",
+          "altSources": [],
+          "authorOrHost": "Tia Nie",
+          "publishedYear": 2021,
+          "duration": "3m",
+          "featured": false,
+          "whyWatch": "理解他卸任前最重要一次公开表达里的心理坐标。",
+          "takeaways": [
+            "平常心是接纳现实、剥离虚荣与噪音后仍保持高标准"
+          ],
+          "themes": ["延迟满足感"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "zym-obs-jargon",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "张一鸣批判的“互联网黑话”到底有多坑？【差评君】",
+          "titleZh": "深度观察：张一鸣反对互联网黑话与形式主义背后",
+          "url": "https://www.bilibili.com/video/BV1Mv411h76n",
+          "altSources": [],
+          "authorOrHost": "差评君",
+          "publishedYear": 2021,
+          "duration": "7m",
+          "featured": false,
+          "whyWatch": "38 万播放的高口碑解读，还原他对「清晰表达、直指本质」的执着。",
+          "takeaways": [
+            "滥用黑话往往掩盖了对真实业务问题的思考懒惰"
+          ],
+          "themes": ["人才与组织"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "zym-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Zhang Yiming — Biography & ByteDance History",
+          "titleZh": "维基百科人物档案：张一鸣",
+          "url": "https://en.wikipedia.org/wiki/Zhang_Yiming",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "12m 阅读",
+          "featured": false,
+          "whyWatch": "系统核对字节跳动历年业务拓展与全球化节点。",
+          "takeaways": [
+            "从九九房到全球内容平台的十年跃迁路径"
+          ],
+          "themes": ["全球化与本地化", "AI 与长期主义"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "charlie-munger",
+      "slug": "charlie-munger",
+      "name": "查理·芒格",
+      "nameEn": "Charlie Munger",
+      "aliases": ["Charlie Munger", "查理·芒格", "芒格", "Poor Charlie"],
+      "tagline": "伯克希尔·哈撒韦前副主席 · 多元思维模型集大成者",
+      "domain": "business-invest",
+      "status": "classic",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Charlie_Munger_%28cropped%29.jpg/330px-Charlie_Munger_%28cropped%29.jpg",
+      "bio": "巴菲特相伴半世纪的灵魂搭档，以律师、建筑迷与跨学科通才的视角打造出著名的「格栅思维模型」与《人类误判心理学》，终年 99 岁。",
+      "signatureQuote": "反过来想，总是反过来想。",
+      "themes": ["多元思维模型", "人类误判心理学", "长期主义", "人生智慧"],
+      "timeline": [
+        { "year": "1948", "event": "以优异成绩毕业于哈佛法学院" },
+        { "year": "1959", "event": "与沃伦·巴菲特初次会面，开启半世纪传奇合作" },
+        { "year": "1978", "event": "出任伯克希尔·哈撒韦副主席" },
+        { "year": "1995", "event": "在哈佛发表经典演讲《人类误判心理学》" },
+        { "year": "2005", "event": "《穷查理宝典》出版，成为投资界案头圣经" },
+        { "year": "2023", "event": "录制 Acquired 唯一专访播客，同年 11 月逝世，享年 99 岁" }
+      ],
+      "officialSources": [],
+      "items": [
+        {
+          "id": "munger-misjudgment",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "The Psychology of Human Misjudgement - Charlie Munger Full Speech",
+          "titleZh": "哈佛经典演讲《人类误判心理学》完整版",
+          "url": "https://www.youtube.com/watch?v=pqzcCfUglws",
+          "altSources": [
+            { "label": "B站中文未删减", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1V4ikBaEHE" }
+          ],
+          "authorOrHost": "Harvard · 1995",
+          "publishedYear": 1995,
+          "duration": "1h 15m",
+          "featured": true,
+          "whyWatch": "人类认知偏差领域最精彩的实干家总结，比大多数教科书更锋利。",
+          "takeaways": [
+            "永远不要低估激励机制（Lollapalooza 效应）对人行为的塑造",
+            "避免嫉妒、怨恨、自怜与意识形态狂热",
+            "学会识别多个心理倾向叠加时的非理性失控"
+          ],
+          "themes": ["人类误判心理学", "多元思维模型"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "munger-acquired",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Charlie Munger (Audio)",
+          "titleZh": "Acquired 绝版晚餐专访：芒格一生唯一一次长播客",
+          "url": "https://www.youtube.com/watch?v=w6qRb171cog",
+          "altSources": [],
+          "authorOrHost": "Acquired",
+          "publishedYear": 2023,
+          "duration": "1h 07m",
+          "featured": true,
+          "whyWatch": "99 岁高龄在洛杉矶家中录制，谈 Costco、苹果、微软与百年投资教训。",
+          "takeaways": [
+            "极少数真正伟大的公司值得一直持有而不急于卖出",
+            "投资本质上是对商业韧性与管理层诚实的长期判断"
+          ],
+          "themes": ["长期主义", "人生智慧"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "munger-usc-2007",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Charlie Munger speech - Advice for a good life - Commencement Address - USC",
+          "titleZh": "2007 南加州大学法学院毕业演讲：如何拥有美好人生",
+          "url": "https://www.youtube.com/watch?v=lqqRzNC3QyU",
+          "altSources": [],
+          "authorOrHost": "USC Law School",
+          "publishedYear": 2007,
+          "duration": "37m",
+          "featured": true,
+          "whyWatch": "最温润也最直白的处世指南，每五年重看一遍都会有新收获。",
+          "takeaways": [
+            "要得到你想要的东西，最可靠的办法是让自己配得上它",
+            "每天睡前都比早晨醒来时更聪明一点点"
+          ],
+          "themes": ["人生智慧", "多元思维模型"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "munger-daily-journal-2023",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Charlie Munger On BYD, Tesla, Alibaba and Bitcoin — Daily Journal’s Shareholders Meeting — 2/15/2023",
+          "titleZh": "2023 Daily Journal 股东大会全场问答（2.5 小时）",
+          "url": "https://www.youtube.com/watch?v=9VVPO3KWj3A",
+          "altSources": [],
+          "authorOrHost": "CNBC Television",
+          "publishedYear": 2023,
+          "duration": "2h 35m",
+          "featured": false,
+          "whyWatch": "他生前最后一场公开长问答，99 岁仍思维锐利、幽默风趣。",
+          "takeaways": [
+            "谈比亚迪、阿里巴巴、特斯拉与对宏观周期的冷静定力"
+          ],
+          "themes": ["长期主义", "人生智慧"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "munger-ross",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "A Conversation with Charlie Munger",
+          "titleZh": "密歇根罗斯商学院 2 小时完整问答",
+          "url": "https://www.youtube.com/watch?v=Pph3Bg8Pihg",
+          "altSources": [],
+          "authorOrHost": "Ross School of Business",
+          "publishedYear": 2010,
+          "duration": "2h 00m",
+          "featured": false,
+          "whyWatch": "金融危机刚过不久，他坦率谈论银行监管、贪婪与长线复利。",
+          "takeaways": [
+            "宏观风暴正是考验资产负债表与情绪纪律的试金石"
+          ],
+          "themes": ["多元思维模型", "长期主义"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "munger-book-almanack",
+          "tab": "firsthand",
+          "mediaType": "book",
+          "platform": "book",
+          "title": "Poor Charlie's Almanack: The Essential Wit and Wisdom of Charles T. Munger",
+          "titleZh": "《穷查理宝典》",
+          "url": "https://www.stripe.press/poor-charlies-almanack",
+          "altSources": [],
+          "authorOrHost": "Stripe Press 精装/在线版",
+          "publishedYear": 2005,
+          "duration": "传世经典",
+          "featured": false,
+          "whyWatch": "完整收录芒格十一讲与《人类误判心理学》定稿，Stripe Press 已推出官方精校版。",
+          "takeaways": [
+            "跨学科掌握数学、物理、生物、心理学与经济学的重要道理"
+          ],
+          "themes": ["多元思维模型", "人类误判心理学"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "munger-obs-founders",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "400 Pages of Warren Buffett and Charlie Munger In Their Own Words",
+          "titleZh": "Founders 播客：精读 400 页巴菲特与芒格原话精华",
+          "url": "https://www.youtube.com/watch?v=t47NBQqlzbk",
+          "altSources": [],
+          "authorOrHost": "Founders Podcast",
+          "publishedYear": 2025,
+          "duration": "1h 18m",
+          "featured": false,
+          "whyWatch": "David Senra 极具感染力的逐页拆解，高密度提炼二人决策哲学。",
+          "takeaways": [
+            "极度专注能力圈、厌恶愚蠢行为是穿越周期的共同底色"
+          ],
+          "themes": ["长期主义", "人生智慧"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "munger-obs-fs",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "The Psychology of Human Misjudgment — Farnam Street Study Guide",
+          "titleZh": "Farnam Street 导读：人类误判心理学 25 条倾向清单",
+          "url": "https://fs.blog/great-talks/psychology-human-misjudgment/",
+          "altSources": [],
+          "authorOrHost": "Farnam Street",
+          "publishedYear": 2014,
+          "duration": "25m 阅读",
+          "featured": false,
+          "whyWatch": "最清晰的英文结构化对照笔记，适合配合原声演讲查漏补缺。",
+          "takeaways": [
+            "可作为重大决策前的反向检查清单使用"
+          ],
+          "themes": ["人类误判心理学"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "ray-dalio",
+      "slug": "ray-dalio",
+      "name": "瑞·达利欧",
+      "nameEn": "Ray Dalio",
+      "aliases": ["Ray Dalio", "瑞·达利欧", "雷·达利欧", "桥水", "Bridgewater"],
+      "tagline": "桥水基金创始人 · 宏观周期与「极度透明」原则体系构建者",
+      "domain": "business-invest",
+      "status": "active",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Web_Summit_2018_-_Forum_-_Day_2%2C_November_7_HM1_7481_%2844858045925%29.jpg/330px-Web_Summit_2018_-_Forum_-_Day_2%2C_November_7_HM1_7481_%2844858045925%29.jpg",
+      "bio": "1975 年创立桥水基金并成长为全球最大对冲基金之一。擅长把复杂宏观经济与人生决策抽象为可复盘、可迭代的「机器与原则」。",
+      "signatureQuote": "痛苦 + 反思 = 进步。",
+      "themes": ["债务与大周期", "原则与决策", "极度透明", "帝国兴衰"],
+      "timeline": [
+        { "year": "1975", "event": "在两居室公寓创立桥水基金（Bridgewater）" },
+        { "year": "1982", "event": "误判拉美债务危机几乎破产，由此建立彻底谦逊的原则" },
+        { "year": "2013", "event": "发布动画神作《经济机器是怎样运行的》" },
+        { "year": "2017", "event": "出版全球畅销书《原则》" },
+        { "year": "2021", "event": "出版《原则：应对变化中的世界秩序》" }
+      ],
+      "officialSources": [
+        { "label": "Principles by Ray Dalio", "platform": "web", "url": "https://www.principles.com/" },
+        { "label": "@RayDalio", "platform": "x", "url": "https://x.com/RayDalio" }
+      ],
+      "items": [
+        {
+          "id": "dalio-economic-machine",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "How The Economic Machine Works by Ray Dalio",
+          "titleZh": "30 分钟看懂《经济机器是怎样运行的》",
+          "url": "https://www.youtube.com/watch?v=PHe0bXAIuk0",
+          "altSources": [
+            { "label": "B站原声中字", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1TDuCz6EMD" }
+          ],
+          "authorOrHost": "Principles by Ray Dalio",
+          "publishedYear": 2013,
+          "duration": "31m",
+          "featured": true,
+          "whyWatch": "全网最经典的宏观经济入门动画，用交易、信贷与周期讲穿经济运转。",
+          "takeaways": [
+            "经济由生产率增长、短期债务周期和长期债务周期叠加驱动",
+            "一个人的支出就是另一个人的收入",
+            "美丽去杠杆需要紧缩、重组、印钞与财富再分配的平衡"
+          ],
+          "themes": ["债务与大周期"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dalio-world-order",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Principles for Dealing with the Changing World Order by Ray Dalio",
+          "titleZh": "《应对变化中的世界秩序》500 年帝国兴衰动画长片",
+          "url": "https://www.youtube.com/watch?v=xguam0TKMw8",
+          "altSources": [],
+          "authorOrHost": "Principles by Ray Dalio",
+          "publishedYear": 2022,
+          "duration": "44m",
+          "featured": true,
+          "whyWatch": "横跨荷兰、大英与美国五百年储备货币更迭史的大视野框架。",
+          "takeaways": [
+            "货币贬值、内部撕裂与外部冲突常在大周期末期共振",
+            "理解大历史能帮你把当下波动放回更大的坐标系"
+          ],
+          "themes": ["帝国兴衰", "债务与大周期"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dalio-principles-30min",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Principles For Success by Ray Dalio (In 30 Minutes)",
+          "titleZh": "30 分钟动画浓缩版《原则》",
+          "url": "https://www.youtube.com/watch?v=B9XGUpQZY38",
+          "altSources": [],
+          "authorOrHost": "Principles by Ray Dalio",
+          "publishedYear": 2019,
+          "duration": "29m",
+          "featured": true,
+          "whyWatch": "五步进化循环的极简可视化指南：目标→问题→诊断→设计→践行。",
+          "takeaways": [
+            "把每一次失败视作改进个人「决策机器」的珍贵数据",
+            "极度求真与极度透明是团队纠错的加速器"
+          ],
+          "themes": ["原则与决策", "极度透明"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dalio-lex-251",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Ray Dalio: Money, Power, and the Collapse of Empires | Lex Fridman Podcast #251",
+          "titleZh": "Lex Fridman #251：金钱、权力与帝国兴衰",
+          "url": "https://www.youtube.com/watch?v=TISMidxdZoc",
+          "altSources": [],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2021,
+          "duration": "1h 33m",
+          "featured": false,
+          "whyWatch": "深入讨论美元地位、通胀与如何面对未知未来。",
+          "takeaways": [
+            "现金在长期维度并非安全资产，而是会缓慢流失购买力"
+          ],
+          "themes": ["帝国兴衰", "债务与大周期"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dalio-lex-54",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Ray Dalio: Principles, the Economic Machine, AI & the Arc of Life | Lex Fridman Podcast #54",
+          "titleZh": "Lex Fridman #54：原则、冥想、AI 与人生弧线",
+          "url": "https://www.youtube.com/watch?v=M95m2EFb7IQ",
+          "altSources": [],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2019,
+          "duration": "1h 30m",
+          "featured": false,
+          "whyWatch": "罕见谈及超越冥想与算法化决策如何共同支撑高压人生。",
+          "takeaways": [
+            "保持头脑极度开放，先怀疑自己而不是急着证明自己正确"
+          ],
+          "themes": ["原则与决策", "极度透明"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dalio-book-principles",
+          "tab": "firsthand",
+          "mediaType": "book",
+          "platform": "book",
+          "title": "Principles: Life and Work",
+          "titleZh": "《原则》（生活与工作）",
+          "url": "https://www.principles.com/",
+          "altSources": [],
+          "authorOrHost": "Ray Dalio",
+          "publishedYear": 2017,
+          "duration": "代表著作",
+          "featured": false,
+          "whyWatch": "系统收录桥水四十年沉淀下来的管理与人生决策法则。",
+          "takeaways": [
+            "从具体失败提炼出可重复调用的原则库"
+          ],
+          "themes": ["原则与决策"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dalio-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Ray Dalio — Biography & Bridgewater History",
+          "titleZh": "维基百科档案：瑞·达利欧与桥水基金",
+          "url": "https://en.wikipedia.org/wiki/Ray_Dalio",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "14m 阅读",
+          "featured": false,
+          "whyWatch": "客观看待桥水的业绩周期与外界对其「极度透明」文化的正反评价。",
+          "takeaways": [
+            "任何强文化组织都需要在坦诚效率与人情边界间取得平衡"
+          ],
+          "themes": ["极度透明", "债务与大周期"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dalio-obs-bili-doc",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "【中英字幕|收藏佳作】瑞·达利欧：经济机器是如何运行的（双语解读）",
+          "titleZh": "B站高赞双语版：经济周期精读学习",
+          "url": "https://www.bilibili.com/video/BV16m4y1J7cp",
+          "altSources": [],
+          "authorOrHost": "某不知名拾遗君",
+          "publishedYear": 2023,
+          "duration": "31m",
+          "featured": false,
+          "whyWatch": "适合中文双语精听与字幕笔记。",
+          "takeaways": [
+            "把杠杆周期概念内化成阅读财经新闻的底层标尺"
+          ],
+          "themes": ["债务与大周期"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "stephen-schwarzman",
+      "slug": "stephen-schwarzman",
+      "name": "苏世民",
+      "nameEn": "Stephen Schwarzman",
+      "aliases": ["Stephen Schwarzman", "Stephen A. Schwarzman", "苏世民", "黑石", "Blackstone"],
+      "tagline": "黑石集团联合创始人兼 CEO · 华尔街「私募之王」",
+      "domain": "business-invest",
+      "status": "active",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/DBT_Magdalen_College%2C_Oxford_%26_Stephen_Schwarzman_19_March_2024-5_-_53600715712_%28cropped%29.jpg/330px-DBT_Magdalen_College%2C_Oxford_%26_Stephen_Schwarzman_19_March_2024-5_-_53600715712_%28cropped%29.jpg",
+      "bio": "1985 年以 40 万美元创立黑石集团，发展为全球规模超万亿美元的另类资产管理巨头。以极度严苛的零容错风险控制与宏大愿景著称。",
+      "signatureQuote": "做大生意的难度和做小生意一样，既然都要付出全部精力，就去值得倾尽一切的方向。",
+      "themes": ["另类投资", "风险控制", "做大格局", "商业谈判"],
+      "timeline": [
+        { "year": "1969", "event": "毕业于耶鲁大学，随后获哈佛商学院 MBA" },
+        { "year": "1985", "event": "与彼得·彼得森以 40 万美元创立黑石集团" },
+        { "year": "2007", "event": "黑石在纽交所上市，精准避开次贷核心风险并逢低布局" },
+        { "year": "2013", "event": "捐赠设立清华大学苏世民书院" },
+        { "year": "2019", "event": "出版自传《我的经验与教训（What It Takes）》" }
+      ],
+      "officialSources": [
+        { "label": "Blackstone Insights", "platform": "web", "url": "https://www.blackstone.com/insights/" }
+      ],
+      "items": [
+        {
+          "id": "schwarzman-lex-96",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Stephen Schwarzman: Going Big in Business, Investing, and AI | Lex Fridman Podcast #96",
+          "titleZh": "Lex Fridman #96：做大生意、投资周期与 AI 公益",
+          "url": "https://www.youtube.com/watch?v=aYwDs9LTN50",
+          "altSources": [],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2020,
+          "duration": "1h 10m",
+          "featured": true,
+          "whyWatch": "华尔街巨头与 AI 学者的跨界对谈，直给而充满能量。",
+          "takeaways": [
+            "真正的大机会来自解决令所有人头疼的系统性痛点",
+            "识别拐点比追逐热闹更关键"
+          ],
+          "themes": ["做大格局", "另类投资"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "schwarzman-goldman",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Stephen Schwarzman – Blackstone CEO and Author of \"What It Takes\"",
+          "titleZh": "高盛 Talks at GS 专访：《我的经验与教训》精华",
+          "url": "https://www.youtube.com/watch?v=HodSdR7D_vs",
+          "altSources": [],
+          "authorOrHost": "Goldman Sachs",
+          "publishedYear": 2019,
+          "duration": "33m",
+          "featured": true,
+          "whyWatch": "30 分钟快速领略黑石不亏钱的投委会文化和「绝不投 9 分项目」原则。",
+          "takeaways": [
+            "「永远别亏钱」不是口号，而是每次集体质询的最硬纪律",
+            "宁可错过，也不在没有彻底看透风险时勉强出手"
+          ],
+          "themes": ["风险控制", "另类投资"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "schwarzman-mistake",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "The Mistake That Changed Blackstone Forever: Life Lessons with Stephen A. Schwarzman",
+          "titleZh": "永远改变黑石的那次惨痛失误（官方亲述）",
+          "url": "https://www.youtube.com/watch?v=hDl2RqHet-o",
+          "altSources": [],
+          "authorOrHost": "Blackstone Official",
+          "publishedYear": 2025,
+          "duration": "9m",
+          "featured": true,
+          "whyWatch": "黑石内部文化基石的起源故事——一次亏损如何催生出全球最严投委会。",
+          "takeaways": [
+            "把一次失误制度化为全组织免疫系统，远比追究个人责任更有价值"
+          ],
+          "themes": ["风险控制"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "schwarzman-rubenstein",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Stephen Schwarzman on The David Rubenstein Show",
+          "titleZh": "David Rubenstein 专访：从 40 万到万亿帝国",
+          "url": "https://www.youtube.com/watch?v=ZyH2wXC6DkY",
+          "altSources": [],
+          "authorOrHost": "Bloomberg · David Rubenstein",
+          "publishedYear": 2019,
+          "duration": "24m",
+          "featured": false,
+          "whyWatch": "两位私募大佬的同行对话，幽默还原早期融资挨冷眼的真实过程。",
+          "takeaways": [
+            "被拒绝是顶级创业者日常，只要核心逻辑成立就要继续敲下一扇门"
+          ],
+          "themes": ["商业谈判", "做大格局"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "schwarzman-tuck",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Tuck Welcomes Guest Speakers Steve Schwarzman and David Rubenstein",
+          "titleZh": "达特茅斯塔克商学院对话：领导力与全球资本",
+          "url": "https://www.youtube.com/watch?v=v3PAmmp80Qc",
+          "altSources": [],
+          "authorOrHost": "Tuck School of Business",
+          "publishedYear": 2020,
+          "duration": "1h 01m",
+          "featured": false,
+          "whyWatch": "更完整的商学院长问答，覆盖招聘标准与组织扩张。",
+          "takeaways": [
+            "只雇佣「10 分人才」，因为他们会把整个团队的标准拉高"
+          ],
+          "themes": ["风险控制", "做大格局"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "schwarzman-book",
+          "tab": "firsthand",
+          "mediaType": "book",
+          "platform": "book",
+          "title": "What It Takes: Lessons in the Pursuit of Excellence",
+          "titleZh": "《我的经验与教训》",
+          "url": "https://www.simonandschuster.com/books/What-It-Takes/Stephen-A-Schwarzman/9781501158148",
+          "altSources": [],
+          "authorOrHost": "Stephen A. Schwarzman",
+          "publishedYear": 2019,
+          "duration": "代表著作",
+          "featured": false,
+          "whyWatch": "极少见的诚实、好读、干货极密的顶级华尔街自传。",
+          "takeaways": [
+            "文末 25 条人生与商业原则可以直接打印贴在案头"
+          ],
+          "themes": ["做大格局", "商业谈判"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "schwarzman-obs-bili",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "黑石为何重仓中国？揭秘资本之王的发家史｜苏世民",
+          "titleZh": "财经深度拆解：黑石帝国的崛起路径与周期操盘",
+          "url": "https://www.bilibili.com/video/BV1zy421e7bM",
+          "altSources": [],
+          "authorOrHost": "财经单挑社",
+          "publishedYear": 2024,
+          "duration": "21m",
+          "featured": false,
+          "whyWatch": "中文视角快速梳理黑石在私募、房地产与信贷三驾马车的扩张史。",
+          "takeaways": [
+            "把重资产行业做出周期对冲是黑石的核心壁垒"
+          ],
+          "themes": ["另类投资"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "schwarzman-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Stephen A. Schwarzman — Biography",
+          "titleZh": "维基百科档案：苏世民与黑石集团",
+          "url": "https://en.wikipedia.org/wiki/Stephen_A._Schwarzman",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "12m 阅读",
+          "featured": false,
+          "whyWatch": "核对重要交易年份与全球公益项目。",
+          "takeaways": [
+            "串联商业版图与教育慈善两条主线"
+          ],
+          "themes": ["另类投资", "做大格局"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "duan-yongping",
+      "slug": "duan-yongping",
+      "name": "段永平",
+      "nameEn": "Duan Yongping",
+      "aliases": ["段永平", "Duan Yongping", "大道无形我有型", "阿段", "步步高"],
+      "tagline": "步步高创始人 · 中文世界最纯粹的实业与价值投资践行者",
+      "domain": "business-invest",
+      "status": "active",
+      "avatarUrl": null,
+      "bio": "先后打造小霸王、步步高，并深度启发了 OPPO、vivo 与拼多多创始人；隐居加州后长期重仓苹果、茅台与腾讯，在雪球以「大道无形我有型」分享极简商业常识。",
+      "signatureQuote": "做对的事情，把事情做对；敢为天下后，后中争先。",
+      "themes": ["本分与平常心", "不为清单", "买股票就是买公司", "企业文化"],
+      "timeline": [
+        { "year": "1989", "event": "接手亏损小厂，打造家喻户晓的「小霸王」" },
+        { "year": "1995", "event": "创立步步高，奠定「本分」企业文化" },
+        { "year": "2001", "event": "退居幕后赴美生活，转型价值投资" },
+        { "year": "2002", "event": "重仓网易，在互联网寒冬中获得超百倍回报" },
+        { "year": "2006", "event": "拍下巴菲特午餐，带黄峥同行" },
+        { "year": "2011", "event": "重仓苹果并长期持有至今" }
+      ],
+      "officialSources": [
+        { "label": "雪球 · 大道无形我有型", "platform": "web", "url": "https://xueqiu.com/u/1247347556" }
+      ],
+      "items": [
+        {
+          "id": "dyp-xueqiu-2025",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "方略第13期｜方三文对话段永平：做自己能够喜欢的事情很重要",
+          "titleZh": "雪球《方略》独家深度对话段永平（近 2 小时完整版）",
+          "url": "https://www.youtube.com/watch?v=1ikLMn2naSA",
+          "altSources": [],
+          "authorOrHost": "雪球 · 方三文",
+          "publishedYear": 2025,
+          "duration": "1h 54m",
+          "featured": true,
+          "whyWatch": "近年信息量最大的一手中文长访谈，直谈苹果、英伟达、茅台、腾讯、AI 与子女教育。",
+          "takeaways": [
+            "看不懂的商业模式不碰，宁可错过也不乱踩坑",
+            "真正好的企业文化自带筛选机制，不靠创始人天天盯",
+            "做自己真心喜欢、且长期正确的事最省力"
+          ],
+          "themes": ["买股票就是买公司", "本分与平常心"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dyp-stanford",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "段永平在斯坦福大學演講",
+          "titleZh": "段永平斯坦福大学经典演讲与问答（Stop Doing List）",
+          "url": "https://www.youtube.com/watch?v=gWX85RHwpyA",
+          "altSources": [],
+          "authorOrHost": "Stanford · 2018",
+          "publishedYear": 2018,
+          "duration": "24m",
+          "featured": true,
+          "whyWatch": "系统讲清「本分」「平常心」与「不为清单」的底层商业常识。",
+          "takeaways": [
+            "Stop Doing List（不为清单）比 Todo List 更能保护长期竞争力",
+            "快即是慢，少即是多，捷径往往是最远的路"
+          ],
+          "themes": ["不为清单", "本分与平常心"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dyp-compilation",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "【段永平全部视频精华大汇总】30年认知精华",
+          "titleZh": "段永平 30 年公开访谈精华汇总（浙大/雪球/北大/波士堂）",
+          "url": "https://www.youtube.com/watch?v=foJnLqbHJLw",
+          "altSources": [],
+          "authorOrHost": "投资档案汇总",
+          "publishedYear": 2025,
+          "duration": "1h 01m",
+          "featured": true,
+          "whyWatch": "适合一次听完他三十年间一以贯之的实业观、商业观与人生观。",
+          "takeaways": [
+            "所有复杂商业问题最终都能回归消费者价值与常识",
+            "「买股票就是买公司」需要极强的心理定力"
+          ],
+          "themes": ["企业文化", "买股票就是买公司"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dyp-pdd-stanford",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "段永平斯坦福演讲谈拼多多：只要给足时间 就能看到它的厉害",
+          "titleZh": "斯坦福问答精选：谈拼多多与长期护城河",
+          "url": "https://www.youtube.com/watch?v=s1xC2MuNU7s",
+          "altSources": [],
+          "authorOrHost": "Stanford · 2018",
+          "publishedYear": 2018,
+          "duration": "13m",
+          "featured": false,
+          "whyWatch": "事后回头看极具穿透力的判断样本，看他如何用「人」与「文化」看早期公司。",
+          "takeaways": [
+            "判断年轻公司看创始人是否本分、能否在长周期里持续纠错"
+          ],
+          "themes": ["企业文化", "本分与平常心"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dyp-xueqiu-qa",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "大道无形我有型 — 段永平雪球公开问答主页",
+          "titleZh": "雪球一手问答实录：段永平关于企业文化与价值投资的长期回复",
+          "url": "https://xueqiu.com/u/1247347556",
+          "altSources": [],
+          "authorOrHost": "雪球 · 大道无形我有型",
+          "publishedYear": 2026,
+          "duration": "持续更新",
+          "featured": false,
+          "whyWatch": "中文互联网极稀缺的顶级实业与投资家持续公开发言阵地。",
+          "takeaways": [
+            "十余年来用大白话反复印证「买股票就是买公司」与「本分」"
+          ],
+          "themes": ["本分与平常心", "买股票就是买公司"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dyp-obs-three-talks",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "一口气看完段永平三场长谈：本分、“不做清单”与普通人的稳健人生课",
+          "titleZh": "深度解读：段永平三场长谈里的稳健人生课",
+          "url": "https://www.bilibili.com/video/BV1qFmozxEw5",
+          "altSources": [],
+          "authorOrHost": "财富暗线",
+          "publishedYear": 2026,
+          "duration": "11m",
+          "featured": false,
+          "whyWatch": "结构化串联多场访谈，提炼出普通人立刻能用的决策底线。",
+          "takeaways": [
+            "守住不做什么的边界，就能避开绝大多数人生大坑"
+          ],
+          "themes": ["不为清单", "本分与平常心"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "dyp-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Duan Yongping — Biography",
+          "titleZh": "维基百科档案：段永平",
+          "url": "https://en.wikipedia.org/wiki/Duan_Yongping",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "8m 阅读",
+          "featured": false,
+          "whyWatch": "快速梳理他从实业家到投资人与慈善家的完整轨迹。",
+          "takeaways": [
+            "罕见地在实业与投资两个顶级赛道都拿到满分结果"
+          ],
+          "themes": ["企业文化", "买股票就是买公司"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "lee-kuan-yew",
+      "slug": "lee-kuan-yew",
+      "name": "李光耀",
+      "nameEn": "Lee Kuan Yew",
+      "aliases": ["Lee Kuan Yew", "李光耀", "LKY", "新加坡建国总理"],
+      "tagline": "新加坡建国总理 · 实用主义国家治理与地缘现实主义大师",
+      "domain": "leadership-state",
+      "status": "classic",
+      "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Prime_Minister_Lee_Kuan_Yew_of_Singapore_Making_a_Toast_at_a_State_Dinner_Held_in_His_Honor%2C_1975.jpg/330px-Prime_Minister_Lee_Kuan_Yew_of_Singapore_Making_a_Toast_at_a_State_Dinner_Held_in_His_Honor%2C_1975.jpg",
+      "bio": "新加坡开国总理，执政三十余年间将一座缺乏自然资源的弹丸小岛建设成全球一流发达国家。以极致的实用主义、法治清廉与地缘清醒著称。",
+      "signatureQuote": "我从来不是意识形态的奴隶；关键只有一个：它到底管不管用？",
+      "themes": ["实用主义治理", "地缘战略", "人才与法治", "长期主义"],
+      "timeline": [
+        { "year": "1959", "event": "出任新加坡首任总理" },
+        { "year": "1965", "event": "新加坡脱离马来西亚独立，面对生死存亡考验" },
+        { "year": "1990", "event": "主动交棒卸任总理，转任内阁资政" },
+        { "year": "2000", "event": "出版回忆录《从第三世界到第一世界》" },
+        { "year": "2013", "event": "出版晚年地缘洞察巨著《李光耀观天下》" },
+        { "year": "2015", "event": "逝世，享年 91 岁" }
+      ],
+      "officialSources": [],
+      "items": [
+        {
+          "id": "lky-harvard",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Lee Kuan Yew on Leadership: The Harvard Interview",
+          "titleZh": "哈佛肯尼迪学院 2 小时绝版访谈：权力、治理与领导力",
+          "url": "https://www.youtube.com/watch?v=_KrKdj50mPk",
+          "altSources": [
+            { "label": "B站中字珍藏版", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1HU4y1b7Fm" }
+          ],
+          "authorOrHost": "Harvard CPL",
+          "publishedYear": 2000,
+          "duration": "2h 36m",
+          "featured": true,
+          "whyWatch": "公认政治领导力与真实世界博弈的天花板级公开访谈。",
+          "takeaways": [
+            "真正有效的领袖必须看清人性的真实底色，而非沉迷理想剧本",
+            "高薪养廉与严明法治必须同步运转才能根除系统性腐败",
+            "小国生存之道是在大国间保持清醒判断与不可替代的价值"
+          ],
+          "themes": ["实用主义治理", "人才与法治"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "lky-charlie-rose-rewind",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Lee Kuan Yew Reflects on Building Stability in Singapore’s Diverse Society | Charlie Rose Rewind",
+          "titleZh": "Charlie Rose 经典专访：如何在多元社会建立长期稳定",
+          "url": "https://www.youtube.com/watch?v=CBf-C2YojXQ",
+          "altSources": [],
+          "authorOrHost": "Charlie Rose",
+          "publishedYear": 2009,
+          "duration": "54m",
+          "featured": true,
+          "whyWatch": "冷静剖析种族整合、公共住房与全球化秩序变迁。",
+          "takeaways": [
+            "让绝大多数家庭拥有房产，是社会长期稳定的最硬锚点"
+          ],
+          "themes": ["实用主义治理", "长期主义"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "lky-1965-cna",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Lee Kuan Yew on Singapore's separation from Malaysia in 1965 | From the archives",
+          "titleZh": "1965 年历史时刻：新加坡独立发布会档案",
+          "url": "https://www.youtube.com/watch?v=UET6V4YnAwc",
+          "altSources": [],
+          "authorOrHost": "CNA Archives",
+          "publishedYear": 1965,
+          "duration": "4m",
+          "featured": true,
+          "whyWatch": "理解他一生危机感与极致务实性格的历史起点。",
+          "takeaways": [
+            "绝境中的冷静担当决定了后续五十年的国家基因"
+          ],
+          "themes": ["地缘战略", "长期主义"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "lky-charlie-rose-2000",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Lee Kuan Yew - Charlie Rose Interview (18th October 2000)",
+          "titleZh": "Charlie Rose 2000 年访谈：《从第三世界到第一世界》",
+          "url": "https://www.youtube.com/watch?v=QJaEIzVoWOU",
+          "altSources": [],
+          "authorOrHost": "Charlie Rose",
+          "publishedYear": 2000,
+          "duration": "54m",
+          "featured": false,
+          "whyWatch": "新世纪之交对亚洲崛起、中美关系与教育体系的精准前瞻。",
+          "takeaways": [
+            "教育与人才流动性是缺乏资源国家最强的复利资产"
+          ],
+          "themes": ["地缘战略", "人才与法治"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "lky-charlie-rose-2004",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Lee Kuan Yew - Charlie Rose Interview (24th Sep 2004)",
+          "titleZh": "Charlie Rose 2004 年访谈：全球格局与领导力传承",
+          "url": "https://www.youtube.com/watch?v=ngtDgPmzLbM",
+          "altSources": [],
+          "authorOrHost": "Charlie Rose",
+          "publishedYear": 2004,
+          "duration": "54m",
+          "featured": false,
+          "whyWatch": "对照 2000 与 2009 年三场访谈，观察顶级战略家如何修正预测。",
+          "takeaways": [
+            "主动培养接班梯队是组织跨越创始人周期的关键"
+          ],
+          "themes": ["地缘战略", "实用主义治理"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "lky-book-memoirs",
+          "tab": "firsthand",
+          "mediaType": "book",
+          "platform": "book",
+          "title": "From Third World to First: The Singapore Story 1965–2000",
+          "titleZh": "《从第三世界到第一世界：新加坡故事》",
+          "url": "https://openlibrary.org/works/OL354132W",
+          "altSources": [],
+          "authorOrHost": "Lee Kuan Yew",
+          "publishedYear": 2000,
+          "duration": "传世经典",
+          "featured": false,
+          "whyWatch": "创业者、管理者与政策观察者都值得精读的组织建设教科书。",
+          "takeaways": [
+            "把一座城市当成一家永续经营的顶级机构来打磨"
+          ],
+          "themes": ["实用主义治理", "人才与法治"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "lky-obs-bbc",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "How Singapore's Lee Kuan Yew Outsmarted Tough BBC Journalist",
+          "titleZh": "深度解析：李光耀如何在 BBC 硬核追问下稳控全场",
+          "url": "https://www.youtube.com/watch?v=nHkAJdHYRso",
+          "altSources": [],
+          "authorOrHost": "Straight To Straits",
+          "publishedYear": 2025,
+          "duration": "17m",
+          "featured": false,
+          "whyWatch": "高段位辩论、框架重构与事实反击的教科书级案例。",
+          "takeaways": [
+            "不被对手预设的议题框架牵着走，先回到第一性现实"
+          ],
+          "themes": ["地缘战略"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "lky-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Lee Kuan Yew — Biography & Legacy",
+          "titleZh": "维基百科档案：李光耀生平与历史评价",
+          "url": "https://en.wikipedia.org/wiki/Lee_Kuan_Yew",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "25m 阅读",
+          "featured": false,
+          "whyWatch": "多维度呈现其历史功绩与外界对其治理模式的辩论。",
+          "takeaways": [
+            "用完整历史视角审视实用主义治理的收益与代价"
+          ],
+          "themes": ["实用主义治理", "地缘战略"],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "jocko-willink",
+      "slug": "jocko-willink",
+      "name": "约克·威林克",
+      "nameEn": "Jocko Willink",
+      "aliases": ["Jocko Willink", "约克·威林克", "乔科·威林克", "Extreme Ownership", "极端所有权"],
+      "tagline": "前美国海军海豹突击队指挥官 · 《极端所有权》作者",
+      "domain": "leadership-state",
+      "status": "active",
+      "avatarUrl": "https://upload.wikimedia.org/wikipedia/commons/f/ff/Jocko-Willink-SEAL.jpg",
+      "bio": "退役美国海军海豹突击队三队布鲁泽任务部队指挥官（银星与铜星勋章获得者）。退役后创立领导力咨询公司 Echelon Front 与 Jocko Podcast，传播「极端所有权」与「自律等于自由」。",
+      "signatureQuote": "自律等于自由；团队发生的每一件事，最终都是领导者的责任。",
+      "themes": ["极端所有权", "自律等于自由", "战斗领导力", "逆境心智"],
+      "timeline": [
+        { "year": "1990", "event": "加入美国海军并入选海豹突击队（SEAL）" },
+        { "year": "2006", "event": "在伊拉克拉马迪指挥海豹突击队三队布鲁泽任务部队" },
+        { "year": "2010", "event": "退役并联合创立领导力咨询公司 Echelon Front" },
+        { "year": "2015", "event": "出版现象级领导力著作《极端所有权》，同年开办 Jocko Podcast" },
+        { "year": "2017", "event": "出版《Discipline Equals Freedom》" }
+      ],
+      "officialSources": [
+        { "label": "Jocko Podcast (RSS)", "platform": "podcast", "url": "https://feeds.redcircle.com/64a89f88-a245-4098-8d8d-496325ec4f74" },
+        { "label": "Jocko Podcast YouTube", "platform": "youtube", "url": "https://www.youtube.com/@JockoPodcastOfficial" },
+        { "label": "@jockowillink", "platform": "x", "url": "https://x.com/jockowillink" }
+      ],
+      "items": [
+        {
+          "id": "jocko-tedx",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Extreme Ownership | Jocko Willink | TEDxUniversityofNevada",
+          "titleZh": "TEDx 封神演讲：《极端所有权》（Extreme Ownership）",
+          "url": "https://www.youtube.com/watch?v=ljqra3BcqWM",
+          "altSources": [],
+          "authorOrHost": "TEDx Talks",
+          "publishedYear": 2017,
+          "duration": "14m",
+          "featured": true,
+          "whyWatch": "用一次真实的战场误击复盘，14 分钟讲透什么叫真正的责任担当。",
+          "takeaways": [
+            "没有糟糕的团队，只有糟糕的领导者",
+            "第一时间揽下全部责任，反而会瞬间消除推诿并赢得信任",
+            "放下自负（Ego）是解决一切复杂协作的前提"
+          ],
+          "themes": ["极端所有权", "战斗领导力"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-lex-197",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jocko Willink: War, Leadership, and Discipline | Lex Fridman Podcast #197",
+          "titleZh": "Lex Fridman #197：战争、领导力与自律法则",
+          "url": "https://www.youtube.com/watch?v=n2RcVEftY48",
+          "altSources": [],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2021,
+          "duration": "1h 58m",
+          "featured": true,
+          "whyWatch": "深度剖析海豹突击队的决策框架、马斯克/乔布斯领导力案例与日常作息。",
+          "takeaways": [
+            "「抽离视角（Detach）」让你在高压混战中看清全局",
+            "去中心化指挥必须以团队彻底理解意图为前提"
+          ],
+          "themes": ["战斗领导力", "自律等于自由"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-good",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jocko Willink \"GOOD\" (Official)",
+          "titleZh": "《GOOD（太好了）》：把所有坏消息变成反击起点的心法",
+          "url": "https://www.youtube.com/watch?v=IdTMDpizis8",
+          "altSources": [],
+          "authorOrHost": "Jocko Podcast",
+          "publishedYear": 2016,
+          "duration": "3m",
+          "featured": true,
+          "whyWatch": "全网数千万播放的经典短片，焦虑或受挫时随时打开听一遍。",
+          "takeaways": [
+            "没被提拔？太好了，有更多时间打磨硬实力；计划泡汤？太好了，立刻重做更好方案"
+          ],
+          "themes": ["逆境心智", "自律等于自由"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-ep1",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jocko Podcast #1 - With Echo Charles | Leadership, Ownership, Mental Toughness",
+          "titleZh": "Jocko Podcast 第 1 期：领导力、责任与心理韧性",
+          "url": "https://www.youtube.com/watch?v=dv-OqLsV2T8",
+          "altSources": [],
+          "authorOrHost": "Jocko Podcast",
+          "publishedYear": 2015,
+          "duration": "1h 27m",
+          "featured": false,
+          "whyWatch": "长达数百期硬核播客的开山之作，最纯粹的原始风格。",
+          "takeaways": [
+            "用简洁可执行的规则代替冗长口号"
+          ],
+          "themes": ["极端所有权", "逆境心智"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-jre-1492",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Joe Rogan Experience #1492 - Jocko Willink",
+          "titleZh": "Joe Rogan #1492：拆解社会冲突与一线领导智慧",
+          "url": "https://www.youtube.com/watch?v=bL5RzI5LyVc",
+          "altSources": [],
+          "authorOrHost": "PowerfulJRE",
+          "publishedYear": 2020,
+          "duration": "2h 57m",
+          "featured": false,
+          "whyWatch": "近 3 小时畅谈，展现他极强的共情力与冷静的局势判断。",
+          "takeaways": [
+            "建立信任的唯一方式是倾听、尊重与兑现承诺"
+          ],
+          "themes": ["战斗领导力"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-bili-mindset",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "bilibili",
+          "title": "【中英双语】约克·威林克（Jocko Willink）——塑造坚不可摧的心态",
+          "titleZh": "Chris Williamson 长访谈：自律等于自由与不可摧毁的心态",
+          "url": "https://www.bilibili.com/video/BV1Gr6dY9ERj",
+          "altSources": [],
+          "authorOrHost": "WithEric · B站",
+          "publishedYear": 2025,
+          "duration": "2h 33m",
+          "featured": false,
+          "whyWatch": "完整的 2.5 小时中英双语字幕版本，非常适合精听与跟读。",
+          "takeaways": [
+            "用稳定作息、体能训练与长期习惯筑牢情绪底盘"
+          ],
+          "themes": ["自律等于自由", "逆境心智"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-book-eo",
+          "tab": "firsthand",
+          "mediaType": "book",
+          "platform": "book",
+          "title": "Extreme Ownership: How U.S. Navy SEALs Lead and Win",
+          "titleZh": "《极端所有权》",
+          "url": "https://echelonfront.com/extreme-ownership/",
+          "altSources": [],
+          "authorOrHost": "Jocko Willink & Leif Babin",
+          "publishedYear": 2015,
+          "duration": "代表著作",
+          "featured": false,
+          "whyWatch": "把特种作战十二条领导法则无缝映射到商业与日常管理。",
+          "takeaways": [
+            "优先排序并逐一击破（Prioritize and Execute）",
+            "简单清晰的指令胜过看似精致的复杂计划"
+          ],
+          "themes": ["极端所有权", "战斗领导力"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-obs-musk-case",
+          "tab": "observer",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Elon Musk: A leadership case study | Jocko Willink and Lex Fridman",
+          "titleZh": "用特种作战视角拆解埃隆·马斯克的领导力案例",
+          "url": "https://www.youtube.com/watch?v=ISSnxPk0Fn4",
+          "altSources": [],
+          "authorOrHost": "Lex Clips",
+          "publishedYear": 2021,
+          "duration": "14m",
+          "featured": false,
+          "whyWatch": "两位本栏目人物的精彩思想交叉点，从军事纪律视角审视科技领袖。",
+          "takeaways": [
+            "亲自走上一线、承担最终结果是跨行业相通的领导力特征"
+          ],
+          "themes": ["战斗领导力", "极端所有权"],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jocko-obs-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Jocko Willink — Biography & Military Service",
+          "titleZh": "维基百科档案：约克·威林克服役履历与著作",
+          "url": "https://en.wikipedia.org/wiki/Jocko_Willink",
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "8m 阅读",
+          "featured": false,
+          "whyWatch": "完整核对布鲁泽任务部队经历、勋章记录与出版书目。",
+          "takeaways": [
+            "实战经验是他全部领导力原则的底层可信度来源"
+          ],
+          "themes": ["极端所有权"],
+          "curationSource": "editorial"
+        }
+      ]
+    }
+  ]
+}

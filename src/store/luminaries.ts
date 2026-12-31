@@ -1,0 +1,378 @@
+/**
+ * [INPUT]: depends on signal/computed from "nsh", sipApi, types (Luminary*), appStore (selectChannel, notify, subscribeSmart, openSingleUrlInReader, openDiscoverPage), assistant (openLearningAssistant, askLearningAssistant)
+ * [OUTPUT]: exports luminaries reactive signals (luminariesList, followedLuminaries, activeLuminaryDetail, loading/busy states) and actions (loadLuminaries, openLuminaryProfile, toggleFollowLuminary, createCustomLuminary, refreshLuminaryItems, addManualLuminaryItem, removeLuminaryItem, deleteCustomLuminary, syncLuminariesFromCloud, openLuminaryItemInSip, askAssistantAboutLuminary)
+ * [POS]: Dedicated state store for 「群星闪耀时（Luminaries）」 kept cleanly decoupled from appStore.ts
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
+import { computed, signal } from "nsh";
+import { sipApi } from "../api/client";
+import type {
+  LuminaryDetail,
+  LuminaryDomain,
+  LuminaryItem,
+  LuminaryMediaType,
+  LuminarySummary,
+  LuminaryTab,
+} from "../types";
+import {
+  notify,
+  openDiscoverPage,
+  openSingleUrlInReader,
+  selectChannel,
+  subscribeSmart,
+} from "./appStore";
+import { askLearningAssistant, openLearningAssistant } from "./assistant";
+
+export const luminariesList = signal<LuminarySummary[]>([]);
+export const luminariesLoading = signal(false);
+export const luminariesLoaded = signal(false);
+export const luminariesSyncingCloud = signal(false);
+export const luminariesCloudVersion = signal("");
+export const luminariesCloudSyncedAt = signal(0);
+export const luminariesError = signal<string | null>(null);
+
+export const activeLuminaryDetail = signal<LuminaryDetail | null>(null);
+export const luminaryDetailLoading = signal(false);
+export const luminaryDetailError = signal<string | null>(null);
+
+export const luminaryRefreshingId = signal<string | null>(null);
+export const luminaryRefreshNotice = signal<{ id: string; text: string } | null>(null);
+export const luminaryFollowingId = signal<string | null>(null);
+export const luminaryCreating = signal(false);
+export const luminaryAddingItem = signal(false);
+export const luminaryOpeningItemKey = signal<string | null>(null);
+export const luminarySubscribingSourceUrl = signal<string | null>(null);
+
+export const followedLuminaries = computed(() =>
+  luminariesList()
+    .filter((p) => p.followed)
+    .sort((a, b) => (b.followedAt || 0) - (a.followedAt || 0) || a.name.localeCompare(b.name, "zh-CN")),
+);
+
+let cloudSyncAttempted = false;
+let detailSeq = 0;
+
+export async function loadLuminaries(opts?: {
+  force?: boolean;
+  backgroundSync?: boolean;
+}): Promise<LuminarySummary[]> {
+  if (luminariesLoading() && !opts?.force) return luminariesList();
+  luminariesLoading.set(true);
+  luminariesError.set(null);
+  try {
+    const res = await sipApi.listLuminaries();
+    luminariesList.set(res.people ?? []);
+    luminariesCloudVersion.set(res.catalogVersion ?? "");
+    luminariesCloudSyncedAt.set(res.cloudSyncedAt ?? 0);
+    luminariesLoaded.set(true);
+    if (opts?.backgroundSync && !cloudSyncAttempted) {
+      cloudSyncAttempted = true;
+      void syncLuminariesFromCloud(true);
+    }
+    return res.people ?? [];
+  } catch (e) {
+    luminariesError.set(String((e as Error)?.message ?? e));
+    return luminariesList();
+  } finally {
+    luminariesLoading.set(false);
+  }
+}
+
+export async function syncLuminariesFromCloud(silent = false): Promise<boolean> {
+  if (luminariesSyncingCloud()) return false;
+  luminariesSyncingCloud.set(true);
+  try {
+    const res = await sipApi.syncLuminariesCloud();
+    if (Array.isArray(res.people)) {
+      luminariesList.set(res.people);
+    }
+    if (res.catalogVersion) {
+      luminariesCloudVersion.set(res.catalogVersion);
+    }
+    if (res.synced) {
+      luminariesCloudSyncedAt.set(Date.now());
+      if (!silent) {
+        notify(
+          res.unchanged ? "精选人物目录已是最新" : `已同步最新精选人物（${res.catalogVersion ?? ""}）`,
+        );
+      }
+      return true;
+    }
+    if (!silent) {
+      notify("已使用内置精选人物目录");
+    }
+    return false;
+  } catch {
+    if (!silent) {
+      notify("暂未连上云端目录，已使用内置精选");
+    }
+    return false;
+  } finally {
+    luminariesSyncingCloud.set(false);
+  }
+}
+
+export async function fetchLuminaryDetail(personId: string): Promise<LuminaryDetail | null> {
+  const seq = ++detailSeq;
+  luminaryDetailLoading.set(true);
+  luminaryDetailError.set(null);
+  try {
+    const res = await sipApi.getLuminaryDetail(personId);
+    if (seq !== detailSeq) return null;
+    activeLuminaryDetail.set(res.person);
+    return res.person;
+  } catch (e) {
+    if (seq !== detailSeq) return null;
+    luminaryDetailError.set(String((e as Error)?.message ?? e));
+    return null;
+  } finally {
+    if (seq === detailSeq) luminaryDetailLoading.set(false);
+  }
+}
+
+export async function openLuminaryProfile(personId: string, label?: string): Promise<void> {
+  const summary = luminariesList().find((p) => p.id === personId);
+  const display = label ?? summary?.name ?? "人物档案";
+  luminaryRefreshNotice.set(null);
+  if (activeLuminaryDetail()?.id !== personId) {
+    activeLuminaryDetail.set(null);
+  }
+  await selectChannel({ mode: "luminary", personId, label: display });
+  await fetchLuminaryDetail(personId);
+}
+
+export async function toggleFollowLuminary(personId: string): Promise<boolean> {
+  const current =
+    luminariesList().find((p) => p.id === personId)?.followed ??
+    (activeLuminaryDetail()?.id === personId ? activeLuminaryDetail()!.followed : false);
+  const next = !current;
+  const now = Date.now();
+  const prevList = luminariesList();
+  const prevDetail = activeLuminaryDetail();
+
+  luminaryFollowingId.set(personId);
+  // Optimistic update
+  luminariesList.set(
+    prevList.map((p) =>
+      p.id === personId ? { ...p, followed: next, followedAt: next ? now : 0 } : p,
+    ),
+  );
+  if (prevDetail && prevDetail.id === personId) {
+    activeLuminaryDetail.set({ ...prevDetail, followed: next, followedAt: next ? now : 0 });
+  }
+
+  try {
+    const res = await sipApi.setLuminaryFollow(personId, next);
+    if (Array.isArray(res.people)) {
+      luminariesList.set(res.people);
+    }
+    const targetName =
+      res.people?.find((p) => p.id === personId)?.name ?? prevDetail?.name ?? "";
+    notify(next ? `已关注「${targetName}」，已加入左侧群星追踪` : `已取消关注「${targetName}」`);
+    return true;
+  } catch (e) {
+    luminariesList.set(prevList);
+    activeLuminaryDetail.set(prevDetail);
+    notify(`更新关注状态失败：${String((e as Error)?.message ?? e)}`, "error");
+    return false;
+  } finally {
+    if (luminaryFollowingId() === personId) luminaryFollowingId.set(null);
+  }
+}
+
+export async function createCustomLuminary(input: {
+  name: string;
+  nameEn?: string;
+  tagline?: string;
+  domain?: LuminaryDomain;
+  aliases?: string[];
+  autoDiscover?: boolean;
+}): Promise<LuminaryDetail | null> {
+  if (luminaryCreating()) return null;
+  luminaryCreating.set(true);
+  try {
+    const res = await sipApi.createCustomLuminary(input);
+    if (Array.isArray(res.people)) {
+      luminariesList.set(res.people);
+    }
+    activeLuminaryDetail.set(res.person);
+    luminaryRefreshNotice.set(
+      res.addedCount > 0
+        ? { id: res.person.id, text: `已自动发现 ${res.addedCount} 条内容` }
+        : { id: res.person.id, text: "已创建档案，可手动收录或稍后再检索" },
+    );
+    notify(
+      res.addedCount > 0
+        ? `已创建「${res.person.name}」，自动检索到 ${res.addedCount} 条内容`
+        : `已创建「${res.person.name}」`,
+    );
+    await selectChannel({ mode: "luminary", personId: res.person.id, label: res.person.name });
+    return res.person;
+  } catch (e) {
+    notify(`创建失败：${String((e as Error)?.message ?? e)}`, "error");
+    return null;
+  } finally {
+    luminaryCreating.set(false);
+  }
+}
+
+export async function refreshLuminaryItems(personId: string): Promise<number> {
+  if (luminaryRefreshingId() === personId) return 0;
+  luminaryRefreshingId.set(personId);
+  luminaryRefreshNotice.set(null);
+  try {
+    const res = await sipApi.refreshLuminary(personId);
+    if (Array.isArray(res.people)) luminariesList.set(res.people);
+    if (activeLuminaryDetail()?.id === personId) {
+      activeLuminaryDetail.set(res.person);
+    }
+    const text = res.addedCount > 0 ? `新增 ${res.addedCount} 条` : "已是最新";
+    luminaryRefreshNotice.set({ id: personId, text });
+    notify(res.addedCount > 0 ? `检索完成，新增 ${res.addedCount} 条内容` : "检索完成，已是最新");
+    return res.addedCount;
+  } catch (e) {
+    notify(`检索失败：${String((e as Error)?.message ?? e)}`, "error");
+    return 0;
+  } finally {
+    if (luminaryRefreshingId() === personId) luminaryRefreshingId.set(null);
+  }
+}
+
+export async function addManualLuminaryItem(input: {
+  personId: string;
+  tab: LuminaryTab;
+  mediaType: LuminaryMediaType;
+  title: string;
+  url: string;
+  whyWatch?: string;
+  authorOrHost?: string;
+  publishedYear?: number;
+}): Promise<boolean> {
+  if (luminaryAddingItem()) return false;
+  luminaryAddingItem.set(true);
+  try {
+    const res = await sipApi.addLuminaryItem(input);
+    if (Array.isArray(res.people)) luminariesList.set(res.people);
+    if (activeLuminaryDetail()?.id === input.personId) {
+      activeLuminaryDetail.set(res.person);
+    }
+    notify("已收录到人物档案");
+    return true;
+  } catch (e) {
+    notify(`收录失败：${String((e as Error)?.message ?? e)}`, "error");
+    return false;
+  } finally {
+    luminaryAddingItem.set(false);
+  }
+}
+
+export async function removeLuminaryItem(item: LuminaryItem): Promise<boolean> {
+  try {
+    const res = await sipApi.removeLuminaryItem(item.id);
+    if (Array.isArray(res.people)) luminariesList.set(res.people);
+    if (activeLuminaryDetail()?.id === item.personId) {
+      activeLuminaryDetail.set(res.person);
+    }
+    notify(item.curationSource === "editorial" ? "已从该档案隐藏" : "已移除该条目");
+    return true;
+  } catch (e) {
+    notify(`操作失败：${String((e as Error)?.message ?? e)}`, "error");
+    return false;
+  }
+}
+
+export async function deleteCustomLuminary(personId: string): Promise<boolean> {
+  try {
+    const res = await sipApi.deleteCustomLuminary(personId);
+    if (Array.isArray(res.people)) luminariesList.set(res.people);
+    if (activeLuminaryDetail()?.id === personId) {
+      activeLuminaryDetail.set(null);
+    }
+    notify("已删除自定义人物");
+    openDiscoverPage("luminaries");
+    return true;
+  } catch (e) {
+    notify(`删除失败：${String((e as Error)?.message ?? e)}`, "error");
+    return false;
+  }
+}
+
+export async function openLuminaryItemInSip(
+  item: LuminaryItem,
+  overrideUrl?: string,
+  overridePlatform?: string,
+): Promise<void> {
+  const url = (overrideUrl ?? item.url).trim();
+  const platform = (overridePlatform ?? item.platform).toLowerCase();
+  const busyKey = `${item.id}:${url}`;
+  if (!url || luminaryOpeningItemKey() === busyKey) return;
+  luminaryOpeningItemKey.set(busyKey);
+  try {
+    if (item.mediaType === "book" && !overrideUrl) {
+      openDiscoverPage("books", undefined, item.titleZh || item.title);
+      return;
+    }
+    const isMedia =
+      item.mediaType === "video" ||
+      item.mediaType === "podcast" ||
+      platform === "youtube" ||
+      platform === "bilibili" ||
+      platform === "ted" ||
+      platform === "podcast" ||
+      /youtube\.com|youtu\.be|bilibili\.com|ted\.com|acquired\.fm/i.test(url);
+    if (isMedia) {
+      await subscribeSmart(url, "media", undefined, true);
+      return;
+    }
+    await openSingleUrlInReader(url);
+  } catch (e) {
+    notify(`未能打开该条目：${String((e as Error)?.message ?? e)}`, "error");
+  } finally {
+    if (luminaryOpeningItemKey() === busyKey) luminaryOpeningItemKey.set(null);
+  }
+}
+
+export async function subscribeLuminaryOfficialSource(
+  url: string,
+  platform: string,
+  label: string,
+): Promise<boolean> {
+  if (!url || luminarySubscribingSourceUrl() === url) return false;
+  luminarySubscribingSourceUrl.set(url);
+  try {
+    const kind =
+      platform === "podcast" || platform === "youtube" || platform === "bilibili"
+        ? "media"
+        : platform === "x"
+          ? "social"
+          : "rss";
+    await subscribeSmart(url, kind, undefined, false);
+    return true;
+  } catch (e) {
+    notify(`订阅「${label}」失败：${String((e as Error)?.message ?? e)}`, "error");
+    return false;
+  } finally {
+    if (luminarySubscribingSourceUrl() === url) luminarySubscribingSourceUrl.set(null);
+  }
+}
+
+export async function askAssistantAboutLuminary(detail: LuminaryDetail): Promise<void> {
+  const picks = detail.items
+    .filter((it) => it.tab === "firsthand")
+    .slice(0, 6)
+    .map((it) => `- ${it.titleZh || it.title}${it.publishedYear ? `（${it.publishedYear}）` : ""}`)
+    .join("\n");
+  const prompt = [
+    `我想深度学习「${detail.name}${detail.nameEn && detail.nameEn !== detail.name ? `（${detail.nameEn}）` : ""}」。`,
+    `简介：${detail.tagline}。${detail.bio}`,
+    detail.signatureQuote ? `代表思想：${detail.signatureQuote}` : "",
+    picks ? `档案精选一手作品：\n${picks}` : "",
+    `请帮我用清晰结构总结他最核心的 3 个思维模型、不同阶段的代表观点，以及最适合我今天先开始看的一条建议。`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  await openLearningAssistant();
+  void askLearningAssistant(prompt, undefined, {
+    displayQuestion: `带我快速精读「${detail.name}」的核心思想与必看路线`,
+  });
+}

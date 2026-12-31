@@ -2580,7 +2580,7 @@ export interface PreviewSessionState {
 }
 
 export interface DiscoverReturnState {
-  tab: "overview" | "media" | "social" | "qiaomu" | "wechat" | "blogs" | "books" | "manage";
+  tab: "overview" | "luminaries" | "media" | "social" | "qiaomu" | "wechat" | "blogs" | "books" | "manage";
   socialPlatform?: string;
   readwiseMode?: "threads" | "tweets";
   readwiseLimit?: number;
@@ -3231,6 +3231,9 @@ export async function bootstrapApp() {
       xBookmarkCount.set(data.xBookmarkCount);
     }
     void refreshSavedCounts();
+    void import("./luminaries")
+      .then((m) => m.loadLuminaries({ backgroundSync: true }))
+      .catch(() => {});
     startXBookmarksWatcher(() => {
       if (activeChannel().mode === "x_bookmarks") {
         void loadCurrentStream(false);

@@ -1346,6 +1346,21 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             json!({ "ok": true })
         }
 
+        // ── Luminaries (群星闪耀时) ───────────────────────────────────────────
+        "/luminaries/list" => crate::luminaries::list(&state)?,
+        "/luminaries/detail" => crate::luminaries::detail(&state, &payload)?,
+        "/luminaries/follow" => crate::luminaries::set_follow(&state, &payload)?,
+        "/luminaries/create" => {
+            state.rt.block_on(crate::luminaries::create_custom(&state, &payload))?
+        }
+        "/luminaries/delete" => crate::luminaries::delete_custom(&state, &payload)?,
+        "/luminaries/refresh" => {
+            state.rt.block_on(crate::luminaries::refresh(&state, &payload))?
+        }
+        "/luminaries/add-item" => crate::luminaries::add_item(&state, &payload)?,
+        "/luminaries/remove-item" => crate::luminaries::remove_item(&state, &payload)?,
+        "/luminaries/sync-cloud" => state.rt.block_on(crate::luminaries::sync_cloud(&state))?,
+
         // ── Discovery Catalog ────────────────────────────────────────────────
         "/discovery/query" => {
             let collection = payload

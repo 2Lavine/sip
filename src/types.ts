@@ -2826,6 +2826,7 @@ export type ChannelSelection =
   | { mode: "comics"; pluginId?: string; label: string }
   | { mode: "comic-reader"; label: string }
   | { mode: "plugin-catalog"; pluginId: string; path?: string; label: string }
+  | { mode: "luminary"; personId: string; label: string }
   | { mode: "settings"; section?: SettingsSectionId; subTab?: string; label: string };
 
 // ── Desktop Community Plugin Marketplace (sip-plugin/v2.2) ───────────────────
@@ -3551,4 +3552,99 @@ export interface BackupStatus {
   pendingRestore: boolean;
   anomalyWarning: string | null;
   notice: BackupRestoreNotice | null;
+}
+
+// ── Luminaries (群星闪耀时 / 榜样人物追踪) ────────────────────────────────────
+export type LuminaryDomain =
+  | "ai-tech"
+  | "business-invest"
+  | "builders-thinkers"
+  | "leadership-state";
+
+export type LuminaryStatus = "active" | "classic";
+export type LuminaryTab = "firsthand" | "observer";
+export type LuminaryMediaType = "video" | "podcast" | "article" | "book" | "social";
+
+export interface LuminaryTimelineNode {
+  year: string;
+  event: string;
+}
+
+export interface LuminaryOfficialSource {
+  label: string;
+  platform: string;
+  url: string;
+}
+
+export interface LuminaryAltSource {
+  label: string;
+  platform: string;
+  url: string;
+}
+
+export interface LuminaryItem {
+  id: string;
+  personId: string;
+  tab: LuminaryTab;
+  mediaType: LuminaryMediaType;
+  platform: string;
+  title: string;
+  titleZh?: string | null;
+  url: string;
+  altSources: LuminaryAltSource[];
+  authorOrHost?: string | null;
+  publishedYear?: number | null;
+  publishedAt: number;
+  duration?: string | null;
+  featured: boolean;
+  whyWatch?: string | null;
+  takeaways: string[];
+  themes: string[];
+  curationSource: "editorial" | "auto" | "user";
+  createdAt: number;
+}
+
+export interface LuminarySummary {
+  id: string;
+  slug: string;
+  name: string;
+  nameEn: string;
+  aliases: string[];
+  tagline: string;
+  domain: LuminaryDomain;
+  status: LuminaryStatus;
+  origin: "official" | "custom";
+  avatarUrl?: string | null;
+  signatureQuote?: string | null;
+  themes: string[];
+  followed: boolean;
+  followedAt: number;
+  firsthandCount: number;
+  observerCount: number;
+  featuredCount: number;
+  updatedAt: number;
+}
+
+export interface LuminaryDetail {
+  id: string;
+  slug: string;
+  name: string;
+  nameEn: string;
+  aliases: string[];
+  tagline: string;
+  domain: LuminaryDomain;
+  status: LuminaryStatus;
+  origin: "official" | "custom";
+  avatarUrl?: string | null;
+  bio: string;
+  signatureQuote?: string | null;
+  themes: string[];
+  timeline: LuminaryTimelineNode[];
+  officialSources: LuminaryOfficialSource[];
+  followed: boolean;
+  followedAt: number;
+  cloudVersion: string;
+  syncedAt: number;
+  updatedAt: number;
+  items: LuminaryItem[];
 }

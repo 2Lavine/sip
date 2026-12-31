@@ -140,6 +140,7 @@ import { ReadingHistoryPane } from "./ReadingHistoryPane";
 import { SipEmptyState } from "./SipEmptyState";
 import { t } from "../utils/i18n";
 import { MediaLightbox } from "./MediaLightbox";
+import { LuminaryProfileView } from "./LuminaryProfileView";
 import { MediaWorkspace } from "./MediaWorkspace";
 import { OnboardingOverlay } from "./OnboardingOverlay";
 import { SubscriptionRemoveDialog } from "./SubscriptionRemoveDialog";
@@ -592,6 +593,7 @@ export function SipShell(props: PosterOptions = {}) {
       m === "highlights" ||
       m === "stats" ||
       m === "discover" ||
+      m === "luminary" ||
       m === "recommend" ||
       m === "assistant" ||
       m === "books" ||
@@ -1419,6 +1421,9 @@ export function SipShell(props: PosterOptions = {}) {
       >
         <If when={activeChannel().mode === "discover"}>
           <DiscoverView register={finder=>{ discoverFinder=finder; }} />
+        </If>
+        <If when={activeChannel().mode === "luminary"}>
+          <LuminaryProfileView />
         </If>
         <If when={walking()}><WalkView /></If>
         <If when={fromWalk()}>

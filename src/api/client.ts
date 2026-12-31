@@ -3602,4 +3602,87 @@ export const sipApi = {
 
   pluginInstallLocalDir: (dirPath: string) =>
     rpc<import("../types").InstalledPluginV2>("/plugins/install-local", { dirPath }),
+
+  // ── Luminaries (群星闪耀时) ────────────────────────────────────────────────
+  listLuminaries: () =>
+    rpc<{
+      people: import("../types").LuminarySummary[];
+      cloudSyncedAt: number;
+      catalogVersion: string;
+    }>("/luminaries/list", {}),
+
+  getLuminaryDetail: (id: string) =>
+    rpc<{ person: import("../types").LuminaryDetail }>("/luminaries/detail", { id }),
+
+  setLuminaryFollow: (id: string, followed: boolean) =>
+    rpc<{
+      ok: boolean;
+      id: string;
+      followed: boolean;
+      people: import("../types").LuminarySummary[];
+    }>("/luminaries/follow", { id, followed }),
+
+  createCustomLuminary: (req: {
+    name: string;
+    nameEn?: string;
+    tagline?: string;
+    domain?: import("../types").LuminaryDomain;
+    aliases?: string[];
+    autoDiscover?: boolean;
+  }) =>
+    rpc<{
+      person: import("../types").LuminaryDetail;
+      people: import("../types").LuminarySummary[];
+      addedCount: number;
+      sources: Record<string, boolean>;
+    }>("/luminaries/create", req),
+
+  deleteCustomLuminary: (id: string) =>
+    rpc<{
+      ok: boolean;
+      deletedId: string;
+      people: import("../types").LuminarySummary[];
+    }>("/luminaries/delete", { id }),
+
+  refreshLuminary: (id: string) =>
+    rpc<{
+      addedCount: number;
+      sources: Record<string, boolean>;
+      person: import("../types").LuminaryDetail;
+      people: import("../types").LuminarySummary[];
+    }>("/luminaries/refresh", { id }),
+
+  addLuminaryItem: (req: {
+    personId: string;
+    tab: import("../types").LuminaryTab;
+    mediaType: import("../types").LuminaryMediaType;
+    title: string;
+    url: string;
+    whyWatch?: string;
+    authorOrHost?: string;
+    publishedYear?: number;
+  }) =>
+    rpc<{
+      ok: boolean;
+      id: string;
+      person: import("../types").LuminaryDetail;
+      people: import("../types").LuminarySummary[];
+    }>("/luminaries/add-item", req),
+
+  removeLuminaryItem: (id: string) =>
+    rpc<{
+      ok: boolean;
+      person: import("../types").LuminaryDetail;
+      people: import("../types").LuminarySummary[];
+    }>("/luminaries/remove-item", { id }),
+
+  syncLuminariesCloud: () =>
+    rpc<{
+      synced: boolean;
+      unchanged?: boolean;
+      fallback?: boolean;
+      mergedPeople?: number;
+      catalogVersion?: string;
+      people: import("../types").LuminarySummary[];
+    }>("/luminaries/sync-cloud", {}),
 };
