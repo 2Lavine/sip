@@ -29,6 +29,7 @@ import {
   openPreviewArticle,
   openSingleUrlInReader,
   previewSession,
+  registerLuminariesBootstrap,
   selectChannel,
   subscribeSmart,
 } from "./appStore";
@@ -125,6 +126,10 @@ export async function loadLuminaries(opts?: {
     luminariesLoading.set(false);
   }
 }
+
+registerLuminariesBootstrap(async () => {
+  await loadLuminaries({ backgroundSync: true });
+});
 
 export async function syncLuminariesFromCloud(silent = false): Promise<boolean> {
   if (luminariesSyncingCloud()) return false;

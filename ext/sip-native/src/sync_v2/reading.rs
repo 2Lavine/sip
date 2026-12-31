@@ -1177,6 +1177,55 @@ pub(super) async fn sync_v2_vocab(
         let mut to_delete_words: Vec<(String, i64)> = Vec::new();
         let mut revived_words: Vec<String> = Vec::new();
 
+        // Collect live word IDs so legacy ID-keyed tombstones (e.g. "w-lucid") are cleared
+        // rather than re-recorded when the word is recreated under its normalized word key.
+        let mut live_id_to_hlc: HashMap<String, (Hlc, String)> = HashMap::new();
+        let mut live_keys_to_hlc: HashMap<String, Hlc> = HashMap::new();
+        for (k, sw) in &merged.words {
+            let is_live = sw.deleted_hlc.is_zero() || sw.updated_hlc > sw.deleted_hlc;
+            if !is_live {
+                continue;
+            }
+            live_keys_to_hlc.insert(k.clone(), sw.updated_hlc.clone());
+            if let Some(raw_id) = sw.fsrs_json.get("id").and_then(|v| v.as_str()) {
+                let norm_id = raw_id.trim().to_ascii_lowercase();
+                if !norm_id.is_empty() {
+                    live_id_to_hlc.insert(norm_id, (sw.updated_hlc.clone(), raw_id.to_string()));
+                }
+            }
+        }
+        for (raw_id, word_key) in &id_to_word_key {
+            if let Some(hlc) = live_keys_to_hlc.get(word_key) {
+                let norm_id = raw_id.trim().to_ascii_lowercase();
+                if !norm_id.is_empty() {
+                    live_id_to_hlc
+                        .entry(norm_id)
+                        .or_insert_with(|| (hlc.clone(), raw_id.clone()));
+                }
+            }
+        }
+
+        let dead_legacy_aliases: Vec<String> = merged
+            .words
+            .iter()
+            .filter_map(|(k, sw)| {
+                let is_dead = !sw.deleted_hlc.is_zero() && sw.deleted_hlc >= sw.updated_hlc;
+                if !is_dead {
+                    return None;
+                }
+                let (live_hlc, _) = live_id_to_hlc.get(k)?;
+                if live_hlc > &sw.deleted_hlc {
+                    Some(k.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for alias in dead_legacy_aliases {
+            merged.words.remove(&alias);
+            revived_words.push(alias);
+        }
+
         for (k, sw) in &merged.words {
             if !sw.deleted_hlc.is_zero() && sw.deleted_hlc >= sw.updated_hlc {
                 to_delete_words.push((k.clone(), sw.deleted_hlc.as_ms()));
@@ -1185,10 +1234,21 @@ pub(super) async fn sync_v2_vocab(
             if local.words.get(k) != Some(sw) {
                 to_upsert.push((k.clone(), sw.clone()));
             }
-            if !sw.deleted_hlc.is_zero() && sw.updated_hlc > sw.deleted_hlc {
-                revived_words.push(k.clone());
+            revived_words.push(k.clone());
+            if let Some(raw_id) = sw.fsrs_json.get("id").and_then(|v| v.as_str()) {
+                let norm_id = raw_id.trim().to_ascii_lowercase();
+                if !norm_id.is_empty() {
+                    revived_words.push(raw_id.to_string());
+                    revived_words.push(norm_id);
+                }
             }
         }
+        for (norm_id, (_, raw_id)) in &live_id_to_hlc {
+            revived_words.push(norm_id.clone());
+            revived_words.push(raw_id.clone());
+        }
+        revived_words.sort();
+        revived_words.dedup();
 
         let mut kw_deletes_for_subcast: Vec<String> = Vec::new();
         {

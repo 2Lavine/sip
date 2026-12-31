@@ -516,7 +516,34 @@ pub(super) async fn sync_v2_settings(
                     media_ops::get_settings(&state.subcast).unwrap_or_else(|_| json!({}));
                 if let Some(obj) = stored.as_object_mut() {
                     let prev_sub = obj.get("quickPrompts").cloned().unwrap_or(Value::Null);
-                    let next_val = Value::Array(next_subcast.clone());
+                    // Preserve existing prompt order when the merged BTreeMap has the exact same set
+                    // so sync_v2 never ping-pongs against prompt_exchange's CRDT order list.
+                    let mut next_by_id: HashMap<String, Value> = HashMap::new();
+                    for item in &next_subcast {
+                        if let Some(id) = item.get("id").and_then(Value::as_str) {
+                            next_by_id.insert(id.to_string(), item.clone());
+                        }
+                    }
+                    let mut ordered_next: Vec<Value> = Vec::new();
+                    let mut seen_ids: HashSet<String> = HashSet::new();
+                    if let Some(prev_arr) = prev_sub.as_array() {
+                        for p in prev_arr {
+                            if let Some(id) = p.get("id").and_then(Value::as_str) {
+                                if let Some(v) = next_by_id.get(id) {
+                                    ordered_next.push(v.clone());
+                                    seen_ids.insert(id.to_string());
+                                }
+                            }
+                        }
+                    }
+                    for item in &next_subcast {
+                        if let Some(id) = item.get("id").and_then(Value::as_str) {
+                            if !seen_ids.contains(id) {
+                                ordered_next.push(item.clone());
+                            }
+                        }
+                    }
+                    let next_val = Value::Array(ordered_next);
                     if prev_sub != next_val && !(next_subcast.is_empty() && prev_sub.is_null()) {
                         obj.insert("quickPrompts".to_string(), next_val);
                         if let Ok(raw) = serde_json::to_string(&stored) {

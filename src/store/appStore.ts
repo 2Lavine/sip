@@ -3196,6 +3196,16 @@ export function prepareToday() {
   return todayRequest;
 }
 
+let luminariesBootstrapHook: (() => Promise<void>) | null = null;
+let luminariesBootstrapPending = false;
+export function registerLuminariesBootstrap(fn: () => Promise<void>): void {
+  luminariesBootstrapHook = fn;
+  if (luminariesBootstrapPending) {
+    luminariesBootstrapPending = false;
+    void fn().catch(() => {});
+  }
+}
+
 export async function bootstrapApp() {
   streamLoading.set(true);
   streamError.set(null);
@@ -3237,9 +3247,11 @@ export async function bootstrapApp() {
       xBookmarkCount.set(data.xBookmarkCount);
     }
     void refreshSavedCounts();
-    void import("./luminaries")
-      .then((m) => m.loadLuminaries({ backgroundSync: true }))
-      .catch(() => {});
+    if (luminariesBootstrapHook) {
+      void luminariesBootstrapHook().catch(() => {});
+    } else {
+      luminariesBootstrapPending = true;
+    }
     startXBookmarksWatcher(() => {
       if (activeChannel().mode === "x_bookmarks") {
         void loadCurrentStream(false);
