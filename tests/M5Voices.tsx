@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 以 DeepSeek 转写密钥模拟云端就绪。合成的 Mac 设置数据和五音色测试包目录。
- * [OUTPUT]: 暴露当前朗读模型。模拟逐项删除。模拟 NeuTTS 下载前后的预设变化。 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
+ * [OUTPUT]: 暴露当前朗读模型。模拟导入与逐项删除。模拟 NeuTTS 下载前后的预设变化。 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
  * [POS]: TtsUnified 直接挂载真实设置面板。不读用户偏好，不产生声音。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -55,6 +55,17 @@ sipApi.deleteLocalVoice = async id => {
     ttsPresets: current.ttsPresets.filter(p => id !== "neutts" || p.id !== "neutts"),
     localTts: { ...current.localTts!, models: current.localTts!.models.map(m =>
       m.id === id ? { ...m, installed: false } : m) },
+  };
+};
+sipApi.localVoiceSources = async () => ({ folder: true, cached: [{ id: "pokka", key: "pokka-q8", label: "Pokka Mini Q8" }] });
+sipApi.importLocalVoice = async cache => {
+  action.set("import/" + cache);
+  if (!cache) return null;
+  const current = unifiedSettings()!;
+  return {
+    ...current,
+    localTts: { ...current.localTts!, models: current.localTts!.models.map(m =>
+      m.id === "pokka" ? { ...m, installed: true, bytes: 161731976 } : m) },
   };
 };
 sipApi.downloadLocalVoice = async id => {

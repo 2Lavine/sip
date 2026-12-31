@@ -1,5 +1,5 @@
 // [INPUT]: 统一设置给出本机模型。任务列表提供扩展和桌面共用的下载进度。
-// [OUTPUT]: 默认展示两个轻量模型、已安装项与当前选择。下载不切换音色。在管理列表逐项确认删除本机副本。
+// [OUTPUT]: 可从缓存或文件夹导入。默认展示两个轻量模型、已安装项与当前选择。下载不切换音色。在管理列表逐项确认删除本机副本。
 // [POS]: SettingsTtsSection 负责试听、导入和保存。这里管理本机模型。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 import { computed, signal, Text, View } from "nsh";
@@ -19,6 +19,11 @@ export function LocalVoiceModels(props: {
   const managing = signal(false);
   const pending = signal("");
   const models = computed(localModels);
+  const sources = signal<Awaited<ReturnType<typeof sipApi.localVoiceSources>>>({ folder: false, cached: [] });
+  void sipApi.localVoiceSources().then(result => sources.set(result)).catch(() => {});
+  const missing = (id: string) => models().some(m => m.id === id && !m.installed);
+  const cached = computed(() => sources().cached.filter(source => missing(source.id)));
+  const canPick = computed(() => sources().folder && (missing("pokka") || missing("mili")));
   const neu = computed(() => !!unifiedSettings()?.ttsPresets?.some(p => p.id === "neutts"));
   const task = computed(() => activeTasks().find(task => task.id.startsWith("local-tts:") && !task.done));
   const installed = computed(() => {
@@ -33,6 +38,18 @@ export function LocalVoiceModels(props: {
     expanded() || m.id === "pokka" || m.id === "mili" || m.installed || props.current() === m.id || task()?.id === "local-tts:" + m.id
   ));
   const canExpand = computed(() => models().some(m => !m.installed && m.id !== "pokka" && m.id !== "mili" && props.current() !== m.id));
+
+  async function importVoice(cache = "") {
+    if (busy() || task()) return;
+    busy.set(true);
+    try {
+      const settings = await sipApi.importLocalVoice(cache);
+      const current = unifiedSettings();
+      if (settings && current) unifiedSettings.set({ ...current, localTts: settings.localTts });
+    } catch (error) {
+      notify(String(error), "error");
+    } finally { busy.set(false); }
+  }
 
   async function remove() {
     const target = pending();
@@ -83,6 +100,14 @@ export function LocalVoiceModels(props: {
       </View>
       <If when={showManager()} else={
         <View class="flex-row flex-wrap items-center gap-2">
+          <Each of={cached()}>
+            {item => (
+              <SipButton testID={`tts-cache-${item().key}`} size="sm" variant="secondary"
+                disabled={() => busy() || !!task()}
+                label={() => t("offlineVoice.importCached", { label: item().label })}
+                onPress={() => void importVoice(item().key)} />
+            )}
+          </Each>
           <If when={neu()}>
             <SipButton testID="tts-engine-neutts" size="sm" variant={() => props.current() === "neutts" ? "primary" : "secondary"}
               label="NeuTTS Mini 1" onPress={() => props.select("neutts")} />
@@ -104,6 +129,11 @@ export function LocalVoiceModels(props: {
               );
             }}
           </Each>
+          <If when={canPick()}>
+            <SipButton testID="tts-import-folder" size="sm" variant="secondary"
+              disabled={() => busy() || !!task()} label={t("offlineVoice.importFolder")}
+              onPress={() => void importVoice()} />
+          </If>
         </View>
       }>
         <Each of={installed()}>

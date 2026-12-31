@@ -1,5 +1,5 @@
 //! [INPUT]: Mac M5 专用子进程、系统音色、本机语音模型和远程语音引擎。
-//! [OUTPUT]: NeuTTS 使用独立缓存版本，在阻塞线程生成 WAV。 key_source 只返回朗读密钥用途。list_system_voices 返回系统音色。synthesize 返回音频路径和时长。
+//! [OUTPUT]: Pokka Mini Q8 与 NeuTTS 使用独立缓存版本，在阻塞线程生成 WAV。 key_source 只返回朗读密钥用途。list_system_voices 返回系统音色。synthesize 返回音频路径和时长。
 //! [POS]: 朗读、试听和旁白共用缓存。Windows 通过 SAPI 按文本语言选音色。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Multi-engine text-to-speech synthesis with on-disk caching (`<data>/tts-cache/`).
@@ -99,6 +99,14 @@ pub fn clear_cache(data: &Path) -> Result<()> {
     let dir = cache_dir(data);
     if dir.exists() { std::fs::remove_dir_all(&dir)?; }
     Ok(())
+}
+
+fn local_cache_key(data: &Path, protocol: &str, model: Option<&str>, key: String) -> String {
+    if protocol == "local" && model == Some("pokka") && local_tts::local_import::is_mini_q8(data) {
+        format!("q8-{key}")
+    } else {
+        key
+    }
 }
 
 fn cache_key(req: &TtsRequest, text: &str, rate: f64) -> String {
@@ -519,7 +527,7 @@ pub async fn synthesize(data: &Path, mut req: TtsRequest) -> Result<TtsResult> {
     }
     let rate = req.rate.unwrap_or(1.0).clamp(0.5, 2.0);
     let dir = cache_dir(data);
-    let key = cache_key(&req, &text, rate);
+    let key = local_cache_key(data, &req.protocol, req.model.as_deref(), cache_key(&req, &text, rate));
     if let Some(cached) = find_cached(&dir, &key) {
         let ext = cached.extension().and_then(|e| e.to_str()).unwrap_or("mp3");
         let bytes = std::fs::read(&cached).unwrap_or_default();
@@ -601,7 +609,7 @@ pub async fn synthesize_window(data: &Path, mut req: TtsWindowRequest) -> Result
     }
     let rate = req.rate.unwrap_or(1.0).clamp(0.5, 2.0);
     let dir = cache_dir(data);
-    let key = window_cache_key(&req, &cleaned_texts, rate);
+    let key = local_cache_key(data, &req.protocol, req.model.as_deref(), window_cache_key(&req, &cleaned_texts, rate));
     let wav_path = dir.join(format!("w-{key}.wav"));
     let meta_path = dir.join(format!("w-{key}.json"));
 
@@ -1132,6 +1140,21 @@ pub fn list_system_voices() -> Vec<SystemVoice> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imported_pokka_uses_a_separate_audio_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path();
+        let key = |protocol, model| local_cache_key(data, protocol, Some(model), "sample".into());
+        assert_eq!(key("local", "pokka"), "sample");
+        let dir = local_tts::models_dir(data).join("pokka");
+        std::fs::create_dir_all(&dir).unwrap();
+        let m: Value = serde_json::from_str(include_str!("pokka_mini_q8.json")).unwrap();
+        std::fs::write(dir.join(".complete"), m["revision"].as_str().unwrap()).unwrap();
+        assert_eq!(key("local", "pokka"), "q8-sample");
+        assert_eq!(key("local", "mili"), "sample");
+        assert_eq!(key("openai", "pokka"), "sample");
+    }
 
     #[test]
     fn offline_cache_key_bumps_to_v2_while_cloud_stays_v1() {

@@ -433,6 +433,8 @@
     "story_blocks": "7 ピースが揃い、夜の S が光りました。"
   },
   "offlineVoice": {
+    "importCached": "端末の %{label} を取り込む",
+    "importFolder": "フォルダから取り込む",
     "installed": "ダウンロード済みのモデル",
     "manage": "管理",
     "done": "完了",
