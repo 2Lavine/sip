@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 当前页正文和原文、译文节点。站点适配器核对剪藏选区和摘要。clipMetadata 核对文章署名和时间。siteAdapters 处理 X / 微信公众号 / 知乎等高频站点。
- * [OUTPUT]: 剪藏标记正文范围并附上首发信息（站点适配器可附带 videoUrl / cover / xThreadReplies）。整页剪藏补全预格式代码。公式只保留一份表达式。伴读只读原文。双语朗读按段读取已完成的译文。打印与 EPUB 保留已完成的翻译。
+ * [OUTPUT]: 剪藏标记正文范围并附上首发信息（站点适配器可附带 videoUrl / cover / xThreadReplies）。整页剪藏补全预格式代码。公式只保留一份表达式。伴读只读原文。可记录朗读原节点。双语朗读按段读取已完成的译文。打印与 EPUB 保留已完成的翻译。
  * [POS]: 统一正文提取，清理导航和扩展浮层，不改原页面。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -64,7 +64,7 @@ export function cloneWithShadowDom(root: HTMLElement): HTMLElement {
 }
 
 // 顺序读取原文，达到上限即停。保留段落换行，避开浮层和已译副本，并透穿开放 Shadow DOM。
-export function extractReadingContext(limit = 14_000, includeTranslations = false): string {
+export function extractReadingContext(limit = 14_000, includeTranslations = false, onText?: (node: Text) => void): string {
   const root = readingRoot();
   const ignore = chrome + ",aside,button,textarea,select" + (includeTranslations
     ? ",.sip-ext-tr[data-sip-loading],.sip-ext-tr[data-sip-error]"
@@ -79,6 +79,7 @@ export function extractReadingContext(limit = 14_000, includeTranslations = fals
       if (!parent || parent.closest(ignore)) return;
       const raw = node.nodeValue ?? "";
       if (!raw) return;
+      onText?.(node as Text);
       const paragraph = parent.closest(block);
       if (paragraph !== previous && value.length) value += "\n\n";
       previous = paragraph;

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 选区快照、宿主影子树和选区卡打开回调。
- * [OUTPUT]: 笔记直达编辑器。翻译与加工仅在点击后打开。提供内联划线、批注、撤销。
+ * [OUTPUT]: 按浏览器选区文字核对，失效时提示重新选择。点击朗读时核对原选区。笔记直达编辑器。翻译与加工仅在点击后打开。提供内联划线、批注、撤销。
  * [POS]: 独立维护操作条和计时器。关闭操作条保留固定卡片。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -61,6 +61,7 @@ export class SelectionToolbar {
     const canQuickHighlight = opts.translatedSelection?.kind !== "unavailable";
     const translateLabel = opts.translatedSelection ? "摘录" : "翻译";
     const icons: Record<SelectionToolbarAction, string> = {
+      read: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>`,
       note: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17 3l4 4-10 10-5 1 1-5Z"/></svg>`,
       process: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16M4 12h12M4 19h7"/></svg>`,
       highlight: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>`,
@@ -75,6 +76,7 @@ export class SelectionToolbar {
     const labels: Record<SelectionToolbarAction, string> = {
       note: opts.translatedSelection ? "整段笔记" : "记笔记",
       process: "加工",
+      read: "朗读",
       highlight: "划线",
       translate: translateLabel,
       ask: "AI 问答",
@@ -83,7 +85,7 @@ export class SelectionToolbar {
       copy: "复制",
     };
     const requested = normalizeSelectionToolbarItems(opts.toolbarItems);
-    const items = requested.filter((id) => (id !== "highlight" || canQuickHighlight) && (id !== "process" || !opts.translatedSelection) && (id !== "note" || canQuickHighlight));
+    const items = requested.filter((id) => (id !== "read" || opts.onRead) && (id !== "highlight" || canQuickHighlight) && (id !== "process" || !opts.translatedSelection) && (id !== "note" || canQuickHighlight));
     const finalItems: SelectionToolbarAction[] = items.length > 0 ? items : ["translate"];
     pill.innerHTML = finalItems
       .map(
@@ -109,6 +111,13 @@ export class SelectionToolbar {
       if (target && !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
         ev.preventDefault();
       }
+    });
+    pill.querySelector("[data-pill-act='read']")?.addEventListener("click", ev => {
+      ev.stopPropagation();
+      if (!ev.isTrusted || location.href !== this.openedUrl) return;
+      // 网页可能改变大小写或隐藏部分文字。用划选时浏览器给出的文字核对。
+      if (opts.onRead?.(opts.readingText ?? opts.text)) this.hide();
+      else (ev.currentTarget as HTMLElement).textContent = "请重新选择";
     });
     pill.querySelector("[data-pill-act='highlight']")?.addEventListener("click", (ev) => {
       ev.stopPropagation();

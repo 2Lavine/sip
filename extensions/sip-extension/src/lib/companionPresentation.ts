@@ -1,6 +1,6 @@
 /**
  * [INPUT]: companionReadingStyles 提供共享正文与排版控件样式。接收伴读面板显示的标题、原文、词汇和状态。
- * [OUTPUT]: 输入框按内容和可用高度伸缩。提供素白极简 + 橙色主提交按钮样式（零特异性 :where() 重置、无重复 Logo、无左竖线、无闪烁星星、Codex/Claude Code/Cindy 风格输入舱）、标题清洗、阅读与视频字幕向动态提示词、真实助理头像渲染、Sip 同款单词发音与常用线性 SVG 图标（含字幕 icon）。
+ * [OUTPUT]: 停止单词时不误停网页朗读。输入框按内容和可用高度伸缩。提供素白极简 + 橙色主提交按钮样式（零特异性 :where() 重置、无重复 Logo、无左竖线、无闪烁星星、Codex/Claude Code/Cindy 风格输入舱）、标题清洗、阅读与视频字幕向动态提示词、真实助理头像渲染、Sip 同款单词发音与常用线性 SVG 图标（含字幕 icon）。
  * [POS]: 伴读侧栏与网页抽屉的呈现层，并向 selectionPopover 提供共享英文 voice 筛选发音。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -429,6 +429,7 @@ let activeAudioEl: HTMLAudioElement | null = null;
 let activePlayKey = "";
 let activeStateCb: ((state: "loading" | "playing" | "idle") => void) | null = null;
 let speechSeq = 0;
+let wordSpeaking: symbol | undefined;
 
 export function stopWordAudio(): void {
   speechSeq += 1;
@@ -438,10 +439,14 @@ export function stopWordAudio(): void {
     // ignore
   }
   activeAudioEl = null;
-  try {
-    window.speechSynthesis?.cancel();
-  } catch {
-    // ignore
+  // 网页朗读也用浏览器队列。只在单词正在发音时取消，避免误停正文。
+  if (wordSpeaking) {
+    wordSpeaking = undefined;
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // ignore
+    }
   }
   const cb = activeStateCb;
   activePlayKey = "";
@@ -450,21 +455,29 @@ export function stopWordAudio(): void {
 }
 
 export function speakEnglishWithBestVoice(text: string, accent: "us" | "uk" = "us", onEnd?: () => void): void {
+  const token = Symbol();
+  const finish = () => {
+    if (wordSpeaking === token) wordSpeaking = undefined;
+    onEnd?.();
+  };
   try {
     const synth = window.speechSynthesis;
     if (!synth) {
       onEnd?.();
       return;
     }
+    // 正文暂停时要先恢复再取消。顺序相反时 Chrome 的朗读队列可能一直卡住。
+    synth.resume?.();
     synth.cancel();
+    wordSpeaking = token;
     const run = (voices: SpeechSynthesisVoice[]) => {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = accent === "uk" ? "en-GB" : "en-US";
       u.rate = 0.9;
       const picked = pickEnglishVoice(voices, accent);
       if (picked) u.voice = picked;
-      u.onend = () => onEnd?.();
-      u.onerror = () => onEnd?.();
+      u.onend = finish;
+      u.onerror = finish;
       synth.speak(u);
     };
     const voices = synth.getVoices ? synth.getVoices() : [];
@@ -482,7 +495,7 @@ export function speakEnglishWithBestVoice(text: string, accent: "us" | "uk" = "u
       }, 250);
     }
   } catch {
-    onEnd?.();
+    finish();
   }
 }
 

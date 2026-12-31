@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Node 测试框架、合成文章和模拟回环响应。
- * [OUTPUT]: 核对右键菜单分组、来源与偏好同步。核对新旧服务的正文范围、并发剪藏、原页重试、切页隔离和按编号打开。
+ * [OUTPUT]: 核对右键朗读定向到来源框架。核对右键菜单分组、来源与偏好同步。核对新旧服务的正文范围、并发剪藏、原页重试、切页隔离和按编号打开。
  * [POS]: 验证内容脚本与后台的剪藏约定。不连接实际浏览器或 Sip。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -179,7 +179,7 @@ test("菜单、快捷键和弹窗都定向到发起标签，来源页面只展�
   const actions: Array<[number, Message]> = [];
   let saved: Message = {token: "mock", selectionActionMode: "instant"};
   const events: Array<(changes: Message, area: string) => void> = [];
-  let menu!: (info: { menuItemId: string; selectionText?: string; checked?: boolean }, target: typeof tab) => void;
+  let menu!: (info: { menuItemId: string; frameId?: number; frameUrl?: string; selectionText?: string; checked?: boolean }, target: typeof tab) => void;
   let writes = 0;
   const targets: number[] = [];
   const browser = {
@@ -193,7 +193,8 @@ test("菜单、快捷键和弹窗都定向到发起标签，来源页面只展�
     },
     tabs: {
       query: async () => [{ id: 99, url: next }],
-      sendMessage: async (id: number, msg: Message) => {
+      sendMessage: async (id: number, msg: Message, target?: { frameId: number }) => {
+        if (msg.type === "READ_SELECTION") assert.deepEqual(target, { frameId: 9 });
         if (msg.type !== "CLIP_PAGE_WITH_RECEIPT") {
           actions.push([id, msg]);
           return {ok:true};
@@ -223,6 +224,9 @@ test("菜单、快捷键和弹窗都定向到发起标签，来源页面只展�
   Object.assign(browser.runtime, { sendMessage: (msg: Message) => background(msg, { tab }) });
   const request = installClipReceipt(() => article);
   try {
+    assert.deepEqual(menus.get("sip-read-selection")?.contexts, ["selection"]);
+    menu({menuItemId:"sip-read-selection", frameId:9, frameUrl: next, selectionText:"river"}, tab);
+    assert.deepEqual(actions.splice(0), [[41, {type:"READ_SELECTION", text:"river", url:next}]]);
     assert.deepEqual(menus.get("sip-toolbar")?.contexts, ["selection"]);
     assert.deepEqual(menus.get("sip-auto-toolbar")?.contexts, ["page"]);
     assert.equal(menus.get("sip-auto-toolbar")?.type, "checkbox");

@@ -81,6 +81,7 @@ macOS 的 `Alt` 是 `Option`。在浏览器处于前台时使用快捷键。Chro
 划词操作条默认关闭。可在弹窗「网页工具」或完整设置页选择「操作条」或「即刻翻译」。轻按 Shift 翻译选文和按住 Shift 翻译段落共用「设置 → 翻译与划词 → Shift 翻译」开关。Shift 配合方向键仍用于调整选区。新装默认关闭「图片悬停译图」和「三连空格输入翻译」，可在「设置 → 翻译与划词 → 快捷交互」开启。升级前已有的这两项选择保持不变。
 
 - **右键菜单**　右键网页空白处可切换双语、打开伴读、剪藏或搜知识库。「划词时显示操作条」和「显示网页悬浮球」与扩展设置同步。只想用一次时，选中文字后右键点「打开划词操作条」或「用选文搜 Sip 知识库」，不会改变偏好。
+- **只听选文**　拖选一段文字，右键选择「用 Sip 朗读选文」。开启划词操作条后也可以点「朗读」。自定义过操作条的用户可在「操作条显示项」中勾选「朗读」。
 - **选文笔记**　选中原文，右键点「用 Sip 记笔记」，或在选区操作条、翻译卡中点「记笔记」。直接记笔记不请求模型。Enter 换行，Cmd/Ctrl+Enter 保存。笔记随原文和出处存入划线。已有译文会一起保存。已有划线只改批注。未连接桌面时，笔记保存在扩展本机库，等待同步。
 - **按段记笔记**　鼠标移到段落，按住 Shift 等译文出现，点译文末尾的「记笔记」。从译文划选时点「整段笔记」，会附上整段原文和译文。
 - **连续阅读**　固定卡片后，将鼠标移到另一段按 Shift，卡片在原位换段。笔记页保留当前页面最近 24 份草稿。换段不会自动保存。刷新或离开页面前，请先保存。输入框内的 Shift 仍用于打字，点卡片空白处退出编辑后再换段。
@@ -118,11 +119,31 @@ macOS 的 `Alt` 是 `Option`。在浏览器处于前台时使用快捷键。Chro
 
 ## 语音与朗读
 
-在扩展设置中打开「视频字幕与语音 → 朗读（TTS）」。默认使用本机。点「配置云端」，选择服务、填写 API Key、选择模型和音色。可先试听，再点「保存并使用」。插件可单独朗读，无需运行桌面端。
+在普通文章页打开扩展弹窗，点击「朗读这一页」。没有连接桌面端也没启用云端服务时，入口会标注「浏览器」，无需 API Key。浏览器阻止自动播放时，在网页朗读面板点「开始播放」。开启网页双语后，入口变为「双语朗读」。选文可在划词卡内朗读，英文短词保留词典发音。
 
-- 云端选项包括豆包语音、DeepSeek、小米 MiMo、通义千问、OpenAI、硅基流动、MiniMax、ElevenLabs 和自定义 OpenAI 兼容服务。自定义服务填写 HTTPS 基址或完整的 `/audio/speech` 地址。本机回环地址可用 HTTP。更换地址需要重填密钥。
+[查看弹窗入口](../../docs/images/extension-read-aloud.png)
+
+拖选后右键点「用 Sip 朗读选文」，或在划词操作条点「朗读」。只播放选中的内容，读完即停。
+
+![选区操作条](../../docs/images/extension-read-selection.png)
+
+朗读时原网页会临时标出当前句。朗读中播放单词发音会暂停正文，点「继续」从当前句接着读。浏览器音色提供词位置时，当前词还会带下划线。用「上一句」「下一句」跳读，暂停时跳句会保持暂停。关闭「跟随滚动」后可自由浏览网页，重新开启即可回到正在朗读的句子。停止、读完或切换页面都会清除朗读高亮，保留已有划线。浏览器不支持 CSS 自定义高亮或原文无法定位时，仍可看播放器里的当前句。
+
+![当前句、当前词和播放控制](../../docs/images/extension-reading-highlight.png)
+
+在扩展设置的「视频字幕与语音 → 朗读（TTS）」中选择服务和默认语速。
+
+![浏览器语音设置](../../docs/images/extension-browser-voice.png)
+
+- 没选过服务时，已连接桌面端且装有朗读模型就用本机，否则用浏览器语音。
+- 选定「本机 Sip」但桌面端未连接时，朗读选文只用系统离线音色。系统没有对应语言的离线音色时会停止并说明原因。在弹窗点击标注「浏览器」的入口，本次可使用联网音色。
+- 选择「微软在线语音（免密钥）」后，扩展直接使用微软 Edge 的在线朗读，无需密钥或桌面端。可选晓晓、云希等十种音色并试听。朗读时文字会发送给微软。这是非官方接口，可能限流或失效。日文、韩文等音色读不了的句子会换用对应语言的音色。仅 Chrome 提供。
+- 选择「浏览器语音（免密钥）」后，即使连接了桌面端也会使用浏览器语音。扩展按句指定语言，实际音色取决于浏览器和系统。部分语音可能联网。缺少对应语言时，可安装系统语音包或切换服务。
+- 点「配置云端」可填写 API Key、选择模型和音色。可先试听，再点「保存并使用」。Microsoft Azure Speech 需要[语音资源密钥和区域代码](https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech)，如 `eastasia`。可选晓晓、云希等音色，额度和费用以 [Azure 定价](https://azure.microsoft.com/pricing/details/cognitive-services/speech-services/)为准。
+
+- 其他云端选项包括豆包语音、DeepSeek、小米 MiMo、通义千问、OpenAI、硅基流动、MiniMax、ElevenLabs 和自定义 OpenAI 兼容服务。自定义服务填写 HTTPS 基址或完整的 `/audio/speech` 地址。本机回环地址可用 HTTP。更换地址需要重填密钥。
+- Azure 的单语音色读不了其他语言。双语朗读遇到中文、日文或韩文句子时，会换用该语言的预设音色。HD 和 Multilingual 音色不受影响。
 - 每家服务保留一份配置。密钥保存在本浏览器扩展的 IndexedDB，不随通用设置导出。试听向服务发送示例句。启用后，每次主动朗读会逐段发送文字，服务商可能计费。切回「本机 Sip」可停止后续云端请求，编辑时可删除配置。
-- 选好服务后，在普通网页的扩展弹窗点击「朗读这一页」。开启网页双语后，入口变为「双语朗读」。选文可在划词卡内朗读，英文短词保留原词典发音。
 
 本机模式需启动 Sip。桌面端须提供 `localVoice`。选择识别和朗读模型。未安装时点击下载并确认。已安装的模型由桌面和插件共用，插件单独记住选择。模型、运行程序与识别组件首次下载需要网络。
 
@@ -157,7 +178,7 @@ npm run chrome:ctl status # 零冷启控制常驻浏览器（status / reload / o
 npm run build:chrome:fast # esbuild 增量构建 Chrome MV3（热重构 ~12ms）
 npm run test:watch        # Node 单测监听模式
 npm run test:e2e:changed  # 按 git 改动文件精准并行跑受影响的 Chrome E2E（默认仅失败截屏）
-npm run test:e2e          # 多核并行跑全量 9 项 Chrome E2E（加 -- --evidence <dir> 输出完整截图）
+npm run test:e2e          # 多核并行跑全量 Chrome E2E（加 -- --evidence <dir> 输出完整截图）
 npm run test:fast         # 并行跑单测 + 增量 typecheck + E2E
 ```
 
@@ -169,7 +190,7 @@ npm run test:fast         # 并行跑单测 + 增量 typecheck + E2E
 python3 -m playwright install chromium
 npm run build:chrome
 SIP_EXT_EVIDENCE="$(mktemp -d)" python3 tests/icons_e2e.py
-SIP_EXT_EVIDENCE="$(mktemp -d)" python3 tests/local_voice_e2e.py
+python3 scripts/run-e2e.py --only browser_tts,cloud_tts,local_voice --evidence "$(mktemp -d)"
 python3 tests/companion_voice_e2e.py --extension .output/chrome-mv3 --evidence "$(mktemp -d)"
 python3 tests/toolbar_pin_e2e.py --extension .output/chrome-mv3 --evidence "$(mktemp -d)"
 python3 tests/reading_e2e.py --extension .output/chrome-mv3 --evidence "$(mktemp -d)"

@@ -1,12 +1,12 @@
 /**
  * [INPUT]: 后台云端朗读状态、扩展本机偏好、桌面模型清单和浏览器音频。
- * [OUTPUT]: NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
+ * [OUTPUT]: 微软在线语音按语速合成，其他云端服务在播放时变速。未选过服务时优先已安装的本机模型。选定本机但未连接时只用离线音色。区分浏览器语音、桌面模型与云端。NeuTTS 安装后生效，桌面合成，浏览器调速。 只提交单声道采样。按句分段朗读，整次播放固定同一服务。解析实际任务回执。
  * [POS]: Pokka 与 NeuTTS 在播放器变速。伴读、文件转写、字幕和朗读共用的语音协议。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { AudioClip } from "./cloudTts.ts";
 import { loadSettings, sendBgMessage } from "./storage.ts";
-import type { CaptionCue } from "./types.ts";
+import type { BridgeStatus, CaptionCue } from "./types.ts";
 
 export interface Catalog {
   asr: { id: string; name: string; size: number; installed: boolean }[];
@@ -61,7 +61,8 @@ export async function voiceOptions(kind: "asr" | "tts") {
 export interface TtsStatus {
   ok: boolean;
   configured?: boolean;
-  cloud?: { label: string; revision: string } | null;
+  browser?: boolean;
+  cloud?: { label: string; revision: string; rated?: boolean } | null;
   error?: string;
 }
 
@@ -70,24 +71,38 @@ export function clipUrl(clip: AudioClip) {
   return URL.createObjectURL(new Blob([bytes], { type: clip.mime }));
 }
 
-export async function readingVoice() {
-  const { cloud, ok, error } = await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
+// 每次播放和重试都重新确认服务，设置页的改动立即生效。
+// allowOnline 表示用户在弹窗点了标注「浏览器」的入口，未连接本机时可用联网音色。
+export async function readingVoice(allowOnline = false) {
+  const { cloud, browser, configured, ok, error } = await sendBgMessage<TtsStatus>({ type: "SIP_TTS_STATUS" });
   if (!ok) throw new Error(error || "请重新打开朗读设置");
+  const { voiceRate, voiceTts } = await loadSettings();
+  const rate = voiceRate && voiceRate >= 0.5 && voiceRate <= 2 ? voiceRate : 1;
+  const choseDesktop = !cloud && !browser && Boolean(configured || voiceTts);
+  let options: Awaited<ReturnType<typeof voiceOptions>> | undefined;
+  if (!cloud && !browser && (await sendBgMessage<BridgeStatus>({ type: "SIP_STATUS" })).connected) {
+    try {
+      options = await voiceOptions("tts");
+    } catch (reason) {
+      if (choseDesktop) throw reason;
+    }
+  }
   if (cloud) {
-    const { voiceRate } = await loadSettings();
-    const rate = voiceRate && voiceRate >= 0.5 && voiceRate <= 2 ? voiceRate : 1;
     return {
-      mode: "cloud" as const, label: cloud.label, rate, playbackRate: rate,
+      mode: "cloud" as const, label: cloud.label, rate, playbackRate: cloud.rated ? 1 : rate,
       async speak(text: string) {
         const reply = await sendBgMessage<{ clip?: AudioClip; error?: string }>({
-          type: "SIP_CLOUD_SPEAK", revision: cloud.revision, text,
+          type: "SIP_CLOUD_SPEAK", revision: cloud.revision, text, rate,
         });
         if (!reply?.clip) throw new Error(reply?.error || "云端朗读失败");
         return reply.clip;
       },
     };
   }
-  const options = await voiceOptions("tts");
+  if (!options) {
+    const offlineOnly = choseDesktop && !allowOnline;
+    return { mode: "browser" as const, label: offlineOnly ? "系统离线语音" : "浏览器语音", rate, offlineOnly };
+  }
   return {
     mode: "local" as const, label: options.model === "pokka" ? "Pokka Mini" : options.model === "neutts" ? "NeuTTS Mini 1" : options.model === "melo" ? "MeloTTS" : "Kokoro",
     rate: options.rate, playbackRate: options.model === "pokka" || options.model === "neutts" ? options.rate : 1,
@@ -113,7 +128,9 @@ export function sentences(text: string, limit = 160): string[] {
     }
   }
   if (chunk.join("").trim()) out.push(chunk.join("").trim());
-  return out;
+  if (typeof Intl.Segmenter !== "function" || !text.includes(". ")) return out;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" });
+  return out.flatMap(part => Array.from(segmenter.segment(part), item => item.segment.trim()).filter(Boolean));
 }
 
 export function pcm16(samples: Float32Array): string {

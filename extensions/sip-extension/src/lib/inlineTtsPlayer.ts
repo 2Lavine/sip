@@ -1,13 +1,16 @@
 /**
  * [INPUT]: 选区文本、短词标记及云端朗读 / 本机 Sip TTS / 浏览器 speechSynthesis。
- * [OUTPUT]: 在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
- * [POS]: SelectionPopover 的内联朗读控制器，仅本机模式可回退浏览器朗读。
+ * [OUTPUT]: 网页安全策略拦截音频时仍可朗读。单词发音打断时转为暂停。本机失败时只回退离线音色。在选区原位高亮朗读短句。浏览器模式与正文共用语速和分句语言。在选区卡片内直接播放、暂停、继续、停止朗读并上报实时进度。不创建额外悬浮窗。
+ * [POS]: SelectionPopover 的内联朗读控制器，支持浏览器直读和本机失败回退。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
+import { claimReading, readingHighlights, selectedNodes } from "./readingHighlights.ts";
+import { browserSpeech } from "./browserSpeech.ts";
 import { speakEnglishWithBestVoice } from "./companionPresentation.ts";
 import { sendBgMessage } from "./storage.ts";
 import type { VocabSpeakResponse } from "./types.ts";
-import { clipUrl, readingVoice, sentences } from "./voiceClient.ts";
+import { clipPlayer, type ClipPlayer } from "./clipPlayer.ts";
+import { readingVoice, sentences } from "./voiceClient.ts";
 
 export interface InlineTtsState {
   status: "idle" | "loading" | "playing" | "paused" | "error";
@@ -20,49 +23,38 @@ export interface InlineTtsState {
 
 const IDLE_STATE: InlineTtsState = { status: "idle", currentIndex: 0, total: 0 };
 
-function looksMostlyEnglish(text: string): boolean {
-  const sample = text.slice(0, 600);
-  const latin = (sample.match(/[A-Za-z]/g) ?? []).length;
-  const cjk = (sample.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  return latin > 0 && latin >= cjk * 2;
-}
-
 export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void) {
   let epoch = 0;
   let state: InlineTtsState = { ...IDLE_STATE };
-  let audio: HTMLAudioElement | null = null;
-  let objectUrl = "";
+  let audio: Pick<ClipPlayer, "play" | "pause"> & { release?(): void } | null = null;
+  let speech: ReturnType<typeof browserSpeech> | undefined;
   let browserActive = false;
+  let highlights: ReturnType<typeof readingHighlights>;
+  let unclaim: (() => void) | undefined;
 
   const emit = (next: InlineTtsState) => {
+    if (next.status === "playing") highlights?.show(next.currentIndex - 1);
+    if (next.status === "idle" || next.status === "error") {
+      highlights?.clear();
+      highlights = undefined;
+      unclaim?.();
+      unclaim = undefined;
+    }
     state = next;
     onChange(state);
   };
 
   const cleanupAudio = () => {
-    if (audio) {
-      try {
-        audio.onended = null;
-        audio.onerror = null;
-        audio.pause();
-      } catch {
-        // ignore
-      }
-      audio = null;
-    }
-    if (objectUrl) {
-      try {
-        URL.revokeObjectURL(objectUrl);
-      } catch {
-        // ignore
-      }
-      objectUrl = "";
-    }
+    audio?.pause();
+    audio?.release?.();
+    audio = null;
   };
 
   const stop = () => {
     epoch += 1;
     cleanupAudio();
+    speech?.stop();
+    speech = undefined;
     if (browserActive) {
       browserActive = false;
       try {
@@ -76,66 +68,31 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     }
   };
 
-  const speakWithBrowser = (myEpoch: number, text: string, lines: string[]) => {
-    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
-      if (myEpoch === epoch) {
-        emit({ status: "error", mode: "browser", currentIndex: 0, total: 0, error: "当前浏览器不支持语音朗读" });
-      }
-      return;
-    }
-    try {
-      synth.cancel();
-    } catch {
-      // ignore
-    }
+  const speakWord = (myEpoch: number, word: string) => {
     browserActive = true;
-    const isEn = looksMostlyEnglish(text);
-    const total = Math.max(1, lines.length);
-
-    if (isEn && total === 1) {
-      emit({ status: "playing", mode: "browser", currentIndex: 1, total: 1 });
-      speakEnglishWithBestVoice(text, "us", () => {
-        if (myEpoch !== epoch) return;
-        browserActive = false;
-        emit({ ...IDLE_STATE });
-      });
-      return;
-    }
-
-    const lang = isEn ? "en-US" : "zh-CN";
-    let idx = 0;
-    const playNext = () => {
+    emit({ status: "playing", mode: "browser", currentIndex: 1, total: 1 });
+    speakEnglishWithBestVoice(word, "us", () => {
       if (myEpoch !== epoch) return;
-      if (idx >= lines.length) {
-        browserActive = false;
-        emit({ ...IDLE_STATE });
-        return;
-      }
-      const line = lines[idx];
-      emit({ status: "playing", mode: "browser", currentIndex: idx + 1, total });
-      try {
-        const u = new SpeechSynthesisUtterance(line);
-        u.lang = lang;
-        u.rate = isEn ? 0.94 : 1;
-        u.onend = () => {
-          if (myEpoch !== epoch) return;
-          idx += 1;
-          playNext();
-        };
-        u.onerror = () => {
-          if (myEpoch !== epoch) return;
-          browserActive = false;
-          emit({ status: "error", mode: "browser", currentIndex: 0, total: 0, error: "浏览器朗读失败" });
-        };
-        synth.speak(u);
-      } catch {
-        if (myEpoch !== epoch) return;
-        browserActive = false;
-        emit({ status: "error", mode: "browser", currentIndex: 0, total: 0, error: "浏览器朗读不可用" });
-      }
+      browserActive = false;
+      emit({ ...IDLE_STATE });
+    });
+  };
+
+  const speakWithBrowser = (myEpoch: number, lines: string[], rate: number, offlineOnly: boolean, start = 0) => {
+    const total = lines.length;
+    const ended = () => {
+      if (myEpoch !== epoch) return;
+      speech = undefined;
+      emit({ ...IDLE_STATE });
     };
-    playNext();
+    speech = browserSpeech(lines, rate, {
+      progress: index => emit({ status: "playing", mode: "browser", currentIndex: index + 1, total }),
+      ended,
+      boundary: highlights?.boundary,
+      interrupted: () => emit({ ...state, status: "paused" }),
+      failed: error => emit({ status: "error", mode: "browser", currentIndex: 0, total, error }),
+    }, start, offlineOnly);
+    speech.play();
   };
 
   const playShortTerm = async (myEpoch: number, word: string) => {
@@ -158,7 +115,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
         el.onerror = () => {
           if (myEpoch !== epoch) return;
           cleanupAudio();
-          speakWithBrowser(myEpoch, word, [word]);
+          speakWord(myEpoch, word);
         };
         emit({ status: "playing", mode: "local", currentIndex: 1, total: 1, modelLabel: "发音" });
         await el.play();
@@ -168,15 +125,16 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
       // 回退浏览器朗读
     }
     if (myEpoch !== epoch) return;
-    speakWithBrowser(myEpoch, word, [word]);
+    speakWord(myEpoch, word);
   };
 
-  const playPassage = async (myEpoch: number, text: string) => {
+  const playPassage = async (myEpoch: number, text: string, range?: Range) => {
     const lines = sentences(text);
     if (!lines.length) {
       emit({ status: "error", currentIndex: 0, total: 0, error: "没有可朗读的文字" });
       return;
     }
+    if (range) highlights = readingHighlights(lines, selectedNodes(range), range);
     emit({ status: "loading", mode: "local", currentIndex: 1, total: lines.length });
 
     let options: Awaited<ReturnType<typeof readingVoice>> | null = null;
@@ -187,8 +145,9 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     }
     if (myEpoch !== epoch) return;
 
+    if (options?.mode === "browser") return speakWithBrowser(myEpoch, lines, options.rate, options.offlineOnly);
     if (!options || typeof Audio === "undefined") {
-      speakWithBrowser(myEpoch, text, lines);
+      speakWithBrowser(myEpoch, lines, 1, true);
       return;
     }
 
@@ -198,7 +157,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
         emit({ status: "error", mode, currentIndex: index + 1, total: lines.length,
           error: error instanceof Error ? error.message : "云端语音播放失败" });
       } else {
-        speakWithBrowser(myEpoch, lines.slice(index).join(" "), lines.slice(index));
+        speakWithBrowser(myEpoch, lines, 1, true, index);
       }
     };
     let nextPromise: Promise<{ ok: true; clip: Awaited<ReturnType<typeof options.speak>> } | { ok: false; error: unknown }> | null = null;
@@ -230,9 +189,7 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
       const played = await new Promise<boolean>((resolve) => {
         try {
           cleanupAudio();
-          objectUrl = clipUrl(clip);
-          const el = new Audio(objectUrl);
-          el.playbackRate = options.playbackRate;
+          const el = clipPlayer(clip, options.playbackRate);
           audio = el;
           el.onended = () => {
             cleanupAudio();
@@ -265,18 +222,19 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     }
   };
 
-  const toggle = (text: string, isShortTerm: boolean) => {
+  const toggle = (text: string, isShortTerm: boolean, range?: Range) => {
     const clean = text.trim();
     if (!clean) return;
     if (state.status === "loading" || state.status === "playing" || state.status === "paused") {
       stop();
       return;
     }
+    unclaim = claimReading(stop);
     const myEpoch = ++epoch;
     if (isShortTerm) {
       void playShortTerm(myEpoch, clean);
     } else {
-      void playPassage(myEpoch, clean);
+      void playPassage(myEpoch, clean, range);
     }
   };
 
@@ -288,6 +246,8 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
         } catch {
           // ignore
         }
+      } else if (speech) {
+        speech.pause();
       } else if (browserActive) {
         try {
           window.speechSynthesis?.pause();
@@ -301,6 +261,8 @@ export function createInlineTtsPlayer(onChange: (state: InlineTtsState) => void)
     if (state.status === "paused") {
       if (audio) {
         void audio.play().catch(() => {});
+      } else if (speech) {
+        speech.resume();
       } else if (browserActive) {
         try {
           window.speechSynthesis?.resume();

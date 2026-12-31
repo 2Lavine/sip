@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SelectionNote 保存选文笔记。selectionMenu 统一字号与模板菜单。SelectionAnswer 复用伴读流。floatingCard、selectionToolbar、原文和译文选区、卡片模板、多引擎并行勾选与 Sip 学习服务。
- * [OUTPUT]: 固定后 Shift 原位换段并保留笔记模式。点击加工不触发翻译。搭配和记忆技巧按需查询，同一时间只展开一项。选区操作条与固定卡片并存。在同一卡片内联朗读（不再弹出悬浮窗）。支持单行折叠原文点击展开、Bob 式多引擎勾选并行对照与选用，以及快速追问并将原文、译文与问题一并交给侧边栏/抽屉。复制、划线和重试使用选用结果。
+ * [OUTPUT]: 选文朗读复用原选区定位。固定后 Shift 原位换段并保留笔记模式。点击加工不触发翻译。搭配和记忆技巧按需查询，同一时间只展开一项。选区操作条与固定卡片并存。在同一卡片内联朗读（不再弹出悬浮窗）。支持单行折叠原文点击展开、Bob 式多引擎勾选并行对照与选用，以及快速追问并将原文、译文与问题一并交给侧边栏/抽屉。复制、划线和重试使用选用结果。
  * [POS]: 网页与字幕共用的选区卡控制器，负责焦点、菜单关闭、并行请求、内联朗读与追问交接。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1208,7 +1208,7 @@ export class SelectionPopover {
 
     card.querySelector("[data-act='speak']")?.addEventListener("click", (event) => {
       if (!event.isTrusted) return;
-      this.ttsPlayer.toggle(opts.text, isShortEnglishTerm(opts.text));
+      this.ttsPlayer.toggle(opts.text, isShortEnglishTerm(opts.text), opts.readingRange);
     });
     card.querySelector("[data-act='tts-toggle-pause']")?.addEventListener("click", () => {
       this.ttsPlayer.pauseOrResume();

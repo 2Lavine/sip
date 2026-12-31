@@ -1,6 +1,6 @@
 """
 [INPUT]: Chrome MV3 生产包、独立 Chromium 和回环语音服务。
-[OUTPUT]: 验证未配对时的试听、选文、正文、双语朗读及密钥隔离。
+[OUTPUT]: 验证播放时的原文高亮和清理，连点跳句只合成停下的一句。验证未配对时的试听、选文、正文、双语朗读及密钥隔离。
 [POS]: 回环服务记录真实 HTTP 请求，返回短 WAV，不调用外部服务。
 [PROTOCOL]: Update this header on change, then check AGENTS.md
 """
@@ -106,7 +106,7 @@ def run():
             popup.goto(base + "/popup.html")
             button = popup.locator('[data-voice-action="page"]')
             expect(button).to_contain_text("自定义")
-            popup.locator(".wrap").screenshot(path=evidence / "popup.png")
+            popup.screenshot(clip=popup.locator(".wrap").bounding_box(), path=evidence / "popup.png")
             button.click()
             worker = next(w for w in context.service_workers if w.url.startswith(base))
             audit = context.new_cdp_session(page)
@@ -120,7 +120,9 @@ def run():
                     page.wait_for_timeout(50)
                 raise AssertionError(names)
 
+            page.wait_for_function('CSS.highlights.has("sip-reading-sentence")')
             wait_done()
+            assert not page.evaluate('CSS.highlights.has("sip-reading-sentence")')
             assert QUOTE in " ".join(c[1]["input"] for c in calls[1:])
             page.reload()
             expect(page.get_by_role("button", name="Sip 快捷菜单")).to_be_visible()
@@ -138,6 +140,34 @@ def run():
             }""")
             wait_done()
             assert calls[-1][1]["input"] == "双语回放。"
+            # 连点跳句时只为停下的那一句发送合成请求。
+            page.evaluate("""() => { document.querySelector("article").innerHTML =
+              ["One","Two","Three","Four","Five"].map(n => `<p>${n} here!</p>`).join("");
+              getSelection().selectAllChildren(document.querySelector("article")); }""")
+            before = len(calls)
+            assert worker.evaluate("""async () => {
+              const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+              return (await chrome.tabs.sendMessage(tab.id,{type:'READ_SELECTION',
+                text:'One here! Two here! Three here! Four here! Five here!',url:tab.url})).ok;
+            }""")
+
+            def button(name):
+                for _ in range(60):
+                    for n in audit.send("Accessibility.getFullAXTree")["nodes"]:
+                        if n["role"]["value"] == "button" and n.get("name", {}).get("value") == name:
+                            box = audit.send("DOM.getBoxModel", {"backendNodeId": n["backendDOMNodeId"]})["model"]["border"]
+                            return (box[0] + box[4]) / 2, (box[1] + box[5]) / 2
+                    page.wait_for_timeout(50)
+                raise AssertionError(f"button not found: {name}")
+
+            page.mouse.click(*button("暂停"))
+            spot = button("下一句")
+            for _ in range(4):
+                page.mouse.click(*spot)
+            page.wait_for_timeout(700)
+            assert [c[1]["input"] for c in calls[before:]] == ["One here!", "Five here!"], calls[before:]
+            page.mouse.click(*button("继续"))
+            wait_done()
             assert all(k == "Bearer tts-fixture-only" and b["voice"] == "nova" for k, b in calls)
             options.bring_to_front()
             options.locator("#ttsConfigure").click()

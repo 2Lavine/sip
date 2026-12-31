@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 模型偏好、转写采样协议、字幕时间轴和语音桥接。
- * [OUTPUT]: 验证分段边界、采样端序、过期偏好与回环限制。
+ * [OUTPUT]: 英文短句跳读保留小数。验证分段边界、采样端序、过期偏好与回环限制。
  * [POS]: 语音纯函数和请求边界回归。不调用识别服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -23,6 +23,7 @@ test("保留失效的明确选择，避免静默替换模型", () => {
 });
 test("中英长句分段不切开代理对，不跳过末尾", () => {
   const text = "中文。hello!\n" + "😄".repeat(173) + "末尾";
+  assert.deepEqual(sentences("About 2.5 hours. Next stop!"), ["About 2.5 hours.", "Next stop!"]);
   const parts = sentences(text);
   assert.equal(parts.join(""), text.replace("\n", ""));
   assert.ok(parts.every((p) => [...p].length <= 160));

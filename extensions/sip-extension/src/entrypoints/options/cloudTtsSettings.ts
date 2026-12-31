@@ -1,12 +1,14 @@
 /**
  * [INPUT]: cloudTts 的预设与试听接口，cloudTtsStore 的独立配置，设置页默认语速。
- * [OUTPUT]: 选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
+ * [OUTPUT]: 微软在线语音免密钥，可直接选音色和试听，仅 Chrome 提供。试听例句跟随音色语言。提供免密钥浏览器语音和 Azure Speech。选择朗读服务，试听未保存的音色，按服务保存、启用或删除配置。
  * [POS]: 设置页独立对话框。主界面刷新不丢失输入，密钥不进入通用偏好或导出文件。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { escapeHtml as esc } from "../../lib/companionPresentation.ts";
 import { clipUrl } from "../../lib/voiceClient.ts";
-import { customEndpoint, presets, synthesize, validateProfile, type CloudProfile } from "../../lib/cloudTts.ts";
+import { azureEndpoint, customEndpoint, presets, synthesize, validateProfile, type CloudProfile } from "../../lib/cloudTts.ts";
+import { allowEdge, edgeVoices, synthesizeEdge } from "../../lib/edgeTts.ts";
+import { safariExtension } from "../../lib/companionWindow.ts";
 import { readTtsState, type TtsState } from "../../lib/cloudTtsStore.ts";
 
 let state: TtsState = { active: "", revision: "", profiles: {} };
@@ -18,8 +20,20 @@ export async function loadTtsSettings() {
   } catch { unavailable = true; }
 }
 
-export function cloudEnabled() {
-  return Boolean(state.active);
+export function usesDesktopVoice() {
+  return !state.active;
+}
+
+let edgePreview: HTMLAudioElement | undefined;
+export function edgeRow() {
+  if (state.active !== "edge") return "";
+  return `<div class="item">
+    <div class="item-info"><span class="item-label">朗读音色</span><span class="item-desc" id="edgeStatus" role="status">日文、韩文等音色读不了的句子会换用对应语言的音色。</span></div>
+    <div class="item-ctrl">
+      <select class="select" id="edgeVoice" aria-label="微软音色">${edgeVoices.map(([id, name]) => option(id, name, id === state.edgeVoice)).join("")}</select>
+      <button type="button" class="btn" id="edgePreview">试听</button>
+    </div>
+  </div>`;
 }
 
 function option(value: string, label: string, selected: boolean) {
@@ -30,14 +44,19 @@ export function serviceRow() {
   const active = state.profiles[state.active];
   const preset = active && presets[active.id];
   const voice = active && (preset.labels?.[preset.voices.indexOf(active.voice)] || active.voice);
+  const endpoint = active && (active.id === "azure" ? azureEndpoint(active.model) : active.url || preset.url);
   const desc = unavailable ? "无法读取配置，请重新打开设置页。" : active
-    ? [active.model, voice, "文字将发送至 " + new URL(active.url || preset.url).hostname].filter(Boolean).join(" · ")
-    : "本机使用 Sip 桌面端。云端朗读无需连接桌面端。";
+    ? [active.model, voice, "文字将发送至 " + new URL(endpoint).hostname].filter(Boolean).join(" · ")
+    : state.active === "edge" ? "无需密钥或桌面端。文字会发送给微软。使用 Edge 浏览器的在线朗读，非官方接口，可能限流。"
+    : state.active === "browser" ? "无需密钥或桌面端。音色由浏览器和系统提供，部分语音可能联网。"
+    : "本机使用 Sip 桌面端。未连接时，选文改用系统离线音色，弹窗可另选浏览器语音。";
   return `<div class="item tts-service">
     <div class="item-info"><span class="item-label">朗读服务</span><span class="item-desc">${esc(desc)}</span></div>
     <div class="item-ctrl">
       <select class="select" aria-label="朗读服务" id="ttsService" ${unavailable ? "disabled" : ""}>
-        ${option("", "本机 Sip", !active)}
+        ${option("", "本机 Sip", !state.active)}
+        ${safariExtension() ? "" : option("edge", "微软在线语音（免密钥）", state.active === "edge")}
+        ${option("browser", "浏览器语音（免密钥）", state.active === "browser")}
         ${Object.keys(state.profiles).map(id => option(id, id === "custom" ? "云端 · 自定义" : "云端 · " + presets[id].name, id === state.active)).join("")}
         ${option("add", "添加云端服务…", false)}
       </select>
@@ -56,6 +75,31 @@ export function bindCloudTts(app: HTMLElement, rate: number, render: () => void,
     report("朗读设置已保存");
   };
   app.querySelector<HTMLButtonElement>("#ttsConfigure")!.onclick = () => edit(state.active, rate, save);
+  const voice = app.querySelector<HTMLSelectElement>("#edgeVoice");
+  if (voice) {
+    const listen = app.querySelector<HTMLButtonElement>("#edgePreview")!;
+    voice.onchange = () => {
+      edgePreview?.pause();
+      save(data => { data.edgeVoice = voice.value; }).catch(() => report("保存朗读设置失败", true));
+    };
+    listen.onclick = async () => {
+      const note = app.querySelector<HTMLElement>("#edgeStatus")!;
+      edgePreview?.pause();
+      listen.disabled = true;
+      note.textContent = "正在合成示例…";
+      try {
+        await allowEdge();
+        const url = clipUrl(await synthesizeEdge(voice.value.startsWith("en-")
+          ? "Welcome to Sip. Let's read together." : "你好，欢迎使用细品。让我们一起读一段好文章。", voice.value, rate));
+        const audio = edgePreview = new Audio(url);
+        audio.onended = () => { URL.revokeObjectURL(url); note.textContent = "试听完成"; };
+        await audio.play();
+        note.textContent = "正在试听 · " + rate + " ×";
+      } catch (error) {
+        note.textContent = error instanceof Error ? error.message : "试听失败";
+      } finally { listen.disabled = false; }
+    };
+  }
   picker.onchange = async () => {
     const id = picker.value;
     picker.value = state.active;
@@ -139,7 +183,8 @@ function edit(initial: string, rate: number, save: (update: (data: TtsState) => 
       <div class="opt-field"><label for="ttsKey">API Key${id === "custom" ? "（可选）" : ""}</label>
         <input id="ttsKey" class="input" type="password" autocomplete="new-password" placeholder="${saved?.key ? "已保存，留空保留原密钥" : "填写此服务的 API Key"}">
       </div>
-      ${preset.models.length ? choice("ttsModel", id === "doubao" ? "资源 ID" : "朗读模型", preset.models, saved?.model || preset.models[0]) : ""}
+      ${preset.models.length ? choice("ttsModel", id === "azure" ? "语音资源区域" : id === "doubao" ? "资源 ID" : "朗读模型", preset.models, saved?.model || preset.models[0]) : ""}
+      ${id === "azure" ? '<span class="opt-hint">使用 Azure Speech 资源的密钥和区域代码（如 eastasia）。其他区域请选择「自定义」。</span>' : ""}
       ${choice("ttsVoice", "朗读音色", preset.voices, saved?.voice || preset.voices[0], preset.labels)}`;
     remove.hidden = !saved;
     for (const select of el("ttsFields").querySelectorAll("select")) {
@@ -172,8 +217,10 @@ function edit(initial: string, rate: number, save: (update: (data: TtsState) => 
     feedback("正在合成示例…");
     try {
       const profile = draft();
-      const sample = profile.id === "elevenlabs" || /^en[_-]/i.test(profile.voice)
-        ? "Welcome to Sip. Let's read together." : "你好，欢迎使用细品。让我们一起读一段好文章。";
+      const sample = profile.id === "azure" && /^ja-/.test(profile.voice)
+        ? "こんにちは。一緒に記事を読みましょう。"
+        : profile.id === "elevenlabs" || (profile.id === "azure" ? !/^(zh|yue|wuu)-/.test(profile.voice) : /^en[_-]/i.test(profile.voice))
+          ? "Welcome to Sip. Let's read together." : "你好，欢迎使用细品。让我们一起读一段好文章。";
       const clip = await synthesize(profile, sample, controller.signal);
       if (controller.signal.aborted) return;
       audio = new Audio(clipUrl(clip));
