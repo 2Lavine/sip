@@ -93,6 +93,15 @@ function LuminaryCard(props: { person: LuminarySummary }) {
                   {statusLabel(p())}
                 </Text>
               </View>
+              <If when={Boolean(p().hasArchive)}>
+                <View class="rounded-full bg-sip-dot/12 px-2 py-0.5">
+                  <Text class="text-[10.5px] font-medium tabular-nums text-sip-accent">
+                    {p().archiveEpisodeCount && p().archiveEpisodeCount! > 0
+                      ? `${p().archiveEpisodeCount} 期`
+                      : t("luminaries.archiveBadge")}
+                  </Text>
+                </View>
+              </If>
             </View>
             <If when={p().nameEn && p().nameEn !== p().name}>
               <Text class="text-[11.5px] text-muted-foreground line-clamp-1">

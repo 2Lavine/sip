@@ -3694,6 +3694,158 @@ export interface LuminaryItem {
   createdAt: number;
 }
 
+export interface LuminaryArchiveSource {
+  kind: "qiaomu_archive" | "silicon_valley_tech" | "jensentalks" | string;
+  baseUrl: string;
+  label: string;
+  lang: string;
+}
+
+export interface LuminaryArchiveEpisode {
+  id: string;
+  personId: string;
+  dedupKey: string;
+  sourceKind: string;
+  slug?: string | null;
+  youtubeId?: string | null;
+  title: string;
+  titleZh?: string | null;
+  channel?: string | null;
+  dateStr?: string | null;
+  year?: number | null;
+  durationSec?: number | null;
+  kind?: string | null;
+  tags: string[];
+  description?: string | null;
+  url: string;
+  thumbnailUrl?: string | null;
+  deepreadUrl?: string | null;
+  transcriptUrl?: string | null;
+  hasTranscript: boolean;
+  hasDeepread: boolean;
+  isPick: boolean;
+  pickWhy?: string | null;
+  pickWhyZh?: string | null;
+}
+
+export interface LuminaryArchiveQuote {
+  id: string;
+  personId: string;
+  textEn: string;
+  textZh?: string | null;
+  year?: number | null;
+  dateStr?: string | null;
+  kind?: string | null;
+  sourceTitle?: string | null;
+  sourceUrl?: string | null;
+  youtubeId?: string | null;
+  timestampSec?: number | null;
+}
+
+export interface LuminaryArchivePrediction {
+  id: string;
+  personId: string;
+  claimEn: string;
+  claimZh?: string | null;
+  quoteEn?: string | null;
+  saidDate?: string | null;
+  deadline?: string | null;
+  status: "kept" | "late" | "missed" | "open" | string;
+  topic?: string | null;
+  outcomeEn?: string | null;
+  outcomeZh?: string | null;
+  sourceTitle?: string | null;
+  sourceUrl?: string | null;
+  isAuto: boolean;
+}
+
+export interface LuminaryArchiveTheme {
+  key: string;
+  title: string;
+  titleEn?: string | null;
+  intro: string;
+  count: number;
+  peakYear?: number | null;
+  freqByYear: [number, number][];
+}
+
+export interface LuminaryArchiveEssay {
+  id: string;
+  title: string;
+  titleZh?: string | null;
+  stance: "tribute" | "philosophy" | "criticism" | "essay" | string;
+  summary?: string | null;
+  url: string;
+  sourceLabel?: string | null;
+  publishedDate?: string | null;
+}
+
+export interface LuminaryArchiveMentionedBook {
+  title: string;
+  titleZh?: string | null;
+  author?: string | null;
+  year?: number | null;
+  note?: string | null;
+  quoteEn?: string | null;
+  episodeTitle?: string | null;
+  episodeUrl?: string | null;
+  coverUrl?: string | null;
+  detailUrl?: string | null;
+  mentionCount?: number | null;
+  searchQuery: string;
+}
+
+export interface LuminaryArchiveMentionedMovie {
+  title: string;
+  titleZh?: string | null;
+  meta?: string | null;
+  note?: string | null;
+  quoteEn?: string | null;
+  episodeTitle?: string | null;
+  episodeUrl?: string | null;
+  posterUrl?: string | null;
+  detailUrl?: string | null;
+}
+
+export interface LuminaryArchiveSummary {
+  personId: string;
+  syncedAt: number;
+  totalEpisodes: number;
+  totalDeepreads: number;
+  totalTranscripts: number;
+  totalQuotes: number;
+  totalPredictions: number;
+  totalAutoPredictions: number;
+  totalThemes: number;
+  totalEssays: number;
+  totalMentionedBooks: number;
+  totalMentionedMovies: number;
+  sources: LuminaryArchiveSource[];
+  themes: LuminaryArchiveTheme[];
+  essays: LuminaryArchiveEssay[];
+  mentionedBooks: LuminaryArchiveMentionedBook[];
+  mentionedMovies: LuminaryArchiveMentionedMovie[];
+  years: number[];
+  kinds: string[];
+  topTags: [string, number][];
+}
+
+export interface LuminaryArchiveTranscriptSegment {
+  sec: number;
+  text: string;
+}
+
+export interface LuminaryArchiveContent {
+  mode: "deepread" | "transcript";
+  title: string;
+  titleZh?: string | null;
+  markdown?: string | null;
+  segments: LuminaryArchiveTranscriptSegment[];
+  videoUrl?: string | null;
+  sourceUrl?: string | null;
+  cached?: boolean;
+}
+
 export interface LuminarySummary {
   id: string;
   slug: string;
@@ -3712,6 +3864,8 @@ export interface LuminarySummary {
   firsthandCount: number;
   observerCount: number;
   featuredCount: number;
+  hasArchive?: boolean;
+  archiveEpisodeCount?: number;
   updatedAt: number;
 }
 
@@ -3733,6 +3887,7 @@ export interface LuminaryDetail {
   officialSources: LuminaryOfficialSource[];
   dossier?: LuminaryDossier | null;
   books?: LuminaryBook[];
+  archiveSources?: LuminaryArchiveSource[];
   followed: boolean;
   followedAt: number;
   cloudVersion: string;

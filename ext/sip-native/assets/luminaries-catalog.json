@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.31-v3",
-  "updatedAt": "2026-12-31T17:30:00Z",
+  "version": "2026.12.31-v4",
+  "updatedAt": "2026-12-31",
   "people": [
     {
       "id": "sam-altman",
@@ -688,6 +688,14 @@
           "searchQuery": "Supremacy Parmy Olson",
           "source": "Open Library",
           "detailUrl": "https://openlibrary.org/search?q=Supremacy+Parmy+Olson"
+        }
+      ],
+      "archiveSources": [
+        {
+          "kind": "silicon_valley_tech",
+          "baseUrl": "https://silicon-valley.tech/altman",
+          "label": "Sam Altman Archive（179期/语录/预言）",
+          "lang": "en"
         }
       ]
     },
@@ -1836,6 +1844,20 @@
           "source": "Open Library",
           "detailUrl": "https://openlibrary.org/search?q=Power+Play+Tim+Higgins"
         }
+      ],
+      "archiveSources": [
+        {
+          "kind": "qiaomu_archive",
+          "baseUrl": "https://elon.qiaomu.ai",
+          "label": "马斯克全访谈（651期中文精读）",
+          "lang": "zh-CN"
+        },
+        {
+          "kind": "silicon_valley_tech",
+          "baseUrl": "https://silicon-valley.tech/elon",
+          "label": "Silicon Valley Archive（补齐最新与自动预言）",
+          "lang": "en"
+        }
       ]
     },
     {
@@ -2438,6 +2460,20 @@
           "relation": "about",
           "blurb": "聚焦深度学习崛起与 AI 算力霸权形成过程的高口碑科技商业纪实。",
           "searchQuery": "The Thinking Machine Stephen Witt"
+        }
+      ],
+      "archiveSources": [
+        {
+          "kind": "jensentalks",
+          "baseUrl": "https://www.jensentalks.com",
+          "label": "Jensen Talks（456期 + 正反专题）",
+          "lang": "en"
+        },
+        {
+          "kind": "silicon_valley_tech",
+          "baseUrl": "https://silicon-valley.tech/jensen",
+          "label": "Silicon Valley Archive（逐字稿/语录/预言）",
+          "lang": "en"
         }
       ]
     },
@@ -6893,6 +6929,1567 @@
           "relation": "authored",
           "blurb": "短促有力的行动手册，覆盖早起、心理抗压、训练纪律与日常执行系统。",
           "searchQuery": "Discipline Equals Freedom"
+        }
+      ]
+    },
+    {
+      "id": "steve-jobs",
+      "slug": "steve-jobs",
+      "name": "史蒂夫·乔布斯",
+      "nameEn": "Steve Jobs",
+      "aliases": [
+        "Steve Jobs",
+        "史蒂夫·乔布斯",
+        "乔布斯"
+      ],
+      "tagline": "Apple 联合创始人 · 站在科技与人文的十字路口",
+      "domain": "builders-thinkers",
+      "status": "classic",
+      "avatarUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Steve_Jobs_Headshot_2010_%28cropped_6%29.jpg",
+      "bio": "苹果公司与皮克斯联合创始人，重新定义了个人电脑、数字音乐、智能手机、平板与动画电影。他把极致的工业审美、端到端软硬件整合和直击本质的减法思维融为一体，成为现代产品设计与商业叙事的标杆。",
+      "signatureQuote": "保持饥饿，保持愚蠢。求知若饥，虚心若愚。",
+      "themes": [
+        "产品审美",
+        "科技与人文",
+        "极简减法",
+        "现实扭曲力场"
+      ],
+      "timeline": [
+        {
+          "year": "1976",
+          "event": "在车库与沃兹尼亚克共同创立苹果电脑公司"
+        },
+        {
+          "year": "1984",
+          "event": "发布 Macintosh 个人电脑，普及图形用户界面"
+        },
+        {
+          "year": "1985",
+          "event": "离开苹果并创立 NeXT，随后收购皮克斯动画工作室"
+        },
+        {
+          "year": "1995",
+          "event": "皮克斯推出《玩具总动员》，成为首部全电脑制作长片"
+        },
+        {
+          "year": "1997",
+          "event": "重返濒临破产的苹果，精简产品线并开启复兴"
+        },
+        {
+          "year": "2001",
+          "event": "发布 iPod 与 iTunes，重构数字音乐产业"
+        },
+        {
+          "year": "2007",
+          "event": "发布初代 iPhone，开启移动互联网时代"
+        },
+        {
+          "year": "2010",
+          "event": "发布 iPad，同年苹果市值跃居科技行业巅峰"
+        }
+      ],
+      "officialSources": [
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Steve_Jobs"
+        },
+        {
+          "label": "Steve Jobs Archive",
+          "platform": "web",
+          "url": "https://stevejobsarchive.com/"
+        },
+        {
+          "label": "All-In Archive",
+          "platform": "web",
+          "url": "https://silicon-valley.tech/jobs/"
+        }
+      ],
+      "archiveSources": [
+        {
+          "kind": "silicon_valley_tech",
+          "baseUrl": "https://silicon-valley.tech/jobs",
+          "label": "Steve Jobs Archive（161期/语录/预言）",
+          "lang": "en"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "Apple · Pixar"
+          },
+          {
+            "label": "时代定义",
+            "value": "PC / 移动时代"
+          },
+          {
+            "label": "经典演讲",
+            "value": "2005 斯坦福"
+          },
+          {
+            "label": "生卒年份",
+            "value": "1955–2011"
+          }
+        ],
+        "summary": [
+          "史蒂夫·乔布斯的职业生涯由两次创业巅峰构成：第一次是在 1976 年创立苹果并推出 Apple II 与 Macintosh，将原本属于实验室的大型计算设备带进普通人的书桌；第二次是在离开苹果十二年后，带着 NeXT 的系统底座与皮克斯的叙事经验回归，用 iPod、iPhone 和 iPad 重塑了全球消费电子生态。",
+          "与单纯追求参数堆砌的工程思维不同，乔布斯始终坚持「从用户体验倒推技术」与「端到端掌控」。他砍掉 70% 的冗余产品线，要求工程师把看不见的电路板与机身内部也做到美学极致，并在关键节点果断放弃过时标准（如软驱与 Flash）。",
+          "2005 年他在斯坦福大学的毕业演讲《把每一天当成最后一天来活》以及 1995 年的《失落的访谈》，至今仍是全球创业者与产品经理反复研读的经典文本。"
+        ],
+        "mentalModels": [
+          {
+            "title": "从体验倒推技术",
+            "desc": "先想清楚要为用户创造什么惊喜，再回溯寻找能支撑它的底层技术。"
+          },
+          {
+            "title": "聚焦即学会说不",
+            "desc": "创新不是对一千件事说「是」，而是对九百九十九件好主意说「不」。"
+          },
+          {
+            "title": "端到端掌控体验",
+            "desc": "把硬件、软件与服务当作同一个作品打磨，消灭跨边界摩擦。"
+          },
+          {
+            "title": "科技与人文交汇",
+            "desc": "仅靠技术远远不够，技术必须与人文、艺术和直觉结合才能打动人心。"
+          },
+          {
+            "title": "向死亡借清晰度",
+            "desc": "意识到生命有限，是避免陷入「担心失去」陷阱并听从内心最有效的方法。"
+          }
+        ],
+        "mermaidTitle": "史蒂夫·乔布斯的二次巅峰弧线",
+        "mermaidCode": "flowchart LR\n  A[\"1976 车库创立 Apple\"] --> B[\"1984 Macintosh\"]\n  B --> C[\"1985 离职创办 NeXT\"]\n  C --> D[\"1995 皮克斯《玩具总动员》\"]\n  D --> E[\"1997 重返苹果做减法\"]\n  E --> F[\"2001 iPod + iTunes\"]\n  F --> G[\"2007 iPhone 重塑移动时代\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Steve_Jobs",
+        "aiGenerated": false,
+        "updatedAt": 1
+      },
+      "books": [
+        {
+          "title": "Steve Jobs",
+          "titleZh": "史蒂夫·乔布斯传",
+          "author": "Walter Isaacson",
+          "year": 2011,
+          "relation": "about",
+          "blurb": "乔布斯唯一正式授权的传记，基于四十余次深度访谈与百位亲友同事口述。",
+          "coverUrl": null,
+          "rating": 8.7,
+          "searchQuery": "史蒂夫·乔布斯传",
+          "source": "Curated",
+          "detailUrl": "https://en.wikipedia.org/wiki/Steve_Jobs_(book)"
+        },
+        {
+          "title": "Make Something Wonderful",
+          "titleZh": "创造非凡：史蒂夫·乔布斯的演讲、访谈与通信",
+          "author": "Steve Jobs Archive",
+          "year": 2023,
+          "relation": "authored",
+          "blurb": "官方档案库精选的乔布斯一手演讲、邮件与采访合集，最贴近他本人声音。",
+          "coverUrl": null,
+          "rating": 9.1,
+          "searchQuery": "Make Something Wonderful Steve Jobs",
+          "source": "Steve Jobs Archive",
+          "detailUrl": "https://book.stevejobsarchive.com/"
+        },
+        {
+          "title": "Becoming Steve Jobs",
+          "titleZh": "成为乔布斯",
+          "author": "Brent Schlender & Rick Tetzeli",
+          "year": 2015,
+          "relation": "about",
+          "blurb": "聚焦乔布斯从偏执青年蜕变为成熟领袖的真实过程，库克与艾维高度推荐。",
+          "coverUrl": null,
+          "rating": 8.8,
+          "searchQuery": "成为乔布斯",
+          "source": "Curated",
+          "detailUrl": null
+        }
+      ],
+      "items": [
+        {
+          "id": "sj-stanford-2005",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs' 2005 Stanford Commencement Address",
+          "titleZh": "2005 斯坦福毕业演讲：串联生命中的点",
+          "url": "https://www.youtube.com/watch?v=Hd_ptbiPoXM",
+          "thumbnailUrl": "https://i.ytimg.com/vi/Hd_ptbiPoXM/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Stanford",
+          "publishedYear": 2005,
+          "duration": "22m",
+          "featured": true,
+          "whyWatch": "史上最经典的大学演讲之一，三个故事讲清直觉、热爱与生死。",
+          "takeaways": [],
+          "themes": [
+            "人生哲学",
+            "演讲"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-lost-1995",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs - The Lost Interview (1995)",
+          "titleZh": "1995 失落的访谈（完整版）",
+          "url": "https://www.youtube.com/watch?v=rDqQcmVqAm4",
+          "thumbnailUrl": "https://i.ytimg.com/vi/rDqQcmVqAm4/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Robert X. Cringely",
+          "publishedYear": 1995,
+          "duration": "1h 12m",
+          "featured": true,
+          "whyWatch": "离开苹果十一年后的坦诚长谈，全面剖析产品品位、A 级人才与微软。",
+          "takeaways": [],
+          "themes": [
+            "产品审美",
+            "人才管理"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-iphone-2007",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs introduces the first iPhone at Macworld 2007",
+          "titleZh": "2007 初代 iPhone 发布会（修复版）",
+          "url": "https://www.youtube.com/watch?v=9NxM_66FKTQ",
+          "thumbnailUrl": "https://i.ytimg.com/vi/9NxM_66FKTQ/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Macworld",
+          "publishedYear": 2007,
+          "duration": "1h 18m",
+          "featured": true,
+          "whyWatch": "公认的现代科技发布会教科书，一举改写智能手机行业。",
+          "takeaways": [],
+          "themes": [
+            "发布会",
+            "科技与人文"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-mac-1984",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs Unveiling the Macintosh (1984)",
+          "titleZh": "1984 Macintosh 首次亮相",
+          "url": "https://www.youtube.com/watch?v=72JFlUjeNWk",
+          "thumbnailUrl": "https://i.ytimg.com/vi/72JFlUjeNWk/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Apple",
+          "publishedYear": 1984,
+          "duration": "42m",
+          "featured": true,
+          "whyWatch": "Macintosh 从手提包里说出「Hello」的历史性时刻。",
+          "takeaways": [],
+          "themes": [
+            "产品发布",
+            "PC 革命"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-return-1997",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs - Macworld 1997 (The return to Apple)",
+          "titleZh": "1997 重返苹果 Macworld 演讲",
+          "url": "https://www.youtube.com/watch?v=IOs6hnTI4lw",
+          "thumbnailUrl": "https://i.ytimg.com/vi/IOs6hnTI4lw/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Macworld",
+          "publishedYear": 1997,
+          "duration": "38m",
+          "featured": true,
+          "whyWatch": "阐述苹果复兴蓝图，宣布与微软和解并聚焦核心客户。",
+          "takeaways": [],
+          "themes": [
+            "战略转型"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-insult-1997",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs Insult Response (WWDC 1997)",
+          "titleZh": "WWDC 1997 经典回应：从用户体验倒推技术",
+          "url": "https://www.youtube.com/watch?v=FF-tKLISfPE",
+          "thumbnailUrl": "https://i.ytimg.com/vi/FF-tKLISfPE/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Apple WWDC",
+          "publishedYear": 1997,
+          "duration": "5m",
+          "featured": true,
+          "whyWatch": "面对尖锐质疑的五分钟即兴答复，被奉为产品经理必修课。",
+          "takeaways": [],
+          "themes": [
+            "产品思维"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-d5-2007",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs and Bill Gates at D5 Conference (2007)",
+          "titleZh": "D5 大会：乔布斯与比尔·盖茨世纪同台",
+          "url": "https://www.youtube.com/watch?v=wvhW8cp15tk",
+          "thumbnailUrl": "https://i.ytimg.com/vi/wvhW8cp15tk/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "All Things Digital",
+          "publishedYear": 2007,
+          "duration": "1h 29m",
+          "featured": false,
+          "whyWatch": "两位 PC 时代开创者罕见温情对谈，回顾三十年竞争与友谊。",
+          "takeaways": [],
+          "themes": [
+            "科技史",
+            "对话"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-staff-1997",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs holding a small staff meeting (1997)",
+          "titleZh": "1997 内部员工会议：Think Different",
+          "url": "https://www.youtube.com/watch?v=8-Fs0pD2Hsk",
+          "thumbnailUrl": "https://i.ytimg.com/vi/8-Fs0pD2Hsk/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Apple",
+          "publishedYear": 1997,
+          "duration": "16m",
+          "featured": false,
+          "whyWatch": "重返苹果后重新定义品牌价值观与营销策略。",
+          "takeaways": [],
+          "themes": [
+            "品牌",
+            "领导力"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-aspen-1983",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs talk at the IDCA in Aspen 1983",
+          "titleZh": "1983 阿斯彭设计大会演讲（预言互联网与 App Store）",
+          "url": "https://www.youtube.com/watch?v=ptXJjI-l2mk",
+          "thumbnailUrl": "https://i.ytimg.com/vi/ptXJjI-l2mk/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "IDCA",
+          "publishedYear": 1983,
+          "duration": "54m",
+          "featured": false,
+          "whyWatch": "28 岁时精准预言了无线联网、平板与软件商店形态。",
+          "takeaways": [],
+          "themes": [
+            "远见",
+            "设计"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-next-1988",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Steve Jobs Unveils the NeXT Computer (1988)",
+          "titleZh": "1988 NeXT 电脑发布会全程",
+          "url": "https://www.youtube.com/watch?v=92NNyd3m79I",
+          "thumbnailUrl": "https://i.ytimg.com/vi/92NNyd3m79I/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "NeXT",
+          "publishedYear": 1988,
+          "duration": "2h 38m",
+          "featured": false,
+          "whyWatch": "后来奠定 macOS 与 iOS 底座的 NeXTSTEP 首次登场。",
+          "takeaways": [],
+          "themes": [
+            "操作系统",
+            "发布会"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Steve Jobs — Wikipedia",
+          "titleZh": "维基百科：史蒂夫·乔布斯",
+          "url": "https://en.wikipedia.org/wiki/Steve_Jobs",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": true,
+          "whyWatch": "全面梳理乔布斯生平、苹果与皮克斯历程。",
+          "takeaways": [],
+          "themes": [
+            "生平"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-archive-book",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Make Something Wonderful — Steve Jobs Archive",
+          "titleZh": "官方电子书《创造非凡》在线阅读",
+          "url": "https://book.stevejobsarchive.com/",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Steve Jobs Archive",
+          "publishedYear": 2023,
+          "duration": "15m 阅读",
+          "featured": true,
+          "whyWatch": "官方免费公开的一手书信、演讲与采访集。",
+          "takeaways": [],
+          "themes": [
+            "一手文集"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-paulgraham",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "What Business Can Learn from Open Source / Apple Essays",
+          "titleZh": "保罗·格雷厄姆谈乔布斯与产品品位",
+          "url": "https://paulgraham.com/apple.html",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Paul Graham",
+          "publishedYear": 2024,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "从创业者视角拆解乔布斯的产品直觉。",
+          "takeaways": [],
+          "themes": [
+            "深度观察"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-thoughts-flash",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Thoughts on Flash (2010 Open Letter)",
+          "titleZh": "2010 公开信：关于 Flash 的思考",
+          "url": "https://en.wikipedia.org/wiki/Thoughts_on_Flash",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Apple",
+          "publishedYear": 2010,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "乔布斯解释为何押注开放 HTML5 标准的经典技术宣言。",
+          "takeaways": [],
+          "themes": [
+            "技术战略"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-pixar-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Pixar History — Wikipedia",
+          "titleZh": "皮克斯复兴史与乔布斯的第二幕",
+          "url": "https://en.wikipedia.org/wiki/Pixar",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "理解乔布斯如何在皮克斯学会管理创意天才。",
+          "takeaways": [],
+          "themes": [
+            "管理"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "sj-think-diff",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Think Different Campaign — Wikipedia",
+          "titleZh": "「不同凡想」品牌战役解析",
+          "url": "https://en.wikipedia.org/wiki/Think_different",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "1997 年挽救苹果品牌心智的经典广告战役。",
+          "takeaways": [],
+          "themes": [
+            "品牌"
+          ],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "peter-thiel",
+      "slug": "peter-thiel",
+      "name": "彼得·蒂尔",
+      "nameEn": "Peter Thiel",
+      "aliases": [
+        "Peter Thiel",
+        "彼得·蒂尔"
+      ],
+      "tagline": "PayPal 与 Palantir 联合创始人 · 逆向思考与垄断理论代表",
+      "domain": "business-invest",
+      "status": "active",
+      "avatarUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Peter_Thiel_on_March_5_2026.jpg",
+      "bio": "硅谷最具争议也最具原创性的投资人与思想家，联合创立 PayPal、Palantir 与 Founders Fund，Facebook 首位外部投资人。《从 0 到 1》作者，长期讨论「技术停滞」、竞争有害论与非共识真知。",
+      "signatureQuote": "竞争是给失败者准备的。创业要问：有什么重要真理几乎没人同意你？",
+      "themes": [
+        "从0到1",
+        "逆向投资",
+        "技术停滞",
+        "垄断理论"
+      ],
+      "timeline": [
+        {
+          "year": "1998",
+          "event": "联合创立 Confinity，随后演变为 PayPal"
+        },
+        {
+          "year": "2002",
+          "event": "PayPal 以 15 亿美元出售给 eBay，PayPal 黑帮崛起"
+        },
+        {
+          "year": "2003",
+          "event": "联合创立大数据公司 Palantir Technologies"
+        },
+        {
+          "year": "2004",
+          "event": "以 50 万美元成为 Facebook 首位外部天使投资人"
+        },
+        {
+          "year": "2005",
+          "event": "联合创立 Founders Fund，押注 SpaceX 等硬科技"
+        },
+        {
+          "year": "2014",
+          "event": "出版《从 0 到 1》，系统阐述创业与垄断思想"
+        },
+        {
+          "year": "2020",
+          "event": "Palantir 上市，成为全球国防与企业 AI 核心基础设施"
+        }
+      ],
+      "officialSources": [
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Peter_Thiel"
+        },
+        {
+          "label": "@peterthiel",
+          "platform": "x",
+          "url": "https://x.com/peterthiel"
+        },
+        {
+          "label": "Founders Fund",
+          "platform": "web",
+          "url": "https://foundersfund.com/"
+        },
+        {
+          "label": "Silicon Valley Archive",
+          "platform": "web",
+          "url": "https://silicon-valley.tech/thiel/"
+        }
+      ],
+      "archiveSources": [
+        {
+          "kind": "silicon_valley_tech",
+          "baseUrl": "https://silicon-valley.tech/thiel",
+          "label": "Peter Thiel Archive（152期/语录/预言）",
+          "lang": "en"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "Founders Fund"
+          },
+          {
+            "label": "联合创立",
+            "value": "PayPal · Palantir"
+          },
+          {
+            "label": "代表著作",
+            "value": "从 0 到 1"
+          },
+          {
+            "label": "出生年份",
+            "value": "1967"
+          }
+        ],
+        "summary": [
+          "彼得·蒂尔以反共识著称：在斯坦福法学院与华尔街经历后，他与马克斯·列夫琴、埃隆·马斯克等人打造了 PayPal，孕育出硅谷最具影响力的「PayPal 黑帮」。随后他创办 Palantir 与 Founders Fund，并最早重仓 Facebook 与 SpaceX。",
+          "他最核心的商业洞见集中在两句话：一是「竞争消灭利润，唯有创造性垄断带来持久价值」；二是「过去五十年我们在比特世界进步飞快，但在原子世界（能源、交通、生物）陷入停滞」。",
+          "在政治哲学与社会议题上，蒂尔深受法国哲学家勒内·吉拉尔「模仿欲望理论」影响，其观点往往锐利且引发激烈辩论，是理解当代硅谷思想光谱绕不开的一极。"
+        ],
+        "mentalModels": [
+          {
+            "title": "非共识真知",
+            "desc": "伟大的机会往往藏在「你坚信为真、但大多数人反对」的秘密里。"
+          },
+          {
+            "title": "竞争是给失败者的",
+            "desc": "完美竞争吞噬全部利润，创业的目标应是建立差异化的创造性垄断。"
+          },
+          {
+            "title": "幂律分布思维",
+            "desc": "风险投资与人生回报遵循极端幂律，最好的一笔投资应超越其余总和。"
+          },
+          {
+            "title": "比特 vs 原子停滞",
+            "desc": "警惕只满足于软件表层的微创新，关注真正改变物理世界的突破。"
+          },
+          {
+            "title": "模仿欲望警示",
+            "desc": "很多激烈竞争并非源于理性需求，而是人类互相模仿引发的无意义内卷。"
+          }
+        ],
+        "mermaidTitle": "彼得·蒂尔的资本与思想版图",
+        "mermaidCode": "flowchart LR\n  A[\"1998 PayPal 联合创立\"] --> B[\"2003 Palantir\"]\n  A --> C[\"2004 天使投资 Facebook\"]\n  A --> D[\"2005 Founders Fund\"]\n  D --> E[\"押注 SpaceX · Airbnb · Stripe\"]\n  B --> F[\"2014 《从 0 到 1》\"]\n  F --> G[\"逆向思考 · 垄断 · 反停滞\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Peter_Thiel",
+        "aiGenerated": false,
+        "updatedAt": 1
+      },
+      "books": [
+        {
+          "title": "Zero to One",
+          "titleZh": "从 0 到 1：开启商业与未来的秘密",
+          "author": "Peter Thiel & Blake Masters",
+          "year": 2014,
+          "relation": "authored",
+          "blurb": "源自斯坦福 CS183 课程笔记，全球创业必读的逆向商业哲学经典。",
+          "coverUrl": null,
+          "rating": 8.2,
+          "searchQuery": "从 0 到 1 彼得·蒂尔",
+          "source": "Curated",
+          "detailUrl": "https://en.wikipedia.org/wiki/Zero_to_One"
+        },
+        {
+          "title": "The Contrarian",
+          "titleZh": "逆向者：彼得·蒂尔传",
+          "author": "Max Chafkin",
+          "year": 2021,
+          "relation": "about",
+          "blurb": "深度剖析蒂尔如何从 PayPal 走向 Palantir 与美国政治幕后的争议传记。",
+          "coverUrl": null,
+          "rating": 7.6,
+          "searchQuery": "The Contrarian Peter Thiel",
+          "source": "Curated",
+          "detailUrl": null
+        },
+        {
+          "title": "The Founders",
+          "titleZh": "创始人：PayPal 与硅谷传奇",
+          "author": "Jimmy Soni",
+          "year": 2022,
+          "relation": "about",
+          "blurb": "详尽还原蒂尔、马斯克、列夫琴等人创立 PayPal 的惊险历程。",
+          "coverUrl": null,
+          "rating": 8.5,
+          "searchQuery": "The Founders Jimmy Soni",
+          "source": "Curated",
+          "detailUrl": null
+        }
+      ],
+      "items": [
+        {
+          "id": "pt-yc-2014",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Competition is for Losers with Peter Thiel (Stanford CS183B)",
+          "titleZh": "竞争是给失败者的（YC 斯坦福公开课）",
+          "url": "https://www.youtube.com/watch?v=3Fx5Q8xGU8k",
+          "thumbnailUrl": "https://i.ytimg.com/vi/3Fx5Q8xGU8k/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Y Combinator",
+          "publishedYear": 2014,
+          "duration": "50m",
+          "featured": true,
+          "whyWatch": "浓缩《从 0 到 1》精髓的一小时神课。",
+          "takeaways": [],
+          "themes": [
+            "垄断理论",
+            "创业"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-portal-2019",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Peter Thiel on The Portal #001: An Era of Stagnation",
+          "titleZh": "The Portal #001：技术停滞与大学危机",
+          "url": "https://www.youtube.com/watch?v=nM9f0W2KD5s",
+          "thumbnailUrl": "https://i.ytimg.com/vi/nM9f0W2KD5s/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Eric Weinstein",
+          "publishedYear": 2019,
+          "duration": "2h 52m",
+          "featured": true,
+          "whyWatch": "近三小时思想深潜，系统展开技术停滞论与制度批判。",
+          "takeaways": [],
+          "themes": [
+            "技术停滞",
+            "教育"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-graeber-2014",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "David Graeber vs Peter Thiel: Where Did the Future Go?",
+          "titleZh": "彼得·蒂尔 vs 人类学家格雷伯：未来去哪了",
+          "url": "https://www.youtube.com/watch?v=eF0cz9OmCGw",
+          "thumbnailUrl": "https://i.ytimg.com/vi/eF0cz9OmCGw/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Intelligence Squared",
+          "publishedYear": 2014,
+          "duration": "1h 03m",
+          "featured": true,
+          "whyWatch": "资本家与左翼人类学家的经典交锋，火花四射。",
+          "takeaways": [],
+          "themes": [
+            "思想辩论"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-tyler-2024",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Peter Thiel on Political Theology | Conversations with Tyler",
+          "titleZh": "与泰勒·考恩对话：政治神学与 AI",
+          "url": "https://www.youtube.com/watch?v=vfbndRTlsg4",
+          "thumbnailUrl": "https://i.ytimg.com/vi/vfbndRTlsg4/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Mercatus Center",
+          "publishedYear": 2024,
+          "duration": "1h 27m",
+          "featured": true,
+          "whyWatch": "少见的哲学级高密度对谈，讨论历史周期与科技未来。",
+          "takeaways": [],
+          "themes": [
+            "哲学",
+            "AI"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-rogan-2024",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Joe Rogan Experience #2190 - Peter Thiel",
+          "titleZh": "Joe Rogan #2190：长谈硅谷、政治与长生",
+          "url": "https://www.youtube.com/watch?v=klRb0_BAX9g",
+          "thumbnailUrl": "https://i.ytimg.com/vi/klRb0_BAX9g/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Joe Rogan",
+          "publishedYear": 2024,
+          "duration": "3h 30m",
+          "featured": true,
+          "whyWatch": "三个半小时无保留长访谈，涵盖他近十年的全部核心观点。",
+          "takeaways": [],
+          "themes": [
+            "长访谈"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-milken-2013",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "In Tech We Trust? Peter Thiel and Marc Andreessen",
+          "titleZh": "蒂尔与安德森对话：我们是否还能相信科技",
+          "url": "https://www.youtube.com/watch?v=0yztBoNQRYo",
+          "thumbnailUrl": "https://i.ytimg.com/vi/0yztBoNQRYo/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Milken Institute",
+          "publishedYear": 2013,
+          "duration": "58m",
+          "featured": false,
+          "whyWatch": "硅谷两位顶级投资人对「乐观 vs 悲观」科技叙事的正面碰撞。",
+          "takeaways": [],
+          "themes": [
+            "投资",
+            "科技史"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-tyler-2015",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Peter Thiel on Stagnation, Innovation, and Company Names",
+          "titleZh": "2015 对话泰勒·考恩：停滞与创新",
+          "url": "https://www.youtube.com/watch?v=i_yJTCDU4uE",
+          "thumbnailUrl": "https://i.ytimg.com/vi/i_yJTCDU4uE/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Mercatus Center",
+          "publishedYear": 2015,
+          "duration": "1h 20m",
+          "featured": false,
+          "whyWatch": "探讨为什么飞行汽车没来而社交媒体爆火。",
+          "takeaways": [],
+          "themes": [
+            "创新"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-npc-2016",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Peter Thiel speaks at The National Press Club (2016)",
+          "titleZh": "美国国家新闻俱乐部演讲",
+          "url": "https://www.youtube.com/watch?v=ob-LJqPQEJ4",
+          "thumbnailUrl": "https://i.ytimg.com/vi/ob-LJqPQEJ4/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "National Press Club",
+          "publishedYear": 2016,
+          "duration": "56m",
+          "featured": false,
+          "whyWatch": "完整回应其政治立场与硅谷同质化思考争议。",
+          "takeaways": [],
+          "themes": [
+            "社会观察"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-nyt-2025",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "A.I., Mars and Immortality: Are We Dreaming Big Enough?",
+          "titleZh": "2025 纽约时报专访：AI、火星与永生",
+          "url": "https://www.youtube.com/watch?v=vV7YgnPUxcU",
+          "thumbnailUrl": "https://i.ytimg.com/vi/vV7YgnPUxcU/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "NYT Interesting Times",
+          "publishedYear": 2025,
+          "duration": "1h 02m",
+          "featured": true,
+          "whyWatch": "重新审视人类宏大叙事与 AI 时代的野心上限。",
+          "takeaways": [],
+          "themes": [
+            "AI",
+            "未来"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-harvard-2012",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Peter Thiel and Niall Ferguson at Harvard",
+          "titleZh": "哈佛对谈：与历史学家弗格森聊帝国与科技",
+          "url": "https://www.youtube.com/watch?v=tw-rxtwhzcY",
+          "thumbnailUrl": "https://i.ytimg.com/vi/tw-rxtwhzcY/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Harvard University",
+          "publishedYear": 2012,
+          "duration": "1h 13m",
+          "featured": false,
+          "whyWatch": "从历史长周期看金融危机后的创新瓶颈。",
+          "takeaways": [],
+          "themes": [
+            "历史"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Peter Thiel — Wikipedia",
+          "titleZh": "维基百科：彼得·蒂尔",
+          "url": "https://en.wikipedia.org/wiki/Peter_Thiel",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": true,
+          "whyWatch": "生平履历、PayPal 与政治活动全景。",
+          "takeaways": [],
+          "themes": [
+            "生平"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-cs183-notes",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Blake Masters' Notes on Peter Thiel's CS183",
+          "titleZh": "斯坦福 CS183 原始课堂笔记（《从 0 到 1》前身）",
+          "url": "https://blakemasters.com/peter-thiels-cs183-startup",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Blake Masters",
+          "publishedYear": 2012,
+          "duration": "15m 阅读",
+          "featured": true,
+          "whyWatch": "最原汁原味的 20 讲课堂实录笔记。",
+          "takeaways": [],
+          "themes": [
+            "创业课"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-wsj-comp",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Competition Is for Losers (WSJ Essay)",
+          "titleZh": "华尔街日报专栏：竞争是给失败者的",
+          "url": "https://www.wsj.com/articles/peter-thiel-competition-is-for-losers-1410535536",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "WSJ",
+          "publishedYear": 2014,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "最精炼概括蒂尔垄断理论的代表文章。",
+          "takeaways": [],
+          "themes": [
+            "垄断理论"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-ff-manifesto",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "What Happened to the Future? — Founders Fund",
+          "titleZh": "Founders Fund 宣言：未来去哪了？",
+          "url": "https://foundersfund.com/the-future/",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Founders Fund",
+          "publishedYear": 2011,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "名句「我们想要飞行汽车，却只得到了 140 个字符」出处。",
+          "takeaways": [],
+          "themes": [
+            "技术停滞"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-zero-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Zero to One — Wikipedia",
+          "titleZh": "《从 0 到 1》核心观点与外界评价",
+          "url": "https://en.wikipedia.org/wiki/Zero_to_One",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "梳理全书结构及学界与创投圈的争议。",
+          "takeaways": [],
+          "themes": [
+            "书评"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "pt-girard",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Mimetic Theory (René Girard) — Wikipedia",
+          "titleZh": "理解蒂尔思想源头：勒内·吉拉尔模仿欲望理论",
+          "url": "https://en.wikipedia.org/wiki/Mimetic_theory",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "看懂 PayPal 策略与反内卷哲学的理论底座。",
+          "takeaways": [],
+          "themes": [
+            "哲学"
+          ],
+          "curationSource": "editorial"
+        }
+      ]
+    },
+    {
+      "id": "jeff-bezos",
+      "slug": "jeff-bezos",
+      "name": "杰夫·贝索斯",
+      "nameEn": "Jeff Bezos",
+      "aliases": [
+        "Jeff Bezos",
+        "杰夫·贝索斯",
+        "贝索斯"
+      ],
+      "tagline": "Amazon 与 Blue Origin 创始人 · 长期主义与 Day 1 哲学践行者",
+      "domain": "business-invest",
+      "status": "active",
+      "avatarUrl": "https://upload.wikimedia.org/wikipedia/commons/f/fc/260202-D-PM193-2205_SECWAR_Arsenal_of_Freedom_Tour_-_Florida_%283x4_cropped_on_Bezos_and_rotated%29.jpg",
+      "bio": "亚马逊（Amazon）与蓝色起源（Blue Origin）创始人、《华盛顿邮报》所有者。以「始终保持 Day 1」、飞轮效应、客户至上与六页叙事备忘录（6-Pager）著称，打造出电商、云计算 AWS 与物流三大帝国。",
+      "signatureQuote": "永远问自己未来十年什么不会变，而不是什么会变。",
+      "themes": [
+        "长期主义",
+        "Day 1 文化",
+        "飞轮效应",
+        "遗憾最小化"
+      ],
+      "timeline": [
+        {
+          "year": "1994",
+          "event": "辞去对冲基金 D.E. Shaw 高薪职位，创立亚马逊"
+        },
+        {
+          "year": "1997",
+          "event": "亚马逊上市，发表封神之作《第一封致股东信》"
+        },
+        {
+          "year": "2000",
+          "event": "秘密创立航天公司 Blue Origin（蓝色起源）"
+        },
+        {
+          "year": "2002",
+          "event": "推出 AWS 雏形，开启现代云计算时代"
+        },
+        {
+          "year": "2005",
+          "event": "上线 Amazon Prime，完成电商飞轮闭环"
+        },
+        {
+          "year": "2007",
+          "event": "发布第一代 Kindle 电子书阅读器"
+        },
+        {
+          "year": "2013",
+          "event": "以个人名义收购《华盛顿邮报》"
+        },
+        {
+          "year": "2021",
+          "event": "卸任亚马逊 CEO，转向董事长与蓝色起源太空愿景"
+        }
+      ],
+      "officialSources": [
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Jeff_Bezos"
+        },
+        {
+          "label": "@JeffBezos",
+          "platform": "x",
+          "url": "https://x.com/JeffBezos"
+        },
+        {
+          "label": "Amazon 股东信",
+          "platform": "web",
+          "url": "https://www.aboutamazon.com/news/company-news/2020-letter-to-shareholders"
+        },
+        {
+          "label": "Silicon Valley Archive",
+          "platform": "web",
+          "url": "https://silicon-valley.tech/bezos/"
+        }
+      ],
+      "archiveSources": [
+        {
+          "kind": "silicon_valley_tech",
+          "baseUrl": "https://silicon-valley.tech/bezos",
+          "label": "Jeff Bezos Archive（102期/语录/预言）",
+          "lang": "en"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "Amazon · AWS"
+          },
+          {
+            "label": "太空布局",
+            "value": "Blue Origin"
+          },
+          {
+            "label": "核心法则",
+            "value": "Day 1 · 飞轮"
+          },
+          {
+            "label": "出生年份",
+            "value": "1964"
+          }
+        ],
+        "summary": [
+          "1994 年，30 岁的贝索斯运用著名的「遗憾最小化框架」，决定离开华尔街高薪岗位，开车穿越美国到西雅图车库卖书。二十多年后，他把亚马逊打造为涵盖全球电商、Prime 会员体系、AWS 云计算与物流网络的超级平台。",
+          "贝索斯的治理哲学高度可复制：用六页结构化备忘录（6-Pager）取代 PPT 汇报，用「单向门 / 双向门」区分决策速度，用「不同意但全力投入（Disagree and Commit）」解决高管僵局。",
+          "卸任亚马逊 CEO 后，他把更多精力投向 Blue Origin 与太空基础设施建设，延续自己二十年不变的愿景——把高耗能重工业搬向太空，保留地球的宜居。"
+        ],
+        "mentalModels": [
+          {
+            "title": "抓住不变的事物",
+            "desc": "把战略建立在未来十年确定不变的用户需求上：更低价、更多选择、更快送达。"
+          },
+          {
+            "title": "遗憾最小化框架",
+            "desc": "把自己投射到 80 岁回看今天，消除短期噪音与面子顾虑。"
+          },
+          {
+            "title": "单向门与双向门",
+            "desc": "可逆决策快速下放给一线，不可逆决策才需层层审慎评估。"
+          },
+          {
+            "title": "飞轮效应复利",
+            "desc": "每个业务动作相互咬合加速，而非孤立做项目。"
+          },
+          {
+            "title": "6-Pager 叙事思考",
+            "desc": "禁止用子弹点 PPT 蒙混过关，迫使思考者在完整叙事中暴露逻辑漏洞。"
+          }
+        ],
+        "mermaidTitle": "杰夫·贝索斯的亚马逊飞轮与双曲线",
+        "mermaidCode": "flowchart LR\n  A[\"1994 遗憾最小化创业\"] --> B[\"1997 Day 1 股东信\"]\n  B --> C[\"电商飞轮: 低价/选择/体验\"]\n  C --> D[\"2005 Prime 会员锁定\"]\n  B --> E[\"2006 AWS 云计算底座\"]\n  C --> F[\"2007 Kindle 内容生态\"]\n  E --> G[\"Blue Origin 太空基础设施\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Jeff_Bezos",
+        "aiGenerated": false,
+        "updatedAt": 1
+      },
+      "books": [
+        {
+          "title": "Invent and Wander",
+          "titleZh": "发明与漫游：杰夫·贝索斯文集",
+          "author": "Jeff Bezos (Intro: Walter Isaacson)",
+          "year": 2020,
+          "relation": "authored",
+          "blurb": "完整收录 1997–2019 亚马逊致股东信与核心演讲，是理解贝索斯思想的一手圣经。",
+          "coverUrl": null,
+          "rating": 8.6,
+          "searchQuery": "发明与漫游 贝索斯",
+          "source": "Curated",
+          "detailUrl": null
+        },
+        {
+          "title": "The Everything Store",
+          "titleZh": "一网打尽：贝佐斯与亚马逊时代",
+          "author": "Brad Stone",
+          "year": 2013,
+          "relation": "about",
+          "blurb": "获金融时报年度商业图书大奖，全景式再现亚马逊从卖书到吞噬一切的狠辣与远见。",
+          "coverUrl": null,
+          "rating": 8.3,
+          "searchQuery": "一网打尽 贝佐斯",
+          "source": "Curated",
+          "detailUrl": "https://en.wikipedia.org/wiki/The_Everything_Store"
+        },
+        {
+          "title": "Working Backwards",
+          "titleZh": "逆向工作法：亚马逊内部管理机制",
+          "author": "Colin Bryar & Bill Carr",
+          "year": 2021,
+          "relation": "about",
+          "blurb": "两位前亚马逊核心高管手把手拆解 PR/FAQ、6-Pager 与抬杆招聘法。",
+          "coverUrl": null,
+          "rating": 8.4,
+          "searchQuery": "逆向工作法 亚马逊",
+          "source": "Curated",
+          "detailUrl": null
+        }
+      ],
+      "items": [
+        {
+          "id": "jb-lex-405",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos: Amazon and Blue Origin | Lex Fridman Podcast #405",
+          "titleZh": "Lex Fridman #405：亚马逊、蓝色起源与 6-Pager",
+          "url": "https://www.youtube.com/watch?v=DcWqzZ3I2cY",
+          "thumbnailUrl": "https://i.ytimg.com/vi/DcWqzZ3I2cY/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Lex Fridman",
+          "publishedYear": 2023,
+          "duration": "2h 11m",
+          "featured": true,
+          "whyWatch": "贝索斯近年最深入放松的两小时长访谈，干货密度极高。",
+          "takeaways": [],
+          "themes": [
+            "长期主义",
+            "航天",
+            "管理"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-cnbc-1999",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos In 1999 On Amazon's Plans Before The Dotcom Crash",
+          "titleZh": "1999 CNBC 经典采访：互联网泡沫前夕谈亚马逊",
+          "url": "https://www.youtube.com/watch?v=GltlJO56S1g",
+          "thumbnailUrl": "https://i.ytimg.com/vi/GltlJO56S1g/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "CNBC",
+          "publishedYear": 1999,
+          "duration": "7m",
+          "featured": true,
+          "whyWatch": "泡沫破裂前他标志性大笑说「我们只是一家卖书的」，预言力惊人。",
+          "takeaways": [],
+          "themes": [
+            "科技史",
+            "长期主义"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-princeton-2010",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos Princeton University 2010 Baccalaureate Remarks",
+          "titleZh": "2010 普林斯顿演讲：善良比聪明更难",
+          "url": "https://www.youtube.com/watch?v=Duml1SHJqNE",
+          "thumbnailUrl": "https://i.ytimg.com/vi/Duml1SHJqNE/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Princeton University",
+          "publishedYear": 2010,
+          "duration": "18m",
+          "featured": true,
+          "whyWatch": "著名金句「聪明是一种天赋，而善良是一种选择」出处。",
+          "takeaways": [],
+          "themes": [
+            "人生哲学"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-ted-2003",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos: The electricity metaphor (TED 2003)",
+          "titleZh": "TED 2003：互联网就像电力基础设施",
+          "url": "https://www.youtube.com/watch?v=vMKNUylmanQ",
+          "thumbnailUrl": "https://i.ytimg.com/vi/vMKNUylmanQ/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "TED",
+          "publishedYear": 2003,
+          "duration": "19m",
+          "featured": true,
+          "whyWatch": "在互联网寒冬中类比百年前电力革命，预言行业大爆发。",
+          "takeaways": [],
+          "themes": [
+            "技术周期"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-econclub-2018",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos at The Economic Club of Washington, D.C. (2018)",
+          "titleZh": "2018 华盛顿经济俱乐部专访：决策与早晨漫步",
+          "url": "https://www.youtube.com/watch?v=zN1PyNwjHpc",
+          "thumbnailUrl": "https://i.ytimg.com/vi/zN1PyNwjHpc/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Economic Club",
+          "publishedYear": 2018,
+          "duration": "1h 10m",
+          "featured": true,
+          "whyWatch": "详述每天做 3 个高质量决策的原则与睡足 8 小时。",
+          "takeaways": [],
+          "themes": [
+            "决策力"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-mit-2002",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos at MIT: Earth's Most Customer-Centric Company",
+          "titleZh": "2002 MIT 演讲：地球上最以客户为中心的公司",
+          "url": "https://www.youtube.com/watch?v=J2xGBlT0cqY",
+          "thumbnailUrl": "https://i.ytimg.com/vi/J2xGBlT0cqY/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "MIT",
+          "publishedYear": 2002,
+          "duration": "1h 21m",
+          "featured": true,
+          "whyWatch": "亚马逊刚扭亏为盈时系统讲解客户执念与长期押注。",
+          "takeaways": [],
+          "themes": [
+            "客户至上"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-academy-2001",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos Full Interview (Academy of Achievement, 2001)",
+          "titleZh": "2001 成就学院深度访谈：早年成长与创业",
+          "url": "https://www.youtube.com/watch?v=s7ZvBy1SROE",
+          "thumbnailUrl": "https://i.ytimg.com/vi/s7ZvBy1SROE/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Academy of Achievement",
+          "publishedYear": 2001,
+          "duration": "47m",
+          "featured": false,
+          "whyWatch": "回溯童年祖父影响与 D.E. Shaw 到亚马逊的跃迁。",
+          "takeaways": [],
+          "themes": [
+            "成长史"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-bluemoon-2019",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Amazon's Jeff Bezos Unveils Blue Moon Keynote",
+          "titleZh": "2019 Blue Moon 月球着陆器发布会",
+          "url": "https://www.youtube.com/watch?v=Mbdij8aK_5s",
+          "thumbnailUrl": "https://i.ytimg.com/vi/Mbdij8aK_5s/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Blue Origin",
+          "publishedYear": 2019,
+          "duration": "51m",
+          "featured": false,
+          "whyWatch": "完整展示他将重工业迁移至太空的长期蓝图。",
+          "takeaways": [],
+          "themes": [
+            "航天"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-afa-2018",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos Interview with Air & Space Forces Association",
+          "titleZh": "2018 空军协会对话：太空竞赛与创新",
+          "url": "https://www.youtube.com/watch?v=NSzdCAt8phE",
+          "thumbnailUrl": "https://i.ytimg.com/vi/NSzdCAt8phE/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "AFA",
+          "publishedYear": 2018,
+          "duration": "53m",
+          "featured": false,
+          "whyWatch": "谈为什么蓝色起源的座右铭是「循序渐进，勇往直前」。",
+          "takeaways": [],
+          "themes": [
+            "航天"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-italian-2025",
+          "tab": "firsthand",
+          "mediaType": "video",
+          "platform": "youtube",
+          "title": "Jeff Bezos and John Elkann Conversation (2025)",
+          "titleZh": "2025 意大利科技周对谈：AI 与工业未来",
+          "url": "https://www.youtube.com/watch?v=E0x3UZDKSNo",
+          "thumbnailUrl": "https://i.ytimg.com/vi/E0x3UZDKSNo/hqdefault.jpg",
+          "altSources": [],
+          "authorOrHost": "Associated Press",
+          "publishedYear": 2025,
+          "duration": "41m",
+          "featured": true,
+          "whyWatch": "最新公开发声，判断 AI 是真实的产业变革而非泡沫。",
+          "takeaways": [],
+          "themes": [
+            "AI",
+            "投资"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-letter-1997",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "1997 Letter to Shareholders (It's All About the Long Term)",
+          "titleZh": "1997 第一封致股东信（Day 1 宣言）",
+          "url": "https://www.aboutamazon.com/news/company-news/1997-letter-to-shareholders",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Amazon",
+          "publishedYear": 1997,
+          "duration": "15m 阅读",
+          "featured": true,
+          "whyWatch": "此后二十多年每年附在股东信末尾的经典纲领。",
+          "takeaways": [],
+          "themes": [
+            "Day 1"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-letter-2016",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "2016 Letter to Shareholders (How to Stay Day 1)",
+          "titleZh": "2016 致股东信：如何防止沦为 Day 2",
+          "url": "https://www.aboutamazon.com/news/company-news/2016-letter-to-shareholders",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Amazon",
+          "publishedYear": 2016,
+          "duration": "15m 阅读",
+          "featured": true,
+          "whyWatch": "系统解释单向门/双向门与「不同意但全力投入」。",
+          "takeaways": [],
+          "themes": [
+            "管理"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Jeff Bezos — Wikipedia",
+          "titleZh": "维基百科：杰夫·贝索斯",
+          "url": "https://en.wikipedia.org/wiki/Jeff_Bezos",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "亚马逊、AWS、蓝色起源与华盛顿邮报完整档案。",
+          "takeaways": [],
+          "themes": [
+            "生平"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-amazon-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "History of Amazon — Wikipedia",
+          "titleZh": "亚马逊帝国扩张史",
+          "url": "https://en.wikipedia.org/wiki/History_of_Amazon",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "从网络书店到云基础设施巨头的关键转折。",
+          "takeaways": [],
+          "themes": [
+            "商业史"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-letter-2020",
+          "tab": "firsthand",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "2020 Final Letter to Shareholders as CEO",
+          "titleZh": "2020 最后一封 CEO 股东信：创造高于索取",
+          "url": "https://www.aboutamazon.com/news/company-news/2020-letter-to-shareholders",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Amazon",
+          "publishedYear": 2021,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "用理查德·道金斯引言诠释长期社会价值。",
+          "takeaways": [],
+          "themes": [
+            "商业哲学"
+          ],
+          "curationSource": "editorial"
+        },
+        {
+          "id": "jb-blue-wiki",
+          "tab": "observer",
+          "mediaType": "article",
+          "platform": "web",
+          "title": "Blue Origin — Wikipedia",
+          "titleZh": "蓝色起源（Blue Origin）发展档案",
+          "url": "https://en.wikipedia.org/wiki/Blue_Origin",
+          "thumbnailUrl": null,
+          "altSources": [],
+          "authorOrHost": "Wikipedia",
+          "publishedYear": 2026,
+          "duration": "15m 阅读",
+          "featured": false,
+          "whyWatch": "理解贝索斯为何每年抛售十亿美元股票押注太空。",
+          "takeaways": [],
+          "themes": [
+            "航天"
+          ],
+          "curationSource": "editorial"
         }
       ]
     }

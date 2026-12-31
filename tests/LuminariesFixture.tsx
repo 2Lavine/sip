@@ -77,6 +77,14 @@ const seedDetails: Record<string, LuminaryDetail> = {
         detailUrl: null,
       },
     ],
+    archiveSources: [
+      {
+        kind: "silicon_valley_tech",
+        baseUrl: "https://silicon-valley.tech/altman",
+        label: "Sam Altman Archive",
+        lang: "en",
+      },
+    ],
     followed: false,
     followedAt: 0,
     cloudVersion: "2026.12.31-v1",
@@ -474,6 +482,235 @@ Object.assign(sipApi, {
     ok: true,
     aiGenerated: true,
     person: seedDetails[id],
+  }),
+  syncLuminaryArchive: async (personId: string) => ({
+    cached: true,
+    summary:
+      personId === "sam-altman"
+        ? {
+            personId: "sam-altman",
+            syncedAt: Date.now(),
+            totalEpisodes: 179,
+            totalDeepreads: 1,
+            totalTranscripts: 120,
+            totalQuotes: 240,
+            totalPredictions: 54,
+            totalAutoPredictions: 0,
+            totalThemes: 1,
+            totalEssays: 1,
+            totalMentionedBooks: 1,
+            totalMentionedMovies: 1,
+            sources: [
+              {
+                kind: "silicon_valley_tech",
+                baseUrl: "https://silicon-valley.tech/altman",
+                label: "Sam Altman Archive",
+                lang: "en",
+              },
+            ],
+            themes: [
+              {
+                key: "ai",
+                title: "通用人工智能",
+                titleEn: "AGI",
+                intro: "从非营利研究走向全球算力与安全治理。",
+                count: 42,
+                peakYear: 2025,
+                freqByYear: [
+                  [2023, 60],
+                  [2024, 95],
+                  [2025, 120],
+                ],
+              },
+            ],
+            essays: [
+              {
+                id: "es-1",
+                title: "Criticism & Accountability",
+                titleZh: "争议与治理复盘",
+                stance: "criticism",
+                summary: "外部媒体与评论对董事会治理与商业化的审视。",
+                url: "https://example.com/criticism",
+                sourceLabel: "Editorial Review",
+                publishedDate: "2025",
+              },
+            ],
+            mentionedBooks: [
+              {
+                title: "The Mind of Napoleon",
+                titleZh: "拿破仑思想录",
+                author: "J. Christopher Herold",
+                year: 1955,
+                note: "奥特曼称这是他去年读过最好的一本书。",
+                quoteEn: "The best book I read last year is called The Mind of Napoleon.",
+                episodeTitle: "YC Talk",
+                episodeUrl: "https://www.youtube.com/watch?v=gJo1hRJE82o&t=1317s",
+                coverUrl: null,
+                detailUrl: null,
+                mentionCount: 2,
+                searchQuery: "The Mind of Napoleon",
+              },
+            ],
+            mentionedMovies: [
+              {
+                title: "Her",
+                titleZh: "她",
+                meta: "2013 · 电影",
+                note: "常被提及作为语音 AI 交互愿景的参照。",
+                quoteEn: "The movie Her felt remarkably prescient.",
+                episodeTitle: "Talk",
+                episodeUrl: "https://example.com/her",
+                posterUrl: null,
+                detailUrl: null,
+              },
+            ],
+            years: [2026, 2025, 2024],
+            kinds: ["访谈", "演讲"],
+            topTags: [["ai", 100]],
+          }
+        : null,
+  }),
+  getLuminaryArchiveEpisodes: async (params: {
+    personId: string;
+    query?: string;
+    picksOnly?: boolean;
+  }) => {
+    const all = [
+      {
+        id: "arch-ep-1",
+        personId: params.personId,
+        dedupKey: "yt:jvqFAi7vkBc",
+        sourceKind: "silicon_valley_tech",
+        slug: "lex-419",
+        youtubeId: "jvqFAi7vkBc",
+        title: "Sam Altman on AGI and Board Saga",
+        titleZh: "Lex Fridman #419：董事会风波与 AGI",
+        channel: "Lex Fridman",
+        dateStr: "2024-03-18",
+        year: 2024,
+        durationSec: 6900,
+        kind: "访谈",
+        tags: ["ai"],
+        description: "Deep dive interview",
+        url: "https://www.youtube.com/watch?v=jvqFAi7vkBc",
+        thumbnailUrl: null,
+        deepreadUrl: "https://example.com/ep/1/index.md",
+        transcriptUrl: "https://example.com/t/jvqFAi7vkBc.json",
+        hasTranscript: true,
+        hasDeepread: true,
+        isPick: true,
+        pickWhy: "Essential long interview.",
+        pickWhyZh: "最值得从头看完的长访谈。",
+      },
+      {
+        id: "arch-ep-2",
+        personId: params.personId,
+        dedupKey: "yt:other123",
+        sourceKind: "silicon_valley_tech",
+        slug: "yc-talk",
+        youtubeId: "other123",
+        title: "How to Start a Startup",
+        titleZh: "如何创立一家伟大的创业公司",
+        channel: "Y Combinator",
+        dateStr: "2014-09-25",
+        year: 2014,
+        durationSec: 2800,
+        kind: "演讲",
+        tags: ["startups"],
+        description: "Stanford lecture",
+        url: "https://www.youtube.com/watch?v=other123",
+        thumbnailUrl: null,
+        deepreadUrl: null,
+        transcriptUrl: null,
+        hasTranscript: false,
+        hasDeepread: false,
+        isPick: false,
+        pickWhy: null,
+        pickWhyZh: null,
+      },
+    ];
+    const filtered = all.filter((e) => {
+      if (params.picksOnly && !e.isPick) return false;
+      if (params.query && !`${e.title} ${e.titleZh}`.toLowerCase().includes(params.query.toLowerCase())) {
+        return false;
+      }
+      return true;
+    });
+    return { total: filtered.length, items: filtered, offset: 0, limit: 24 };
+  },
+  getLuminaryArchiveQuotes: async () => ({
+    total: 1,
+    years: [2024],
+    items: [
+      {
+        id: "q-1",
+        personId: "sam-altman",
+        textEn: "Compounding is magic.",
+        textZh: "复利是商业世界里最接近魔法的力量。",
+        year: 2024,
+        dateStr: "2024",
+        kind: "wq",
+        sourceTitle: "How To Be Successful",
+        sourceUrl: "https://blog.samaltman.com/how-to-be-successful",
+        youtubeId: null,
+        timestampSec: null,
+      },
+    ],
+  }),
+  getLuminaryArchivePredictions: async (params: { status?: string }) => {
+    const all = [
+      {
+        id: "p-1",
+        personId: "sam-altman",
+        claimEn: "YC would fund 716 companies a year within five years.",
+        claimZh: "YC 将在五年内每年投资 716 家公司。",
+        quoteEn: "Probably in 5 years from now we'll do that many every year.",
+        saidDate: "2014-07-28",
+        deadline: "2019",
+        status: "missed",
+        topic: "startups",
+        outcomeEn: "About 380-390 companies in 2019.",
+        outcomeZh: "2019 年实际约 380–390 家，约达成一半。",
+        sourceTitle: "EconTalk",
+        sourceUrl: "https://www.econtalk.org/",
+        isAuto: false,
+      },
+      {
+        id: "p-2",
+        personId: "sam-altman",
+        claimEn: "AI agents will join the workforce.",
+        claimZh: "AI 智能体将进入真实工作流。",
+        quoteEn: "Agents are coming.",
+        saidDate: "2024-01-10",
+        deadline: "2026",
+        status: "kept",
+        topic: "ai",
+        outcomeEn: "Widely adopted in 2025-2026.",
+        outcomeZh: "2025–2026 年已被广泛采用。",
+        sourceTitle: "Blog",
+        sourceUrl: "https://blog.samaltman.com/",
+        isAuto: false,
+      },
+    ];
+    const items = params.status && params.status !== "all" ? all.filter((x) => x.status === params.status) : all;
+    return {
+      total: items.length,
+      counts: { all: 2, kept: 1, late: 0, missed: 1, open: 0 },
+      items,
+    };
+  },
+  getLuminaryArchiveContent: async (params: { mode: "deepread" | "transcript" }) => ({
+    mode: params.mode,
+    title: "Sam Altman on AGI and Board Saga",
+    titleZh: "Lex Fridman #419：董事会风波与 AGI",
+    markdown: "# 董事会风波复盘\n\n这是一篇测试用的中文精读段落。",
+    segments: [
+      { sec: 12, text: "Let us talk about compute and energy." },
+      { sec: 45, text: "AGI requires careful iterative deployment." },
+    ],
+    videoUrl: "https://www.youtube.com/watch?v=jvqFAi7vkBc",
+    sourceUrl: "https://example.com/ep/1/index.md",
+    cached: true,
   }),
 });
 

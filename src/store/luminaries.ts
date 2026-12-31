@@ -7,6 +7,11 @@
 import { computed, signal } from "nsh";
 import { sipApi } from "../api/client";
 import type {
+  LuminaryArchiveContent,
+  LuminaryArchiveEpisode,
+  LuminaryArchivePrediction,
+  LuminaryArchiveQuote,
+  LuminaryArchiveSummary,
   LuminaryBook,
   LuminaryDetail,
   LuminaryDomain,
@@ -51,6 +56,8 @@ export const luminaryLiveFeedLoadingId = signal<string | null>(null);
 export const luminaryBooksMap = signal<Record<string, LuminaryBook[]>>({});
 export const luminaryBooksLoadingId = signal<string | null>(null);
 export const luminaryWikiGeneratingId = signal<string | null>(null);
+export const luminaryArchiveSummaryMap = signal<Record<string, LuminaryArchiveSummary>>({});
+export const luminaryArchiveSyncingId = signal<string | null>(null);
 
 export const followedLuminaries = computed(() =>
   luminariesList()
@@ -371,10 +378,15 @@ export async function askAssistantAboutLuminary(detail: LuminaryDetail): Promise
     .slice(0, 6)
     .map((it) => `- ${it.titleZh || it.title}${it.publishedYear ? `（${it.publishedYear}）` : ""}`)
     .join("\n");
+  const arch = luminaryArchiveSummaryMap()[detail.id];
+  const archThemes = arch?.themes?.slice(0, 6).map((th) => th.title).join("、");
   const prompt = [
     `我想深度学习「${detail.name}${detail.nameEn && detail.nameEn !== detail.name ? `（${detail.nameEn}）` : ""}」。`,
     `简介：${detail.tagline}。${detail.bio}`,
     detail.signatureQuote ? `代表思想：${detail.signatureQuote}` : "",
+    arch && arch.totalEpisodes > 0
+      ? `全量档案规模：${arch.totalEpisodes} 期视频/访谈、${arch.totalDeepreads} 篇中文精读、${arch.totalQuotes} 条语录、${arch.totalPredictions} 条预言追踪。${archThemes ? `核心主题：${archThemes}。` : ""}`
+      : "",
     picks ? `档案精选一手作品：\n${picks}` : "",
     `请帮我用清晰结构总结他最核心的 3 个思维模型、不同阶段的代表观点，以及最适合我今天先开始看的一条建议。`,
   ]
@@ -438,4 +450,90 @@ export function searchBookInSip(query: string): void {
   const clean = query.trim();
   if (!clean) return;
   openDiscoverBookFromCommand(clean, true);
+}
+
+export async function syncLuminaryArchive(
+  personId: string,
+  force = false,
+): Promise<LuminaryArchiveSummary | null> {
+  if (!personId) return null;
+  if (!force && luminaryArchiveSummaryMap()[personId]) return luminaryArchiveSummaryMap()[personId];
+  if (luminaryArchiveSyncingId() === personId && !force) return null;
+  luminaryArchiveSyncingId.set(personId);
+  try {
+    const res = await sipApi.syncLuminaryArchive(personId, force);
+    if (res.summary) {
+      const sum = res.summary;
+      luminaryArchiveSummaryMap.update((m) => ({ ...m, [personId]: sum }));
+      luminariesList.update((list) =>
+        list.map((p) =>
+          p.id === personId
+            ? { ...p, hasArchive: sum.totalEpisodes > 0, archiveEpisodeCount: sum.totalEpisodes }
+            : p,
+        ),
+      );
+      if (force) {
+        notify(`已同步全量档案：${sum.totalEpisodes} 期视频 · ${sum.totalQuotes} 条语录`);
+      }
+      return sum;
+    }
+    return null;
+  } catch (e) {
+    if (force) {
+      notify(`同步档案失败：${String((e as Error)?.message ?? e)}`, "error");
+    }
+    return luminaryArchiveSummaryMap()[personId] ?? null;
+  } finally {
+    if (luminaryArchiveSyncingId() === personId) luminaryArchiveSyncingId.set(null);
+  }
+}
+
+export async function queryLuminaryArchiveEpisodes(params: {
+  personId: string;
+  query?: string;
+  year?: number | null;
+  kind?: string | null;
+  tag?: string | null;
+  picksOnly?: boolean;
+  hasDeepread?: boolean;
+  sort?: "newest" | "oldest" | "longest";
+  offset?: number;
+  limit?: number;
+  translate?: boolean;
+}): Promise<{ total: number; items: LuminaryArchiveEpisode[]; offset: number; limit: number }> {
+  return sipApi.getLuminaryArchiveEpisodes(params);
+}
+
+export async function queryLuminaryArchiveQuotes(params: {
+  personId: string;
+  query?: string;
+  year?: number | null;
+  offset?: number;
+  limit?: number;
+  translate?: boolean;
+}): Promise<{ total: number; items: LuminaryArchiveQuote[]; years: number[] }> {
+  return sipApi.getLuminaryArchiveQuotes(params);
+}
+
+export async function queryLuminaryArchivePredictions(params: {
+  personId: string;
+  status?: string;
+  includeAuto?: boolean;
+  offset?: number;
+  limit?: number;
+  translate?: boolean;
+}): Promise<{
+  total: number;
+  counts: { all: number; kept: number; late: number; missed: number; open: number };
+  items: LuminaryArchivePrediction[];
+}> {
+  return sipApi.getLuminaryArchivePredictions(params);
+}
+
+export async function fetchLuminaryArchiveContent(
+  personId: string,
+  episodeId: string,
+  mode: "deepread" | "transcript",
+): Promise<LuminaryArchiveContent> {
+  return sipApi.getLuminaryArchiveContent({ personId, episodeId, mode });
 }

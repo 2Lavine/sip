@@ -133,6 +133,7 @@ pub struct LuminarySeedPerson {
     pub official_sources: Vec<LuminaryOfficialSource>,
     pub dossier: Option<LuminaryDossier>,
     pub books: Vec<LuminaryBook>,
+    pub archive_sources: Vec<crate::luminary_archive::LuminaryArchiveSource>,
     pub items: Vec<LuminaryItem>,
 }
 
@@ -164,6 +165,8 @@ pub struct LuminarySummary {
     pub firsthand_count: i64,
     pub observer_count: i64,
     pub featured_count: i64,
+    pub has_archive: bool,
+    pub archive_episode_count: usize,
     pub updated_at: i64,
 }
 
@@ -187,6 +190,7 @@ pub struct LuminaryDetail {
     pub official_sources: Vec<LuminaryOfficialSource>,
     pub dossier: Option<LuminaryDossier>,
     pub books: Vec<LuminaryBook>,
+    pub archive_sources: Vec<crate::luminary_archive::LuminaryArchiveSource>,
     pub followed: bool,
     pub followed_at: i64,
     pub cloud_version: String,
@@ -767,6 +771,7 @@ pub fn ensure_tables(conn: &Connection) -> Result<()> {
         ",
     )?;
     let _ = conn.execute("ALTER TABLE luminary_items ADD COLUMN thumbnail_url TEXT", []);
+    crate::luminary_archive::ensure_tables(conn)?;
     Ok(())
 }
 
@@ -808,6 +813,7 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
             "officialSources": p.official_sources,
             "dossier": p.dossier,
             "books": p.books,
+            "archiveSources": p.archive_sources,
         });
         let profile_json = profile_extra.to_string();
         let slug = if p.slug.trim().is_empty() {
@@ -944,6 +950,7 @@ pub fn ensure_seeded(conn: &Connection) -> Result<()> {
 }
 
 fn read_summaries(conn: &Connection) -> Result<Vec<LuminarySummary>> {
+    let archive_map = crate::luminary_archive::archive_counts(conn);
     let mut stmt = conn.prepare(
         "SELECT
             p.id, p.slug, p.name, p.name_en, p.aliases_json, p.tagline, p.domain,
@@ -972,8 +979,15 @@ fn read_summaries(conn: &Connection) -> Result<Vec<LuminarySummary>> {
             .get("themes")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
+        let id: String = r.get(0)?;
+        let archive_sources: Vec<crate::luminary_archive::LuminaryArchiveSource> = extra
+            .get("archiveSources")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let archive_episode_count = archive_map.get(&id).copied().unwrap_or(0);
+        let has_archive = !archive_sources.is_empty() || archive_episode_count > 0;
         Ok(LuminarySummary {
-            id: r.get(0)?,
+            id,
             slug: r.get(1)?,
             name: r.get(2)?,
             name_en: r.get(3)?,
@@ -991,6 +1005,8 @@ fn read_summaries(conn: &Connection) -> Result<Vec<LuminarySummary>> {
             firsthand_count: r.get(13)?,
             observer_count: r.get(14)?,
             featured_count: r.get(15)?,
+            has_archive,
+            archive_episode_count,
         })
     })?;
     let mut out = Vec::new();
@@ -1043,6 +1059,10 @@ fn read_detail(conn: &Connection, person_id: &str) -> Result<LuminaryDetail> {
                         .and_then(|v| serde_json::from_value(v.clone()).ok()),
                     books: extra
                         .get("books")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok())
+                        .unwrap_or_default(),
+                    archive_sources: extra
+                        .get("archiveSources")
                         .and_then(|v| serde_json::from_value(v.clone()).ok())
                         .unwrap_or_default(),
                     cloud_version: r.get(12)?,
@@ -2621,10 +2641,12 @@ mod tests {
     }
 
     #[test]
-    fn seed_catalog_has_12_complete_luminaries() {
+    fn seed_catalog_has_15_complete_luminaries() {
         let conn = mem_conn();
         let people = read_summaries(&conn).unwrap();
-        assert_eq!(people.len(), 12, "expected 12 seeded luminaries");
+        assert_eq!(people.len(), 15, "expected 15 seeded luminaries");
+        let archive_count = people.iter().filter(|p| p.has_archive).count();
+        assert_eq!(archive_count, 6, "expected 6 archive-backed luminaries");
         for p in &people {
             assert!(p.firsthand_count >= 5, "{} firsthand count too low: {}", p.id, p.firsthand_count);
             assert!(p.observer_count >= 2, "{} observer count too low: {}", p.id, p.observer_count);

@@ -92,6 +92,7 @@ pub mod quote_poster;
 mod browser_reading;
 pub mod discovery;
 pub mod luminaries;
+pub mod luminary_archive;
 pub mod everyinfra;
 mod english_study;
 pub mod epub_digest;

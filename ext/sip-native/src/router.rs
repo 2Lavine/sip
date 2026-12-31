@@ -1377,6 +1377,21 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         "/luminaries/generate-wiki" => {
             state.rt.block_on(crate::luminaries::generate_wiki(&state, &payload))?
         }
+        "/luminaries/archive/sync" => {
+            state.rt.block_on(crate::luminary_archive::sync(&state, &payload))?
+        }
+        "/luminaries/archive/episodes" => {
+            state.rt.block_on(crate::luminary_archive::query_episodes(&state, &payload))?
+        }
+        "/luminaries/archive/quotes" => {
+            state.rt.block_on(crate::luminary_archive::query_quotes(&state, &payload))?
+        }
+        "/luminaries/archive/predictions" => {
+            state.rt.block_on(crate::luminary_archive::query_predictions(&state, &payload))?
+        }
+        "/luminaries/archive/content" => {
+            state.rt.block_on(crate::luminary_archive::fetch_content(&state, &payload))?
+        }
 
         // ── Discovery Catalog ────────────────────────────────────────────────
         "/discovery/query" => {

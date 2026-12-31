@@ -3723,4 +3723,64 @@ export const sipApi = {
       aiGenerated: boolean;
       person: import("../types").LuminaryDetail;
     }>("/luminaries/generate-wiki", { id }),
+
+  syncLuminaryArchive: (personId: string, force = false) =>
+    rpc<{
+      summary: import("../types").LuminaryArchiveSummary | null;
+      cached: boolean;
+    }>("/luminaries/archive/sync", { personId, force }),
+
+  getLuminaryArchiveEpisodes: (params: {
+    personId: string;
+    query?: string;
+    year?: number | null;
+    kind?: string | null;
+    tag?: string | null;
+    picksOnly?: boolean;
+    hasDeepread?: boolean;
+    sort?: "newest" | "oldest" | "longest";
+    offset?: number;
+    limit?: number;
+    translate?: boolean;
+  }) =>
+    rpc<{
+      total: number;
+      items: import("../types").LuminaryArchiveEpisode[];
+      offset: number;
+      limit: number;
+    }>("/luminaries/archive/episodes", params),
+
+  getLuminaryArchiveQuotes: (params: {
+    personId: string;
+    query?: string;
+    year?: number | null;
+    offset?: number;
+    limit?: number;
+    translate?: boolean;
+  }) =>
+    rpc<{
+      total: number;
+      items: import("../types").LuminaryArchiveQuote[];
+      years: number[];
+    }>("/luminaries/archive/quotes", params),
+
+  getLuminaryArchivePredictions: (params: {
+    personId: string;
+    status?: string;
+    includeAuto?: boolean;
+    offset?: number;
+    limit?: number;
+    translate?: boolean;
+  }) =>
+    rpc<{
+      total: number;
+      counts: { all: number; kept: number; late: number; missed: number; open: number };
+      items: import("../types").LuminaryArchivePrediction[];
+    }>("/luminaries/archive/predictions", params),
+
+  getLuminaryArchiveContent: (params: {
+    personId: string;
+    episodeId: string;
+    mode: "deepread" | "transcript";
+  }) => rpc<import("../types").LuminaryArchiveContent>("/luminaries/archive/content", params),
 };

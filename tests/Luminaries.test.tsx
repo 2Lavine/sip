@@ -42,6 +42,8 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.waitFor("id:luminary-starter-guide");
   await app.waitFor("id:luminary-starter-item-0");
   await app.waitFor("id:luminary-starter-item-5");
+  await app.waitFor("text:主题关注与年度趋势");
+  await app.waitFor("text:争议与治理复盘");
 
   // 5. Switch to 动态与文章 tab: bilingual X tweet + Blog RSS + Bluesky mention + toggle
   await app.press("id:luminary-tab-feed");
@@ -58,21 +60,35 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.press("id:luminary-feed-bilingual-toggle");
   await app.waitFor("text:双语对照");
 
-  // 6. Switch to 访谈与视频 tab: screening room with cover thumbnail, clean bullets, and Bilibili alt source
+  // 6. Switch to 全集访谈 tab: full archive search, picks filter & transcript modal
   await app.press("id:luminary-tab-media");
-  await app.waitFor("id:luminary-panel-media");
-  await app.waitFor("id:luminary-item-sam-lex-419");
-  await app.waitFor("id:luminary-media-thumb-sam-lex-419");
-  await app.waitFor("text:算力与电力是硬约束");
-  await app.waitFor("id:luminary-open-alt-sam-lex-419-bilibili");
+  await app.waitFor("id:luminary-archive-media-panel");
+  await app.waitFor("id:luminary-archive-ep-0");
+  await app.press("id:luminary-archive-picks-toggle");
+  await app.waitFor("text:Lex Fridman #419：董事会风波与 AGI");
+  await app.press("id:luminary-archive-transcript-0");
+  await app.waitFor("id:luminary-archive-modal");
+  await app.waitFor("text:Let us talk about compute and energy.");
+  await app.press("id:luminary-archive-modal-close");
+  await app.press("id:luminary-tab-quotes");
 
-  // 7. Switch to 相关书籍 tab: book jacket card + one-click 站内找书 (no unrelated books)
+  // 7. Switch to 语录与预言 tab: prediction tracker status filter + bilingual pull quotes
+  await app.waitFor("id:luminary-panel-quotes");
+  await app.waitFor("text:YC 将在五年内每年投资 716 家公司。");
+  await app.waitFor("text:“复利是商业世界里最接近魔法的力量。”");
+  await app.press("id:luminary-pred-filter-kept");
+  await app.waitFor("text:AI 智能体将进入真实工作流。");
+
+  // 8. Switch to 相关书籍 tab: book jacket card + mentioned books + movies + one-click 站内找书 (no unrelated books)
   await app.press("id:luminary-tab-books");
   await app.waitFor("id:luminary-panel-books");
   await app.waitFor("id:luminary-book-card-0");
   await app.waitFor("text:乐观主义者：山姆·奥特曼与 OpenAI");
   expect(app.shows("text:我看见的世界")).toBe(false);
   await app.waitFor("id:luminary-book-search-0");
+  await app.waitFor("text:访谈中亲口推荐的书");
+  await app.waitFor("text:拿破仑思想录");
+  await app.waitFor("text:访谈中聊过的电影与剧");
 
   // 8. Back to list & create custom person
   await app.press("id:luminary-back-btn");

@@ -21,6 +21,7 @@ import {
   fetchLuminaryDetail,
   loadLuminaryBooks,
   loadLuminaryLiveFeed,
+  luminaryArchiveSummaryMap,
   luminaryBooksLoadingId,
   luminaryBooksMap,
   luminaryDetailError,
@@ -39,6 +40,7 @@ import {
   removeLuminaryItem,
   searchBookInSip,
   subscribeLuminaryOfficialSource,
+  syncLuminaryArchive,
   toggleFollowLuminary,
 } from "../store/luminaries";
 import type {
@@ -75,12 +77,14 @@ import {
   Tv,
   X,
 } from "./Icons";
+import { LuminaryArchiveMediaPanel } from "./LuminaryArchiveMediaPanel";
+import { LuminaryArchiveQuotesPanel } from "./LuminaryArchiveQuotesPanel";
 import { AddLuminaryItemDialog, DeleteLuminaryDialog, LuminaryAvatar } from "./LuminaryModals";
 import { PlatformIcon } from "./PlatformIcon";
 import { SipButton } from "./SipButton";
 import { isMacPlatform, SipTooltip } from "./SipTooltip";
 
-type ProfileTab = "wiki" | "feed" | "media" | "books";
+type ProfileTab = "wiki" | "feed" | "media" | "quotes" | "books";
 type MediaSubFilter = "all" | "video" | "podcast";
 
 const EDITORIAL_SERIF = "LXGW WenKai";
@@ -667,8 +671,17 @@ export function LuminaryProfileView() {
     queueMicrotask(() => {
       activeTab.set("wiki");
       mediaSubFilter.set("all");
-      if (activeLuminaryDetail()?.id !== id) {
-        void fetchLuminaryDetail(id);
+      const current = activeLuminaryDetail();
+      if (current && current.id === id) {
+        if ((current.archiveSources?.length ?? 0) > 0) {
+          void syncLuminaryArchive(id, false);
+        }
+      } else {
+        void fetchLuminaryDetail(id).then((d) => {
+          if (d && (d.archiveSources?.length ?? 0) > 0) {
+            void syncLuminaryArchive(id, false);
+          }
+        });
       }
     });
   });
@@ -678,12 +691,28 @@ export function LuminaryProfileView() {
     return d && d.id === personId() ? d : null;
   };
 
+  const hasArchive = computed(() => {
+    const d = detail();
+    return Boolean(
+      (d?.archiveSources?.length ?? 0) > 0 ||
+        (personId() && (luminaryArchiveSummaryMap()[personId()]?.totalEpisodes ?? 0) > 0),
+    );
+  });
+
+  const archiveSummary = () => {
+    const id = personId();
+    return id ? luminaryArchiveSummaryMap()[id] ?? null : null;
+  };
+
   function selectTab(tab: ProfileTab) {
     activeTab.set(tab);
     const id = personId();
     if (!id) return;
     if (tab === "feed") void loadLuminaryLiveFeed(id, false);
     if (tab === "books") void loadLuminaryBooks(id, false);
+    if ((tab === "media" || tab === "quotes") && hasArchive()) {
+      void syncLuminaryArchive(id, false);
+    }
   }
 
   const mediaItems = computed(() =>
@@ -757,12 +786,31 @@ export function LuminaryProfileView() {
     };
   }
 
-  const tabs = computed<{ id: ProfileTab; label: string; count?: number }[]>(() => [
-    { id: "wiki", label: t("luminaries.tabWiki") },
-    { id: "feed", label: t("luminaries.tabFeed") },
-    { id: "media", label: t("luminaries.tabMedia"), count: mediaItems().length },
-    { id: "books", label: t("luminaries.tabBooks"), count: resolvedBooks().length },
-  ]);
+  const tabs = computed<{ id: ProfileTab; label: string; count?: number }[]>(() => {
+    const arch = archiveSummary();
+    const list: { id: ProfileTab; label: string; count?: number }[] = [
+      { id: "wiki", label: t("luminaries.tabWiki") },
+      { id: "feed", label: t("luminaries.tabFeed") },
+      {
+        id: "media",
+        label: hasArchive() ? t("luminaries.tabMediaArchive") : t("luminaries.tabMedia"),
+        count: hasArchive() ? arch?.totalEpisodes || mediaItems().length : mediaItems().length,
+      },
+    ];
+    if (hasArchive()) {
+      list.push({
+        id: "quotes",
+        label: t("luminaries.tabQuotes"),
+        count: arch?.totalQuotes || undefined,
+      });
+    }
+    list.push({
+      id: "books",
+      label: t("luminaries.tabBooks"),
+      count: resolvedBooks().length + (arch?.totalMentionedBooks ?? 0),
+    });
+    return list;
+  });
 
   return (
     <View testID="luminary-profile-view" class="flex-1 min-w-0 bg-background">
@@ -1291,6 +1339,151 @@ export function LuminaryProfileView() {
                         </View>
                       </View>
                     </If>
+
+                    {/* 06 Themes & Yearly Trends (from Archive Pack) */}
+                    <If when={(archiveSummary()?.themes?.length ?? 0) > 0}>
+                      <View class="gap-3.5">
+                        <View class="flex-row items-center gap-2 pb-2 border-b border-border/70">
+                          <Text class="text-[11px] font-semibold tracking-widest text-muted-foreground">06</Text>
+                          <Text
+                            class="text-[18px] font-semibold text-foreground"
+                            style={{ fontFamily: EDITORIAL_SERIF }}
+                          >
+                            {t("luminaries.themesTitle")}
+                          </Text>
+                        </View>
+                        <View class="gap-3">
+                          <Each of={chunkRows(archiveSummary()?.themes ?? [], 2)}>
+                            {(row) => (
+                              <View class="flex-row gap-4">
+                                <Each of={row()}>
+                                  {(th) => {
+                                    const maxFreq = () =>
+                                      Math.max(
+                                        1,
+                                        ...(th().freqByYear ?? []).map((p) => p[1]),
+                                      );
+                                    return (
+                                      <View class="flex-1 min-w-0 rounded-2xl bg-muted/40 p-4 gap-2">
+                                        <View class="flex-row items-baseline justify-between gap-2">
+                                          <Text
+                                            class="text-[15px] font-semibold text-foreground flex-1 min-w-0"
+                                            style={{ fontFamily: EDITORIAL_SERIF }}
+                                          >
+                                            {th().title}
+                                          </Text>
+                                          <If when={th().count > 0}>
+                                            <Text class="text-[11px] tabular-nums text-muted-foreground">
+                                              {th().count} 次
+                                            </Text>
+                                          </If>
+                                        </View>
+                                        <If when={Boolean(th().intro)}>
+                                          <Text class="text-[12.5px] leading-relaxed text-muted-foreground line-clamp-3">
+                                            {th().intro}
+                                          </Text>
+                                        </If>
+                                        <If when={(th().freqByYear?.length ?? 0) > 0}>
+                                          <View class="flex-row items-end gap-1 pt-1" style={{ height: 28 }}>
+                                            <Each of={(th().freqByYear ?? []).slice(-10)}>
+                                              {(pt) => (
+                                                <View class="flex-1 items-center justify-end" style={{ height: 28 }}>
+                                                  <View
+                                                    class="w-full rounded-sm bg-sip-dot/55"
+                                                    style={{
+                                                      height: Math.max(
+                                                        3,
+                                                        Math.round((pt()[1] / maxFreq()) * 24),
+                                                      ),
+                                                    }}
+                                                  />
+                                                </View>
+                                              )}
+                                            </Each>
+                                          </View>
+                                        </If>
+                                      </View>
+                                    );
+                                  }}
+                                </Each>
+                                <If when={row().length < 2}>
+                                  <View class="flex-1" />
+                                </If>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
+
+                    {/* 07 Monograph Essays & Counter-Views (e.g. Jensen Talks Tribute / Philosophy / Criticism) */}
+                    <If when={(archiveSummary()?.essays?.length ?? 0) > 0}>
+                      <View class="gap-3.5">
+                        <View class="flex-row items-center gap-2 pb-2 border-b border-border/70">
+                          <Text class="text-[11px] font-semibold tracking-widest text-muted-foreground">07</Text>
+                          <Text
+                            class="text-[18px] font-semibold text-foreground"
+                            style={{ fontFamily: EDITORIAL_SERIF }}
+                          >
+                            {t("luminaries.essaysTitle")}
+                          </Text>
+                        </View>
+                        <View class="gap-2">
+                          <Each of={(archiveSummary()?.essays ?? []).slice(0, 12)}>
+                            {(es) => {
+                              const stanceLabel = () => {
+                                if (es().stance === "tribute") return t("luminaries.stanceTribute");
+                                if (es().stance === "philosophy") return t("luminaries.stancePhilosophy");
+                                if (es().stance === "criticism") return t("luminaries.stanceCriticism");
+                                return "专题";
+                              };
+                              const stanceClass = () =>
+                                es().stance === "criticism"
+                                  ? "rounded-full bg-rose-500/12 dark:bg-rose-400/15 px-2 py-0.5"
+                                  : es().stance === "philosophy"
+                                    ? "rounded-full bg-sip-dot/12 px-2 py-0.5"
+                                    : "rounded-full bg-emerald-500/12 dark:bg-emerald-400/15 px-2 py-0.5";
+                              const stanceTextClass = () =>
+                                es().stance === "criticism"
+                                  ? "text-[10.5px] font-semibold text-rose-700 dark:text-rose-300"
+                                  : es().stance === "philosophy"
+                                    ? "text-[10.5px] font-semibold text-sip-accent"
+                                    : "text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300";
+                              return (
+                                <View
+                                  role="button"
+                                  onPress={() => void openSingleUrlInReader(es().url)}
+                                  style={{ cursor: "pointer" }}
+                                  class="rounded-xl bg-muted/35 px-4 py-3 gap-1 hover:bg-muted/60 active:opacity-80"
+                                >
+                                  <View class="flex-row items-center gap-2">
+                                    <View class={stanceClass()}>
+                                      <Text class={stanceTextClass()}>{stanceLabel()}</Text>
+                                    </View>
+                                    <If when={Boolean(es().sourceLabel)}>
+                                      <Text class="text-[11px] text-muted-foreground">
+                                        {es().sourceLabel}
+                                      </Text>
+                                    </If>
+                                  </View>
+                                  <Text
+                                    class="text-[14.5px] font-semibold text-foreground"
+                                    style={{ fontFamily: EDITORIAL_SERIF }}
+                                  >
+                                    {es().titleZh || es().title}
+                                  </Text>
+                                  <If when={Boolean(es().summary)}>
+                                    <Text class="text-[12px] leading-relaxed text-muted-foreground line-clamp-2">
+                                      {es().summary}
+                                    </Text>
+                                  </If>
+                                </View>
+                              );
+                            }}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
                   </View>
                 </If>
 
@@ -1594,73 +1787,87 @@ export function LuminaryProfileView() {
                   </View>
                 </If>
 
-                {/* ── TAB 3: 访谈与视频 (Curated Screening Room) ─────────────── */}
+                {/* ── TAB 3: 全集访谈 / 访谈与视频 ─────────────── */}
                 <If when={activeTab() === "media"}>
                   <View testID="luminary-panel-media" class="gap-3 pt-1">
-                    <View class="flex-row items-center justify-between gap-2 pb-1">
-                      <View class="flex-row items-center gap-1.5">
-                        {(["all", "video", "podcast"] as const).map((mf) => {
-                          const active = () => mediaSubFilter() === mf;
-                          return (
-                            <View
-                              role="button"
-                              accessibilityState={{ selected: active() }}
-                              onPress={() => mediaSubFilter.set(mf)}
-                              style={{ cursor: "pointer", height: 26 }}
-                              class={
-                                active()
-                                  ? "rounded-full bg-primary px-3 items-center justify-center active:opacity-75"
-                                  : "rounded-full border border-border bg-card px-3 items-center justify-center hover:bg-accent active:opacity-75"
-                              }
-                            >
-                              <Text
-                                class={
-                                  active()
-                                    ? "text-[11.5px] font-medium text-primary-foreground"
-                                    : "text-[11.5px] text-muted-foreground"
-                                }
-                              >
-                                {t(
-                                  mf === "all"
-                                    ? "luminaries.mediaFilterAll"
-                                    : mf === "video"
-                                      ? "luminaries.typeVideo"
-                                      : "luminaries.typePodcast",
-                                )}
-                              </Text>
-                            </View>
-                          );
-                        })}
-                      </View>
-                      <SipButton
-                        size="xs"
-                        variant="ghost"
-                        icon={RefreshCw}
-                        label={() => t("luminaries.refresh")}
-                        loadingLabel={t("luminaries.refreshing")}
-                        loading={refreshBusy}
-                        onPress={() => void refreshLuminaryItems(d().id)}
-                      />
-                    </View>
-
                     <If
-                      when={filteredMedia().length > 0}
+                      when={hasArchive()}
                       else={
-                        <View class="py-12 items-center gap-2">
-                          <Text class="text-[13.5px] text-muted-foreground">{t("luminaries.itemsEmpty")}</Text>
+                        <View class="gap-3">
+                          <View class="flex-row items-center justify-between gap-2 pb-1">
+                            <View class="flex-row items-center gap-1.5">
+                              {(["all", "video", "podcast"] as const).map((mf) => {
+                                const active = () => mediaSubFilter() === mf;
+                                return (
+                                  <View
+                                    role="button"
+                                    accessibilityState={{ selected: active() }}
+                                    onPress={() => mediaSubFilter.set(mf)}
+                                    style={{ cursor: "pointer", height: 26 }}
+                                    class={
+                                      active()
+                                        ? "rounded-full bg-primary px-3 items-center justify-center active:opacity-75"
+                                        : "rounded-full border border-border bg-card px-3 items-center justify-center hover:bg-accent active:opacity-75"
+                                    }
+                                  >
+                                    <Text
+                                      class={
+                                        active()
+                                          ? "text-[11.5px] font-medium text-primary-foreground"
+                                          : "text-[11.5px] text-muted-foreground"
+                                      }
+                                    >
+                                      {t(
+                                        mf === "all"
+                                          ? "luminaries.mediaFilterAll"
+                                          : mf === "video"
+                                            ? "luminaries.typeVideo"
+                                            : "luminaries.typePodcast",
+                                      )}
+                                    </Text>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                            <SipButton
+                              size="xs"
+                              variant="ghost"
+                              icon={RefreshCw}
+                              label={() => t("luminaries.refresh")}
+                              loadingLabel={t("luminaries.refreshing")}
+                              loading={refreshBusy}
+                              onPress={() => void refreshLuminaryItems(d().id)}
+                            />
+                          </View>
+
+                          <If
+                            when={filteredMedia().length > 0}
+                            else={
+                              <View class="py-12 items-center gap-2">
+                                <Text class="text-[13.5px] text-muted-foreground">{t("luminaries.itemsEmpty")}</Text>
+                              </View>
+                            }
+                          >
+                            <View>
+                              <Each of={filteredMedia()}>
+                                {(it) => <MediaScreeningRow item={it()} />}
+                              </Each>
+                            </View>
+                          </If>
                         </View>
                       }
                     >
-                      <View>
-                        <Each of={filteredMedia()}>
-                          {(it) => <MediaScreeningRow item={it()} />}
-                        </Each>
-                      </View>
+                      <LuminaryArchiveMediaPanel personId={personId} summary={archiveSummary} />
                     </If>
                   </View>
                 </If>
 
-                {/* ── TAB 4: 相关书籍 (Book Jacket Gallery + 站内找书) ─────────── */}
+                {/* ── TAB 4: 语录与预言 (Archive Pack Quotes + Predictions) ── */}
+                <If when={activeTab() === "quotes" && hasArchive()}>
+                  <LuminaryArchiveQuotesPanel personId={personId} summary={archiveSummary} />
+                </If>
+
+                {/* ── TAB 5: 相关书籍 (Book Jacket Gallery + 访谈推荐书单 + 片单) ── */}
                 <If when={activeTab() === "books"}>
                   <View testID="luminary-panel-books" class="gap-4 pt-1">
                     <View class="flex-row items-center justify-between gap-2">
@@ -1704,6 +1911,174 @@ export function LuminaryProfileView() {
                             </View>
                           )}
                         </Each>
+                      </View>
+                    </If>
+
+                    {/* Books Mentioned in Interviews (from Archive Pack) */}
+                    <If when={(archiveSummary()?.mentionedBooks?.length ?? 0) > 0}>
+                      <View class="gap-3.5 pt-4">
+                        <View class="flex-row items-center gap-2 pb-2 border-b border-border/70">
+                          <Text
+                            class="text-[17px] font-semibold text-foreground"
+                            style={{ fontFamily: EDITORIAL_SERIF }}
+                          >
+                            {t("luminaries.mentionedBooksTitle")}
+                          </Text>
+                          <Text class="text-[12px] tabular-nums text-muted-foreground">
+                            {archiveSummary()?.mentionedBooks?.length ?? 0}
+                          </Text>
+                        </View>
+                        <View class="gap-4">
+                          <Each of={chunkRows(archiveSummary()?.mentionedBooks ?? [], 2)}>
+                            {(row) => (
+                              <View class="flex-row gap-5">
+                                <Each of={row()}>
+                                  {(mb) => (
+                                    <View class="flex-1 min-w-0 flex-row gap-3.5 pb-4 border-b border-border/50">
+                                      <View
+                                        style={{ width: 64, height: 92, flexShrink: 0 }}
+                                        class="rounded-lg overflow-hidden bg-muted items-center justify-center"
+                                      >
+                                        <If
+                                          when={Boolean(mb().coverUrl)}
+                                          else={
+                                            <Text
+                                              class="text-[11px] font-semibold text-muted-foreground text-center px-1.5"
+                                              style={{ fontFamily: EDITORIAL_SERIF }}
+                                            >
+                                              {(mb().titleZh || mb().title).slice(0, 8)}
+                                            </Text>
+                                          }
+                                        >
+                                          <Image
+                                            src={mb().coverUrl!}
+                                            style={{ width: 64, height: 92 }}
+                                            class="object-cover"
+                                          />
+                                        </If>
+                                      </View>
+                                      <View class="flex-1 min-w-0 gap-1.5">
+                                        <Text
+                                          class="text-[14.5px] font-semibold text-foreground line-clamp-2"
+                                          style={{ fontFamily: EDITORIAL_SERIF }}
+                                        >
+                                          {mb().titleZh || mb().title}
+                                        </Text>
+                                        <If when={Boolean(mb().note)}>
+                                          <Text class="text-[12px] text-muted-foreground line-clamp-2">
+                                            {mb().note}
+                                          </Text>
+                                        </If>
+                                        <If when={Boolean(mb().quoteEn)}>
+                                          <Text class="text-[11.5px] text-muted-foreground/85 line-clamp-2">
+                                            “{mb().quoteEn}”
+                                          </Text>
+                                        </If>
+                                        <View class="flex-row items-center gap-2 pt-0.5 flex-wrap">
+                                          <SipButton
+                                            size="xs"
+                                            variant="secondary"
+                                            icon={Search}
+                                            label={() => t("luminaries.bookSearchInSip")}
+                                            onPress={() => searchBookInSip(mb().searchQuery || mb().titleZh || mb().title)}
+                                          />
+                                          <If when={Boolean(mb().episodeUrl)}>
+                                            <View
+                                              role="button"
+                                              onPress={() => void openUrl(mb().episodeUrl!)}
+                                              style={{ cursor: "pointer" }}
+                                              class="flex-row items-center gap-1 hover:opacity-80 active:opacity-65"
+                                            >
+                                              <Ico icon={ExternalLink} size={11} class="text-muted-foreground" />
+                                              <Text class="text-[11px] text-muted-foreground">
+                                                {mb().mentionCount ? `${mb().mentionCount} 次提及` : "出处"}
+                                              </Text>
+                                            </View>
+                                          </If>
+                                        </View>
+                                      </View>
+                                    </View>
+                                  )}
+                                </Each>
+                                <If when={row().length < 2}>
+                                  <View class="flex-1" />
+                                </If>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
+
+                    {/* Movies & Shows Mentioned in Interviews */}
+                    <If when={(archiveSummary()?.mentionedMovies?.length ?? 0) > 0}>
+                      <View class="gap-3.5 pt-4">
+                        <View class="flex-row items-center gap-2 pb-2 border-b border-border/70">
+                          <Text
+                            class="text-[17px] font-semibold text-foreground"
+                            style={{ fontFamily: EDITORIAL_SERIF }}
+                          >
+                            {t("luminaries.mentionedMoviesTitle")}
+                          </Text>
+                          <Text class="text-[12px] tabular-nums text-muted-foreground">
+                            {archiveSummary()?.mentionedMovies?.length ?? 0}
+                          </Text>
+                        </View>
+                        <View class="gap-3">
+                          <Each of={chunkRows(archiveSummary()?.mentionedMovies ?? [], 2)}>
+                            {(row) => (
+                              <View class="flex-row gap-5">
+                                <Each of={row()}>
+                                  {(mv) => (
+                                    <View
+                                      role="button"
+                                      onPress={() => {
+                                        const u = mv().episodeUrl || mv().detailUrl;
+                                        if (u) void openUrl(u);
+                                      }}
+                                      style={{ cursor: "pointer" }}
+                                      class="flex-1 min-w-0 flex-row gap-3 pb-3 border-b border-border/45 hover:opacity-85 active:opacity-75"
+                                    >
+                                      <View
+                                        style={{ width: 52, height: 74, flexShrink: 0 }}
+                                        class="rounded-md overflow-hidden bg-muted items-center justify-center"
+                                      >
+                                        <If when={Boolean(mv().posterUrl)}>
+                                          <Image
+                                            src={mv().posterUrl!}
+                                            style={{ width: 52, height: 74 }}
+                                            class="object-cover"
+                                          />
+                                        </If>
+                                      </View>
+                                      <View class="flex-1 min-w-0 gap-1">
+                                        <Text
+                                          class="text-[14px] font-semibold text-foreground line-clamp-1"
+                                          style={{ fontFamily: EDITORIAL_SERIF }}
+                                        >
+                                          {mv().titleZh || mv().title}
+                                        </Text>
+                                        <If when={Boolean(mv().meta)}>
+                                          <Text class="text-[11px] text-muted-foreground">
+                                            {mv().meta}
+                                          </Text>
+                                        </If>
+                                        <If when={Boolean(mv().note)}>
+                                          <Text class="text-[12px] text-muted-foreground line-clamp-2">
+                                            {mv().note}
+                                          </Text>
+                                        </If>
+                                      </View>
+                                    </View>
+                                  )}
+                                </Each>
+                                <If when={row().length < 2}>
+                                  <View class="flex-1" />
+                                </If>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
                       </View>
                     </If>
                   </View>
