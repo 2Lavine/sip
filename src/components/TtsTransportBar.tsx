@@ -224,17 +224,19 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
             testID="read-voice"
             role="button"
             accessibilityLabel="切换朗读音色"
-            tooltip={<SipTooltip label={() => narrow() ? voiceLabel() : "切换音色与引擎"} disabled={voiceOpen} />}
+            tooltip={<SipTooltip label={() => narrow() ? voiceLabel() : `切换音色与引擎 · ${voiceLabel()}`} disabled={voiceOpen} />}
             style={{ cursor: "pointer" }}
             onPress={() => {
               loadSystemVoices();
               voiceOpen.update((v) => !v);
             }}
-            class={narrow() ? iconBtn : "flex-row items-center gap-1.5 rounded-lg border border-border bg-card px-2 h-7 hover:bg-accent active:opacity-75 max-w-[152px]"}
+            class={narrow() ? iconBtn : "flex-row items-center gap-1.5 rounded-lg border border-border bg-card px-2 h-7 hover:bg-accent active:opacity-75 max-w-[152px] overflow-hidden"}
           >
-            <Ico icon={Headphones} size={12.5} class={SIP_ACCENT.icon} />
+            <View style={{ flexShrink: 0 }}>
+              <Ico icon={Headphones} size={12.5} class={SIP_ACCENT.icon} />
+            </View>
             <If when={!narrow()}>
-              <Text class="text-[11.5px] font-medium text-foreground line-clamp-1">{voiceLabel()}</Text>
+              <Text class="text-[11.5px] font-medium text-foreground line-clamp-1 min-w-0 shrink">{voiceLabel()}</Text>
             </If>
           </View>
 
