@@ -50,8 +50,9 @@ export function allowEdge() {
 
 let opening: Promise<void> | undefined;
 async function openPage() {
+  if (opening) return opening;
   if (await api().offscreen.hasDocument()) return;
-  opening ??= api().offscreen.createDocument({
+  opening = api().offscreen.createDocument({
     url: "offscreen.html", reasons: ["BLOBS"], justification: "合成朗读音频",
   }).finally(() => { opening = undefined; });
   await opening;

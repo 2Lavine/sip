@@ -24,6 +24,7 @@ Copyright © 2026 向阳乔木。Sip 自有代码按 [AGPL-3.0-only](LICENSE) �
 
 - [pinyin-pro 3.29.5](https://github.com/zh-lx/pinyin-pro)（MIT）在扩展后台为 X 常用联系人的昵称和备注生成拼音检索串。
 - X 浏览量补显的接口响应解析与操作栏挂载改写自 [x-views 44483a3](https://github.com/luojiedev/x-views/tree/44483a3)（MIT）。常用 @ 插入与传播表现计算移植自[乔木 X 助手](https://github.com/joeseesun/qiaomu-x-helper)（MIT）。三份许可见 [extensions/sip-extension/public/x-tools-licenses.txt](extensions/sip-extension/public/x-tools-licenses.txt)。
+- [edge-tts](https://github.com/rany2/edge-tts)（LGPL-3.0）的 `Sec-MS-GEC` 令牌生成算法被移植至桌面端 `ext/subcast-core/src/edge_tts.rs` 与 Chrome 扩展 `extensions/sip-extension/src/lib/edgeToken.ts`，用于微软在线语音握手。
 
 ## Pokka Mini
 
