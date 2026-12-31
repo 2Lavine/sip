@@ -944,7 +944,9 @@
       "aiAutomation": "Auto-Generation",
       "voiceAsr": "Speech-to-Text (ASR)",
       "voiceTts": "Read-Aloud Voices (TTS)"
-    }
+    },
+    "showArticleImages": "Load article images",
+    "showArticleImagesDesc": "Skip loading inline images in feeds and articles for distraction-free reading"
   },
   "knowledge": {
     "title": "Knowledge",
@@ -1580,7 +1582,14 @@
     "changeColor": "Change highlight color",
     "addThought": "Add Thought",
     "thought": "Thought",
-    "viewInNotes": "View in notes"
+    "viewInNotes": "View in notes",
+    "adjustRange": "Adjust range",
+    "updateRange": "Update range",
+    "updateRangeTooltip": "Update highlight range with current selection (keeps note & tags)",
+    "rangeUpdated": "Highlight range updated",
+    "rangeUpdateFailed": "Failed to update highlight range",
+    "reselectHint": "Select new range",
+    "dragHandlesHint": "Drag handles to adjust range"
   },
   "bookNav": {
     "contents": "Contents",
@@ -1695,7 +1704,10 @@
     "openOriginal": "Open Original",
     "openInBrowser": "Open Original in Browser",
     "originalOnly": "Original Only",
-    "shortcutFooter": "E Archive · S Save · R Read Aloud"
+    "shortcutFooter": "E Archive · S Save · R Read Aloud",
+    "hideImages": "Hide article images",
+    "showImages": "Show article images",
+    "revealHiddenImages": "%{n} hidden images — tap to show for this article"
   },
   "gallery": {
     "open": "View image %{n}",

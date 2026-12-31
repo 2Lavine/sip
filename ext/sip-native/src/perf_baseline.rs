@@ -103,6 +103,7 @@ fn seed_highlights(db: &RssDb, count: usize) -> Result<()> {
             position_order: i as f64,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         })?;
     }
     Ok(())

@@ -58,7 +58,7 @@ import {
   setThoughtDraft,
 } from "../store/thoughtDrafts";
 import { HighlightColorDotPicker, HighlightDeleteAction } from "./HighlightManageControls";
-import { findOverlappingHighlight } from "../utils/highlightOverlap";
+import { findOverlappingHighlight, isEditableHighlight } from "../utils/highlightOverlap";
 import { MarkdownNoteView } from "./MarkdownNoteView";
 import { FirstTouchQuickBar } from "./FirstTouchShowcase";
 import { t } from "../utils/i18n";
@@ -140,6 +140,7 @@ import {
   saveHighlight,
   saveIndividualChatNotes,
   updateHighlightNoteById,
+  updateHighlightRangeById,
   sidebarVisible,
   sipSettings,
   openArticleFromCommand,
@@ -336,12 +337,14 @@ import {
   Highlighter,
   Ico,
   ImageIcon,
+  ImageOff,
   Languages,
   Layers,
   Link2,
   Maximize2,
   MessageSquare,
   Minimize2,
+  MoveHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -472,6 +475,24 @@ export function ArticleReader(props: {
   const typoOpen = signal(false);
   const moreOpenAnchor = popupAnchor();
   const moreOpen = signal(false);
+  const revealImagesArticleId = signal<string | null>(null);
+  const resizingHighlightId = signal<string | null>(null);
+  const resizingBusy = signal(false);
+  effect(() => {
+    const _id = activeArticle()?.id;
+    resizingHighlightId.set(null);
+  });
+  effect(() => {
+    if (!resizingHighlightId()) return;
+    return keymap.bind(
+      { escape: () => resizingHighlightId.set(null) },
+      { when: "always", overFocused: true }
+    );
+  });
+  const effectiveShowImages = computed(() => {
+    const id = activeArticle()?.id;
+    return sipSettings().showImages || Boolean(id && revealImagesArticleId() === id);
+  });
   const inspectorAaOpenAnchor = popupAnchor();
   const inspectorAaOpen = signal(false);
   const cardsEnabled = () => companionPrefs().articleTabs.includes("cards");
@@ -2003,8 +2024,18 @@ export function ArticleReader(props: {
   const preparedArticleDoc = computed(() => {
     const article = parsedArticle();
     return article && prepareDocumentImages(article.parsed, {
-      baseUrl: article.link, colors: documentColors(),
+      baseUrl: article.link,
+      colors: documentColors(),
+      showImages: effectiveShowImages(),
     });
+  });
+  const hiddenImageCount = computed(() => {
+    if (effectiveShowImages()) return 0;
+    const docCount = preparedArticleDoc()?.images.length ?? 0;
+    const m = socialMeta();
+    const socialCount = m ? m.images.length : 0;
+    const xCount = !m && activeArticle()?.origin === "x_bookmark" ? xBookmarkFallbackImages().length : 0;
+    return Math.max(docCount, socialCount, xCount);
   });
 
   // Offline difficult-word & vocab-book recall scanner (zero-latency local SQLite dict)
@@ -3161,6 +3192,29 @@ export function ArticleReader(props: {
     return findOverlappingHighlight(passage(), articleHighlights(), { anchorResults });
   });
 
+  async function commitArticleHighlightResize(targetId: string) {
+    if (resizingBusy()) return;
+    const art = activeArticle();
+    const sel = selectedText().trim();
+    if (!art || !sel) return;
+    const p = passage();
+    resizingBusy.set(true);
+    try {
+      const updated = await updateHighlightRangeById({
+        id: targetId,
+        quoteOrig: p.quote.quoteOrig,
+        anchorJson: p.quote.anchorJson,
+        positionOrder: p.quote.positionOrder,
+      });
+      if (updated) {
+        resizingHighlightId.set(null);
+        dismissSelection();
+      }
+    } finally {
+      resizingBusy.set(false);
+    }
+  }
+
   function askSelectedText() {
     cancelDismissTimer();
     const quote = selectedText().trim();
@@ -3788,6 +3842,43 @@ export function ArticleReader(props: {
                 </View>
               </If>
 
+              {/* Control 0c: Quick Article Image Toggle (icon-only, syncs sipSettings.showImages) */}
+              <View
+                testID="article-toggle-images"
+                accessibilityLabel={t(effectiveShowImages() ? "reader.hideImages" : "reader.showImages")}
+                accessibilityState={{ selected: !effectiveShowImages() }}
+                onPress={() => {
+                  const id = art().id;
+                  if (sipSettings().showImages) {
+                    revealImagesArticleId.set(null);
+                    void updateSipTypography({ showImages: false });
+                  } else if (revealImagesArticleId() === id) {
+                    revealImagesArticleId.set(null);
+                  } else {
+                    void updateSipTypography({ showImages: true });
+                  }
+                }}
+                role="button"
+                tooltip={
+                  <SipTooltip
+                    label={() => t(effectiveShowImages() ? "reader.hideImages" : "reader.showImages")}
+                  />
+                }
+                activeStyle={sipIconPressStyle(false)}
+                style={{ cursor: "pointer", height: SIP_LAYOUT.TOOLBAR_BTN_H, width: SIP_LAYOUT.TOOLBAR_BTN_H, ...sipButtonTransition() }}
+                class={
+                  !effectiveShowImages()
+                    ? "items-center justify-center rounded-md bg-[#F2F1EE] dark:bg-[#252421]"
+                    : "items-center justify-center rounded-md hover:bg-accent"
+                }
+              >
+                <Ico
+                  icon={effectiveShowImages() ? ImageIcon : ImageOff}
+                  size={14}
+                  class={!effectiveShowImages() ? "text-sip-accent" : "text-muted-foreground"}
+                />
+              </View>
+
               {/* Control 1: Typography Aa Popover */}
               <View ref={typoOpenAnchor.ref}
                 testID="article-typography"
@@ -3950,6 +4041,16 @@ export function ArticleReader(props: {
             <MoreMenuItem icon={ListChevronsUpDown} testID="article-measure"
               label={() => t(quietMeasure() ? "readerV2.standard" : "readerV2.comfort")}
               onPress={() => { moreOpen.set(false); quietMeasure.update(v => !v); }}
+            />
+            <MoreMenuItem
+              icon={effectiveShowImages() ? ImageOff : ImageIcon}
+              testID="article-more-toggle-images"
+              label={() => t(effectiveShowImages() ? "reader.hideImages" : "reader.showImages")}
+              onPress={() => {
+                moreOpen.set(false);
+                revealImagesArticleId.set(null);
+                void updateSipTypography({ showImages: !sipSettings().showImages });
+              }}
             />
             <If when={Boolean(articleSequence().next || articleSequence().more)}>
               <MoreMenuItem icon={ChevronRight} shortcut="E"
@@ -4723,6 +4824,27 @@ export function ArticleReader(props: {
                   </View>
                 </If>
 
+                {/* Minimal icon pill to reveal hidden images for this article only */}
+                <If when={!effectiveShowImages() && hiddenImageCount() > 0}>
+                  <View class="flex-row items-center">
+                    <View
+                      testID="article-reveal-hidden-images"
+                      role="button"
+                      accessibilityLabel={t("reader.revealHiddenImages", { n: hiddenImageCount() })}
+                      tooltip={<SipTooltip label={() => t("reader.revealHiddenImages", { n: hiddenImageCount() })} />}
+                      onPress={() => revealImagesArticleId.set(art().id)}
+                      activeStyle={sipPressStyle(false, 0.96)}
+                      style={{ cursor: "pointer", height: 26, ...sipButtonTransition() }}
+                      class="flex-row items-center gap-1.5 rounded-full border border-border/80 bg-muted/60 hover:bg-accent px-2.5"
+                    >
+                      <Ico icon={ImageOff} size={12} class="text-muted-foreground" />
+                      <Text class="text-[11.5px] font-medium text-muted-foreground tabular-nums">
+                        {hiddenImageCount()}
+                      </Text>
+                    </View>
+                  </View>
+                </If>
+
                 {/* Visual-first Gallery when platform displayHint is visual (e.g. Xiaohongshu) */}
                 <If
                   when={(() => {
@@ -4731,7 +4853,7 @@ export function ArticleReader(props: {
                       isSocialArticle() &&
                       Boolean(m) &&
                       platformBadgeMeta(m!.platform).displayHint === "visual" &&
-                      sipSettings().showImages &&
+                      effectiveShowImages() &&
                       m!.images.length > 0
                     );
                   })()}
@@ -4838,6 +4960,7 @@ export function ArticleReader(props: {
                         rawHtml={rawOriginalHtml}
                         format={rawBodyFormat}
                         baseUrl={() => art().link}
+                        showImages={effectiveShowImages}
                         origPlainText={() => {
                           const prepared = preparedArticleDoc();
                           return prepared ? extractDocumentPlainText(prepared.doc) : "";
@@ -5017,7 +5140,7 @@ export function ArticleReader(props: {
                         {/* Image Gallery with Click-to-Zoom Lightbox (non-visual platforms) */}
                         <If
                           when={
-                            sipSettings().showImages &&
+                            effectiveShowImages() &&
                             m.images.length > 0 &&
                             platformBadgeMeta(m.platform).displayHint !== "visual"
                           }
@@ -5131,7 +5254,7 @@ export function ArticleReader(props: {
                                   {(() => {
                                     const linkDoc = computed(() => TextView.parseHtml(expandedLinkHtml()));
                                     const preparedLink = computed(() => prepareDocumentImages(
-                                      linkDoc(), { baseUrl: lc().url, colors: documentColors() }
+                                      linkDoc(), { baseUrl: lc().url, colors: documentColors(), showImages: effectiveShowImages() }
                                     ));
                                     return (
                                       <View
@@ -5331,7 +5454,7 @@ export function ArticleReader(props: {
                     art().origin === "x_bookmark" &&
                     !socialMeta() &&
                     (Boolean(art().videoUrl) ||
-                      (sipSettings().showImages && xBookmarkFallbackImages().length > 0))
+                      (effectiveShowImages() && xBookmarkFallbackImages().length > 0))
                   }
                 >
                   <View class="gap-4">
@@ -5345,7 +5468,7 @@ export function ArticleReader(props: {
                         title={displayTitle()}
                       />
                     </If>
-                    <If when={sipSettings().showImages && xBookmarkFallbackImages().length > 0}>
+                    <If when={effectiveShowImages() && xBookmarkFallbackImages().length > 0}>
                       <AdaptiveMediaGrid
                         images={xBookmarkFallbackImages()}
                         title={displayTitle()}
@@ -5415,15 +5538,67 @@ export function ArticleReader(props: {
             />
           </View>
         </If>
+        <If when={Boolean(resizingHighlightId())}>
+          <View
+            testID="article-resize-highlight-bar"
+            class="absolute top-3 left-0 right-0 items-center"
+            style={{ zIndex: 40, pointerEvents: "box-none" }}
+          >
+            <View
+              class="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 shadow-md"
+              style={{ pointerEvents: "auto" }}
+            >
+              <Ico icon={MoveHorizontal} size={13} class={SIP_ACCENT.text} />
+              <Text class="text-[12px] font-medium text-foreground">
+                {t("highlight.reselectHint")}
+              </Text>
+              <View
+                role="button"
+                testID="article-resize-confirm"
+                accessibilityLabel={t("highlight.updateRange")}
+                accessibilityState={{ disabled: !selectedText().trim() || resizingBusy() }}
+                tooltip={<SipTooltip label={() => t("highlight.updateRangeTooltip")} />}
+                onPress={() => {
+                  const id = resizingHighlightId();
+                  if (id && selectedText().trim()) void commitArticleHighlightResize(id);
+                }}
+                style={{
+                  cursor: selectedText().trim() && !resizingBusy() ? "pointer" : "default",
+                  opacity: selectedText().trim() && !resizingBusy() ? 1 : 0.4,
+                  width: 24,
+                  height: 24,
+                  ...sipButtonTransition(),
+                }}
+                class="items-center justify-center rounded-full bg-sip-dot/15 hover:bg-sip-dot/25"
+              >
+                <Ico icon={Check} size={13} class={SIP_ACCENT.text} />
+              </View>
+              <View
+                role="button"
+                testID="article-resize-cancel"
+                accessibilityLabel={t("highlights.cancel")}
+                tooltip={<SipTooltip label={() => t("highlights.cancel")} shortcut="Esc" />}
+                onPress={() => resizingHighlightId.set(null)}
+                style={{ cursor: "pointer", width: 24, height: 24, ...sipButtonTransition() }}
+                class="items-center justify-center rounded-full hover:bg-accent"
+              >
+                <Ico icon={X} size={13} class="text-muted-foreground" />
+              </View>
+            </View>
+          </View>
+        </If>
+
         <ReadingProgress id="article-progress" enabled={!!activeArticle() && !articleLoading()}
           state={progress} surface={surface()} />
       </View>
 
-        <If when={selectedText().length > 0 && Boolean(activeArticle())}>
+        <If when={selectedText().length > 0 && Boolean(activeArticle()) && !resizingHighlightId()}>
           <Overlay anchor={selectionAnchor()} placement="top" align="center" offset={8} margin={12}
             onPressOutside={dismissSelection} onCancel={dismissSelection}>
             <View onMouseEnter={()=>{pillHovered=true;cancelDismissTimer();}} onMouseLeave={()=>{pillHovered=false;}}>
-              <SelectionBar prefix="article" passage={passage} matchedHighlight={matchedArticleHighlight} close={dismissSelection} ask={askSelectedText}
+              <SelectionBar prefix="article" passage={passage} matchedHighlight={matchedArticleHighlight}
+                onUpdateRange={(h) => void commitArticleHighlightResize(h.id)}
+                close={dismissSelection} ask={askSelectedText}
                 read={()=>{const t=selectedText();dismissSelection();if(t)startArticleReadAloud({selectionText:t});}}
                 readFromHere={()=>{const pos=wordStart;const t=selectedText();dismissSelection();startArticleReadAloud({fromPosition:pos,fromSelectionText:t});}}
                 noteOpen={selectionNoteOpen} hold={v=>{savingSelection.set(v);if(!v)selectionNoteOpen.set(false);}}
@@ -6943,6 +7118,22 @@ export function ArticleReader(props: {
                                       做海报
                                     </Text>
                                   </View>
+                                  <If when={isEditableHighlight(h())}>
+                                    <View
+                                      role="button"
+                                      testID={`article-hl-resize-${h().id}`}
+                                      accessibilityLabel={t("highlight.adjustRange")}
+                                      tooltip={<SipTooltip label={() => t("highlight.adjustRange")} />}
+                                      onPress={() => {
+                                        resizingHighlightId.set(h().id);
+                                      }}
+                                      activeStyle={sipIconPressStyle(false)}
+                                      style={{ cursor: "pointer", width: 22, height: 22, ...sipButtonTransition() }}
+                                      class="items-center justify-center rounded hover:bg-accent"
+                                    >
+                                      <Ico icon={MoveHorizontal} size={11.5} class="text-muted-foreground" />
+                                    </View>
+                                  </If>
                                   <HighlightDeleteAction
                                     highlight={h}
                                     iconSize={11.5}

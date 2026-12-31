@@ -923,6 +923,7 @@ fn apply_koreader_meta(
             position_order: idx as f64,
             external_id: format!("koreader:{source_id}:{idx}"),
             color_updated_at: 0,
+            range_updated_at: 0,
         };
         state.rss_db.lock().insert_highlight(&item)?;
         *highlights_added += 1;
@@ -1105,6 +1106,7 @@ pub fn import_clippings_text_with_articles(
             position_order: idx as f64,
             external_id: format!("kindle:{source_id}:{idx}"),
             color_updated_at: 0,
+            range_updated_at: 0,
         };
         state.rss_db.lock().insert_highlight(&item)?;
         *highlights_added += 1;

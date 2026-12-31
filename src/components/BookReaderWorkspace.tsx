@@ -13,7 +13,7 @@ import { MoreMenuDivider, MoreMenuItem } from "./MoreMenu";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import { SelectionBar, selectionAction } from "./SelectionTools";
 import { BookHighlightPopover } from "./HighlightManageControls";
-import { findOverlappingHighlight } from "../utils/highlightOverlap";
+import { findOverlappingHighlight, isEditableHighlight } from "../utils/highlightOverlap";
 import { BookSelectionPopover } from "./BookSelectionPopover";
 import { createReadingPulse, ReadingProgressText } from "./ReadingProgress";
 import {
@@ -31,6 +31,7 @@ import {
   colorScheme,
   computed,
   effect,
+  keymap,
   lifecycle,
   openUrl,
   Scroll,
@@ -63,6 +64,7 @@ import {
   sidebarVisible,
   sipSettings,
   unifiedSettings,
+  updateHighlightRangeById,
   updateSipTypography,
   vocabBook,
 } from "../store/appStore";
@@ -98,6 +100,7 @@ import type {
   MacOsVoiceItem,
   PdfMarkupState,
   PdfToolMode,
+  HighlightItem,
   SmartAnnotationCandidate,
 } from "../types";
 import { isNonChineseText } from "../utils/bilingual";
@@ -133,12 +136,14 @@ import {
   Clock,
   Copy,
   Ellipsis,
+  Check,
   CheckCircle2,
   Download,
   FileText,
   FolderSync,
   Maximize2,
   Minimize2,
+  MoveHorizontal,
   Send,
   Eye,
   EyeOff,
@@ -467,6 +472,100 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   let canvas:ViewRef|undefined;
   const activeHighlight = signal<{ id: string; rect: SelectionPayload["rect"] } | null>(null);
   const activeHighlightBounds = signal<Bounds | null>(null);
+  const resizingBookHighlight = signal<{
+    id: string;
+    mode: "handles" | "reselect";
+    previewText?: string;
+    previewCfi?: string;
+  } | null>(null);
+  const resizingBookBusy = signal(false);
+
+  effect(() => {
+    if (!resizingBookHighlight()) return;
+    return keymap.bind(
+      { escape: () => cancelBookHighlightResize() },
+      { when: "always", overFocused: true }
+    );
+  });
+
+  function cancelBookHighlightResize() {
+    const cur = resizingBookHighlight();
+    if (!cur) return;
+    if (cur.mode === "handles") {
+      postToCanvas({ type: "cancelResizeHighlight" });
+    }
+    resizingBookHighlight.set(null);
+  }
+
+  function startBookHighlightResize(h: HighlightItem) {
+    if (!isEditableHighlight(h)) return;
+    let cfi = "";
+    if (h.sourceUrl.startsWith("sip://book/")) {
+      const qs = h.sourceUrl.split("?")[1] || "";
+      cfi = new URLSearchParams(qs).get("cfi")?.trim() || "";
+    }
+    clearSelection();
+    if (!isPdf() && cfi.startsWith("epubcfi(")) {
+      const colorId = (h.color || "amber").split(":")[0] || "amber";
+      resizingBookHighlight.set({ id: h.id, mode: "handles", previewText: h.quoteOrig, previewCfi: cfi });
+      postToCanvas({ type: "beginResizeHighlight", id: h.id, cfi, colorId });
+    } else {
+      resizingBookHighlight.set({ id: h.id, mode: "reselect" });
+    }
+  }
+
+  async function commitBookHighlightRangeFromSelection(targetId: string) {
+    const b = book();
+    const sel = selection();
+    if (!b || !sel || resizingBookBusy()) return;
+    const p = bookPassage(b, sel, currentChapter());
+    resizingBookBusy.set(true);
+    try {
+      const updated = await updateHighlightRangeById({
+        id: targetId,
+        quoteOrig: p.quote.quoteOrig,
+        anchorJson: p.quote.anchorJson,
+        positionOrder: p.quote.positionOrder,
+        sourceUrl: p.quote.sourceUrl,
+      });
+      if (updated) {
+        resizingBookHighlight.set(null);
+        clearSelection();
+        postToCanvas({ type: "syncHighlights", highlights: bookHighlightPayloads(b.id) });
+      }
+    } finally {
+      resizingBookBusy.set(false);
+    }
+  }
+
+  async function commitBookHighlightRangeFromHandle(id: string, text: string, cfi: string) {
+    const b = book();
+    if (!b || !text.trim() || resizingBookBusy()) return;
+    const existing = highlightById(id);
+    const page = currentPage() || 0;
+    const baseUrl = `sip://book/${encodeURIComponent(b.id)}`;
+    const nextUrl = cfi
+      ? `${baseUrl}?cfi=${encodeURIComponent(cfi)}&page=${page}`
+      : existing?.sourceUrl;
+    const nextAnchor = cfi
+      ? JSON.stringify({ schema: "sip-epub-v1", cfi, page, exact: text.trim() })
+      : existing?.anchorJson;
+    resizingBookBusy.set(true);
+    try {
+      const updated = await updateHighlightRangeById({
+        id,
+        quoteOrig: text.trim(),
+        anchorJson: nextAnchor,
+        sourceUrl: nextUrl,
+      });
+      if (updated) {
+        resizingBookHighlight.set(null);
+        postToCanvas({ type: "syncHighlights", highlights: bookHighlightPayloads(b.id) });
+      }
+    } finally {
+      resizingBookBusy.set(false);
+    }
+  }
   let suppressTapZone = false;
   let suppressTapZoneTimer: ReturnType<typeof setTimeout> | null = null;
   function armTapZoneSuppression() {
@@ -1475,6 +1574,38 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           size: { width: rect.width, height: rect.height },
         });
       });
+      return;
+    }
+    if (type === "resizeHighlightPreview") {
+      const id = String(msg.id || "").trim();
+      const cur = resizingBookHighlight();
+      if (cur && cur.id === id) {
+        resizingBookHighlight.set({
+          ...cur,
+          mode: "handles",
+          previewText: String(msg.text || cur.previewText || ""),
+          previewCfi: String(msg.cfi || cur.previewCfi || ""),
+        });
+      }
+      return;
+    }
+    if (type === "resizeHighlightCommit") {
+      const id = String(msg.id || "").trim();
+      const text = String(msg.text || "").trim();
+      const cfi = String(msg.cfi || "").trim();
+      if (id && text) {
+        void commitBookHighlightRangeFromHandle(id, text, cfi);
+      } else {
+        resizingBookHighlight.set(null);
+      }
+      return;
+    }
+    if (type === "resizeHighlightUnsupported") {
+      const id = String(msg.id || "").trim();
+      const cur = resizingBookHighlight();
+      if (cur && cur.id === id) {
+        resizingBookHighlight.set({ id, mode: "reselect" });
+      }
       return;
     }
     if (type === "searchResults") {
@@ -2634,7 +2765,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
             />
           </If>
 
-          <If when={selection() && selectionBounds() && book()}>
+          <If when={selection() && selectionBounds() && book() && !resizingBookHighlight()}>
             <Overlay anchor={selectionBounds()} placement="top" align="center" offset={8} margin={12}
               onPressOutside={() => { armTapZoneSuppression(); clearSelection(); }} onCancel={clearSelection}>
               <If
@@ -2647,6 +2778,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                         prefix="book"
                         passage={selectedPassage}
                         matchedHighlight={matchedBookHighlight}
+                        onUpdateRange={(h) => void commitBookHighlightRangeFromSelection(h.id)}
                         close={clearSelection}
                         hold={(v) => held.set(v)}
                         noteOpen={selectionNoteOpen}
@@ -2752,6 +2884,73 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
             </Overlay>
           </If>
 
+          <If when={Boolean(resizingBookHighlight())}>
+            <View
+              testID="book-resize-highlight-bar"
+              class="absolute top-3 left-0 right-0 items-center"
+              style={{ zIndex: 45, pointerEvents: "box-none" }}
+            >
+              <View
+                class="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 shadow-md"
+                style={{ pointerEvents: "auto" }}
+              >
+                <Ico icon={MoveHorizontal} size={13} class={SIP_ACCENT.text} />
+                <Text class="text-[12px] font-medium text-foreground">
+                  {t(resizingBookHighlight()?.mode === "handles" ? "highlight.dragHandlesHint" : "highlight.reselectHint")}
+                </Text>
+                <View
+                  role="button"
+                  testID="book-resize-confirm"
+                  accessibilityLabel={t("highlight.updateRange")}
+                  accessibilityState={{
+                    disabled:
+                      resizingBookBusy() ||
+                      (resizingBookHighlight()?.mode === "reselect" && !selection()?.text?.trim()),
+                  }}
+                  tooltip={<SipTooltip label={() => t("highlight.updateRangeTooltip")} />}
+                  onPress={() => {
+                    const st = resizingBookHighlight();
+                    if (!st || resizingBookBusy()) return;
+                    if (st.mode === "handles") {
+                      postToCanvas({ type: "commitResizeHighlight" });
+                    } else if (selection()?.text?.trim()) {
+                      void commitBookHighlightRangeFromSelection(st.id);
+                    }
+                  }}
+                  style={{
+                    cursor:
+                      !resizingBookBusy() &&
+                      (resizingBookHighlight()?.mode === "handles" || Boolean(selection()?.text?.trim()))
+                        ? "pointer"
+                        : "default",
+                    opacity:
+                      !resizingBookBusy() &&
+                      (resizingBookHighlight()?.mode === "handles" || Boolean(selection()?.text?.trim()))
+                        ? 1
+                        : 0.4,
+                    width: 24,
+                    height: 24,
+                    ...sipButtonTransition(),
+                  }}
+                  class="items-center justify-center rounded-full bg-sip-dot/15 hover:bg-sip-dot/25"
+                >
+                  <Ico icon={Check} size={13} class={SIP_ACCENT.text} />
+                </View>
+                <View
+                  role="button"
+                  testID="book-resize-cancel"
+                  accessibilityLabel={t("highlights.cancel")}
+                  tooltip={<SipTooltip label={() => t("highlights.cancel")} shortcut="Esc" />}
+                  onPress={cancelBookHighlightResize}
+                  style={{ cursor: "pointer", width: 24, height: 24, ...sipButtonTransition() }}
+                  class="items-center justify-center rounded-full hover:bg-accent"
+                >
+                  <Ico icon={X} size={13} class="text-muted-foreground" />
+                </View>
+              </View>
+            </View>
+          </If>
+
           <If when={activeHighlightItem() && activeHighlightBounds()}>
             <Overlay
               anchor={activeHighlightBounds()}
@@ -2765,6 +2964,10 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
               <BookHighlightPopover
                 highlight={() => activeHighlightItem()!}
                 onClose={clearActiveHighlight}
+                onStartResize={() => {
+                  const h = activeHighlightItem();
+                  if (h) startBookHighlightResize(h);
+                }}
                 onViewInInspector={() => {
                   inspectorTab.set("notes");
                   inspectorVisible.set(true);

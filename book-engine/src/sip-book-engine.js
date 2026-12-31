@@ -1080,6 +1080,7 @@ class SipBookController {
   }
 
   destroyCurrent() {
+    this.cancelResizeHighlight();
     this.activeSelection = null;
     this.foliateSearchHits = [];
     this.pdfSearchHits = [];
@@ -1217,6 +1218,7 @@ class SipBookController {
 
     view.addEventListener("relocate", (e) => {
       if (this.foliateView !== view || this.waterfallActive) return;
+      this.cancelResizeHighlight();
       const d = e.detail || {};
       if (d.cfi) this.lastFoliateCfi = d.cfi;
       const reason = this.isTtsNavigating() ? "tts-follow" : (d.reason || "");
@@ -5249,6 +5251,240 @@ class SipBookController {
         this.activeSelection = null;
         this.pdfFourView?.onSelectionCleared?.();
         break;
+      case "beginResizeHighlight":
+        this.beginResizeHighlight(msg);
+        break;
+      case "commitResizeHighlight":
+        this.commitResizeHighlight();
+        break;
+      case "cancelResizeHighlight":
+        this.cancelResizeHighlight();
+        break;
+    }
+  }
+
+  // ── Visual drag-handle highlight range resizer (Foliate EPUB/TXT/MD) ──────
+
+  cancelResizeHighlight() {
+    const st = this._hlResizeState;
+    if (!st) return;
+    this._hlResizeState = null;
+    try { st.layer?.remove?.(); } catch {}
+    try {
+      st.startHandle?.removeEventListener?.("pointerdown", st.onStartDown);
+      st.endHandle?.removeEventListener?.("pointerdown", st.onEndDown);
+      window.removeEventListener("pointermove", st.onMove, true);
+      window.removeEventListener("pointerup", st.onUp, true);
+      window.removeEventListener("pointercancel", st.onUp, true);
+    } catch {}
+  }
+
+  beginResizeHighlight(msg) {
+    this.cancelResizeHighlight();
+    const id = String(msg?.id || "").trim();
+    const cfi = String(msg?.cfi || "").trim();
+    const colorId = String(msg?.colorId || "amber");
+    if (!id || this.mode !== "foliate" || !this.foliateView) {
+      postToHost("resizeHighlightUnsupported", { id });
+      return;
+    }
+    const targetHl = this.highlights.find((h) => h.id === id) || { id, locationCfi: cfi, colorId };
+    const contents = this.getActiveFoliateContents();
+    let match = null;
+    for (const c of contents) {
+      if (!c?.doc) continue;
+      if (targetHl.locationCfi && this.foliateView.resolveNavigation) {
+        try {
+          const nav = this.foliateView.resolveNavigation(targetHl.locationCfi);
+          if (nav && nav.index !== c.index) continue;
+        } catch {}
+      }
+      const range = this.resolveHighlightRangeInDoc(targetHl, c.doc, c.index);
+      if (range) {
+        match = { doc: c.doc, index: c.index, range: range.cloneRange() };
+        break;
+      }
+    }
+    if (!match) {
+      postToHost("resizeHighlightUnsupported", { id });
+      return;
+    }
+
+    const fill = HIGHLIGHT_FILLS[colorId] || HIGHLIGHT_FILLS.amber;
+    const dotColors = {
+      amber: "#E59F00", yellow: "#E59F00",
+      rose: "#DC2626", coral: "#DC2626", red: "#DC2626",
+      violet: "#7C3AED", purple: "#7C3AED",
+      sky: "#2563EB", blue: "#2563EB",
+      emerald: "#059669", green: "#059669",
+    };
+    const dotColor = dotColors[colorId] || "#E96F1A";
+
+    const layer = document.createElement("div");
+    layer.id = "sip-hl-resize-layer";
+    layer.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:950;overflow:hidden;";
+    const rectsBox = document.createElement("div");
+    rectsBox.setAttribute("data-role", "rects");
+    rectsBox.style.cssText = "position:fixed;inset:0;pointer-events:none;";
+    layer.appendChild(rectsBox);
+
+    const makeHandle = (role) => {
+      const hit = document.createElement("div");
+      hit.setAttribute("data-role", role);
+      hit.style.cssText = "position:fixed;left:0;top:0;width:26px;height:26px;margin-left:-13px;margin-top:-13px;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none;cursor:ew-resize;will-change:transform;";
+      const knob = document.createElement("div");
+      knob.style.cssText = `width:12px;height:12px;border-radius:9999px;background:${dotColor};border:2px solid #FFFFFF;box-shadow:0 1px 4px rgba(0,0,0,0.32);pointer-events:none;`;
+      hit.appendChild(knob);
+      return hit;
+    };
+    const startHandle = makeHandle("start");
+    const endHandle = makeHandle("end");
+    layer.appendChild(startHandle);
+    layer.appendChild(endHandle);
+    document.body.appendChild(layer);
+
+    const getFrameOffset = (doc) => {
+      const frame = doc?.defaultView?.frameElement;
+      const fr = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
+      return { left: fr.left, top: fr.top };
+    };
+
+    const caretAtHostPoint = (doc, hostX, hostY) => {
+      const off = getFrameOffset(doc);
+      const lx = hostX - off.left;
+      const ly = hostY - off.top;
+      if (typeof doc.caretPositionFromPoint === "function") {
+        try {
+          const pos = doc.caretPositionFromPoint(lx, ly);
+          if (pos?.offsetNode) return { node: pos.offsetNode, offset: pos.offset };
+        } catch {}
+      }
+      if (typeof doc.caretRangeFromPoint === "function") {
+        try {
+          const r = doc.caretRangeFromPoint(lx, ly);
+          if (r?.startContainer) return { node: r.startContainer, offset: r.startOffset };
+        } catch {}
+      }
+      return null;
+    };
+
+    const paint = (range) => {
+      const off = getFrameOffset(match.doc);
+      const rects = Array.from(range.getClientRects?.() || []).filter((r) => r.width >= 0.5 && r.height >= 0.5);
+      rectsBox.replaceChildren();
+      for (const r of rects) {
+        const el = document.createElement("div");
+        el.style.cssText = `position:fixed;left:${off.left + r.left}px;top:${off.top + r.top}px;width:${r.width}px;height:${r.height}px;background:${fill};border-radius:3px;pointer-events:none;outline:1px solid ${dotColor}55;`;
+        rectsBox.appendChild(el);
+      }
+      if (rects.length > 0) {
+        const first = rects[0];
+        const last = rects[rects.length - 1];
+        startHandle.style.transform = `translate3d(${off.left + first.left}px, ${off.top + first.top + first.height * 0.5}px, 0)`;
+        endHandle.style.transform = `translate3d(${off.left + last.right}px, ${off.top + last.top + last.height * 0.5}px, 0)`;
+      }
+    };
+
+    const snapshot = (range) => {
+      const text = range.toString().replace(/\s+/g, " ").trim();
+      let nextCfi = "";
+      try { nextCfi = this.foliateView?.getCFI?.(match.index, range) || ""; } catch {}
+      const rect = this.rangeToHostRect(range);
+      return { id, text, cfi: nextCfi, rect };
+    };
+
+    const state = {
+      id,
+      doc: match.doc,
+      index: match.index,
+      range: match.range,
+      dragging: null,
+      pointerId: null,
+      layer,
+      startHandle,
+      endHandle,
+      preview: snapshot(match.range),
+    };
+
+    const startDrag = (which) => (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      state.dragging = which;
+      state.pointerId = e.pointerId;
+      try {
+        (which === "start" ? startHandle : endHandle).setPointerCapture(e.pointerId);
+      } catch {}
+    };
+
+    state.onStartDown = startDrag("start");
+    state.onEndDown = startDrag("end");
+    state.onMove = (e) => {
+      if (!state.dragging || (state.pointerId != null && e.pointerId !== state.pointerId)) return;
+      e.preventDefault();
+      const pt = caretAtHostPoint(state.doc, e.clientX, e.clientY);
+      if (!pt) return;
+      try {
+        const next = state.range.cloneRange();
+        if (state.dragging === "start") {
+          next.setStart(pt.node, pt.offset);
+          if (next.collapsed) {
+            const swapped = state.doc.createRange();
+            swapped.setStart(state.range.endContainer, state.range.endOffset);
+            swapped.setEnd(pt.node, pt.offset);
+            if (!swapped.collapsed && swapped.toString().trim().length > 0) {
+              state.range = swapped;
+              state.dragging = "end";
+            } else {
+              return;
+            }
+          } else if (next.toString().trim().length > 0) {
+            state.range = next;
+          }
+        } else {
+          next.setEnd(pt.node, pt.offset);
+          if (next.collapsed) {
+            const swapped = state.doc.createRange();
+            swapped.setStart(pt.node, pt.offset);
+            swapped.setEnd(state.range.startContainer, state.range.startOffset);
+            if (!swapped.collapsed && swapped.toString().trim().length > 0) {
+              state.range = swapped;
+              state.dragging = "start";
+            } else {
+              return;
+            }
+          } else if (next.toString().trim().length > 0) {
+            state.range = next;
+          }
+        }
+        paint(state.range);
+      } catch {}
+    };
+    state.onUp = (e) => {
+      if (!state.dragging || (state.pointerId != null && e.pointerId !== state.pointerId)) return;
+      state.dragging = null;
+      state.pointerId = null;
+      state.preview = snapshot(state.range);
+      postToHost("resizeHighlightPreview", state.preview);
+    };
+
+    startHandle.addEventListener("pointerdown", state.onStartDown);
+    endHandle.addEventListener("pointerdown", state.onEndDown);
+    window.addEventListener("pointermove", state.onMove, true);
+    window.addEventListener("pointerup", state.onUp, true);
+    window.addEventListener("pointercancel", state.onUp, true);
+
+    this._hlResizeState = state;
+    paint(state.range);
+    postToHost("resizeHighlightPreview", state.preview);
+  }
+
+  commitResizeHighlight() {
+    const st = this._hlResizeState;
+    if (!st) return;
+    const payload = st.preview;
+    this.cancelResizeHighlight();
+    if (payload?.text) {
+      postToHost("resizeHighlightCommit", payload);
     }
   }
 }

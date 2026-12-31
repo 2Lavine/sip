@@ -1112,6 +1112,7 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                   <BilingualArticleBody
                     rawHtml={props.rawOriginalHtml}
                     baseUrl={() => props.article().link}
+                    showImages={() => sipSettings().showImages}
                     translations={props.bilingualMap}
                     mode={props.bilingualMode}
                     order={() => sipSettings().bilingualOrder ?? "orig-first"}
@@ -2012,6 +2013,7 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                         return prepareDocumentImages(commentDoc(), {
                           baseUrl: c().url || commentsUrl(),
                           colors: { paper: colors.card, ink: colors.ink },
+                          showImages: sipSettings().showImages,
                         });
                       });
                       return (

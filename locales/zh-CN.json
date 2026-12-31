@@ -944,7 +944,9 @@
       "aiAutomation": "自动生成",
       "voiceAsr": "语音识别（转写）",
       "voiceTts": "朗读与音色（TTS）"
-    }
+    },
+    "showArticleImages": "加载文章图片",
+    "showArticleImagesDesc": "关闭后不加载订阅与文章正文图片，专注纯文字阅读"
   },
   "knowledge": {
     "title": "知识本",
@@ -1580,7 +1582,14 @@
     "changeColor": "更改划线颜色",
     "addThought": "写想法",
     "thought": "想法",
-    "viewInNotes": "在笔记栏查看"
+    "viewInNotes": "在笔记栏查看",
+    "adjustRange": "调整范围",
+    "updateRange": "更新范围",
+    "updateRangeTooltip": "用当前选区更新划线范围（保留想法与标签）",
+    "rangeUpdated": "已更新划线范围",
+    "rangeUpdateFailed": "更新划线范围失败",
+    "reselectHint": "重新划选范围",
+    "dragHandlesHint": "拖动首尾圆点调整范围"
   },
   "bookNav": {
     "contents": "目录",
@@ -1695,7 +1704,10 @@
     "openOriginal": "打开原文",
     "openInBrowser": "在浏览器打开原文",
     "originalOnly": "仅看原文",
-    "shortcutFooter": "E 归档 · S 收藏 · R 朗读"
+    "shortcutFooter": "E 归档 · S 收藏 · R 朗读",
+    "hideImages": "不加载正文图片",
+    "showImages": "显示正文图片",
+    "revealHiddenImages": "已隐藏 %{n} 张图，点击仅本篇显示"
   },
   "gallery": {
     "open": "查看图片 %{n}",

@@ -41,8 +41,9 @@ import {
   stripHighlightColorTag,
   type HighlightStyle,
 } from "../utils/textHighlights";
-import { Copy, Ico, PanelRightOpen, PenLine, Trash2 } from "./Icons";
+import { Copy, Ico, MoveHorizontal, PanelRightOpen, PenLine, Trash2 } from "./Icons";
 import { SipButton } from "./SipButton";
+import { SipTooltip } from "./SipTooltip";
 import { SipDialog } from "./SipDialog";
 
 const ink = "text-[#322F2B] dark:text-[#F1EDE7]";
@@ -354,6 +355,7 @@ export function BookHighlightPopover(props: {
   highlight: () => HighlightItem;
   onClose: () => void;
   onViewInInspector: () => void;
+  onStartResize?: () => void;
 }) {
   const initialHl = props.highlight();
   const initialDraft = isEditableHighlight(initialHl)
@@ -635,6 +637,23 @@ export function BookHighlightPopover(props: {
           <Ico icon={Copy} size={14} class={ink} />
           <Text class={"text-[12px] font-medium " + ink}>{t("selection.copy")}</Text>
         </View>
+        <If when={editable() && Boolean(props.onStartResize)}>
+          <View
+            role="button"
+            testID="book-hl-resize-btn"
+            accessibilityLabel={t("highlight.adjustRange")}
+            tooltip={<SipTooltip label={() => t("highlight.adjustRange")} />}
+            activeStyle={sipIconPressStyle(false)}
+            style={{ cursor: "pointer", minHeight: 30, ...sipButtonTransition() }}
+            class={"items-center justify-center px-2 " + hover}
+            onPress={() => {
+              props.onClose();
+              props.onStartResize?.();
+            }}
+          >
+            <Ico icon={MoveHorizontal} size={14} class={ink} />
+          </View>
+        </If>
         <View
           role="button"
           testID="book-hl-inspector"

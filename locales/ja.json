@@ -944,7 +944,9 @@
       "aiAutomation": "自動生成",
       "voiceAsr": "音声認識（文字起こし）",
       "voiceTts": "読み上げ音声（TTS）"
-    }
+    },
+    "showArticleImages": "記事の画像を読み込む",
+    "showArticleImagesDesc": "オフにするとフィードや記事本文の画像を読み込まず、テキストに集中できます"
   },
   "knowledge": {
     "title": "ナレッジ",
@@ -1580,7 +1582,14 @@
     "changeColor": "ハイライトの色を変更",
     "addThought": "メモを書く",
     "thought": "メモ",
-    "viewInNotes": "メモ欄で表示"
+    "viewInNotes": "メモ欄で表示",
+    "adjustRange": "範囲を調整",
+    "updateRange": "範囲を更新",
+    "updateRangeTooltip": "現在の選択範囲でハイライトを更新（メモ・タグを保持）",
+    "rangeUpdated": "ハイライト範囲を更新しました",
+    "rangeUpdateFailed": "ハイライト範囲の更新に失敗しました",
+    "reselectHint": "新しい範囲を選択",
+    "dragHandlesHint": "端のハンドルをドラッグして調整"
   },
   "bookNav": {
     "contents": "目次",
@@ -1695,7 +1704,10 @@
     "openOriginal": "原文を開く",
     "openInBrowser": "ブラウザで原文を開く",
     "originalOnly": "原文のみ",
-    "shortcutFooter": "E アーカイブ · S 保存 · R 読み上げ"
+    "shortcutFooter": "E アーカイブ · S 保存 · R 読み上げ",
+    "hideImages": "記事画像を読み込まない",
+    "showImages": "記事画像を表示",
+    "revealHiddenImages": "画像 %{n} 枚を非表示中（この記事のみ表示）"
   },
   "gallery": {
     "open": "画像 %{n} を表示",

@@ -12,7 +12,7 @@ import {deleteHighlightById,hasAiReady,highlights,notify,openPosterForQuote,save
 import {configuringTools,highlightColor,names,prefs,resetTools,resolveHighlightColor,setHighlightColor,toolLabel,tools,wordSource,type HighlightColorId,type Passage,type Place,type Tool} from "../store/selection";
 import {clearThoughtDraft,findSelectionThoughtDraft,getThoughtDraft,hasThoughtDraft,highlightDraftKey,selectionDraftKey,setThoughtDraft} from "../store/thoughtDrafts";
 import type {BookLookupResponse,HighlightItem,SentenceAnalysisResult} from "../types";
-import {findOverlappingHighlight,hasHighlightThought} from "../utils/highlightOverlap";
+import {findOverlappingHighlight,hasHighlightThought,isEditableHighlight} from "../utils/highlightOverlap";
 import {t} from "../utils/i18n";
 import {englishTerm,openWordCard,PronounceButton} from "./WordCard";
 import {isAnalyzableEnglishSentence,openSentenceAnalysis} from "./SentenceAnalysisDialog";
@@ -20,11 +20,12 @@ import {HighlightDeleteConfirmStrip} from "./HighlightManageControls";
 import {SipButton} from "./SipButton";
 import {SipDialog} from "./SipDialog";
 import {SipSpinner} from "./SipArt";
+import {SipTooltip} from "./SipTooltip";
 import {sipButtonTransition,sipColorTransition,sipEnterMotion,sipIconPressStyle,sipPressStyle} from "../utils/motion";
 import {SIP_ACCENT} from "../utils/tokens";
 import {encodeHighlightColor,HIGHLIGHT_STYLES,type HighlightStyle,HIGHLIGHT_PALETTE,parseHighlightColor,parseHighlightStyle,stripHighlightColorTag} from "../utils/textHighlights";
 import {isMacPlatform} from "../utils/desktopPlatform";
-import {BookOpen,Bookmark,ChevronDown,Copy,Ellipsis,Feather,GitBranch,Highlighter,Ico,ImageIcon,Languages,PenLine,Play,RefreshCw,Settings,Trash2,Volume2} from "./Icons";
+import {BookOpen,Bookmark,ChevronDown,Copy,Ellipsis,Feather,GitBranch,Highlighter,Ico,ImageIcon,Languages,MoveHorizontal,PenLine,Play,RefreshCw,Settings,Trash2,Volume2} from "./Icons";
 
 const ink="text-[#322F2B] dark:text-[#F1EDE7]";
 const accent="text-[#AC4708] dark:text-[#FFAA68]";
@@ -236,7 +237,7 @@ export function selectionAction(id:Tool,a:Actions){
 const activeHoldOwner=new Map<string,number>();
 let nextHoldOwner=0;
 
-export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:boolean;noteOpen?:()=>boolean;hold?:(v:boolean)=>void;matchedHighlight?:()=>HighlightItem|null}){
+export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:boolean;noteOpen?:()=>boolean;hold?:(v:boolean)=>void;matchedHighlight?:()=>HighlightItem|null;onUpdateRange?:(h:HighlightItem)=>void|Promise<void>}){
   const ownerId=++nextHoldOwner;
   let alive=true;
   function setHold(next:boolean){
@@ -452,8 +453,35 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
       </If>
     </View>;
   }
+  const canUpdateRange=computed(()=>{
+    const m=matched();
+    if(!m||!p.onUpdateRange||!isEditableHighlight(m))return false;
+    const sel=(p.passage().quote.quoteOrig||"").trim();
+    const cur=(m.quoteOrig||"").trim();
+    return Boolean(sel)&&sel!==cur;
+  });
   return <View testID={p.prefix+"-bar"} class={surface+" rounded-xl p-1 "+(p.inline?"":"shadow-lg")} style={[barMotion.style,{maxWidth:p.inline?"100%":620,borderCurve:"continuous"}]}>
     <View class="flex-row flex-wrap items-center">
+      <If when={canUpdateRange()}>
+        <View
+          role="button"
+          testID="selection-update-highlight-range"
+          accessibilityLabel={t("highlight.updateRangeTooltip")}
+          accessibilityState={{disabled:busy()}}
+          tooltip={<SipTooltip label={()=>t("highlight.updateRangeTooltip")}/>}
+          activeStyle={busy()?undefined:sipIconPressStyle(false)}
+          style={{cursor:busy()?"default":"pointer",minHeight:32,width:32,opacity:busy()?0.55:1,...sipButtonTransition()}}
+          class={"items-center justify-center rounded-lg bg-sip-dot/12 hover:bg-sip-dot/20 mr-0.5"}
+          onPress={()=>{
+            if(busy())return;
+            const m=matched();
+            if(!m||!p.onUpdateRange)return;
+            void p.onUpdateRange(m);
+          }}
+        >
+          <Ico icon={MoveHorizontal} size={15} class={accent}/>
+        </View>
+      </If>
       <Each of={primary()}>{t=><If when={t()}>{id=>item(id())}</If>}</Each>
       <If when={primary().length>0}><View class="w-px h-4 mx-1 bg-border"/></If>
       <View testID={p.prefix+"-more"} role="button" accessibilityLabel="更多选文工具"

@@ -1446,6 +1446,15 @@ export const sipApi = {
   updateHighlightColor: (id: string, color: string) =>
     rpc<{ ok: boolean; color: string }>("/knowledge/highlight/color", { id, color }).then(trackIconProgress),
 
+  updateHighlightRange: (payload: {
+    id: string;
+    quoteOrig: string;
+    quoteZh?: string;
+    anchorJson?: string;
+    positionOrder?: number;
+    sourceUrl?: string;
+  }) => rpc<{ ok: boolean; highlight: HighlightItem }>("/knowledge/highlight/range", payload).then(trackIconProgress),
+
   deleteHighlight: (id: string) =>
     rpc<{ ok: boolean }>("/knowledge/highlight/delete", { id }),
 

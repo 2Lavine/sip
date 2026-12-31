@@ -41,6 +41,7 @@ export interface BilingualArticleBodyProps {
   rawHtml: () => string;
   format?: () => BilingualSourceFormat;
   baseUrl?: () => string | null;
+  showImages?: () => boolean;
   origPlainText?: () => string;
   translations: () => Record<string, string>;
   mode: () => BilingualDisplayMode;
@@ -288,10 +289,11 @@ export function BilingualArticleBody(props: BilingualArticleBodyProps) {
   const preparedState = computed(() => {
     const colors = activeThemePalette();
     const base = props.baseUrl?.() ?? null;
+    const showImages = props.showImages?.() ?? true;
     const allImages: ArticleImageItem[] = [];
     const seen = new Set<string>();
     const items: PreparedBilingualItem[] = parsedBlocks().map(({ blk, parsed }) => {
-      const prepared = prepareDocumentImages(parsed, { baseUrl: base, colors });
+      const prepared = prepareDocumentImages(parsed, { baseUrl: base, colors, showImages });
       for (const img of prepared.images) {
         if (!seen.has(img.src)) {
           seen.add(img.src);

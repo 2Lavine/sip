@@ -790,6 +790,7 @@ pub(super) fn build_inbound_highlight(
         position_order: raw.get("positionOrder").and_then(Value::as_f64).unwrap_or(0.0),
         external_id,
         color_updated_at: 0,
+        range_updated_at: 0,
     })
 }
 

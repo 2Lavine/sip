@@ -2059,6 +2059,16 @@ fn merge_book_states(local: &RemoteBookState, remote: &RemoteBookState) -> Remot
                     cur.color = hl.color.clone();
                     cur.color_updated_at = hl.color_updated_at;
                 }
+                if hl.range_updated_at > cur.range_updated_at {
+                    cur.quote_orig = hl.quote_orig.clone();
+                    cur.quote_zh = hl.quote_zh.clone();
+                    cur.anchor_json = hl.anchor_json.clone();
+                    cur.position_order = hl.position_order;
+                    if !hl.source_url.is_empty() {
+                        cur.source_url = hl.source_url.clone();
+                    }
+                    cur.range_updated_at = hl.range_updated_at;
+                }
             }
         } else {
             if !fp.0.is_empty() {
@@ -2154,7 +2164,7 @@ fn state_signature(s: &RemoteBookState) -> String {
         "desc": s.description,
         "tags": s.tags,
         "bm": s.bookmarks.iter().map(|b| (&b.id, &b.cfi, b.page)).collect::<Vec<_>>(),
-        "hl": s.highlights.iter().map(|h| (&h.id, &h.quote_orig, &h.note, &h.color, h.color_updated_at)).collect::<Vec<_>>(),
+        "hl": s.highlights.iter().map(|h| (&h.id, &h.quote_orig, &h.note, &h.color, h.color_updated_at, h.range_updated_at, &h.anchor_json)).collect::<Vec<_>>(),
         "chats": s.chats.iter().map(|c| (&c.id, &c.title, c.turns.len(), c.updated_at)).collect::<Vec<_>>(),
         "draft": (&s.draft_text, s.draft_updated_at),
         "delBm": s.deleted_bookmarks,

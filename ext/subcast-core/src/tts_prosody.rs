@@ -7,14 +7,14 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
 const FRAME_MS: usize = 10;
-const LEAD_PAD_MS: usize = 15;
-const TRAIL_PAD_MS: usize = 25;
-const EDGE_FADE_MS: usize = 5;
-const INTERNAL_SILENCE_MAX_MS: usize = 220;
-const INTERNAL_SILENCE_BASE_MS: f32 = 180.0;
-const INTERNAL_SILENCE_CAP_MS: f32 = 260.0;
-const INTERNAL_SILENCE_SLOPE: f32 = 0.2;
-const CROSSFADE_MS: usize = 8;
+const LEAD_PAD_MS: usize = 20;
+const TRAIL_PAD_MS: usize = 65;
+const EDGE_FADE_MS: usize = 15;
+const INTERNAL_SILENCE_MAX_MS: usize = 420;
+const INTERNAL_SILENCE_BASE_MS: f32 = 300.0;
+const INTERNAL_SILENCE_CAP_MS: f32 = 480.0;
+const INTERNAL_SILENCE_SLOPE: f32 = 0.25;
+const CROSSFADE_MS: usize = 12;
 
 /// Exact playback time range (in seconds) for one sentence inside a stitched window WAV.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -218,6 +218,7 @@ pub fn shape_utterance_pcm(samples: &[f32], sample_rate: u32) -> Vec<f32> {
 
     let hop = ms_to_samples(sample_rate, FRAME_MS).max(1);
     let thresh = (0.012f32.min(peak * 0.08)).max(0.002);
+    let tail_thresh = (0.005f32.min(peak * 0.035)).max(0.0015);
 
     let num_frames = (samples.len() + hop - 1) / hop;
     let mut first_active = None;
@@ -225,10 +226,11 @@ pub fn shape_utterance_pcm(samples: &[f32], sample_rate: u32) -> Vec<f32> {
     for f in 0..num_frames {
         let start = f * hop;
         let end = (start + hop).min(samples.len());
-        if frame_rms(&samples[start..end]) > thresh {
-            if first_active.is_none() {
-                first_active = Some(f);
-            }
+        let rms = frame_rms(&samples[start..end]);
+        if first_active.is_none() && rms > thresh {
+            first_active = Some(f);
+        }
+        if rms > tail_thresh {
             last_active = Some(f);
         }
     }
@@ -611,8 +613,8 @@ mod tests {
         let out = shape_utterance_pcm(&samples, sr);
         let dur_ms = out.len() as f64 * 1000.0 / sr as f64;
         assert!(
-            (325.0..=365.0).contains(&dur_ms),
-            "expected ~340ms after trimming, got {dur_ms:.1}ms"
+            (370.0..=405.0).contains(&dur_ms),
+            "expected ~385ms after trimming (20ms lead + 300ms + 65ms trail), got {dur_ms:.1}ms"
         );
         assert!(out.iter().all(|s| s.abs() <= 0.51));
         assert!(out[0].abs() < 0.01);
@@ -629,10 +631,10 @@ mod tests {
 
         let out = shape_utterance_pcm(&samples, sr);
         let dur_ms = out.len() as f64 * 1000.0 / sr as f64;
-        // 200 + 200 + compressed gap (expected ~256ms; capped <= 260ms) + edge buffers (~40ms max)
+        // 200 + 200 + compressed gap (expected ~345ms; capped <= 480ms) + edge buffers
         assert!(
-            (580.0..=690.0).contains(&dur_ms),
-            "expected compressed total ~640-660ms, got {dur_ms:.1}ms"
+            (680.0..=780.0).contains(&dur_ms),
+            "expected compressed total ~730ms, got {dur_ms:.1}ms"
         );
 
         let max_step = out
@@ -683,17 +685,17 @@ mod tests {
         let decoded_secs = crate::speech::audio_duration(&wav, "wav");
         assert!((decoded_secs - total_secs).abs() < 0.002);
 
-        // Segment 1 had 300ms voice + ~40ms pad + 175ms period pause ≈ 515ms
+        // Segment 1 had 300ms voice + ~85ms pad + 175ms period pause ≈ 560ms
         let d0_ms = (spans[0].end - spans[0].start) * 1000.0;
-        assert!((490.0..=550.0).contains(&d0_ms), "unexpected d0={d0_ms:.1}ms");
+        assert!((535.0..=590.0).contains(&d0_ms), "unexpected d0={d0_ms:.1}ms");
 
-        // Segment 2 had 250ms voice + ~40ms pad + 75ms comma pause ≈ 365ms
+        // Segment 2 had 250ms voice + ~85ms pad + 75ms comma pause ≈ 410ms
         let d1_ms = (spans[1].end - spans[1].start) * 1000.0;
-        assert!((340.0..=400.0).contains(&d1_ms), "unexpected d1={d1_ms:.1}ms");
+        assert!((385.0..=440.0).contains(&d1_ms), "unexpected d1={d1_ms:.1}ms");
 
-        // Segment 3 (last) had 200ms voice + ~40ms pad + 65ms trail pause ≈ 305ms
+        // Segment 3 (last) had 200ms voice + ~85ms pad + 65ms trail pause ≈ 350ms
         let d2_ms = (spans[2].end - spans[2].start) * 1000.0;
-        assert!((280.0..=340.0).contains(&d2_ms), "unexpected d2={d2_ms:.1}ms");
+        assert!((325.0..=380.0).contains(&d2_ms), "unexpected d2={d2_ms:.1}ms");
     }
 
     #[test]

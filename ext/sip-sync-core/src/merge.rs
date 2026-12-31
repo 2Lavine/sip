@@ -115,14 +115,26 @@ pub fn merge_highlight(a: &SyncedHighlight, b: &SyncedHighlight) -> SyncedHighli
     let base = if b.updated_hlc > a.updated_hlc { b } else { a };
     let other = if b.updated_hlc > a.updated_hlc { a } else { b };
     let mut out = base.clone();
-    if out.quote_orig.is_empty() {
-        out.quote_orig = other.quote_orig.clone();
-    }
-    if out.quote_zh.is_empty() {
-        out.quote_zh = other.quote_zh.clone();
-    }
-    if out.anchor.is_none() {
-        out.anchor = other.anchor.clone();
+    if b.range_hlc > a.range_hlc {
+        out.quote_orig = b.quote_orig.clone();
+        out.quote_zh = b.quote_zh.clone();
+        out.anchor = b.anchor.clone();
+        out.range_hlc = b.range_hlc.clone();
+    } else if a.range_hlc > b.range_hlc {
+        out.quote_orig = a.quote_orig.clone();
+        out.quote_zh = a.quote_zh.clone();
+        out.anchor = a.anchor.clone();
+        out.range_hlc = a.range_hlc.clone();
+    } else {
+        if out.quote_orig.is_empty() {
+            out.quote_orig = other.quote_orig.clone();
+        }
+        if out.quote_zh.is_empty() {
+            out.quote_zh = other.quote_zh.clone();
+        }
+        if out.anchor.is_none() {
+            out.anchor = other.anchor.clone();
+        }
     }
     if out.cue_start_sec.is_none() {
         out.cue_start_sec = other.cue_start_sec;

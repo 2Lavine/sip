@@ -691,6 +691,7 @@ export interface HighlightItem {
   anchorJson?: string;
   positionOrder?: number;
   externalId?: string;
+  rangeUpdatedAt?: number;
 }
 
 export interface ObsidianSource {

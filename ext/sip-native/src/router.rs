@@ -2101,6 +2101,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .ok_or_else(|| anyhow!("缺少有效的 color 参数（支持 amber/rose/violet/sky/emerald）"))?;
             knowledge::update_highlight_color(&state, id, color)?
         }
+        "/knowledge/highlight/range" => knowledge::update_highlight_range(&state, &payload)?,
         "/knowledge/highlight/delete" => {
             let id = payload
                 .get("id")

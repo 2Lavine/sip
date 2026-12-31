@@ -399,6 +399,7 @@ fn webdav_end_to_end_two_devices_merge_on_demand_and_discovery() {
             position_order: 0.42,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         })
         .unwrap();
     state_a
@@ -530,6 +531,7 @@ fn webdav_end_to_end_two_devices_merge_on_demand_and_discovery() {
             position_order: 0.5,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         })
         .unwrap();
     state_a.book_db.lock().mark_sync_dirty();
@@ -561,6 +563,7 @@ fn webdav_end_to_end_two_devices_merge_on_demand_and_discovery() {
             position_order: 0.78,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         })
         .unwrap();
     state_b
@@ -820,6 +823,7 @@ fn full_app_two_devices_sync_all_domains_merge_and_tombstones() {
             position_order: 0.1,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         })
         .unwrap();
 
@@ -1213,6 +1217,7 @@ fn all_domains_resubscribe_and_recreate_clear_tombstones() {
             position_order: 0.0,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         })
         .unwrap();
         rss.upsert_known_word_raw("serendipity", now - 10_000).unwrap();
@@ -1324,6 +1329,7 @@ fn all_domains_resubscribe_and_recreate_clear_tombstones() {
             position_order: 0.0,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         })
         .unwrap();
         rss.upsert_known_word_raw("serendipity", newer).unwrap();
@@ -1491,6 +1497,7 @@ fn single_side_recolor_survives_cross_device_app_sync_and_book_merge() {
         position_order: 2.0,
         external_id: String::new(),
         color_updated_at: 0,
+        range_updated_at: 0,
     };
     let mut recolored_hl = base_hl.clone();
     recolored_hl.color = "sky".into();
@@ -1597,6 +1604,7 @@ fn single_side_recolor_survives_cross_device_app_sync_and_book_merge() {
         position_order: 0.0,
         external_id: String::new(),
         color_updated_at: 0,
+        range_updated_at: 0,
     };
     state_a.rss_db.lock().insert_highlight(&art_hl).unwrap();
     state_a.rt.block_on(webdav_sync_now(&state_a, true)).unwrap();
@@ -2033,6 +2041,7 @@ fn applying_merged_state_keeps_changes_made_while_syncing() {
         position_order: 0.0,
         external_id: String::new(),
         color_updated_at: 0,
+        range_updated_at: 0,
     };
     {
         let db = state.rss_db.lock();

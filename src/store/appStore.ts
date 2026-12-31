@@ -6130,6 +6130,31 @@ export async function updateHighlightColorById(id: string, color: string): Promi
   }
 }
 
+export async function updateHighlightRangeById(payload: {
+  id: string;
+  quoteOrig: string;
+  quoteZh?: string;
+  anchorJson?: string;
+  positionOrder?: number;
+  sourceUrl?: string;
+}): Promise<HighlightItem | null> {
+  try {
+    const res = await sipApi.updateHighlightRange(payload);
+    const updated = res?.highlight;
+    if (updated) {
+      highlights.update((list) =>
+        list.map((h) => (h.id === payload.id ? updated : h))
+      );
+      notify(t("highlight.rangeUpdated"));
+      return updated;
+    }
+    return null;
+  } catch (e) {
+    notify(t("highlight.rangeUpdateFailed") + `: ${String(e)}`, "error");
+    return null;
+  }
+}
+
 const inFlightHighlightDeletes = new Map<string, Promise<boolean>>();
 
 export async function deleteHighlightById(id: string, message?: string): Promise<boolean> {

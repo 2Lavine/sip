@@ -1,6 +1,6 @@
 /**
  * [INPUT]: TextView 提供正文图片和链接。articleInk 校验字色。socialMeta 处理图片代理。wechatLinks 解包原文跳转。
- * [OUTPUT]: 压平过深的引用，保留正文顺序。正文和灯箱共用原图。原图按栏宽显示，保留加载中的点击区域。保留普通链接、装饰图片和缩图到原图的映射。
+ * [OUTPUT]: 压平过深的引用，保留正文顺序。支持 showImages: false 剔除正文图片节点以跳过网络加载并保留 images 列表与文本偏移。正文和灯箱共用原图。原图按栏宽显示，保留加载中的点击区域。保留普通链接、装饰图片和缩图到原图的映射。
  * [POS]: RSS、剪藏、双语正文和助理 Markdown 共用的图片归一化与灯箱入口。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -302,10 +302,11 @@ function extractInlinePlainText(inlines: TextViewInline[]): string {
  */
 export function prepareDocumentImages(
   doc: TextViewDocument,
-  opts?: { baseUrl?: string | null; colors?: ReadingColors }
+  opts?: { baseUrl?: string | null; colors?: ReadingColors; showImages?: boolean }
 ): PreparedDocumentImages {
   let resolveInk: ReturnType<typeof articleInk> | undefined;
   const baseUrl = opts?.baseUrl ?? null;
+  const hideImages = opts?.showImages === false;
   const images = new Map<string, ArticleImageItem>();
 
   function collectImage(img: TextViewImage, linkedSrc?: string): TextViewImage {
@@ -339,6 +340,10 @@ export function prepareDocumentImages(
     for (const node of inlines) {
       if (node.type === "image") {
         const nextImg = collectImage(node);
+        if (hideImages) {
+          changed = true;
+          continue;
+        }
         if (nextImg !== node) {
           changed = true;
           out.push({ type: "image", ...nextImg });
@@ -358,12 +363,18 @@ export function prepareDocumentImages(
           if (originalSrc) {
             const collected = collectImage(soleImg, originalSrc);
             changed = true;
-            out.push({ type: "image", ...collected });
+            if (!hideImages) {
+              out.push({ type: "image", ...collected });
+            }
             continue;
           }
         }
 
         const nextContent = mapInlines(node.content, true);
+        if (hideImages && soleImg && nextContent.every(isWhitespaceText)) {
+          changed = true;
+          continue;
+        }
         const unwrappedUrl = unwrapWechatLinkProxyUrl(node.url, baseUrl);
         if (unwrappedUrl) {
           const rewrittenContent = isWechatMobileOpenText(extractInlinePlainText(nextContent))
@@ -429,7 +440,11 @@ export function prepareDocumentImages(
       switch (block.type) {
         case "paragraph": {
           const nextContent = mapInlines(block.content);
-          if (hasAnyBlockContentImage(nextContent)) {
+          if (hideImages && nextContent !== block.content && nextContent.every(isWhitespaceText)) {
+            changed = true;
+            break;
+          }
+          if (!hideImages && hasAnyBlockContentImage(nextContent)) {
             const segments = splitInlinesByBlockImages(nextContent);
             if (segments.length > 0) {
               const isUnchangedSingleImage =
@@ -470,6 +485,10 @@ export function prepareDocumentImages(
         }
         case "blockquote": {
           const nextChildren = mapBlocks(block.children, depth + 1);
+          if (hideImages && block.children.length > 0 && nextChildren.length === 0) {
+            changed = true;
+            break;
+          }
           if (depth >= maxQuoteDepth) {
             changed = true;
             for (const child of nextChildren) nextBlocks.push(child);

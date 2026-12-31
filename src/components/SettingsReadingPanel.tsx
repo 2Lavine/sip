@@ -346,6 +346,18 @@ export function SettingsReadingSection() {
               </Text>
             </View>
 
+            <View class="pt-3 border-t border-border gap-1">
+              <ArtToggle
+                id="settings-show-images"
+                label={t("settings.showArticleImages")}
+                value={() => s().showImages}
+                change={(v) => void updateSipTypography({ showImages: v })}
+              />
+              <Text class="text-[11px] text-muted-foreground">
+                {t("settings.showArticleImagesDesc")}
+              </Text>
+            </View>
+
             <View
               testID="settings-target-prefetch"
               ref={settingAnchor("prefetch")}

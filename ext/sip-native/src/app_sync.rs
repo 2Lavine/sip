@@ -1522,6 +1522,16 @@ async fn sync_highlights(
                     m.color = rh.color.clone();
                     m.color_updated_at = rh.color_updated_at;
                 }
+                if rh.range_updated_at > m.range_updated_at {
+                    m.quote_orig = rh.quote_orig.clone();
+                    m.quote_zh = rh.quote_zh.clone();
+                    m.anchor_json = rh.anchor_json.clone();
+                    m.position_order = rh.position_order;
+                    if !rh.source_url.is_empty() {
+                        m.source_url = rh.source_url.clone();
+                    }
+                    m.range_updated_at = rh.range_updated_at;
+                }
                 m
             }
             (Some(lh), None) => lh.clone(),
@@ -1542,6 +1552,10 @@ async fn sync_highlights(
                 lh.note != winner.note
                     || lh.color != winner.color
                     || lh.color_updated_at != winner.color_updated_at
+                    || lh.range_updated_at != winner.range_updated_at
+                    || lh.quote_orig != winner.quote_orig
+                    || lh.anchor_json != winner.anchor_json
+                    || lh.source_url != winner.source_url
                     || lh.tags != winner.tags
                     || lh.quote_zh != winner.quote_zh
             }

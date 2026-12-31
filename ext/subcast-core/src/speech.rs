@@ -117,7 +117,12 @@ fn cache_key(req: &TtsRequest, text: &str, rate: f64) -> String {
     let model = req.model.as_deref().unwrap_or("").trim();
     let res = req.resource.as_deref().unwrap_or("").trim();
     let voice = req.voice.trim();
-    let raw = format!("v3|{}|{}|{}|{}|{}|{}|{:.2}|{}", req.engine, req.protocol, base, model, res, voice, rate, text);
+    let ver = if req.protocol == "local" && matches!(req.model.as_deref(), Some("pokka" | "pokka-full")) {
+        "v4"
+    } else {
+        "v3"
+    };
+    let raw = format!("{ver}|{}|{}|{}|{}|{}|{}|{:.2}|{}", req.engine, req.protocol, base, model, res, voice, rate, text);
     h.update(raw.as_bytes());
     hex::encode(&h.finalize()[..12])
 }
@@ -128,8 +133,13 @@ fn window_cache_key(req: &TtsWindowRequest, texts: &[String], rate: f64) -> Stri
     let model = req.model.as_deref().unwrap_or("").trim();
     let res = req.resource.as_deref().unwrap_or("").trim();
     let voice = req.voice.trim();
+    let win_ver = if req.protocol == "local" && matches!(req.model.as_deref(), Some("pokka" | "pokka-full")) {
+        "win-v4"
+    } else {
+        "win-v3"
+    };
     let header = format!(
-        "win-v3|{}|{}|{}|{}|{}|{}|{:.2}|{}",
+        "{win_ver}|{}|{}|{}|{}|{}|{}|{:.2}|{}",
         req.engine, req.protocol, base, model, res, voice, rate, texts.len()
     );
     h.update(header.as_bytes());

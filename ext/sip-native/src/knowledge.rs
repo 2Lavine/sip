@@ -133,6 +133,7 @@ pub fn add_highlight(state: &SipState, payload: &Value) -> Result<Value> {
         position_order,
         external_id,
         color_updated_at: 0,
+        range_updated_at: 0,
     };
     {
         let db = state.rss_db.lock();
@@ -205,6 +206,51 @@ pub fn update_highlight_color(state: &SipState, id: &str, color: &str) -> Result
         let _ = crate::obsidian_source::writeback_article_to_obsidian(state, &existing.source_id);
     }
     Ok(json!({ "ok": true, "color": norm_color }))
+}
+
+pub fn update_highlight_range(state: &SipState, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少 id"))?;
+    if id.starts_with("docnote:") {
+        return Err(anyhow!("整篇笔记不支持调整划线范围"));
+    }
+    let quote_orig = payload
+        .get("quoteOrig")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少有效的 quoteOrig 参数"))?;
+    let existing = state
+        .rss_db
+        .lock()
+        .get_highlight(id)?
+        .ok_or_else(|| anyhow!("未找到划线: {id}"))?;
+    if existing.source_kind == "weread" {
+        return Err(anyhow!("微信读书同步划线为只读，不支持调整范围"));
+    }
+    let quote_zh = payload.get("quoteZh").and_then(Value::as_str);
+    let anchor_json = payload.get("anchorJson").and_then(Value::as_str);
+    let position_order = payload.get("positionOrder").and_then(Value::as_f64);
+    let source_url = payload.get("sourceUrl").and_then(Value::as_str);
+    let updated = state.rss_db.lock().update_highlight_range(
+        id,
+        quote_orig,
+        quote_zh,
+        anchor_json,
+        position_order,
+        source_url,
+    )?;
+    if existing.source_kind == "book" {
+        state.book_db.lock().mark_sync_dirty();
+    }
+    if !existing.source_id.is_empty() {
+        let _ = crate::obsidian_source::writeback_article_to_obsidian(state, &existing.source_id);
+    }
+    Ok(json!({ "ok": true, "highlight": updated }))
 }
 
 pub fn list_highlights_by_url(state: &SipState, raw_url: &str) -> Result<Vec<HighlightItem>> {
@@ -933,6 +979,7 @@ mod tests {
             position_order: 0.0,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         };
         state.rss_db.lock().insert_highlight(&weread_hl)?;
         assert!(update_highlight_color(&state, &weread_hl.id, "rose").is_err());
@@ -962,6 +1009,7 @@ mod tests {
             position_order: 0.0,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         };
         state.rss_db.lock().insert_highlight(&book_hl)?;
         state.book_db.lock().clear_sync_dirty();
@@ -1013,6 +1061,62 @@ mod tests {
         assert!(delete_highlight(&state, &book_hl.id).is_ok());
         assert!(state.rss_db.lock().get_highlight(&book_hl.id)?.is_none());
         assert!(delete_highlight(&state, &format!("docnote:{art_id}")).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn update_highlight_range_preserves_metadata_and_enforces_guards() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let state = crate::test_state::make_test_state(&dir.path().join("data"));
+        assert!(update_highlight_range(
+            &state,
+            &json!({ "id": "docnote:art-1", "quoteOrig": "Updated" })
+        )
+        .is_err());
+
+        let added = add_highlight(
+            &state,
+            &json!({
+                "sourceKind": "article",
+                "sourceId": "art-range-1",
+                "sourceTitle": "Range Article",
+                "quoteOrig": "Short quote",
+                "note": "Keep my thought",
+                "color": "sky",
+                "tags": ["important"],
+            }),
+        )?;
+        let id = added["highlight"]["id"].as_str().unwrap().to_string();
+        let created_at = added["highlight"]["createdAt"].as_i64().unwrap();
+        let res = update_highlight_range(
+            &state,
+            &json!({
+                "id": id,
+                "quoteOrig": "Extended short quote with more context",
+                "anchorJson": r#"{"exact":"Extended short quote with more context","start":0,"end":38}"#,
+                "positionOrder": 12.0,
+            }),
+        )?;
+        assert_eq!(res["ok"], true);
+        let saved = state.rss_db.lock().get_highlight(&id)?.unwrap();
+        assert_eq!(saved.id, id);
+        assert_eq!(saved.quote_orig, "Extended short quote with more context");
+        assert_eq!(saved.note, "Keep my thought");
+        assert_eq!(saved.color, "sky");
+        assert_eq!(saved.tags, vec!["important"]);
+        assert_eq!(saved.created_at, created_at);
+        assert!(saved.range_updated_at > 0);
+        assert!(update_highlight_range(&state, &json!({ "id": id, "quoteOrig": "   " })).is_err());
+
+        let mut weread = saved.clone();
+        weread.id = "weread-ro-1".into();
+        weread.source_kind = "weread".into();
+        state.rss_db.lock().insert_highlight(&weread)?;
+        assert!(update_highlight_range(
+            &state,
+            &json!({ "id": "weread-ro-1", "quoteOrig": "Nope" })
+        )
+        .is_err());
         Ok(())
     }
 }

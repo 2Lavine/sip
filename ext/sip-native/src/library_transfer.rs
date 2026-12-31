@@ -1042,6 +1042,7 @@ pub fn import_library_file(state: &SipState, path_str: &str) -> Result<Value> {
                 position_order: h_idx as f64,
                 external_id: String::new(),
                 color_updated_at: 0,
+                range_updated_at: 0,
             });
             highlights_added += 1;
         }
@@ -1494,6 +1495,7 @@ mod tests {
             position_order: 0.0,
             external_id: String::new(),
             color_updated_at: 0,
+            range_updated_at: 0,
         };
         let articles: Vec<RssArticle> = (0..620)
             .map(|i| RssArticle {

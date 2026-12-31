@@ -474,6 +474,8 @@ pub struct SyncedHighlight {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<CrossEngineBookAnchor>,
     #[serde(default)]
+    pub range_hlc: Hlc,
+    #[serde(default)]
     pub created_at: i64,
     #[serde(default)]
     pub updated_hlc: Hlc,

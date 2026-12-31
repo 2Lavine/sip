@@ -203,6 +203,7 @@ pub(super) async fn sync_v2_reading_state(
 pub(super) fn highlight_item_to_synced(h: &HighlightItem, target_key: &str) -> SyncedHighlight {
     let base_hlc = Hlc::from_legacy_ms(h.created_at);
     let color_hlc = Hlc::from_legacy_ms(h.color_updated_at.max(h.created_at));
+    let range_hlc = Hlc::from_legacy_ms(h.range_updated_at.max(h.created_at));
     SyncedHighlight {
         id: h.id.clone(),
         kind: h.source_kind.clone(),
@@ -226,6 +227,7 @@ pub(super) fn highlight_item_to_synced(h: &HighlightItem, target_key: &str) -> S
         cue_start_sec: h.timestamp_sec,
         cue_end_sec: None,
         anchor: parse_anchor_json(&h.anchor_json),
+        range_hlc,
         created_at: h.created_at,
         updated_hlc: base_hlc,
         deleted_hlc: Hlc::zero(),
@@ -268,6 +270,7 @@ pub(super) fn synced_to_highlight_item(h: &SyncedHighlight, kind_override: &str,
         position_order: 0.0,
         external_id: String::new(),
         color_updated_at: h.color_hlc.as_ms(),
+        range_updated_at: h.range_hlc.as_ms(),
     }
 }
 
@@ -275,14 +278,45 @@ pub(super) fn synced_to_highlight_item(h: &SyncedHighlight, kind_override: &str,
 pub(super) fn save_synced_highlight(db: &RssDb, h: &SyncedHighlight, kind: &str, source_id: &str) -> Result<()> {
     let mut item = synced_to_highlight_item(h, kind, source_id);
     if let Some(old) = db.get_highlight(&h.id)? {
-        if parse_anchor_json(&old.anchor_json) == h.anchor {
+        if h.range_hlc.as_ms() <= old.range_updated_at && !old.quote_orig.is_empty() {
+            item.quote_orig = old.quote_orig;
+            item.quote_zh = old.quote_zh;
             item.anchor_json = old.anchor_json;
+            item.position_order = old.position_order;
+            item.range_updated_at = old.range_updated_at;
+        } else if parse_anchor_json(&old.anchor_json) == h.anchor {
+            item.anchor_json = old.anchor_json;
+            item.position_order = old.position_order;
         }
         if !old.time_label.is_empty() {
             item.time_label = old.time_label;
         }
         item.source_url = old.source_url;
-        item.position_order = old.position_order;
+        if item.source_kind == "book" && h.range_hlc.as_ms() > old.range_updated_at {
+            if let Some(anchor) = h.anchor.as_ref() {
+                if anchor.fraction > 0.0 {
+                    item.position_order = anchor.fraction;
+                }
+                if let Some(cfi) = anchor.local_cfi.as_deref().filter(|s| !s.is_empty()) {
+                    let base = item.source_url.split('?').next().unwrap_or(&item.source_url);
+                    let base = if base.is_empty() {
+                        format!("sip://book/{}", urlencoding::encode(&item.source_id))
+                    } else {
+                        base.to_string()
+                    };
+                    let mut params = Vec::new();
+                    if let Some(qs) = item.source_url.split_once('?').map(|(_, q)| q) {
+                        for kv in qs.split('&') {
+                            if !kv.is_empty() && !kv.starts_with("cfi=") {
+                                params.push(kv.to_string());
+                            }
+                        }
+                    }
+                    params.push(format!("cfi={}", urlencoding::encode(cfi)));
+                    item.source_url = format!("{base}?{}", params.join("&"));
+                }
+            }
+        }
         item.external_id = old.external_id;
     } else if item.source_kind == "book" {
         item.source_url = format!("sip://book/{}", urlencoding::encode(&item.source_id));
