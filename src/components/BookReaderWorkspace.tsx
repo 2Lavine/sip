@@ -1061,9 +1061,18 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       if (ch) currentChapter.set(ch);
 
       // If TTS is playing and user manually browsed elsewhere, decouple viewport follow
-      if (ttsOpen() && sipTts.isOwner(bookTtsOwner()) && sipTts.state() === "playing" && reason !== "tts-follow") {
+      if (bookTtsActive() && sipTts.state() === "playing" && reason !== "tts-follow" && reason !== "init" && reason !== "resize") {
         const activeItem = sipTts.items()[sipTts.index()];
-        if (activeItem && activeItem.page !== pg) {
+        const chIdx = Number(msg.chapterIndex ?? -1);
+        const manualAway = isPdf()
+          ? Boolean(activeItem && activeItem.page !== pg)
+          : Boolean(
+              activeItem &&
+                ((chIdx >= 0 && activeItem.page && chIdx + 1 !== activeItem.page) ||
+                  reason === "user" ||
+                  (cfi && activeItem.cfi && cfi !== activeItem.cfi))
+            );
+        if (manualAway) {
           sipTts.markManualScroll();
         }
       }
@@ -1756,18 +1765,21 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   function makeBookTtsCallbacks(): TtsOwnerCallbacks {
     return {
       onSegment: (item) => {
-        if (!speechHighlight()) return postToCanvas({ type: "ttsClear" });
+        const hl = speechHighlight();
+        const fl = sipTts.follow();
+        if (!hl && !fl) return postToCanvas({ type: "ttsClear" });
         postToCanvas({
           type: "ttsHighlight",
           cfi: item.cfi,
           page: item.page,
           text: item.text,
-          follow: sipTts.follow(),
+          follow: fl,
+          highlight: hl,
           spotlight: Boolean(bookAppearance().ttsSpotlight),
         });
       },
       onProgress: (progress) => {
-        if (speechHighlight() && sipTts.follow()) postToCanvas({ type: "ttsProgress", progress });
+        if (sipTts.follow()) postToCanvas({ type: "ttsProgress", progress });
       },
       onClearHighlight: () => postToCanvas({ type: "ttsClear" }),
       hasNextSection: () => !ttsSelectionScope() && ttsHasNextSection(),
@@ -1797,7 +1809,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     postToCanvas({ type: "ttsClear" });
   }
 
-  function startReadAloud(scope: "currentPage" | "selection" = "currentPage") {
+  function startReadAloud(scope: "currentPage" | "selection" | "fromSelection" = "currentPage") {
     if (readAlongOpen()) readAlongOpen.set(false);
     if (smilPlaying()) smilPlaying.set(false);
     ttsExtracting.set(true);
@@ -1832,8 +1844,17 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   function locateActiveTtsSentence() {
     const it = sipTts.items()[sipTts.index()];
     if (!it) return;
-    if (it.cfi) postToCanvas({ type: "navigate", action: "gotoCfi", target: it.cfi });
-    else if (it.page) postToCanvas({ type: "navigate", action: "gotoPage", target: it.page });
+    if (it.cfi) postToCanvas({ type: "navigate", action: "gotoCfi", target: it.cfi, reason: "tts-follow" });
+    else if (it.page) postToCanvas({ type: "navigate", action: "gotoPage", target: it.page, reason: "tts-follow" });
+    postToCanvas({
+      type: "ttsHighlight",
+      cfi: it.cfi,
+      page: it.page,
+      text: it.text,
+      follow: true,
+      highlight: speechHighlight(),
+      spotlight: Boolean(bookAppearance().ttsSpotlight),
+    });
   }
 
   const activeTheme = computed(() => {
@@ -2632,6 +2653,11 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
                         ask={askAboutSelection}
                         read={() => {
                           startReadAloud("selection");
+                          selection.set(null);
+                          held.set(false);
+                        }}
+                        readFromHere={() => {
+                          startReadAloud("fromSelection");
                           selection.set(null);
                           held.set(false);
                         }}

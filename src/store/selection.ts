@@ -15,7 +15,7 @@ import {createHighlightAnchor,normalizeText} from "../utils/highlightAnchor";
 import {HIGHLIGHT_PALETTE,type HighlightColorDef} from "../utils/textHighlights";
 
 export type Place="bar"|"more"|"off";
-export const names={color:"划线",translate:"翻译",analyze:"析句",quote:"收金句",lookup:"查词",note:"记笔记",ask:"问 AI",poster:"海报",read:"朗读",copy:"复制"};
+export const names={color:"划线",translate:"翻译",analyze:"析句",quote:"收金句",lookup:"查词",note:"记笔记",ask:"问 AI",poster:"海报",read:"朗读",readFromHere:"从这里开始朗读",copy:"复制"};
 export type Tool=keyof typeof names;
 export function toolLabel(id:Tool):string{
   return t(`selection.${id}`);

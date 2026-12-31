@@ -1352,6 +1352,7 @@ export function ArticleReader(props: {
         const range = readingRanges()[sipTts.index()];
         if (range) {
           const target = dual() ? dualRef : passageRef;
+          markProgrammaticScroll(500);
           target?.revealRange(range);
         }
       },
@@ -1360,7 +1361,7 @@ export function ArticleReader(props: {
     };
   }
 
-  function startArticleReadAloud(opts: { block?:number; paused?:boolean; selectionText?: string; fromStart?: boolean; fromPosition?:number; forceSide?: boolean } = {}) {
+  function startArticleReadAloud(opts: { block?:number; paused?:boolean; selectionText?: string; fromSelectionText?: string; fromStart?: boolean; fromPosition?:number; forceSide?: boolean } = {}) {
     const art = activeArticle();
     if (!art) return;
     pendingZhRead.set(null);
@@ -1422,10 +1423,40 @@ export function ArticleReader(props: {
         const at = blocks.findIndex(i => i >= opts.block!);
         if (at < 0) { stopTts(); return notify(t("speech.wait")); }
         startIdx = at;
-      } else if (opts.fromPosition != null) {
-        const target = plainReading().slice(opts.fromPosition,opts.fromPosition+18).trim();
-        const at = target && source.findIndex(b => b.plainText.includes(target));
-        if (typeof at === "number" && at >= 0) startIdx = Math.max(0,blocks.findIndex(i=>i>=at));
+      } else if (opts.fromSelectionText?.trim() || opts.fromPosition != null) {
+        const selNorm = (opts.fromSelectionText || "").replace(/\s+/g, "").toLowerCase();
+        const plain = plainReading();
+        const posHint = opts.fromPosition ?? -1;
+        const targetSnippet = posHint >= 0 ? plain.slice(posHint, posHint + 18).trim() : "";
+        let matchedIdx = -1;
+        if (selNorm.length >= 1) {
+          let bestDist = Infinity;
+          let cumulative = 0;
+          for (let i = 0; i < sentences.length; i++) {
+            const sNorm = sentences[i].replace(/\s+/g, "").toLowerCase();
+            if (sNorm.includes(selNorm)) {
+              const dist = posHint >= 0 ? Math.abs(cumulative - posHint) : 0;
+              if (dist < bestDist) {
+                bestDist = dist;
+                matchedIdx = i;
+              }
+            }
+            cumulative += sentences[i].length + 1;
+          }
+          if (matchedIdx < 0) {
+            const blkIdx = source.findIndex((b) => {
+              const origNorm = b.plainText.replace(/\s+/g, "").toLowerCase();
+              const zhNorm = (bilingualMap()[b.plainText] || "").replace(/\s+/g, "").toLowerCase();
+              return origNorm.includes(selNorm) || zhNorm.includes(selNorm);
+            });
+            if (blkIdx >= 0) matchedIdx = Math.max(0, blocks.findIndex((i) => i >= blkIdx));
+          }
+        }
+        if (matchedIdx < 0 && targetSnippet) {
+          const at = source.findIndex(b => b.plainText.includes(targetSnippet));
+          if (typeof at === "number" && at >= 0) matchedIdx = Math.max(0, blocks.findIndex(i => i >= at));
+        }
+        startIdx = matchedIdx >= 0 ? matchedIdx : 0;
       } else if (!opts.fromStart) startIdx = getSavedTtsIndex(progressKey,fingerprint,sentences.length);
     } else {
       const isRewrite = articleVersion() === "rewrite" && Boolean(art.rewriteBody);
@@ -1451,16 +1482,35 @@ export function ArticleReader(props: {
       });
       progressKey = `article:${art.id}:${articleVersion()}`;
       fingerprint = speechFingerprint(sentences.join("\n"));
-      if(opts.fromPosition!==undefined){
-        const target=plainReading().slice(opts.fromPosition,opts.fromPosition+18).trim();
-        let cumulative=0, best=0;
-        for(let i=0;i<sentences.length;i++){
-          if(cumulative<=opts.fromPosition)best=i;
-          if(target.length>=6&&sentences[i].includes(target)){best=i;break}
-          cumulative+=sentences[i].length+1;
+      if (opts.fromSelectionText?.trim() || opts.fromPosition !== undefined) {
+        const selNorm = (opts.fromSelectionText || "").replace(/\s+/g, "").toLowerCase();
+        const plain = plainReading();
+        const posHint = opts.fromPosition;
+        const target = posHint !== undefined ? plain.slice(posHint, posHint + 18).trim() : "";
+        let cumulative = 0;
+        let best = 0;
+        let bestDist = Infinity;
+        let matchedBySel = false;
+        for (let i = 0; i < sentences.length; i++) {
+          const sNorm = sentences[i].replace(/\s+/g, "").toLowerCase();
+          if (selNorm.length >= 1 && sNorm.includes(selNorm)) {
+            const dist = posHint !== undefined ? Math.abs(cumulative - posHint) : 0;
+            if (!matchedBySel || dist < bestDist) {
+              bestDist = dist;
+              best = i;
+              matchedBySel = true;
+            }
+          } else if (!matchedBySel) {
+            if (posHint !== undefined && cumulative <= posHint) best = i;
+            if (target.length >= 6 && sentences[i].includes(target)) {
+              best = i;
+              matchedBySel = true;
+            }
+          }
+          cumulative += sentences[i].length + 1;
         }
-        startIdx=best;
-      }else if (!opts.fromStart) {
+        startIdx = best;
+      } else if (!opts.fromStart) {
         startIdx = getSavedTtsIndex(progressKey, fingerprint, sentences.length);
       }
     }
@@ -2038,7 +2088,7 @@ export function ArticleReader(props: {
   const dual = () => isForeignBody() && bilingualMode() !== "orig";
   let dualRef: TextViewRef | null = null;
   const readingRanges = computed(() => {
-    if (!articleTtsMatchesView() || !speechHighlight()) return [];
+    if (!articleTtsMatchesView()) return [];
     const doc = dual() ? dualDoc() : highlightedDoc();
     if (!doc) return [];
     return matchSpeechRanges(
@@ -2047,6 +2097,7 @@ export function ArticleReader(props: {
     );
   });
   const playingMatches = computed(() => {
+    if (!speechHighlight()) return [];
     const st = sipTts.state();
     if (st !== "playing" && st !== "paused" && st !== "loading") return [];
     const range = readingRanges()[sipTts.index()];
@@ -2059,7 +2110,11 @@ export function ArticleReader(props: {
     const range = readingRanges()[sipTts.index()];
     if (playingSentence() < 0 || !range || !sipTts.follow()) return;
     const target = dual() ? dualRef : passageRef;
-    const timer = setTimeout(() => target?.revealRange(range), 30);
+    const timer = setTimeout(() => {
+      if (!target) return;
+      markProgrammaticScroll(500);
+      target.revealRange(range);
+    }, 30);
     cleanup(() => clearTimeout(timer));
   });
   const passageMatch = signal<{ articleId: string; start: number; end: number } | null>(null);
@@ -3294,7 +3349,13 @@ export function ArticleReader(props: {
     }
     if(!activeArticle()||!selectedText()||!tools.includes(e.id as Tool))return;
     if(e.id==="note"){selectionNoteOpen.set(true);return;}
-    selectionAction(e.id as Tool,{passage,close:dismissSelection,ask:askSelectedText});
+    selectionAction(e.id as Tool,{
+      passage,
+      close:dismissSelection,
+      ask:askSelectedText,
+      read:()=>{const t=selectedText();dismissSelection();if(t)startArticleReadAloud({selectionText:t});},
+      readFromHere:()=>{const pos=wordStart;const t=selectedText();dismissSelection();startArticleReadAloud({fromPosition:pos,fromSelectionText:t});},
+    });
   }
 
   const useEnglishEditorial = () => articleVersion() === "original" && isForeignBody();
@@ -5364,6 +5425,7 @@ export function ArticleReader(props: {
             <View onMouseEnter={()=>{pillHovered=true;cancelDismissTimer();}} onMouseLeave={()=>{pillHovered=false;}}>
               <SelectionBar prefix="article" passage={passage} matchedHighlight={matchedArticleHighlight} close={dismissSelection} ask={askSelectedText}
                 read={()=>{const t=selectedText();dismissSelection();if(t)startArticleReadAloud({selectionText:t});}}
+                readFromHere={()=>{const pos=wordStart;const t=selectedText();dismissSelection();startArticleReadAloud({fromPosition:pos,fromSelectionText:t});}}
                 noteOpen={selectionNoteOpen} hold={v=>{savingSelection.set(v);if(!v)selectionNoteOpen.set(false);}}
                 afterNote={() => {
                   if (!notesEnabled()) return;

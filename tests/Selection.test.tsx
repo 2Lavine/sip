@@ -495,3 +495,15 @@ test("选文管理态改色失败不会污染下次默认记忆色",async()=>{
   expect(app.shows("text:memColor:amber")).toBe(true);
   expect(app.shows("text:amber|||1")).toBe(true);
 });
+
+test("更多菜单同时展示「朗读」与「从这里开始朗读」，点击从这里开始朗读触发回调",async()=>{
+  using app=await open("./Selection.tsx",{platform:"macos",locale:"zh-CN"});
+  await app.press("id:article");
+  await app.press("id:sample-more");
+  await app.waitFor("id:sample-read");
+  await app.waitFor("id:sample-readFromHere");
+  expect(app.shows("text:从这里开始朗读")).toBe(true);
+  await app.press("id:sample-readFromHere");
+  await app.waitFor("text:speech:readFromHere");
+  expect(app.shows("id:sample-bar")).toBe(false);
+});

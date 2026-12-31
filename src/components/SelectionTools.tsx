@@ -24,7 +24,7 @@ import {sipButtonTransition,sipColorTransition,sipEnterMotion,sipIconPressStyle,
 import {SIP_ACCENT} from "../utils/tokens";
 import {encodeHighlightColor,HIGHLIGHT_STYLES,type HighlightStyle,HIGHLIGHT_PALETTE,parseHighlightColor,parseHighlightStyle,stripHighlightColorTag} from "../utils/textHighlights";
 import {isMacPlatform} from "../utils/desktopPlatform";
-import {BookOpen,Bookmark,ChevronDown,Copy,Ellipsis,Feather,GitBranch,Highlighter,Ico,ImageIcon,Languages,PenLine,RefreshCw,Settings,Trash2,Volume2} from "./Icons";
+import {BookOpen,Bookmark,ChevronDown,Copy,Ellipsis,Feather,GitBranch,Highlighter,Ico,ImageIcon,Languages,PenLine,Play,RefreshCw,Settings,Trash2,Volume2} from "./Icons";
 
 const ink="text-[#322F2B] dark:text-[#F1EDE7]";
 const accent="text-[#AC4708] dark:text-[#FFAA68]";
@@ -32,7 +32,7 @@ const muted="text-[12px] leading-[19px] text-[#756F68] dark:text-[#B6B0A7]";
 const surface="bg-card border border-border";
 const hover="rounded-lg hover:bg-black/[0.05] dark:hover:bg-white/[0.09]";
 const saveShortcutHint=()=>isMacPlatform()?"⌘↵ 保存":"Ctrl+Enter 保存";
-const icons={color:Highlighter,translate:Languages,analyze:GitBranch,quote:Bookmark,lookup:BookOpen,note:PenLine,ask:Feather,poster:ImageIcon,read:Volume2,copy:Copy};
+const icons={color:Highlighter,translate:Languages,analyze:GitBranch,quote:Bookmark,lookup:BookOpen,note:PenLine,ask:Feather,poster:ImageIcon,read:Volume2,readFromHere:Play,copy:Copy};
 const places:Place[]=["bar","more","off"];
 const position={bar:"常用",more:"更多",off:"隐藏"};
 
@@ -43,7 +43,7 @@ export function SelectionSettings(props:{embedded?:boolean}={}){
       ? "flex-row items-center gap-2"
       : "flex-row items-center gap-2 rounded-lg border border-border/60 bg-sidebar/60 px-2.5 py-1.5"}>
       <Ico icon={icons[id()]} size={14} class={ink}/>
-      <Text class={"text-[12.5px] flex-1 min-w-0 line-clamp-1 "+ink}>{toolLabel(id())}{id()==="read"?" · EPUB":""}</Text>
+      <Text class={"text-[12.5px] flex-1 min-w-0 line-clamp-1 "+ink}>{toolLabel(id())}</Text>
       <View class="flex-row items-center rounded-lg p-0.5 bg-[#F4F2EE] dark:bg-[#343330]" style={{flexShrink:0}}>
         <Each of={places}>{loc=>{
           const active=()=>prefs[id()].place()===loc();
@@ -91,7 +91,7 @@ export function SelectionSettings(props:{embedded?:boolean}={}){
 }
 
 type Panel="more"|"color"|"note"|"confirmDelete"|null;
-type Actions={passage:()=>Passage;close:()=>void;ask?:()=>void;read?:()=>void;afterNote?:()=>void;onTranslate?:()=>void;onLookup?:()=>void};
+type Actions={passage:()=>Passage;close:()=>void;ask?:()=>void;read?:()=>void;readFromHere?:()=>void;afterNote?:()=>void;onTranslate?:()=>void;onLookup?:()=>void};
 const current=signal<Passage|null>(null);
 const translation=signal(""),pending=signal(false),engine=signal<"auto"|"bilibili"|"microsoft"|"google"|"google2"|"yandex"|"deepl"|"ai">("auto"),target=signal("zh-CN");
 const dictPreview=signal<BookLookupResponse|null>(null);
@@ -207,6 +207,7 @@ export function selectionAction(id:Tool,a:Actions){
   if(id==="quote"){void collect(p,"quote").then(ok=>{if(ok)a.close();});return;}
   if(id==="ask"){a.ask?.();return;}
   if(id==="read"){a.read?.();return;}
+  if(id==="readFromHere"){a.readFromHere?.();return;}
   if(id==="lookup"){
     if(a.onLookup){a.onLookup();return;}
     const term=englishTerm(q.quoteOrig);
@@ -305,7 +306,7 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
     };
     return keymap.bind({"mod+enter":submit,"ctrl+enter":submit},{when:"always",overFocused:true});
   });
-  const visible=(id:Tool)=>id==="ask"?!!p.ask:id==="read"?!!p.read:id==="lookup"?p.canLookup:id==="analyze"?isAnalyzableEnglishSentence(p.passage().quote.quoteOrig):true;
+  const visible=(id:Tool)=>id==="ask"?!!p.ask:id==="read"?!!p.read:id==="readFromHere"?!!p.readFromHere:id==="lookup"?p.canLookup:id==="analyze"?isAnalyzableEnglishSentence(p.passage().quote.quoteOrig):true;
   const group=(place:Place)=>tools.filter(id=>visible(id)&&prefs[id].place()===place);
   const primary=computed(()=>group("bar")),extra=computed(()=>group("more"));
   function show(v:Panel){
@@ -440,12 +441,12 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
     }
     return <View role="button" accessibilityLabel={toolLabel(id)} accessibilityState={{disabled:busy()}} testID={p.prefix+"-"+id}
       activeStyle={busy()?undefined:sipPressStyle(false, 0.96)}
-      style={{cursor:busy()?"default":"pointer",minHeight:32,opacity:busy()?0.55:1,...(more?{width:134}:{}),...sipButtonTransition()}}
+      style={{cursor:busy()?"default":"pointer",minHeight:32,opacity:busy()?0.55:1,...(more?{width:146}:{}),...sipButtonTransition()}}
       class={"flex-row items-center gap-1.5 px-2 "+(busy()?"rounded-lg":hover)+(active()?" bg-sip-dot/12":"")}
       onPress={()=>run(id)}>
       <Ico icon={icons[id]} size={15} class={tint()}/>
       <If when={id==="color"}>{colorDot()}</If>
-      <Text class={"font-medium text-[12.5px] "+tint()}>{toolLabel(id)}</Text>
+      <Text class={"font-medium text-[12.5px] line-clamp-1 "+tint()}>{toolLabel(id)}</Text>
       <If when={id==="note"&&hasPendingDraft()}>
         <View class="w-1.5 h-1.5 rounded-full bg-sip-dot"/>
       </If>
@@ -468,7 +469,7 @@ export function SelectionBar(p:Actions&{prefix:string;canLookup:boolean;inline?:
     <If when={panel()!==null}>
       <View class="border-t border-border mt-1 pt-1">
         <If when={panel()==="more"}>
-          <View class="flex-row flex-wrap" style={{width:276,maxWidth:"100%"}}>
+          <View class="flex-row flex-wrap" style={{width:300,maxWidth:"100%"}}>
             <Each of={extra()}>{t=><If when={t()}>{id=>item(id(),true)}</If>}</Each>
           </View>
           <View class={"flex-row items-center gap-1.5 px-2 py-2 "+(busy()?"rounded-lg":hover)} role="button" testID={p.prefix+"-settings"}

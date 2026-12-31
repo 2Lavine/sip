@@ -424,19 +424,21 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
           <View
             testID="read-follow"
             role="button"
-            accessibilityLabel={sipTts.follow() ? "正在跟随朗读" : "定位到当前朗读句"}
+            accessibilityLabel={sipTts.follow() ? "正在跟随朗读" : "定位朗读"}
             tooltip={
               <SipTooltip
                 label={() =>
-                  sipTts.follow() ? "正在跟随（手动滚动自动解除）" : "回到朗读处并恢复跟随"
+                  sipTts.follow() ? "正在跟随（手动滚动自动解除）" : "定位朗读"
                 }
               />
             }
-            style={{ cursor: "pointer" }}
+            style={{ cursor: "pointer", ...sipButtonTransition() }}
             class={
               sipTts.follow()
                 ? "w-7 h-7 rounded-md items-center justify-center bg-sip-dot/12 hover:bg-sip-dot/20 active:opacity-75"
-                : iconBtn
+                : props.compact
+                  ? iconBtn
+                  : "h-7 px-2 rounded-md border border-border bg-card flex-row items-center gap-1 hover:bg-accent active:opacity-75"
             }
             onPress={() => {
               if (!sipTts.follow()) {
@@ -452,6 +454,9 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
               size={14}
               class={sipTts.follow() ? SIP_ACCENT.icon : "text-muted-foreground"}
             />
+            <If when={!sipTts.follow() && !props.compact}>
+              <Text class="text-[11px] font-medium text-foreground">定位朗读</Text>
+            </If>
           </View>
 
           <If when={Boolean(props.onReadFromHere) && !props.compact}>

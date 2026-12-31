@@ -1556,6 +1556,7 @@
     "ask": "AI に質問",
     "poster": "ポスター",
     "read": "読み上げ",
+    "readFromHere": "ここから読み上げ",
     "copy": "コピー",
     "translateDialogTitle": "選択テキストの翻訳",
     "copyTranslation": "訳文をコピー",

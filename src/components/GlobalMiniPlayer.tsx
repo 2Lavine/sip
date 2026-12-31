@@ -1715,11 +1715,11 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                   <View
                     testID="read-follow"
                     role="button"
-                    accessibilityLabel={sipTts.follow() ? "正在跟随朗读" : "定位到当前朗读句"}
+                    accessibilityLabel={sipTts.follow() ? "正在跟随朗读" : "定位朗读"}
                     tooltip={
                       <SipTooltip
                         label={() =>
-                          sipTts.follow() ? "正在跟随（手动滚动自动解除）" : "回到朗读处并恢复跟随"
+                          sipTts.follow() ? "正在跟随（手动滚动自动解除）" : "定位朗读"
                         }
                         placement="top"
                         disabled={controlsTooltipDisabled}

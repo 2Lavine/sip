@@ -88,6 +88,7 @@ sipApi.addVocabWord=async item=>({words:[item]} as unknown as VocabBookResponse)
 sipApi.getBookDetail=async id=>({book:{id,lastCfi:"old",lastPage:1},appearance:{},prompts:[]} as unknown as BookDetailPayload);
 sipApi.getEpisodeDetail=async id=>({episode:{id,title:"沿河",progress:80},study:{offset:3}} as unknown as EpisodeDetail);
 const selected=signal<Passage|null>(null);
+const lastSpeechAction=signal("none");
 const latest=()=>highlights()[0];
 const narrowNotes=signal(false);
 const word=()=>vocabBook()?.words[0];
@@ -231,9 +232,13 @@ mount(()=><Window id="main" title="选文" defaultSize={{width:900,height:650}}>
     </If>
     <If when={selected()}>{p=>
       <Overlay anchor={{origin:{x:420,y:420},size:{width:60,height:24}}} placement="top" offset={8}>
-        <SelectionBar prefix="sample" passage={p} canLookup ask={()=>{}} hold={v=>held.set(v)} close={()=>selected.set(null)}/>
+        <SelectionBar prefix="sample" passage={p} canLookup ask={()=>{}}
+          read={()=>{lastSpeechAction.set("read");selected.set(null);}}
+          readFromHere={()=>{lastSpeechAction.set("readFromHere");selected.set(null);}}
+          hold={v=>held.set(v)} close={()=>selected.set(null)}/>
       </Overlay>}
     </If>
+    <Text>{()=>"speech:"+lastSpeechAction()}</Text>
     <SelectionTranslation/>
   </View>
 </Window>);
