@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 输入框用当前会话标识隔离听写。导出沿用阅读或问答字体。MediaWorkspace 提供当前单集、可见标签和播放定位。appStore 提供流式任务与伴读偏好。
- * [OUTPUT]: 把播放位置和播放控制传给转写页。核对其他设备最近问答，确认后接入本集。保存回执关联发起的单集与勾选消息。逐条保存保留失败项。按媒体类型切换字幕开关。MediaCompanionPanel 展示字幕、精读、问答、卡片或导读。移除顶部 Q1/Q2/Q3 导航条，问答采用独立 `<Scroll>` 与方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼存为音视频笔记并自动抓取 `[mm:ss]` 时间锚点。保留草稿、选文、朗读与导出。
+ * [OUTPUT]: 把播放位置和播放控制传给转写页。核对其他设备最近问答，确认后接入本集。保存回执关联发起的单集与勾选消息。逐条保存保留失败项。按媒体类型切换字幕开关。MediaCompanionPanel 展示字幕、精读、问答、卡片或导读。移除顶部 Q1/Q2/Q3 导航条，问答采用独立 `<Scroll>` 与方案 A「提问顶置 + 屏外静默生成 + 悬浮回底胶囊」，问答选区浮条复用 `createAiAnswerSelectionState` 防止点击失焦误销毁，支持微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼存为音视频笔记并自动抓取 `[mm:ss]` 时间锚点。保留草稿、选文、朗读与导出。播客精读目录随单集或内容切换重置固定高亮，Esc 可收起。
  * [POS]: MediaReadingHeader 负责布局入口。MediaReadingScroll 恢复位置并显示精读和导读进度。伴读栏不持有播放器。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1909,6 +1909,31 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
               const deepActiveToc = computed(() =>
                 resolveActiveTocIndex(deepTocHeadings(), 0, deepPinnedToc())
               );
+              let lastDeepTocEpisodeId = "";
+              effect(() => {
+                const episodeId = props.detail().episode.id;
+                if (episodeId !== lastDeepTocEpisodeId) {
+                  lastDeepTocEpisodeId = episodeId;
+                  deepPinnedToc.set(null);
+                  deepTocOpen.set(false);
+                }
+              });
+              let lastDeepTocHeadings: ReturnType<typeof extractDocumentToc> | null = null;
+              effect(() => {
+                const headings = deepTocHeadings();
+                if (lastDeepTocHeadings !== null && headings !== lastDeepTocHeadings) {
+                  deepPinnedToc.set(null);
+                }
+                lastDeepTocHeadings = headings;
+              });
+              let lastDeepTocEsc = escapeDismissTick();
+              effect(() => {
+                const tick = escapeDismissTick();
+                if (tick !== lastDeepTocEsc) {
+                  lastDeepTocEsc = tick;
+                  if (deepTocOpen()) deepTocOpen.set(false);
+                }
+              });
               let deepTextRef: TextViewRef | null = null;
               const lines=computed(()=>isStreamingNow()?[]:readSentences(cleanLeadingTitle(article())));
               const zhTitle = () => {
