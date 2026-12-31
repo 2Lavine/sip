@@ -11,6 +11,7 @@ import { catalogTerm, publicCatalogs } from "../utils/publicBooks";
 import { gutenbergOnShelf, matchingPicks } from "../utils/gutenbergShelf";
 import { t } from "../utils/i18n";
 import { bookTerms, createAliasLookup, searchVariants } from "../utils/bookSearch";
+import { createHorizontalMenuScroll } from "../utils/horizontalMenuScroll";
 import { cleanup, Clipboard, computed, effect, Image, openUrl, Scroll, signal, Text, View, type InputRef } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
@@ -159,6 +160,7 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
   const hbTopics = computed(() => catalog()?.topics ?? []);
   const hbView = signal<Ranking>("best");
   const hbTopic = signal<string>("");
+  const hbTopicMenu = createHorizontalMenuScroll(() => hbTopic() || "__all__");
   const hbLists = signal<{ want: string[]; read: string[] }>({ want: [], read: [] });
   const hbDetailBook = signal<HackerBookEntry | null>(null);
   const hbDetailData = signal<HbDetail | null>(null);
@@ -1759,11 +1761,20 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
               </View>
 
               <If when={hbTopics().length > 0}>
-                <Scroll horizontal contentStyle={{ gap: 6, flexDirection: "row" }}>
+                <Scroll
+                  horizontal
+                  fadingEdgeLength={18}
+                  ref={hbTopicMenu.scrollRef}
+                  onLayout={hbTopicMenu.onViewportLayout}
+                  onScroll={hbTopicMenu.onScroll}
+                  onScrollEnd={hbTopicMenu.onScrollEnd}
+                >
+                  <View class="flex-row items-center" style={{ gap: 6 }} onLayout={hbTopicMenu.onContentLayout}>
                   <View
                     onPress={() => hbTopic.set("")}
+                    onLayout={hbTopicMenu.onItemLayout("__all__")}
                     role="button"
-                    style={{ cursor: "pointer" }}
+                    style={{ cursor: "pointer", flexShrink: 0 }}
                     class={
                       !hbTopic()
                         ? "rounded-full bg-primary px-2.5 py-1"
@@ -1784,8 +1795,9 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
                     {(tp) => (
                       <View
                         onPress={() => hbTopic.set(hbTopic() === tp().slug ? "" : tp().slug)}
+                        onLayout={(e) => hbTopicMenu.onItemLayout(tp().slug)(e)}
                         role="button"
-                        style={{ cursor: "pointer" }}
+                        style={{ cursor: "pointer", flexShrink: 0 }}
                         class={
                           hbTopic() === tp().slug
                             ? "rounded-full bg-primary px-2.5 py-1"
@@ -1804,6 +1816,7 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
                       </View>
                     )}
                   </Each>
+                  </View>
                 </Scroll>
               </If>
 

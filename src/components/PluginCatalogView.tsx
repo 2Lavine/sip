@@ -65,6 +65,7 @@ import {
   shortFolderLabel,
 } from "../utils/pluginCatalogFormat";
 import { sipButtonTransition, sipPressStyle } from "../utils/motion";
+import { createHorizontalMenuScroll } from "../utils/horizontalMenuScroll";
 import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import {
   ArrowLeft,
@@ -363,6 +364,19 @@ export function PluginCatalogView(props: {
     const tr = session().trail;
     return tr[tr.length - 1] ?? { path: rootPath(), label: rootLabel() };
   });
+
+  const activeQuickKey = computed(() => {
+    const pend = pendingPaper();
+    if (pend) return pend.path;
+    if (session().searchActive) return "";
+    if (currentCrumb().path === rootPath()) return "__overview__";
+    const match = session().rootFolders.find((folder) => {
+      const fPath = folder.path || folder.id;
+      return currentCrumb().path === fPath || session().trail.some((c) => c.path === fPath);
+    });
+    return match ? match.path || match.id : "";
+  });
+  const quickNavMenu = createHorizontalMenuScroll(() => activeQuickKey());
 
   const canGoBack = computed(() => !!pendingPaper() || session().trail.length > 1 || session().searchActive);
   const canGoForward = computed(() => session().forwardStack.length > 0);
@@ -1327,11 +1341,19 @@ export function PluginCatalogView(props: {
             testID="catalog-quick-nav"
             class="border-b border-border bg-background/85 px-5 py-2 shrink-0"
           >
-            <Scroll horizontal={true}>
-              <View class="flex-row items-center gap-1.5">
+            <Scroll
+              horizontal={true}
+              fadingEdgeLength={18}
+              ref={quickNavMenu.scrollRef}
+              onLayout={quickNavMenu.onViewportLayout}
+              onScroll={quickNavMenu.onScroll}
+              onScrollEnd={quickNavMenu.onScrollEnd}
+            >
+              <View class="flex-row items-center gap-1.5" onLayout={quickNavMenu.onContentLayout}>
                 <View
                   testID="catalog-quick-overview"
                   role="button"
+                  onLayout={quickNavMenu.onItemLayout("__overview__")}
                   onPress={() => {
                     const p = plugin();
                     if (p) {
@@ -1370,6 +1392,7 @@ export function PluginCatalogView(props: {
                       <View
                         testID={`catalog-quick-${folder().id}`}
                         role="button"
+                        onLayout={(e) => quickNavMenu.onItemLayout(fPath())(e)}
                         onPress={() => jumpToRootFolder(folder())}
                         style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
                         class={`px-3 py-1 rounded-full shrink-0 ${

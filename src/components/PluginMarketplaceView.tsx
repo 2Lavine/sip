@@ -21,6 +21,7 @@ import {
   sidebarVisible,
 } from "../store/appStore";
 import { openComicBrowser } from "../store/comicStore";
+import { createHorizontalMenuScroll } from "../utils/horizontalMenuScroll";
 import {
   buildRemixPrompt,
   canBatchSyncHighlights,
@@ -154,6 +155,7 @@ export function PluginMarketplaceView() {
     for (const p of installedPlugins()) map[p.manifest.id] = p;
     return map;
   });
+  const tabMenu = createHorizontalMenuScroll(() => marketplaceTab());
 
   function openInstalledPlugin(plugin: InstalledPluginV2) {
     const caps = plugin.manifest.capabilities ?? [];
@@ -534,7 +536,15 @@ export function PluginMarketplaceView() {
             <Text class="text-[14.5px] font-semibold text-foreground">{t("plugins.title")}</Text>
           </View></If>
 
-          <Scroll horizontal={true} class="min-w-0"><View class="flex-row items-center gap-1">
+          <Scroll
+            horizontal={true}
+            class="min-w-0"
+            fadingEdgeLength={16}
+            ref={tabMenu.scrollRef}
+            onLayout={tabMenu.onViewportLayout}
+            onScroll={tabMenu.onScroll}
+            onScrollEnd={tabMenu.onScrollEnd}
+          ><View class="flex-row items-center gap-1" onLayout={tabMenu.onContentLayout}>
             {(["browse", "installed", "build", "registries"] as PluginMarketplaceTab[]).map((tabId) => {
               const active = () => marketplaceTab() === tabId;
               const labelKey =
@@ -549,8 +559,9 @@ export function PluginMarketplaceView() {
                 <View
                   testID={`plugins-tab-${tabId}`}
                   role="button"
+                  onLayout={tabMenu.onItemLayout(tabId)}
                   onPress={() => marketplaceTab.set(tabId)}
-                  style={{ cursor: "pointer" }}
+                  style={{ cursor: "pointer", flexShrink: 0 }}
                   class={`px-2.5 py-1 rounded-lg ${active() ? "bg-accent" : "hover:bg-accent"}`}
                 >
                   <Text class={`text-[12.5px] ${active() ? `${SIP_ACCENT.text} font-medium` : "text-muted-foreground"}`}>
