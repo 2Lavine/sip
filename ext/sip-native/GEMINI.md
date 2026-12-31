@@ -104,6 +104,8 @@ src/video_frame_pipe.rs: 后台按序写入 FFmpeg。跨窗口逐字节比对首
 src/macos_video_render.m: WKWebView 等待换镜图片解码。按进帧判断停滞，逐帧限制重载次数。编码排队时保留窗口。后台提交 RGBA 帧与重采样标记。
 src/video_delivery.rs: `inspect` 解码成片，抽查镜头中点和音轨峰值。`deliver` 将单片 DESIGN.md、script.md、封面、字幕、旁白、分镜、来源、文案和检查结果写入 `kit/`。
 src/desktop_release.rs: 检查独立可写程序目录与资料路径（允许 NeuTTS 运行库、NSH 更新残留、常见卸载器与系统元文件，兼容未建档资料目录）并返回诊断原因。核对 GitHub 最近正式版的 Windows 文件名、地址、上传状态和大小。
+src/macos_install.rs: 检测 macOS 是否从只读 DMG 磁盘镜像或 AppTranslocation 临时路径运行，校验目标应用程序目录与旧版信息，支持通过 ditto 原子替换、重开新实例并自动推出源 DMG 卷。
+src/macos_install.m: 查询 macOS 挂载卷只读标记、目录可写状态及目标 .app 包是否已有运行中的实例。
 src/desktop_process.rs: 在 Windows 关闭后台工具的控制台弹窗。保留同步和异步管道。
 src/desktop_files.rs: 兼容旧版带前导斜线的 Windows 盘符。设置和保存共用同一个系统下载目录。按盘符列出 Windows 可移动磁盘。下载共用安全文件名和防覆盖复制。转换 file URL 与原生路径。定位文件和目录。校验订阅文件边界后调用系统回收站。经文章删除路由核对源文件和列表记录。
 src/pdf_cff.rs: 在 macOS 打印副本中统一 CFF 字形编号与 CID。多码共用字形时优先保留原文编码。

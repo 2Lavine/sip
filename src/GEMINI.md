@@ -6,6 +6,7 @@ shelfPlan.ts: 按稳定书号管理书单、想读和撤销。保留多选与原
 shelfDesk.tsx: 以虚拟列表展示书单和来源。支持跨范围查找、版本确认、单层选书顶栏、实心选中标、筛选胶囊与居中命令胶囊。
 shelfHost.tsx: 从 bookStore 读取摘要并补充 tint/onButton/button 语义色与 bottomInset。核对书号和可读性后关联本地版本。
 utils/bookAdvice.ts: 按主题与范围选书。匹配原句编号。追问沿用上轮顺序。
+utils/macosInstall.ts: 提供 macOS 磁盘镜像/AppTranslocation/只读运行提示触发条件、文案键映射与目标版本替换判定纯函数。
 utils/highlightOverlap.ts: 按选区锚点识别已有划线。区分同文不同位置。
 utils/sipUi.ts: 解析和校验对话中的交互卡片。分离完整数据与流式片段。
 types.ts: 插件清单和目录条目共享 icon。本机朗读模型附带安装状态与字节数。区分 NeuTTS 下载副本、运行库支持和预设就绪。 声明模型官方地址与朗读密钥来源。声明字幕、剪藏和模型配置的可选同步范围。外部书目可附本机书号。声明快捷提示词同步范围。声明小歪线索、全文分析范围、协作报告和私密会话编号。声明阅读列表和书页授权范围。声明听读回执、授权与待查看问答。声明记忆回执、检索结果与版本。AssistantSessions 约定当前会话和其他对话标题。约定书库插件、传书、PDF 批注与术语类型。资料卡携带可选原句和起播秒数。学习回顾与主动提醒独立配置。区分普通消息和本轮输入预测。区分本地未读笔记和网页剪藏。导读和对读用各自的文章编号和原句定位。出处保留答题时的前后文。练习按划线或词条关联例句、译文、批注和作答。推荐条目和选读卡共用原因编号和原始主题。定义主动建议和限时选读的原句、学习建议、助理消息、多处例句与剪藏定位。区分音频和视频的字幕开关。PdfFonts 约定本次 A4 导出的字体。简报携带待补译数量。定义 `ClipsMixedItem`、`mode: "clips"` 与 `collection: "imported"` 支持「剪藏与导入」三栏混排。定义下载能力、选项、字幕样本和实测进度。MediaEpisode 携带单集收藏标记。MediaEpisode 将命中译名和频道别名分开。日报新建和重绘分别用 creativeHint 与 reuseAction.creativeHint 传递本次风格。定义 `SidebarSortMode` 与 `sidebarExpandedFolders`、本机字体条目（`SystemFontEntry`）、可扩展社交平台连接器（`SocialPlatformSpec`）、Hacker News 双轨结构（`HnMeta`、`HnDiscussionBundle`、`HnTopicId`、`hnOrigin`/`hnSourceMode`）、视频与外链卡片（`SocialVideoMeta`、`SocialLinkCard`）、双语排印模式/顺序/样式（`BilingualDisplayMode`、`BilingualOrder`、`BilingualStyle`、`autoBilingual`）、跨模态学习统计与开关偏好、`PersonalFeed` 入库时间与内容活跃度字段。EpisodeDetail 引用 study 的章节、校准和离线音频路径。 单集详情携带上一版标识。定义 Sip 独立的转写偏好、节目倍速与朗读语速。 定义阅读、媒体、文件夹、书架、学习和设置的 IPC 数据结构。
