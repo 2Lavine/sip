@@ -43,9 +43,18 @@ export function DeepReader(p: {
   const fp = speechFingerprint(lines.join("\n"));
   const startIndex = resumeLine(p.id, lines);
   let list: ListRef | undefined;
+  let visibleRange: { min: number; max: number } | null = null;
   let attached = false;
 
-  function scrollToSentence(idx: number) {
+  function scrollToSentence(idx: number, force = false) {
+    if (
+      !force &&
+      visibleRange &&
+      ((visibleRange.min === visibleRange.max && idx === visibleRange.min) ||
+        (idx >= visibleRange.min + 1 && idx <= visibleRange.max - 1))
+    ) {
+      return;
+    }
     list?.scrollToIndex({ index: idx, viewPosition: 0.35, animated: true });
   }
 
@@ -56,7 +65,7 @@ export function DeepReader(p: {
   };
 
   const actions: TtsSessionActions = {
-    onLocate: () => scrollToSentence(sipTts.isOwner(ownerId) ? sipTts.index() : startIndex),
+    onLocate: () => scrollToSentence(sipTts.isOwner(ownerId) ? sipTts.index() : startIndex, true),
     onRestart: () => sipTts.playIndex(0),
     isViewingSource: () => true,
   };
@@ -143,6 +152,19 @@ export function DeepReader(p: {
         estimatedItemSize={78}
         keyExtractor={(_, i) => String(i)}
         initialScrollIndex={sipTts.isOwner(ownerId) ? sipTts.index() : startIndex}
+        onViewableItemsChange={(info) => {
+          const items = info.viewableItems;
+          if (!items || items.length === 0) return;
+          let min = Number.POSITIVE_INFINITY;
+          let max = -1;
+          for (const item of items) {
+            if (typeof item.index === "number") {
+              if (item.index < min) min = item.index;
+              if (item.index > max) max = item.index;
+            }
+          }
+          if (max >= 0) visibleRange = { min, max };
+        }}
       >
         {(line, i) => (
           <View
@@ -167,7 +189,7 @@ export function DeepReader(p: {
               }
             >
               <Text
-                class={activeIndex() === i() ? `${SIP_ACCENT.text} font-medium` : "text-foreground"}
+                class={activeIndex() === i() ? SIP_ACCENT.text : "text-foreground"}
                 style={{
                   fontSize: companionPrefs().readFontSize,
                   fontFamily: resolveFontFamily(companionPrefs().readFont),

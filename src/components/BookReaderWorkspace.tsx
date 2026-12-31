@@ -1805,23 +1805,26 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     postToCanvas({ type: "ttsExtract", scope });
   }
 
+  const bookTtsActive = computed(() => {
+    const owner = bookTtsOwner();
+    return Boolean(owner && sipTts.isOwner(owner) && sipTts.state() !== "idle");
+  });
   // Reattach live canvas highlighting & floating bar actions when returning to an actively-read book
   effect(() => {
     const loaded = loadedBookId();
     const b = book();
     const owner = bookTtsOwner();
-    if (!webViewReady || !loaded || !b || loaded !== b.id || !owner) return;
-    if (!sipTts.isOwner(owner) || sipTts.state() === "idle") return;
+    if (!webViewReady || !loaded || !b || loaded !== b.id || !owner || !bookTtsActive()) return;
     sipTts.attachCallbacks(owner, makeBookTtsCallbacks(), makeBookTtsActions());
     const item = untracked(() => sipTts.items()[sipTts.index()]);
-    if (item && speechHighlight()) {
+    if (item && untracked(() => speechHighlight())) {
       postToCanvas({
         type: "ttsHighlight",
         cfi: item.cfi,
         page: item.page,
         text: item.text,
         follow: untracked(() => sipTts.follow()),
-        spotlight: Boolean(bookAppearance().ttsSpotlight),
+        spotlight: untracked(() => Boolean(bookAppearance().ttsSpotlight)),
       });
     }
   });

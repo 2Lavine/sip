@@ -557,6 +557,85 @@ export class SipContinuousScroller {
     }
   }
 
+  async ensureVisible(target, reason = "tts-follow") {
+    if (this.destroyed) return false;
+    let resolved = null;
+    try {
+      resolved = await this.view.resolveNavigation(target);
+    } catch {}
+    if (!resolved || !Number.isInteger(resolved.index)) {
+      await this.goTo(target, reason);
+      return true;
+    }
+    const secIdx = this.shells.has(resolved.index)
+      ? resolved.index
+      : (this.linearIndices.find((i) => i >= resolved.index) ?? this.linearIndices[0] ?? 0);
+    const meta = this.shells.get(secIdx);
+    const entry = this.mounted.get(secIdx);
+    if (!meta || !entry || entry.disposed || !entry.doc) {
+      await this.goTo(target, reason);
+      return true;
+    }
+
+    const frameAbsTop = meta.shell.offsetTop + (meta.frameWrap.offsetTop || 0);
+    let absTop = meta.shell.offsetTop;
+    let absBottom = absTop;
+    let hasRect = false;
+
+    if (resolved.anchor) {
+      try {
+        const anchor = typeof resolved.anchor === "function" ? resolved.anchor(entry.doc) : resolved.anchor;
+        if (typeof anchor === "number" && Number.isFinite(anchor)) {
+          absTop = frameAbsTop + Math.max(0, Math.min(1, anchor)) * Math.max(0, entry.frameH - 60);
+          absBottom = absTop + 24;
+          hasRect = true;
+        } else if (anchor?.getClientRects || anchor?.getBoundingClientRect) {
+          const rawRects = anchor.getClientRects ? Array.from(anchor.getClientRects()) : [];
+          const rects = rawRects.filter((r) => r.width >= 1 && r.height >= 1);
+          const list = rects.length ? rects : (anchor.getBoundingClientRect ? [anchor.getBoundingClientRect()] : []);
+          if (list.length) {
+            const minTop = Math.min(...list.map((r) => r.top));
+            const maxBottom = Math.max(...list.map((r) => r.bottom));
+            if (maxBottom > minTop || minTop > 0) {
+              absTop = frameAbsTop + minTop;
+              absBottom = frameAbsTop + maxBottom;
+              hasRect = true;
+            }
+          }
+        }
+      } catch {}
+    }
+
+    if (!hasRect) {
+      await this.goTo(target, reason);
+      return true;
+    }
+
+    const scrollTop = this.element.scrollTop;
+    const viewH = this.element.clientHeight || window.innerHeight || 600;
+    const comfortTop = scrollTop + 48;
+    const comfortBottom = scrollTop + Math.max(160, viewH - 136);
+    const spanH = absBottom - absTop;
+
+    if (absTop >= comfortTop && absBottom <= comfortBottom) {
+      return false;
+    }
+    if (spanH > comfortBottom - comfortTop && absTop >= scrollTop + 20 && absTop <= scrollTop + viewH * 0.45) {
+      return false;
+    }
+
+    this.activeIndex = secIdx;
+    this.suppressScrollRelocate = true;
+    const targetTop = Math.max(0, Math.round(absTop - viewH * 0.22));
+    try {
+      this.element.scrollTo({ top: targetTop, behavior: "smooth" });
+      this.updateWindow();
+    } finally {
+      setTimeout(() => { this.suppressScrollRelocate = false; }, 320);
+    }
+    return true;
+  }
+
   scrollByScreen(dir) {
     if (this.destroyed) return;
     const step = Math.round((this.element.clientHeight || window.innerHeight || 600) * 0.85);

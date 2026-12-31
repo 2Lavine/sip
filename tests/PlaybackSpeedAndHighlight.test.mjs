@@ -10,15 +10,23 @@ import test from "node:test";
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 
-test("book-engine uses tight inline .sip-tts-inline wrapper and skips it in CFI", () => {
-  const buildSrc = read("book-engine/build.mjs");
+test("book-engine uses zero-DOM-mutation ::highlight(sip-tts) and visibility-gated follow", () => {
   const engineSrc = read("book-engine/src/sip-book-engine.js");
-  assert.match(buildSrc, /sip-tts-inline/);
-  assert.match(engineSrc, /\.sip-tts-inline\s*\{[\s\S]*?padding:\s*2px 3px !important;[\s\S]*?margin:\s*0 -3px !important;[\s\S]*?box-decoration-break:\s*clone !important;/);
-  assert.match(engineSrc, /wrapTtsRange\(/);
-  assert.match(engineSrc, /unwrapTtsSpans\(/);
-  assert.doesNotMatch(engineSrc, /::highlight\(sip-tts\)/);
-  assert.doesNotMatch(engineSrc, /CSS\.highlights\.set\("sip-tts"/);
+  const scrollerSrc = read("book-engine/src/continuous-scroller.js");
+  const deepReaderSrc = read("src/components/DeepReader.tsx");
+  const transportSrc = read("src/components/TtsTransportBar.tsx");
+  assert.match(engineSrc, /::highlight\(sip-tts\)/);
+  assert.match(engineSrc, /CSS\.highlights\.set\("sip-tts"/);
+  assert.doesNotMatch(engineSrc, /wrapTtsRange\(/);
+  assert.doesNotMatch(engineSrc, /unwrapTtsSpans\(/);
+  assert.doesNotMatch(engineSrc, /\.sip-tts-inline\s*\{/);
+  assert.doesNotMatch(engineSrc, /sip-smil-active\s*\{[^}]*padding:\s*2px 3px/);
+  assert.doesNotMatch(engineSrc, /sip-smil-active\s*\{[^}]*margin:\s*0 -3px/);
+  assert.match(engineSrc, /isRangeVisibleInPaginatedViewport\(/);
+  assert.match(engineSrc, /continuousScroller\.ensureVisible\(/);
+  assert.match(scrollerSrc, /async ensureVisible\(/);
+  assert.doesNotMatch(deepReaderSrc, /activeIndex\(\) === i\(\) \? `\$\{SIP_ACCENT\.text\} font-medium`/);
+  assert.doesNotMatch(transportSrc, /line-clamp-2 text-\[13px\] font-medium/);
   assert.match(engineSrc, /Math\.min\(3\.0,\s*Number\(msg\.rate\)/);
 });
 

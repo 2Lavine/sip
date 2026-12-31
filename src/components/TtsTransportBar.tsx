@@ -347,8 +347,8 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
               when={Boolean(sipTts.error())}
               else={
                 <Text class={speechHighlight() && dragIndex()==null && (state()==="playing" || state()==="paused")
-                  ? "line-clamp-2 text-[13px] font-medium " + SIP_ACCENT.text
-                  : "line-clamp-1 text-[11.5px] text-muted-foreground"}>
+                  ? "line-clamp-1 text-[12px] " + SIP_ACCENT.text
+                  : "line-clamp-1 text-[12px] text-muted-foreground"}>
                   {sipTts.items()[displayIdx()]?.text ?? ""}
                 </Text>
               }

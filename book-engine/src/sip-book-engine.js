@@ -635,29 +635,16 @@ a[href] {
 ::selection {
   background: rgba(233, 111, 26, 0.22);
 }
-.sip-tts-inline {
-  background-color: ${theme.dark ? "#DBDBDF" : "#38383D"} !important;
-  color: ${theme.bg} !important;
-  border-radius: 4px !important;
-  padding: 2px 3px !important;
-  margin: 0 -3px !important;
-  -webkit-box-decoration-break: clone !important;
-  box-decoration-break: clone !important;
-}
-.sip-tts-inline,
-.sip-tts-inline * {
-  color: ${theme.bg} !important;
+::highlight(sip-tts) {
+  background-color: ${theme.dark ? "#DBDBDF" : "#38383D"};
+  color: ${theme.bg};
 }
 .-epub-media-overlay-active,
 .media-overlay-active,
 .sip-smil-active {
   background: ${theme.dark ? "#DBDBDF" : "#38383D"} !important;
   color: ${theme.bg} !important;
-  border-radius: 4px !important;
-  padding: 2px 3px !important;
-  margin: 0 -3px !important;
-  -webkit-box-decoration-break: clone !important;
-  box-decoration-break: clone !important;
+  border-radius: 3px !important;
 }
 img {
   max-width: 100%;
@@ -1076,6 +1063,7 @@ class SipBookController {
     this.activeTtsCfi = null;
     this.activeTtsDoc = null;
     this.activeTtsRange = null;
+    this.activeTtsPaintKind = null;
     this.activeTtsSentence = "";
     this.activeTtsPage = 0;
     this.ttsTurnedForSentence = false;
@@ -1165,6 +1153,7 @@ class SipBookController {
     this.foliateNoteBadges.clear();
     this.activeTtsDoc = null;
     this.activeTtsRange = null;
+    this.activeTtsPaintKind = null;
     hideNoteTooltip();
     document.getElementById("sip-lightbox")?.remove();
     const fHost = document.getElementById("sip-foliate-host");
@@ -4654,14 +4643,24 @@ class SipBookController {
     for (const c of this.getActiveFoliateContents()) {
       const doc = c?.doc;
       if (!doc?.body) continue;
-      doc.querySelectorAll(".sip-tts-host").forEach((el) => el.classList.remove("sip-tts-host"));
+      let nextHost = null;
       if (enabled && this.activeTtsRange && this.activeTtsDoc === doc) {
-        doc.body.classList.add("sip-tts-spotlight");
         const startEl = this.activeTtsRange.startContainer?.nodeType === 1
           ? this.activeTtsRange.startContainer
           : this.activeTtsRange.startContainer?.parentElement;
-        const host = startEl?.closest?.("p,li,blockquote,h1,h2,h3,h4,h5,h6,dd,dt") || startEl;
-        if (host) host.classList.add("sip-tts-host");
+        nextHost = startEl?.closest?.("p,li,blockquote,h1,h2,h3,h4,h5,h6,dd,dt") || startEl || null;
+      }
+      const prevHosts = Array.from(doc.querySelectorAll(".sip-tts-host"));
+      for (const el of prevHosts) {
+        if (el !== nextHost) el.classList.remove("sip-tts-host");
+      }
+      if (enabled && nextHost) {
+        if (!doc.body.classList.contains("sip-tts-spotlight")) {
+          doc.body.classList.add("sip-tts-spotlight");
+        }
+        if (!nextHost.classList.contains("sip-tts-host")) {
+          nextHost.classList.add("sip-tts-host");
+        }
       } else {
         doc.body.classList.remove("sip-tts-spotlight");
       }
@@ -4673,6 +4672,27 @@ class SipBookController {
     this.syncTtsSpotlightClasses(this.appearance.ttsSpotlight);
   }
 
+  isRangeVisibleInPaginatedViewport(range) {
+    if (!range) return false;
+    try {
+      const rects = Array.from(range.getClientRects?.() || []).filter((r) => r.width >= 1 && r.height >= 1);
+      if (!rects.length) return false;
+      const win = range.startContainer?.ownerDocument?.defaultView;
+      const frame = win?.frameElement;
+      const fRect = frame ? frame.getBoundingClientRect() : { left: 0, top: 0 };
+      const first = rects[0];
+      const hostLeft = fRect.left + first.left;
+      const hostRight = fRect.left + first.right;
+      const hostTop = fRect.top + first.top;
+      const hostBottom = fRect.top + first.bottom;
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      return hostLeft >= -4 && hostRight <= vw + 4 && hostTop >= -4 && hostBottom <= vh + 4;
+    } catch {
+      return false;
+    }
+  }
+
   handleTtsProgress(progress) {
     const ratio = Number(progress);
     if (!Number.isFinite(ratio)) return;
@@ -4681,11 +4701,15 @@ class SipBookController {
         try {
           const rects = Array.from(this.activeTtsRange.getClientRects()).filter((r) => r.width >= 1 && r.height >= 1);
           const win = this.activeTtsDoc?.defaultView;
-          const pw = win?.innerWidth || window.innerWidth;
+          const frame = win?.frameElement;
+          const fRect = frame ? frame.getBoundingClientRect() : { left: 0 };
+          const pw = window.innerWidth || win?.innerWidth || 0;
           if (rects.length > 1 && pw > 0) {
-            const firstPageW = rects.filter((r) => r.left >= 0 && r.left < pw).reduce((s, r) => s + r.width, 0);
+            const firstPageW = rects
+              .filter((r) => fRect.left + r.left >= -4 && fRect.left + r.left < pw)
+              .reduce((s, r) => s + r.width, 0);
             const totalW = rects.reduce((s, r) => s + r.width, 0);
-            const spansBeyond = rects.some((r) => r.right > pw + 6);
+            const spansBeyond = rects.some((r) => fRect.left + r.right > pw + 6);
             if (spansBeyond && totalW > 0 && firstPageW > 0) {
               const threshold = Math.min(0.9, Math.max(0.15, firstPageW / totalW));
               if (ratio >= threshold) {
@@ -4731,124 +4755,64 @@ class SipBookController {
     return firstBox;
   }
 
-  unwrapTtsSpans(doc) {
-    if (!doc?.querySelectorAll) return;
-    const spans = doc.querySelectorAll('span[data-sip-tts-wrap="1"]');
-    if (!spans.length) return;
-    const parents = new Set();
-    spans.forEach((el) => {
-      const parent = el.parentNode;
-      if (!parent) return;
-      while (el.firstChild) {
-        parent.insertBefore(el.firstChild, el);
-      }
-      parent.removeChild(el);
-      parents.add(parent);
-    });
-    parents.forEach((parent) => {
-      try { parent.normalize(); } catch {}
-    });
-  }
-
-  wrapTtsRange(doc, range) {
-    if (!doc || !range || range.collapsed) return null;
-    const slices = [];
-    if (range.startContainer === range.endContainer && range.startContainer?.nodeType === 3) {
-      const val = range.startContainer.nodeValue || "";
-      const start = Math.max(0, Math.min(val.length, range.startOffset));
-      const end = Math.max(start, Math.min(val.length, range.endOffset));
-      if (end > start) {
-        slices.push({ node: range.startContainer, start, end });
+  removeTtsOverlayCfi(cfi) {
+    if (!cfi || this.mode !== "foliate" || !this.foliateView) return;
+    if (this.waterfallActive && this.continuousScroller) {
+      for (const c of this.continuousScroller.getContents()) {
+        try { c.overlayer?.remove?.(cfi); } catch {}
       }
     } else {
-      const ancestor = range.commonAncestorContainer;
-      const root = ancestor?.nodeType === 3 ? ancestor.parentNode : ancestor;
-      if (!root) return null;
-      const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-        acceptNode(node) {
-          if (!node.nodeValue || !node.nodeValue.length) return NodeFilter.FILTER_REJECT;
-          const p = node.parentElement;
-          if (!p) return NodeFilter.FILTER_REJECT;
-          const tag = p.tagName;
-          if (tag === "SCRIPT" || tag === "STYLE" || p.closest?.('.sip-bilingual-zh,span[data-sip-tts-wrap="1"]')) {
-            return NodeFilter.FILTER_REJECT;
-          }
-          return NodeFilter.FILTER_ACCEPT;
-        },
-      });
-      let tn;
-      while ((tn = walker.nextNode())) {
-        try {
-          if (!range.intersectsNode(tn)) continue;
-          const len = tn.nodeValue.length;
-          const start = tn === range.startContainer ? Math.max(0, Math.min(len, range.startOffset)) : 0;
-          const end = tn === range.endContainer ? Math.max(start, Math.min(len, range.endOffset)) : len;
-          if (end <= start) continue;
-          const slice = tn.nodeValue.slice(start, end);
-          // Skip pure newline/indentation text nodes between block elements
-          if (slice.includes("\n") && !/[^\n\r\t ]/.test(slice)) continue;
-          slices.push({ node: tn, start, end });
-        } catch {}
-      }
+      try { this.foliateView.deleteAnnotation?.({ value: cfi }); } catch {}
     }
-    if (!slices.length) return null;
-    const wrapped = [];
-    for (let i = slices.length - 1; i >= 0; i--) {
-      const { node, start, end } = slices[i];
-      if (!node.parentNode) continue;
-      let target = node;
-      const len = target.nodeValue ? target.nodeValue.length : 0;
-      if (end < len) {
-        try { target.splitText(end); } catch {}
-      }
-      if (start > 0 && target.nodeValue && start < target.nodeValue.length) {
-        try { target = target.splitText(start); } catch {}
-      }
-      if (!target.nodeValue || !target.nodeValue.length || !target.parentNode) continue;
-      const span = doc.createElement("span");
-      span.className = "sip-tts-inline";
-      span.setAttribute("data-sip-tts-wrap", "1");
-      target.parentNode.insertBefore(span, target);
-      span.appendChild(target);
-      wrapped.push(span);
+  }
+
+  async applyTtsRangeHighlight(doc, cfi, range, overlayer) {
+    const win = doc?.defaultView;
+    if (win?.CSS?.highlights && typeof win.Highlight === "function" && range) {
+      try {
+        win.CSS.highlights.set("sip-tts", new win.Highlight(range));
+        return "css-highlight";
+      } catch {}
     }
-    if (!wrapped.length) return null;
-    wrapped.reverse();
-    const outRange = doc.createRange();
-    try {
-      outRange.setStartBefore(wrapped[0]);
-      outRange.setEndAfter(wrapped[wrapped.length - 1]);
-      return outRange;
-    } catch {
-      return range;
+    if (this.waterfallActive && this.continuousScroller) {
+      if (overlayer && range) {
+        overlayer.add(
+          cfi,
+          range,
+          (rects, opts) => {
+            const shape = Overlayer.highlight(rects, opts);
+            shape.style.removeProperty("opacity");
+            return shape;
+          },
+          { color: getTtsFallbackHighlightColor(this.appearance) }
+        );
+        return "overlayer";
+      }
+      return null;
     }
+    if (this.foliateView) {
+      await this.foliateView.addAnnotation({ value: cfi, isTts: true });
+      return "annotation";
+    }
+    return null;
   }
 
   clearTtsHighlight() {
     if (this.activeTtsDoc) {
-      try { this.unwrapTtsSpans(this.activeTtsDoc); } catch {}
       try { this.activeTtsDoc.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
     }
     if (this.mode === "foliate" && this.foliateView) {
       for (const c of this.getActiveFoliateContents()) {
-        try { this.unwrapTtsSpans(c.doc); } catch {}
         try { c.doc?.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
       }
-      if (this.activeTtsCfi) {
-        if (this.waterfallActive && this.continuousScroller) {
-          for (const c of this.continuousScroller.getContents()) {
-            try { c.overlayer?.remove?.(this.activeTtsCfi); } catch {}
-          }
-        } else {
-          try {
-            this.foliateView.deleteAnnotation?.({ value: this.activeTtsCfi });
-          } catch {}
-        }
-        this.activeTtsCfi = null;
+      if (this.activeTtsCfi && (this.activeTtsPaintKind === "overlayer" || this.activeTtsPaintKind === "annotation" || !this.activeTtsPaintKind)) {
+        this.removeTtsOverlayCfi(this.activeTtsCfi);
       }
     }
+    this.activeTtsCfi = null;
     this.activeTtsDoc = null;
     this.activeTtsRange = null;
+    this.activeTtsPaintKind = null;
     this.activeTtsSentence = "";
     this.activeTtsPage = 0;
     this.ttsTurnedForSentence = false;
@@ -4907,7 +4871,6 @@ class SipBookController {
   }
 
   async highlightTtsSentence(cmd) {
-    this.clearTtsHighlight();
     const follow = cmd.follow !== false;
     if (typeof cmd.spotlight === "boolean") {
       this.appearance.ttsSpotlight = cmd.spotlight;
@@ -4918,50 +4881,63 @@ class SipBookController {
 
     if (this.mode === "foliate" && this.foliateView) {
       const cfi = String(cmd.cfi || "");
-      if (!cfi) return;
-      this.activeTtsCfi = cfi;
-      if (follow) {
-        this.ttsNavigating = true;
-        try {
-          if (this.waterfallActive && this.continuousScroller) {
-            await this.continuousScroller.goTo(cfi, "tts-follow");
-          } else {
-            await this.foliateView.goTo(cfi);
-          }
-        } catch {}
-        setTimeout(() => {
-          this.ttsNavigating = false;
-        }, 120);
+      if (!cfi) {
+        this.clearTtsHighlight();
+        return;
       }
+      const prevCfi = this.activeTtsCfi;
+      const prevDoc = this.activeTtsDoc;
+      const prevPaintKind = this.activeTtsPaintKind;
+      let nav = null;
       try {
-        const nav = await this.foliateView.resolveNavigation?.(cfi);
-        const hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
-        const range = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : null;
-        const wrappedRange = hit?.doc && range ? this.wrapTtsRange(hit.doc, range) : null;
-        if (wrappedRange) {
+        nav = await this.foliateView.resolveNavigation?.(cfi);
+      } catch {}
+
+      let hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
+      let preRange = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : null;
+
+      if (follow) {
+        if (this.waterfallActive && this.continuousScroller) {
+          this.ttsNavigating = true;
+          let scrolled = false;
+          try {
+            scrolled = Boolean(await this.continuousScroller.ensureVisible(cfi, "tts-follow"));
+          } catch {}
+          setTimeout(() => {
+            this.ttsNavigating = false;
+          }, scrolled ? 280 : 40);
+        } else if (!preRange || !this.isRangeVisibleInPaginatedViewport(preRange)) {
+          this.ttsNavigating = true;
+          try {
+            await this.foliateView.goTo(cfi);
+          } catch {}
+          setTimeout(() => {
+            this.ttsNavigating = false;
+          }, 120);
+        }
+      }
+
+      try {
+        if (!nav) nav = await this.foliateView.resolveNavigation?.(cfi);
+        hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
+        const range = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : preRange;
+
+        if (prevDoc && prevDoc !== hit?.doc) {
+          try { prevDoc.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
+        }
+        if (prevCfi && (prevPaintKind === "overlayer" || prevPaintKind === "annotation") && prevCfi !== cfi) {
+          this.removeTtsOverlayCfi(prevCfi);
+        }
+
+        if (hit?.doc && range) {
+          const nextKind = await this.applyTtsRangeHighlight(hit.doc, cfi, range, hit.overlayer);
+          if (nextKind === "css-highlight" && prevCfi && (prevPaintKind === "overlayer" || prevPaintKind === "annotation")) {
+            this.removeTtsOverlayCfi(prevCfi);
+          }
+          this.activeTtsPaintKind = nextKind;
+          this.activeTtsCfi = cfi;
           this.activeTtsDoc = hit.doc;
-          this.activeTtsRange = wrappedRange;
-        } else if (this.waterfallActive && this.continuousScroller) {
-          if (hit?.doc && hit?.overlayer && range) {
-            hit.overlayer.add(
-              cfi,
-              range,
-              (rects, opts) => {
-                const shape = Overlayer.highlight(rects, opts);
-                shape.style.removeProperty("opacity");
-                return shape;
-              },
-              { color: getTtsFallbackHighlightColor(this.appearance) }
-            );
-            this.activeTtsDoc = hit.doc;
-            this.activeTtsRange = range;
-          }
-        } else {
-          await this.foliateView.addAnnotation({ value: cfi, isTts: true });
-          if (hit?.doc) {
-            this.activeTtsDoc = hit.doc;
-            this.activeTtsRange = range;
-          }
+          this.activeTtsRange = range;
         }
       } catch {}
       this.syncTtsSpotlightClasses(Boolean(this.appearance.ttsSpotlight));
@@ -4977,7 +4953,10 @@ class SipBookController {
       }
       const shell = document.querySelector(`.sip-pdf-page-shell[data-pdf-page="${pageNum}"]`);
       const textLayer = shell?.querySelector(".sip-pdf-text-layer");
-      if (!shell || !needle) return;
+      if (!shell || !needle) {
+        document.querySelectorAll(".sip-pdf-tts-layer").forEach((el) => el.remove());
+        return;
+      }
       const shellRect = shell.getBoundingClientRect();
       const layer = document.createElement("div");
       layer.className = "sip-pdf-tts-layer";
@@ -5000,6 +4979,7 @@ class SipBookController {
           }
         }
       }
+      document.querySelectorAll(".sip-pdf-tts-layer").forEach((el) => el.remove());
       if (firstBox) {
         shell.appendChild(layer);
       } else {
@@ -5009,7 +4989,25 @@ class SipBookController {
         }
       }
       if (follow && firstBox) {
-        firstBox.scrollIntoView({ behavior: "smooth", block: "center" });
+        const container = document.getElementById("sip-pdf-host") || document.scrollingElement;
+        if (container && container !== document.scrollingElement) {
+          const cRect = container.getBoundingClientRect();
+          const bRect = firstBox.getBoundingClientRect();
+          const viewTop = cRect.top;
+          const viewH = container.clientHeight || window.innerHeight || 600;
+          const comfortTop = viewTop + 48;
+          const comfortBottom = viewTop + Math.max(160, viewH - 136);
+          if (bRect.top < comfortTop || bRect.bottom > comfortBottom) {
+            const delta = bRect.top - (viewTop + Math.round(viewH * 0.24));
+            container.scrollTo({ top: Math.max(0, container.scrollTop + delta), behavior: "smooth" });
+          }
+        } else {
+          const bRect = firstBox.getBoundingClientRect();
+          const viewH = window.innerHeight || 600;
+          if (bRect.top < 48 || bRect.bottom > Math.max(160, viewH - 136)) {
+            firstBox.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }
       }
     }
   }
