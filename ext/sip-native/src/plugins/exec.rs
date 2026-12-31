@@ -343,15 +343,28 @@ pub fn run_catalog_list(
     plugin_id: &str,
     path: &str,
     cursor: Option<&str>,
+    filters: Option<&Value>,
+    sort: Option<&str>,
 ) -> Result<PluginExecutionResult> {
     let rec = resolve_enabled_record(state, plugin_id)?;
     let mut res = run_plugin_action(
         state,
         plugin_id,
         "catalogList",
-        &json!({ "path": path, "cursor": cursor }),
+        &json!({
+            "path": path,
+            "cursor": cursor,
+            "filters": filters.cloned().unwrap_or_else(|| json!({})),
+            "sort": sort,
+        }),
     )?;
-    comic::rewrite_catalog_covers(state, plugin_id, &rec.manifest.permissions, &mut res.data);
+    comic::rewrite_catalog_covers_with_logs(
+        state,
+        plugin_id,
+        &rec.manifest.permissions,
+        &mut res.data,
+        &mut res.logs,
+    );
     Ok(res)
 }
 
@@ -360,15 +373,83 @@ pub fn run_catalog_search(
     plugin_id: &str,
     query: &str,
     page: u64,
+    filters: Option<&Value>,
+    sort: Option<&str>,
 ) -> Result<PluginExecutionResult> {
     let rec = resolve_enabled_record(state, plugin_id)?;
     let mut res = run_plugin_action(
         state,
         plugin_id,
         "catalogSearch",
-        &json!({ "query": query, "page": page }),
+        &json!({
+            "query": query,
+            "page": page,
+            "filters": filters.cloned().unwrap_or_else(|| json!({})),
+            "sort": sort,
+        }),
     )?;
-    comic::rewrite_catalog_covers(state, plugin_id, &rec.manifest.permissions, &mut res.data);
+    comic::rewrite_catalog_covers_with_logs(
+        state,
+        plugin_id,
+        &rec.manifest.permissions,
+        &mut res.data,
+        &mut res.logs,
+    );
+    Ok(res)
+}
+
+pub fn run_catalog_detail(
+    state: &SipState,
+    plugin_id: &str,
+    item_id: &str,
+    item: Option<&Value>,
+) -> Result<PluginExecutionResult> {
+    let rec = resolve_enabled_record(state, plugin_id)?;
+    let res = run_plugin_action(
+        state,
+        plugin_id,
+        "catalogDetail",
+        &json!({
+            "id": item_id,
+            "item": item.cloned().unwrap_or(Value::Null),
+        }),
+    );
+    let mut res = match res {
+        Ok(ok) => ok,
+        Err(e) if e.to_string().contains("插件未导出方法：catalogDetail") => {
+            return Ok(PluginExecutionResult {
+                ok: true,
+                data: json!({ "supported": false }),
+                logs: Vec::new(),
+                elapsed_ms: 0,
+            });
+        }
+        Err(e) => return Err(e),
+    };
+    comic::rewrite_catalog_covers_with_logs(
+        state,
+        plugin_id,
+        &rec.manifest.permissions,
+        &mut res.data,
+        &mut res.logs,
+    );
+    Ok(res)
+}
+
+pub fn run_catalog_action(
+    state: &SipState,
+    plugin_id: &str,
+    payload: &Value,
+) -> Result<PluginExecutionResult> {
+    let rec = resolve_enabled_record(state, plugin_id)?;
+    let mut res = run_plugin_action(state, plugin_id, "catalogAction", payload)?;
+    comic::rewrite_catalog_covers_with_logs(
+        state,
+        plugin_id,
+        &rec.manifest.permissions,
+        &mut res.data,
+        &mut res.logs,
+    );
     Ok(res)
 }
 
@@ -377,13 +458,20 @@ pub async fn run_catalog_import(
     plugin_id: &str,
     item_id: &str,
     file_name: &str,
+    format: Option<&str>,
+    variant_id: Option<&str>,
 ) -> Result<Value> {
     let rec = resolve_enabled_record(state, plugin_id)?;
     let resolved = run_plugin_action(
         state,
         plugin_id,
         "catalogResolveDownload",
-        &json!({ "id": item_id, "name": file_name }),
+        &json!({
+            "id": item_id,
+            "name": file_name,
+            "format": format,
+            "variantId": variant_id,
+        }),
     )?;
     let url_raw = resolved
         .data
@@ -1240,17 +1328,23 @@ pub fn build_agent_prompt(scenario: &str, idea: &str) -> String {
     };
 
     format!(
-        r#"请帮我为 Sip（细品）桌面端开发一个社区插件（sip-plugin/v2.2），需求如下：
+        r#"请帮我为 Sip（细品）桌面端设计并开发一个体验出色的社区插件（sip-plugin/v2.2），需求如下：
 {custom}
 
 请全程自主完成以下步骤（我是零基础用户，能自动完成的事不要让我手写代码）：
-1. 先运行 `sip plugin skill` 读取完整的 Sip 插件开发规范与安全规则。
+1. 先运行 `sip plugin skill` 读取完整的 Sip 插件开发规范、「优秀插件设计指南」与安全规则。
 2. 运行 `sip plugin init my-{kind_hint}-plugin --kind {kind_hint}` 生成脚手架。
-3. 编写 `manifest.json`（只声明最小必需权限：`domains` 白名单、`localNetwork`、`fs: "none" | "user-picked-dir"`、`secrets`、可选 `fundingUrl` / `hookEvents`）和纯 JS 数据逻辑 `main.js`（可用 `sip.http` / `sip.html.select` / `sip.xml.parse` / `sip.utils.hmacSha256` / `sip.kv` / `sip.fs`；不要写 UI，不要使用 eval / new Function / require / import / child_process）。
-4. 运行 `sip plugin validate ./my-{kind_hint}-plugin` 确保安全扫描和校验通过。
-5. 运行 `sip plugin test ./my-{kind_hint}-plugin` 在真实 Rust Boa 沙箱中验证通过。
-6. 运行 `sip plugin install ./my-{kind_hint}-plugin` 本地试装到我的 Sip 桌面端。
-7. 最后运行 `sip plugin pack ./my-{kind_hint}-plugin` 生成 SHA-256 与 `registryEntry`。若我同意上架社区市场，可将插件推送到我公开 GitHub 仓库的固定 Tag 后，直接 POST 到 `https://sip-plugins.qiaomu.ai/api/submissions`（JSON 含 `manifestUrl` 与 `liabilityAccepted: true`），或运行 `sip plugin publish` 发起 PR（注明合规与法律责任由提交者本人承担）。
+3. 编写 `manifest.json`（只声明最小必需权限：`domains` 白名单、`localNetwork`、`fs: "none" | "user-picked-dir"`、`secrets`、可选 `fundingUrl` / `hookEvents`；如果是 `catalog` 插件，记得配置 `manifest.catalog` 默认 `defaultLayout`/`coverAspect`/`cardStyle`/`searchPlaceholder` 等）。
+4. 编写纯 JS 数据逻辑 `main.js`（注意沙箱为同步 Boa JS，禁止 `async/await`、`Promise`、`fetch` 与 Node API，统一使用 `sip.http.fetch` / `sip.html.select` / `sip.xml.parse` / `sip.utils.hmacSha256` / `sip.kv` / `sip.fs`；不要写 UI，不要使用 eval / new Function / require / import / child_process）。
+   - 如果包含列表/浏览界面，请充分使用声明式字段让界面像原生一样灵活好用：选择合适的 `view.layout`（`list` / `grid` / `bookshelf` / `gallery`）、定制 `searchPlaceholder`、`tabs` 分类条、`sections` 横向精选书架、`filters`/`sortOptions` 筛选排序、`hero`/`notice` 状态与额度横幅、`pageActions` 工具栏按钮，以及条目级的 `coverUrl`、`gallery`、`subtitle`、`summary`、`reason`、`badge`、`rating`、`tags`、`meta`、`variants`（多格式下载）、`actions`。
+   - **按需详情与自定义交互**：实现 `catalogDetail(ctx, {{ id, item }})` 在用户点击单条时懒加载完整简介/多格式/预览图（避免列表页 N+1 拉详情）；实现 `catalogAction(ctx, {{ actionId, itemId?, item?, path?, payload? }})` 处理收藏、搜同作者、查额度、清缓存等按钮（可返回 `message` / `patchItem` / `notice` / `hero` / `searchQuery` / `navigatePath` / `refresh`）。
+   - **用户个性化**：善用 `settingsSchema`（如 `defaultView`、语言偏好、是否开启首页精选书架等）把视觉和内容偏好交给用户自定义。
+   - **封面图避坑**：`catalog` 与 `comic` 返回的 `coverUrl` / `hero.coverUrl` / `gallery` / `sections[].items[].coverUrl` 都会走宿主 `/plugin-asset` 代理，必须是完整 `http(s)://` 链接，并且**一定要把图片 CDN 域名加入 `permissions.domains`**；需要认证或防盗链头时放在 `defaultHeaders` 或 `coverHeaders`。
+   - 做好数据清洗（解码或剥离 HTML 标签、用 `sip.kv` 缓存热点数据避免超出单次 16 次 HTTP 限制）与结构化错误处理（`NOT_CONFIGURED:` / `AUTH_EXPIRED:` / `RATE_LIMITED:` / `UPSTREAM_ERROR:`）。
+5. 运行 `sip plugin validate ./my-{kind_hint}-plugin` 确保安全扫描和校验通过。
+6. 运行 `sip plugin test ./my-{kind_hint}-plugin`（并对目标核心 action 逐个测试，检查是否出现图片 CDN 域名拦截警告），确保在真实 Rust Boa 沙箱中验证通过。
+7. 运行 `sip plugin install ./my-{kind_hint}-plugin` 本地试装到我的 Sip 桌面端。
+8. 最后运行 `sip plugin pack ./my-{kind_hint}-plugin` 生成 SHA-256 与 `registryEntry`。若我同意上架社区市场，可将插件推送到我公开 GitHub 仓库的固定 Tag 后，直接 POST 到 `https://sip-plugins.qiaomu.ai/api/submissions`（JSON 含 `manifestUrl` 与 `liabilityAccepted: true`），或运行 `sip plugin publish` 发起 PR（注明合规与法律责任由提交者本人承担）。
 
 如果需要我提供 API Token、服务地址或选择目录，请用简短大白话向我确认。"#
     )

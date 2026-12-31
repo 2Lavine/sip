@@ -53,6 +53,7 @@ flowchart LR
 | `capabilities` | `string[]` | 是 | 至少声明 1 项，取值见第 3 节的 9 大能力槽位 |
 | `exportTargets` | `string[]` | 否 | `exporter` 适用目标，如 `["article", "highlight", "highlights_batch", "book_notes"]` |
 | `hookEvents` | `string[]` | 否 | `hook` 插件订阅的事件白名单（仅允许 `"onArticleIngest"`、`"onHighlightCreated"`、`"onArticleRead"`、`"onBookImported"`） |
+| `catalog` | `object` | 否 | `catalog` 插件默认展示配置（`defaultLayout`、`coverAspect`、`coverFit`、`cardStyle`、`searchPlaceholder`、`primaryActionLabel`、`showUnimportedFilter`） |
 | `mobileCompatible` | `boolean` | 否 | 是否兼容未来移动端同步复用 |
 | `tags` | `string[]` | 否 | 检索标签 |
 | `permissions` | `object` | 否 | 最小权限声明，见 2.2 |
@@ -105,7 +106,7 @@ flowchart LR
 | 能力槽位 | 定位 | 导出钩子 |
 | --- | --- | --- |
 | `exporter` | 单条/批量导出 | `exportItem`、`exportBatch` |
-| `catalog` | 外部书库/目录浏览器 | `catalogList`、`catalogSearch`、`catalogResolveDownload` |
+| `catalog` | 外部书库/目录浏览器 | `catalogList`、`catalogSearch`、`catalogDetail`（可选）、`catalogAction`（可选）、`catalogResolveDownload` |
 | `feed` | 自定义订阅内容源 | `feedFetchItems` |
 | `importer` | 增量导入文章与划线 | `importBatch` |
 | `sync` | 双向增量同步 | `syncPush`、`syncPull` |
@@ -130,21 +131,45 @@ function testConnection(ctx) {
 
 ### 3.2 `catalog`
 
-- `catalogList(ctx, { path?, cursor? })` → `{ path, items: CatalogItem[], hasMore?, nextCursor? }`
-- `catalogSearch(ctx, { query, page?, cursor? })` → `{ path, items: CatalogItem[], hasMore?, nextCursor? }`
-- `catalogResolveDownload(ctx, { id, name? })` → `{ url, fileName, headers? }`
+- `catalogList(ctx, { path?, cursor?, filters?, sort? })`
+  - 返回：`{ path, title?, subtitle?, layout?, view?, searchPlaceholder?, tabs?, hero?, notice?, sections?, pageActions?, filters?, sortOptions?, breadcrumbs?: [{ label, path }], items: CatalogItem[], hasMore?, nextCursor?, defaultHeaders? }`
+- `catalogSearch(ctx, { query, page?, cursor?, filters?, sort? })`
+  - 返回结构同 `catalogList`（可按需返回 `filters`/`sortOptions`/`notice`/`view`）。
+- `catalogDetail(ctx, { id, item })`（可选，推荐）
+  - 用户点击某条打开右侧详情面板时才按需调用，避免在列表页 N+1 预拉详情。
+  - 返回可覆盖/补充的条目字段：`{ name?, title?, subtitle?, summary?, description?, reason?, author?, coverUrl?, gallery?, rating?, badge?, stats?, publishedAt?, tags?, meta?, variants?, actions?, actionLabel?, webUrl?, detailNotice?, defaultHeaders? }`。
+- `catalogAction(ctx, { actionId, itemId?, item?, path?, payload? })`（可选）
+  - 响应工具栏 `pageActions`、横幅 `hero.action`/`notice`、条目 `actions` 中的自定义 `actionId`。
+  - 返回：`{ ok?, message?, toast?, refresh?, navigatePath?, searchQuery?, openUrl?, copyText?, patchItem?, notice?, hero? }`。
+- `catalogResolveDownload(ctx, { id, name?, format?, variantId? })` → `{ url, fileName, headers? }`
+
+**声明式界面与布局字段**：
+
+- `view`（及 `manifest.catalog` 默认值）：
+  - `layout` / `defaultLayout`：`"list" | "grid" | "bookshelf" | "gallery"`（兼容别名 `"editorial"` → `"list"`、`"shelf"` → `"bookshelf"`、`"auto"` → 有 ≥40% 封面时默认 `"grid"`）
+  - `coverAspect`：`"book" | "portrait" | "square" | "landscape" | "auto"`
+  - `coverFit`：`"cover" | "contain"`
+  - `cardStyle`：`"side-cover" | "top-cover" | "compact"`
+  - `searchPlaceholder`、`primaryActionLabel`、`emptyTitle`、`emptyHint`、`showUnimportedFilter`、`showLayoutSwitcher`
+- `tabs`：`[{ id, label, path, badge? }]`（顶部快捷分类导航）
+- `hero`：`{ title?, subtitle?, badge?, coverUrl?, stats?: [{ label, value }], action?: { label, path?, webUrl?, actionId?, payload? } }`
+- `notice`：`{ tone?: "info"|"warning"|"success", text, actionLabel?, action?: "open-settings"|"refresh"|"open-url"|"catalog-action", url?, actionId?, payload? }`
+- `sections`：`[{ id, title, subtitle?, viewAllPath?, viewAllLabel?, layout?: "row"|"bookshelf"|"grid"|"list", items: CatalogItem[] }]`
+- `pageActions`：`[{ id, label, actionId, payload?, variant?: "secondary"|"ghost" }]`
+- `filters`：`[{ key, label, defaultValue?, options: [{ value, label }] }]`
+- `sortOptions`：`[{ value, label }]`
 
 **富化 `CatalogItem` 可选字段（v2.2 扩展）**：
 
-- 基础字段：`id`、`title`（或 `name`）、`kind`、`author`、`size`、`url`
-- v2.2 可选展示与分页字段：
-  - `coverUrl?: string`
-  - `subtitle?: string`
-  - `language?: string`
-  - `badge?: string`
-  - `tags?: string[]`
-  - `year?: number`
-  - `formats?: string[]`
+- 基础字段：`id`、`name`（或 `title`）、`isFolder`、`path`、`author`、`size`、`format`、`supported`、`downloadUrl`
+- 展示与交互字段：
+  - `coverUrl?: string`、`gallery?: Array<string | { url, caption?, headers? }>`
+  - `subtitle?: string`、`summary?: string`、`description?: string`、`reason?: string`
+  - `language?: string`、`badge?: string`、`rating?: string | number`、`tags?: string[]`、`year?: number`、`formats?: string[]`
+  - `publishedAt?: string`、`stats?: string`、`webUrl?: string`、`itemCount?: number`、`meta?: [{ label, value }]`
+  - `variants?: [{ id, label, format?, size? }]`（多格式下载选择）
+  - `actions?: [{ id?, label, webUrl?, copyText?, actionId?, payload? }]`
+  - `actionLabel?: string`、`detailNotice?: Notice`
 - 分页字段：`hasMore?: boolean`、`nextCursor?: string | null`
 
 ### 3.3 `feed`
@@ -331,17 +356,18 @@ function testConnection(ctx) {
 
 ## 5. 票据化图片代理与本地 `.cbz` 协议
 
-### 5.1 远程漫画图片代理：`/plugin-asset`
+### 5.1 远程图片代理：`/plugin-asset`（同时适用于 `catalog` 与 `comic`）
 
-漫画站点普遍依赖 `Referer` / `Cookie` / `User-Agent` 等防盗链请求头。为了避免把敏感头或任意远程代理能力暴露给前端渲染层：
+第三方书库与漫画站点普遍依赖 `Referer` / `Cookie` / `Authorization` / `User-Agent` 等防盗链或认证请求头，且封面图常托管在独立 CDN 域名。为了避免把敏感头或任意远程代理能力暴露给前端渲染层：
 
-1. 插件在 `comicBrowse` / `comicSearch` / `comicDetail` / `comicChapterPages` 返回原始 `coverUrl`、`pages[].url` 与可选 `defaultHeaders` / `pages[].headers`。
-2. Rust 宿主登记短时票据（绑定目标 URL、域名白名单校验结果与请求头），将对外 URL 统一重写为：
+1. 插件在 `catalogList` / `catalogSearch` / `catalogDetail` / `catalogAction` 与 `comicBrowse` / `comicSearch` / `comicDetail` / `comicChapterPages` 返回原始 `coverUrl`、`hero.coverUrl`、`gallery`、`pages[].url` 与可选 `defaultHeaders` / `coverHeaders` / `pages[].headers`。
+2. **重要域名规则**：宿主会严格校验每个图片 URL 是否命中 `manifest.json` 的 `permissions.domains`（且为完整 `http(s)://` 地址）。未在白名单内的图片地址会被安全拦截并置为 `null`，同时在运行日志与 `sip plugin test` 输出中打印 `[warn]` 诊断提示（按域名去重）。
+3. Rust 宿主登记短时票据（绑定目标 URL、域名白名单校验结果与请求头），将对外 URL 统一重写为：
    ```text
    GET /plugin-asset?ticket=<ticket>&token=<tok>
    ```
-3. 宿主在返回前端前**剥离原始 `headers` 与 `defaultHeaders`**，确保前端永远不接触插件请求头。
-4. 代理响应落地于 **`plugin-comic-cache/`** 目录，采用 **200 MB LRU 缓存** 自动淘汰。
+4. 宿主在返回前端前**剥离原始 `headers`、`coverHeaders` 与 `defaultHeaders`**，确保前端永远不接触插件请求头。
+5. 代理响应落地于 **`plugin-comic-cache/`** 目录，采用 **200 MB LRU 缓存** 自动淘汰。
 
 ### 5.2 本地 `.cbz` 规范与端点：`/cbz-page`
 

@@ -7,10 +7,14 @@
 import { describe, expect, test } from "nsh/test";
 import type { BookItem, PluginCatalogItem } from "../src/types";
 import {
+  coverBoxFor,
+  decodeHtmlEntities,
   findMatchingShelfBook,
   formatCopyableSummary,
   humanizeCatalogPath,
+  mergeCatalogItemDetail,
   normalizeCatalogItem,
+  resolveCatalogViewConfig,
   shortFolderLabel,
 } from "../src/utils/pluginCatalogFormat";
 
@@ -127,5 +131,100 @@ describe("pluginCatalogFormat", () => {
     expect(text).toContain("GPT-1");
     expect(text).toContain("推荐理由：奠基之作");
     expect(text).toContain("来源：论文库");
+  });
+
+  test("decodes HTML entities and falls back to item.title cleanly", () => {
+    expect(decodeHtmlEntities("(&#34;Raymond&#34; &amp; &lt;Co.&gt; &#x27;26)")).toBe(
+      '("Raymond" & <Co.> \'26)',
+    );
+    const n = normalizeCatalogItem({
+      id: "zlib-1",
+      name: "",
+      title: "百年孤独 &amp; 魔幻现实",
+      summary: "(&#34;Raymond&#34; 校对版) 简介",
+      author: "加西亚&#183;马尔克斯",
+      rating: 4.9,
+      gallery: ["https://cdn.example/p1.jpg", { url: "https://cdn.example/p2.jpg", caption: "目录 &amp; 序" }],
+      actions: [{ label: "打开豆瓣", webUrl: "https://book.douban.com/1" }],
+      actionLabel: "加入书架",
+      isFolder: false,
+    });
+    expect(n.title).toBe("百年孤独 & 魔幻现实");
+    expect(n.summary).toBe('("Raymond" 校对版) 简介');
+    expect(n.authors).toBe("加西亚·马尔克斯");
+    expect(n.rating).toBe("4.9");
+    expect(n.gallery).toEqual([
+      { url: "https://cdn.example/p1.jpg" },
+      { url: "https://cdn.example/p2.jpg", caption: "目录 & 序" },
+    ]);
+    expect(n.actions).toEqual([{ label: "打开豆瓣", webUrl: "https://book.douban.com/1" }]);
+    expect(n.actionLabel).toBe("加入书架");
+  });
+
+  test("resolves declarative catalog view config and legacy aliases", () => {
+    const withCovers = [
+      { id: "1", name: "A", coverUrl: "https://cdn/1.jpg", isFolder: false },
+      { id: "2", name: "B", coverUrl: "https://cdn/2.jpg", isFolder: false },
+    ];
+    const autoCover = resolveCatalogViewConfig(undefined, undefined, "auto", undefined, withCovers);
+    expect(autoCover.layout).toBe("grid");
+    expect(autoCover.cardStyle).toBe("side-cover");
+
+    const shelf = resolveCatalogViewConfig(
+      { defaultLayout: "list", searchPlaceholder: "搜书名或 ISBN…" },
+      undefined,
+      "shelf",
+      undefined,
+      withCovers,
+    );
+    expect(shelf.layout).toBe("bookshelf");
+    expect(shelf.coverAspect).toBe("book");
+    expect(shelf.searchPlaceholder).toBe("搜书名或 ISBN…");
+
+    const override = resolveCatalogViewConfig(
+      { defaultLayout: "bookshelf", coverAspect: "book" },
+      { layout: "editorial", coverAspect: "landscape", primaryActionLabel: "保存" },
+      undefined,
+      "搜专题…",
+      withCovers,
+    );
+    expect(override.layout).toBe("list");
+    expect(override.coverAspect).toBe("landscape");
+    expect(override.cardStyle).toBe("top-cover");
+    expect(override.searchPlaceholder).toBe("搜专题…");
+    expect(override.primaryActionLabel).toBe("保存");
+    expect(coverBoxFor("book", "grid-side")).toEqual({ width: 68, height: 96 });
+  });
+
+  test("merges lazy catalogDetail response without clobbering existing fields", () => {
+    const base: PluginCatalogItem = {
+      id: "zlib-42",
+      name: "长安的荔枝",
+      author: "马伯庸",
+      coverUrl: "https://cdn.example/cover.jpg",
+      isFolder: false,
+    };
+    const merged = mergeCatalogItemDetail(base, {
+      summary: "大唐天宝十四年的荔枝转运故事。",
+      coverUrl: "",
+      rating: "4.8",
+      variants: [
+        { id: "v-epub", label: "EPUB", format: "epub", size: "1.2 MB" },
+        { id: "v-pdf", label: "PDF", format: "pdf", size: "5.4 MB" },
+      ],
+      actions: [{ id: "by-author", label: "查同作者", actionId: "search-author", payload: { author: "马伯庸" } }],
+      detailNotice: { tone: "info", text: "下载将消耗每日额度" },
+    });
+    expect(merged.name).toBe("长安的荔枝");
+    expect(merged.coverUrl).toBe("https://cdn.example/cover.jpg");
+    expect(merged.summary).toBe("大唐天宝十四年的荔枝转运故事。");
+    expect(merged.rating).toBe("4.8");
+    expect(merged.variants?.length).toBe(2);
+    expect(merged.actions?.[0].actionId).toBe("search-author");
+    expect(merged.detailNotice?.text).toBe("下载将消耗每日额度");
+
+    const norm = normalizeCatalogItem(merged);
+    expect(norm.variants.length).toBe(2);
+    expect(norm.actions[0].actionId).toBe("search-author");
   });
 });

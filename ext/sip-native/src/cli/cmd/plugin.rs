@@ -375,24 +375,144 @@ fn run_init(args: &InitArgs, out: Out) -> Result<()> {
                     json!(["onArticleIngest", "onHighlightCreated"]),
                 );
             }
+            if kind == "catalog" {
+                obj.insert(
+                    "catalog".to_string(),
+                    json!({
+                        "defaultLayout": "bookshelf",
+                        "coverAspect": "book",
+                        "coverFit": "cover",
+                        "cardStyle": "side-cover",
+                        "searchPlaceholder": "搜索书名、作者或关键词…",
+                        "primaryActionLabel": "加入书架",
+                        "showUnimportedFilter": true
+                    }),
+                );
+            }
         }
     }
 
     let script = match kind.as_str() {
-        "catalog" => r#"// sip-plugin/v2 catalog template
+        "catalog" => r#"// sip-plugin/v2.2 declarative catalog template (MIT)
+// 1. 若返回 coverUrl / hero.coverUrl / gallery，请将图片 CDN 域名加入 manifest.json 的 permissions.domains；
+// 2. 需要防盗链或 Basic 认证请求头时，放到顶层 defaultHeaders 或单条 coverHeaders（宿主自动剥离）；
+// 3. 用 catalogDetail 按需懒加载单条详情，避免列表页 N+1 拉取；用 catalogAction 响应自定义按钮。
+
 function testConnection(ctx) {
-  return { ok: true, message: "目录插件已就绪" };
+  return { ok: true, message: "目录插件已就绪（当前为离线示例数据）" };
 }
+
 function catalogList(ctx, input) {
-  return { path: (input && input.path) || "/", items: [], hasMore: false };
+  var path = (input && input.path) || "/";
+  var sampleBook = {
+    id: "demo-book-1",
+    name: "示例书籍：星海笔记",
+    author: "Sip Sample",
+    format: "epub",
+    year: 2026,
+    rating: "4.8",
+    badge: "精选",
+    coverUrl: "https://example.com/covers/demo-book-1.jpg",
+    summary: "演示声明式书架、封面代理、懒加载详情与自定义按钮。",
+    tags: ["示例", "精选"],
+    isFolder: false
+  };
+  return {
+    path: path,
+    title: path === "/" ? "精选书库" : path,
+    breadcrumbs: [{ label: "精选书库", path: "/" }],
+    view: { layout: "bookshelf", coverAspect: "book", cardStyle: "side-cover" },
+    tabs: [
+      { id: "overview", label: "总览", path: "/" },
+      { id: "popular", label: "热门", path: "/popular" }
+    ],
+    pageActions: [
+      { id: "clear-cache", label: "刷新缓存", actionId: "clear-cache", variant: "ghost" }
+    ],
+    filters: [
+      {
+        key: "lang",
+        label: "语言",
+        defaultValue: "all",
+        options: [
+          { value: "all", label: "全部" },
+          { value: "zh", label: "中文" }
+        ]
+      }
+    ],
+    sortOptions: [
+      { value: "default", label: "默认" },
+      { value: "year_desc", label: "最新出版" }
+    ],
+    hero: path === "/" ? {
+      badge: "书库总览",
+      title: "精选推荐书架",
+      subtitle: "将你的合法书库接入 Sip 书架与全文阅读工作台。",
+      coverUrl: sampleBook.coverUrl,
+      stats: [{ label: "示例条目", value: "1" }],
+      action: { label: "逛热门", path: "/popular" }
+    } : undefined,
+    sections: path === "/" ? [
+      { id: "featured", title: "为你推荐", viewAllPath: "/popular", layout: "row", items: [sampleBook] }
+    ] : undefined,
+    defaultHeaders: { Referer: "https://example.com/" },
+    items: [sampleBook],
+    hasMore: false
+  };
 }
+
 function catalogSearch(ctx, input) {
-  return { path: "search", items: [], hasMore: false };
+  var q = String((input && input.query) || "").trim();
+  if (!q) return catalogList(ctx, { path: "/" });
+  return {
+    path: "search:" + q,
+    title: "搜索：" + q,
+    breadcrumbs: [{ label: "精选书库", path: "/" }, { label: "搜索：" + q, path: "search:" + q }],
+    items: [],
+    hasMore: false
+  };
 }
+
+function catalogDetail(ctx, input) {
+  var id = (input && input.id) || "";
+  return {
+    id: id,
+    summary: "这是通过 catalogDetail 按需懒加载的完整简介。",
+    meta: [{ label: "来源", value: "示例书库" }],
+    variants: [
+      { id: "epub", label: "EPUB", format: "epub", size: "1.2 MB" },
+      { id: "pdf", label: "PDF", format: "pdf", size: "4.8 MB" }
+    ],
+    actions: [
+      { id: "by-author", label: "搜同作者", actionId: "search-author", payload: { author: "Sip Sample" } }
+    ]
+  };
+}
+
+function catalogAction(ctx, input) {
+  var actionId = (input && input.actionId) || "";
+  if (actionId === "clear-cache") {
+    return { ok: true, message: "已清空缓存并刷新", refresh: true };
+  }
+  if (actionId === "search-author") {
+    var author = (input && input.payload && input.payload.author) || "";
+    return { ok: true, searchQuery: author };
+  }
+  return { ok: false, message: "未知操作：" + actionId };
+}
+
 function catalogResolveDownload(ctx, input) {
   throw new Error("NOT_CONFIGURED: 请实现 catalogResolveDownload 返回 { url, fileName }");
 }
-globalThis.plugin = { testConnection, catalogList, catalogSearch, catalogResolveDownload };
+
+globalThis.plugin = {
+  testConnection,
+  catalogList,
+  catalogSearch,
+  catalogDetail,
+  catalogAction,
+  catalogResolveDownload
+};
 "#,
         "feed" => r#"// sip-plugin/v2 feed template
 function testConnection(ctx) {
@@ -799,6 +919,8 @@ fn default_fixture_for_action(action: &str) -> Value {
         }),
         "catalogList" => json!({ "path": "/" }),
         "catalogSearch" => json!({ "query": "rust", "page": 1 }),
+        "catalogDetail" => json!({ "id": "demo-book-1", "item": { "id": "demo-book-1", "name": "Demo Book" } }),
+        "catalogAction" => json!({ "actionId": "clear-cache", "path": "/" }),
         "feedFetchItems" => json!({ "cursor": null, "limit": 10 }),
         "importBatch" => json!({ "cursor": null, "limit": 20 }),
         "comicBrowse" => json!({ "page": 1, "category": "all", "sort": "popular", "filters": {} }),
@@ -856,6 +978,26 @@ fn check_action_contract(action: &str, payload: &Value, data: &Value) -> (Vec<St
                         warnings.push("testConnection 返回值缺少布尔字段 ok".to_string());
                     }
                 }
+            }
+        }
+        "catalogList" | "catalogSearch" => {
+            match data.as_object() {
+                None => errors.push(format!("{action} 必须返回 JSON 对象")),
+                Some(obj) => {
+                    if !matches!(obj.get("items"), Some(Value::Array(_))) {
+                        errors.push(format!("{action} 必须返回 items 数组"));
+                    }
+                }
+            }
+        }
+        "catalogDetail" => {
+            if !data.is_object() {
+                errors.push("catalogDetail 必须返回 JSON 对象".to_string());
+            }
+        }
+        "catalogAction" => {
+            if !data.is_object() {
+                errors.push("catalogAction 必须返回 JSON 对象".to_string());
             }
         }
         "comicBrowse" | "comicSearch" => {
@@ -1057,8 +1199,23 @@ fn run_test(args: &TestArgs, out: Out) -> Result<()> {
     };
 
     let res = execute_js_action(&env, &args.action, &payload)?;
-    let (contract_errors, contract_warnings) =
+    let (contract_errors, mut contract_warnings) =
         check_action_contract(&args.action, &payload, &res.data);
+    if matches!(
+        args.action.as_str(),
+        "catalogList"
+            | "catalogSearch"
+            | "catalogDetail"
+            | "catalogAction"
+            | "comicBrowse"
+            | "comicSearch"
+            | "comicDetail"
+    ) {
+        contract_warnings.extend(crate::plugins::comic::check_catalog_image_domains(
+            &env.manifest.permissions,
+            &res.data,
+        ));
+    }
     let mut val = serde_json::to_value(&res)?;
     if let Some(obj) = val.as_object_mut() {
         obj.insert("contractOk".to_string(), Value::Bool(contract_errors.is_empty()));

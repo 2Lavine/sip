@@ -9,7 +9,16 @@ import { sipApi } from "../api/client";
 import { selectChannel } from "./appStore";
 import type {
   InstalledPluginV2,
+  PluginCatalogFilterSpec,
+  PluginCatalogHero,
   PluginCatalogItem,
+  PluginCatalogLayout,
+  PluginCatalogNotice,
+  PluginCatalogPageAction,
+  PluginCatalogSection,
+  PluginCatalogSortOption,
+  PluginCatalogTab,
+  PluginCatalogViewConfig,
   PluginMarketplaceTab,
   PluginRegistryEntry,
   PluginRegistrySource,
@@ -257,11 +266,12 @@ export function buildRemixPrompt(entry: PluginRegistryEntry): string {
     `原插件简介：${entry.tagline || entry.description}`,
     "",
     t("plugins.iconGuide"),
-    "请先运行 `sip plugin skill` 读取最新开发规范，然后：",
+    "请先运行 `sip plugin skill` 读取最新开发规范与「优秀插件设计指南」，然后：",
     "1. 拉取或参考原插件 manifest.json 与入口脚本，保留已有权限最小化原则；",
-    "2. 修改成我需要的新插件 ID、名称与功能逻辑；",
-    "3. 运行 `sip plugin validate` 与 `sip plugin test` 验证通过；",
-    "4. 告诉我本地插件文件夹路径，以便我在 Sip 插件市场点「从本地文件夹安装」。",
+    "2. 修改成我需要的新插件 ID、名称与功能逻辑，并按需利用声明式布局/封面/tabs/filters/hero/notice 提升体验；",
+    "3. 若返回 coverUrl / gallery，确保图片 CDN 域名已写入 `permissions.domains`（防盗链头放入 `defaultHeaders` / `coverHeaders`）；",
+    "4. 运行 `sip plugin validate` 与 `sip plugin test` 验证通过（确认无图片域名拦截警告）；",
+    "5. 告诉我本地插件文件夹路径，以便我在 Sip 插件市场点「从本地文件夹安装」。",
   ]
     .filter(Boolean)
     .join("\n");
@@ -392,7 +402,18 @@ export interface PluginCatalogSession {
   selectedId: string | null;
   activeTag: string;
   onlyUnimported: boolean;
-  layoutMode: "list" | "grid";
+  layoutMode: PluginCatalogLayout;
+  layoutPinned: boolean;
+  viewConfig: PluginCatalogViewConfig;
+  tabs: PluginCatalogTab[];
+  sections: PluginCatalogSection[];
+  pageActions: PluginCatalogPageAction[];
+  filters: PluginCatalogFilterSpec[];
+  activeFilters: Record<string, string>;
+  sortOptions: PluginCatalogSortOption[];
+  activeSort: string;
+  hero: PluginCatalogHero | null;
+  notice: PluginCatalogNotice | null;
   importedBooks: Record<string, string>;
   loaded: boolean;
 }
@@ -417,6 +438,17 @@ export function createEmptyCatalogSession(rootPath: string, rootLabel: string): 
     activeTag: "all",
     onlyUnimported: false,
     layoutMode: "list",
+    layoutPinned: false,
+    viewConfig: {},
+    tabs: [],
+    sections: [],
+    pageActions: [],
+    filters: [],
+    activeFilters: {},
+    sortOptions: [],
+    activeSort: "",
+    hero: null,
+    notice: null,
     importedBooks: {},
     loaded: false,
   };

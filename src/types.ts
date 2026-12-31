@@ -2850,6 +2850,25 @@ export interface PluginSettingFieldSpec {
   dynamicOptionsAction?: string;
 }
 
+export type PluginCatalogLayout = "list" | "grid" | "bookshelf" | "gallery";
+export type PluginCatalogCoverAspect = "book" | "portrait" | "square" | "landscape" | "auto";
+export type PluginCatalogCardStyle = "side-cover" | "top-cover" | "compact";
+
+export interface PluginCatalogViewConfig {
+  layout?: PluginCatalogLayout | "auto" | "editorial" | "shelf";
+  defaultLayout?: PluginCatalogLayout | "auto" | "editorial" | "shelf";
+  coverAspect?: PluginCatalogCoverAspect;
+  coverFit?: "cover" | "contain";
+  cardStyle?: PluginCatalogCardStyle;
+  columns?: "auto" | 2 | 3 | 4;
+  searchPlaceholder?: string;
+  emptyTitle?: string;
+  emptyHint?: string;
+  primaryActionLabel?: string;
+  showUnimportedFilter?: boolean;
+  showLayoutSwitcher?: boolean;
+}
+
 export interface PluginManifestV2 {
   icon?: string;
   schemaVersion: number;
@@ -2875,6 +2894,7 @@ export interface PluginManifestV2 {
   tags: string[];
   permissions: PluginPermissions;
   settingsSchema: PluginSettingFieldSpec[];
+  catalog?: PluginCatalogViewConfig;
 }
 
 export interface PluginRegistryEntry {
@@ -2968,9 +2988,112 @@ export interface PluginCatalogMetaField {
   value: string;
 }
 
+export interface PluginCatalogGalleryImage {
+  url: string;
+  caption?: string;
+}
+
+export interface PluginCatalogVariant {
+  id: string;
+  label: string;
+  format?: string;
+  size?: string;
+}
+
+export interface PluginCatalogItemAction {
+  id?: string;
+  label: string;
+  webUrl?: string;
+  copyText?: string;
+  actionId?: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface PluginCatalogPageAction {
+  id: string;
+  label: string;
+  actionId: string;
+  payload?: Record<string, unknown>;
+  variant?: "secondary" | "ghost";
+}
+
+export interface PluginCatalogSection {
+  id: string;
+  title: string;
+  subtitle?: string;
+  viewAllPath?: string;
+  viewAllLabel?: string;
+  layout?: "row" | "bookshelf" | "grid" | "list";
+  items: PluginCatalogItem[];
+}
+
+export interface PluginCatalogTab {
+  id: string;
+  label: string;
+  path: string;
+  badge?: string;
+}
+
+export interface PluginCatalogFilterOption {
+  value: string;
+  label: string;
+}
+
+export interface PluginCatalogFilterSpec {
+  key: string;
+  label: string;
+  defaultValue?: string;
+  options: PluginCatalogFilterOption[];
+}
+
+export interface PluginCatalogSortOption {
+  value: string;
+  label: string;
+}
+
+export interface PluginCatalogHero {
+  title?: string;
+  subtitle?: string;
+  badge?: string;
+  coverUrl?: string;
+  stats?: Array<{ label: string; value: string }>;
+  action?: {
+    label: string;
+    path?: string;
+    webUrl?: string;
+    actionId?: string;
+    payload?: Record<string, unknown>;
+  };
+}
+
+export interface PluginCatalogNotice {
+  tone?: "info" | "warning" | "success";
+  text: string;
+  actionLabel?: string;
+  action?: "open-settings" | "refresh" | "open-url" | "catalog-action";
+  url?: string;
+  actionId?: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface PluginCatalogActionResult {
+  ok?: boolean;
+  message?: string;
+  toast?: string;
+  refresh?: boolean;
+  navigatePath?: string;
+  searchQuery?: string;
+  openUrl?: string;
+  copyText?: string;
+  patchItem?: Partial<PluginCatalogItem> & { id?: string };
+  notice?: PluginCatalogNotice | null;
+  hero?: PluginCatalogHero | null;
+}
+
 export interface PluginCatalogItem {
   id: string;
   name: string;
+  title?: string;
   isFolder: boolean;
   path?: string;
   size?: string;
@@ -2980,6 +3103,12 @@ export interface PluginCatalogItem {
   description?: string;
   downloadUrl?: string;
   coverUrl?: string;
+  gallery?: Array<string | PluginCatalogGalleryImage>;
+  rating?: string | number;
+  variants?: PluginCatalogVariant[];
+  actions?: PluginCatalogItemAction[];
+  actionLabel?: string;
+  detailNotice?: PluginCatalogNotice;
   subtitle?: string;
   summary?: string;
   reason?: string;
@@ -2995,21 +3124,20 @@ export interface PluginCatalogItem {
   meta?: PluginCatalogMetaField[];
 }
 
-export interface PluginCatalogBreadcrumb {
-  label: string;
-  path: string;
-}
-
-export interface PluginCatalogMetaField {
-  label: string;
-  value: string;
-}
-
 export interface PluginCatalogListData {
   path?: string;
   title?: string;
   subtitle?: string;
-  layout?: "auto" | "editorial" | "grid" | "shelf";
+  layout?: "auto" | "editorial" | "grid" | "shelf" | PluginCatalogLayout;
+  view?: PluginCatalogViewConfig;
+  searchPlaceholder?: string;
+  tabs?: PluginCatalogTab[];
+  sections?: PluginCatalogSection[];
+  pageActions?: PluginCatalogPageAction[];
+  filters?: PluginCatalogFilterSpec[];
+  sortOptions?: PluginCatalogSortOption[];
+  hero?: PluginCatalogHero;
+  notice?: PluginCatalogNotice;
   breadcrumbs?: PluginCatalogBreadcrumb[];
   items: PluginCatalogItem[];
   hasMore?: boolean;

@@ -774,3 +774,135 @@ fn plugin_icons_roundtrip_and_reject_unknown_sources() {
         assert_eq!(parsed.icon.as_deref(), Some(name));
     }
 }
+
+#[test]
+fn catalog_cover_gallery_rewriting_and_diagnostics() {
+    use super::comic::{check_catalog_image_domains, rewrite_comic_value_with_ports};
+    use super::schema::PluginCatalogConfig;
+
+    let perms = PluginPermissions {
+        domains: vec!["cdn.books.example".into()],
+        local_network: false,
+        ..Default::default()
+    };
+
+    // Manifest supports optional declarative catalog block and remains backward compatible when omitted.
+    let mut mval = json!({
+        "schemaVersion": 2,
+        "id": "demo-lib",
+        "name": "Demo Library",
+        "version": "1.0.0",
+        "runtime": "js-sandbox",
+        "entry": "main.js",
+        "capabilities": ["catalog"],
+        "permissions": { "domains": ["cdn.books.example"] },
+        "settingsSchema": []
+    });
+    let without_catalog: PluginManifestV2 = serde_json::from_value(mval.clone()).unwrap();
+    assert!(without_catalog.catalog.is_none());
+    mval["catalog"] = json!({
+        "defaultLayout": "bookshelf",
+        "coverAspect": "book",
+        "coverFit": "cover",
+        "cardStyle": "side-cover",
+        "searchPlaceholder": "搜书名、作者或 ISBN…",
+        "primaryActionLabel": "加入书架",
+        "showUnimportedFilter": true
+    });
+    let with_catalog: PluginManifestV2 = serde_json::from_value(mval).unwrap();
+    let cfg: &PluginCatalogConfig = with_catalog.catalog.as_ref().unwrap();
+    assert_eq!(cfg.default_layout.as_deref(), Some("bookshelf"));
+    assert_eq!(cfg.cover_aspect.as_deref(), Some("book"));
+    assert_eq!(cfg.search_placeholder.as_deref(), Some("搜书名、作者或 ISBN…"));
+
+    // Pure domain diagnostic deduplicates repeated blocked CDN domains.
+    let sample = json!({
+        "hero": { "coverUrl": "https://cdn.books.example/hero.jpg" },
+        "items": [
+            { "id": "1", "coverUrl": "https://blocked-cdn.example/1.jpg" },
+            { "id": "2", "coverUrl": "https://blocked-cdn.example/2.jpg" },
+            {
+                "id": "3",
+                "coverUrl": "https://cdn.books.example/3.jpg",
+                "gallery": [
+                    "https://cdn.books.example/g1.jpg",
+                    { "url": "https://cdn.books.example/g2.jpg", "caption": "目录" },
+                    { "url": "https://blocked-cdn.example/g3.jpg", "caption": "拦截" }
+                ]
+            }
+        ]
+    });
+    let warnings = check_catalog_image_domains(&perms, &sample);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("blocked-cdn.example"));
+
+    // Rewriter converts allowed hero/cover/gallery URLs, strips headers, and drops blocked URLs.
+    let mut rw = sample;
+    rw["defaultHeaders"] = json!({ "Referer": "https://books.example/" });
+    rw["items"][2]["coverHeaders"] = json!({ "X-Cover": "yes" });
+    rw["items"][2]["gallery"][1]["headers"] = json!({ "X-Gal": "ok" });
+    rewrite_comic_value_with_ports(4321, "tok999", "demo-lib", &perms, &mut rw);
+
+    assert!(rw.get("defaultHeaders").is_none());
+    assert!(rw["hero"]["coverUrl"].as_str().unwrap().contains("/plugin-asset?ticket="));
+    assert!(rw["items"][0]["coverUrl"].is_null());
+    assert!(rw["items"][2]["coverUrl"].as_str().unwrap().contains("/plugin-asset?ticket="));
+    assert!(rw["items"][2].get("coverHeaders").is_none());
+    let gal = rw["items"][2]["gallery"].as_array().unwrap();
+    assert_eq!(gal.len(), 2);
+    assert!(gal[0].as_str().unwrap().contains("/plugin-asset?ticket="));
+    assert!(gal[1]["url"].as_str().unwrap().contains("/plugin-asset?ticket="));
+    assert!(gal[1].get("headers").is_none());
+
+    // Sandbox executes catalogDetail & catalogAction hooks cleanly and rewrites cover/gallery URLs.
+    let script = r#"
+        globalThis.plugin = {
+            catalogDetail: function (ctx, input) {
+                return {
+                    id: input.id,
+                    summary: "完整简介",
+                    coverUrl: "https://cdn.books.example/detail.jpg",
+                    gallery: ["https://cdn.books.example/g1.jpg"],
+                    variants: [{ id: "v-epub", label: "EPUB", format: "epub", size: "1.2 MB" }]
+                };
+            },
+            catalogAction: function (ctx, input) {
+                return {
+                    ok: true,
+                    message: "已执行 " + input.actionId,
+                    patchItem: { id: input.itemId, badge: "已收藏", coverUrl: "https://cdn.books.example/p.jpg" },
+                    refresh: true
+                };
+            }
+        };
+    "#;
+    let env = SandboxEnv {
+        manifest: with_catalog,
+        script: script.to_string(),
+        settings: HashMap::new(),
+        secret_values: vec![],
+        user_dir: None,
+        rt_handle: None,
+        kv: Arc::new(MemoryKv::new()),
+        offline: true,
+    };
+    let mut detail_res = execute_js_action(&env, "catalogDetail", &json!({ "id": "b1" })).unwrap();
+    rewrite_comic_value_with_ports(4321, "tok999", "demo-lib", &perms, &mut detail_res.data);
+    assert_eq!(detail_res.data["summary"], "完整简介");
+    assert!(detail_res.data["coverUrl"].as_str().unwrap().contains("/plugin-asset?ticket="));
+    assert!(detail_res.data["gallery"][0].as_str().unwrap().contains("/plugin-asset?ticket="));
+    assert_eq!(detail_res.data["variants"][0]["id"], "v-epub");
+
+    let mut action_res = execute_js_action(
+        &env,
+        "catalogAction",
+        &json!({ "actionId": "fav", "itemId": "b1" }),
+    )
+    .unwrap();
+    rewrite_comic_value_with_ports(4321, "tok999", "demo-lib", &perms, &mut action_res.data);
+    assert_eq!(action_res.data["ok"], true);
+    assert_eq!(action_res.data["message"], "已执行 fav");
+    assert_eq!(action_res.data["patchItem"]["badge"], "已收藏");
+    assert!(action_res.data["patchItem"]["coverUrl"].as_str().unwrap().contains("/plugin-asset?ticket="));
+    assert_eq!(action_res.data["refresh"], true);
+}

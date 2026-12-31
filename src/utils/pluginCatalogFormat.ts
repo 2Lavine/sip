@@ -1,10 +1,22 @@
 /**
  * [INPUT]: PluginCatalogItem and BookItem types
- * [OUTPUT]: Pure normalization, human-readable path formatting, short folder labels, and shelf deduplication/matching helpers for PluginCatalogView
+ * [OUTPUT]: Pure normalization (incl. HTML entity decoding & title/gallery/rating/actions), declarative view config resolution, cover aspect box sizing, human-readable path formatting, short folder labels, and shelf deduplication/matching helpers for PluginCatalogView
  * [POS]: Shared utility powering both legacy (v1.0) and rich (v1.1+) catalog plugins cleanly
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import type { BookItem, PluginCatalogItem, PluginCatalogMetaField } from "../types";
+import type {
+  BookItem,
+  PluginCatalogCardStyle,
+  PluginCatalogCoverAspect,
+  PluginCatalogGalleryImage,
+  PluginCatalogItem,
+  PluginCatalogItemAction,
+  PluginCatalogLayout,
+  PluginCatalogMetaField,
+  PluginCatalogNotice,
+  PluginCatalogVariant,
+  PluginCatalogViewConfig,
+} from "../types";
 
 export interface NormalizedCatalogItem {
   title: string;
@@ -12,6 +24,7 @@ export interface NormalizedCatalogItem {
   summary: string;
   reason: string;
   badge: string;
+  rating: string;
   authors: string;
   tags: string[];
   stats: string;
@@ -19,7 +32,145 @@ export interface NormalizedCatalogItem {
   formatLabel: string;
   webUrl: string;
   coverUrl: string;
+  gallery: PluginCatalogGalleryImage[];
+  variants: PluginCatalogVariant[];
+  actions: PluginCatalogItemAction[];
+  actionLabel: string;
+  detailNotice: PluginCatalogNotice | null;
   meta: PluginCatalogMetaField[];
+}
+
+export interface ResolvedCatalogViewConfig {
+  layout: PluginCatalogLayout;
+  coverAspect: PluginCatalogCoverAspect;
+  coverFit: "cover" | "contain";
+  cardStyle: PluginCatalogCardStyle;
+  searchPlaceholder: string;
+  primaryActionLabel: string;
+  emptyTitle: string;
+  emptyHint: string;
+  showUnimportedFilter: boolean;
+  showLayoutSwitcher: boolean;
+}
+
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  quot: '"',
+  apos: "'",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  nbsp: " ",
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+};
+
+export function decodeHtmlEntities(input: string): string {
+  if (!input || !input.includes("&")) return input;
+  return input
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _m;
+    })
+    .replace(/&#([0-9]+);/g, (_m, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : _m;
+    })
+    .replace(/&([a-zA-Z]+);/g, (m, name) => NAMED_HTML_ENTITIES[name.toLowerCase()] ?? m);
+}
+
+function mapLayoutAlias(raw: string | undefined): PluginCatalogLayout | "auto" | undefined {
+  if (!raw) return undefined;
+  const v = raw.trim().toLowerCase();
+  if (v === "shelf" || v === "bookshelf") return "bookshelf";
+  if (v === "editorial" || v === "list") return "list";
+  if (v === "grid") return "grid";
+  if (v === "gallery") return "gallery";
+  if (v === "auto") return "auto";
+  return undefined;
+}
+
+export function resolveCatalogViewConfig(
+  manifestCatalog: PluginCatalogViewConfig | undefined,
+  responseView: PluginCatalogViewConfig | undefined,
+  responseLayout: string | undefined,
+  responseSearchPlaceholder: string | undefined,
+  items: PluginCatalogItem[],
+): ResolvedCatalogViewConfig {
+  const m = manifestCatalog ?? {};
+  const r = responseView ?? {};
+
+  const nonFolders = items.filter((it) => !it.isFolder);
+  const coverCount = nonFolders.filter((it) => typeof it.coverUrl === "string" && it.coverUrl.trim().length > 0).length;
+  const coverHeavy = nonFolders.length > 0 && coverCount / nonFolders.length >= 0.4;
+
+  const rawLayout =
+    mapLayoutAlias(r.layout ?? r.defaultLayout) ??
+    mapLayoutAlias(responseLayout) ??
+    mapLayoutAlias(m.layout ?? m.defaultLayout) ??
+    "auto";
+
+  const layout: PluginCatalogLayout =
+    rawLayout === "auto" ? (coverHeavy ? "grid" : "list") : rawLayout;
+
+  const defaultAspect: PluginCatalogCoverAspect =
+    layout === "bookshelf" ? "book" : layout === "gallery" ? "landscape" : "auto";
+  const coverAspect: PluginCatalogCoverAspect = r.coverAspect ?? m.coverAspect ?? defaultAspect;
+  const coverFit: "cover" | "contain" = r.coverFit ?? m.coverFit ?? "cover";
+  const defaultCardStyle: PluginCatalogCardStyle =
+    coverAspect === "landscape" ? "top-cover" : "side-cover";
+  const cardStyle: PluginCatalogCardStyle = r.cardStyle ?? m.cardStyle ?? defaultCardStyle;
+
+  return {
+    layout,
+    coverAspect,
+    coverFit,
+    cardStyle,
+    searchPlaceholder: (responseSearchPlaceholder || r.searchPlaceholder || m.searchPlaceholder || "").trim(),
+    primaryActionLabel: (r.primaryActionLabel || m.primaryActionLabel || "").trim(),
+    emptyTitle: (r.emptyTitle || m.emptyTitle || "").trim(),
+    emptyHint: (r.emptyHint || m.emptyHint || "").trim(),
+    showUnimportedFilter: r.showUnimportedFilter ?? m.showUnimportedFilter ?? true,
+    showLayoutSwitcher: r.showLayoutSwitcher ?? m.showLayoutSwitcher ?? true,
+  };
+}
+
+export function coverBoxFor(
+  aspect: PluginCatalogCoverAspect,
+  mode: "list" | "grid-side" | "grid-top" | "bookshelf" | "gallery" | "folder" | "detail",
+): { width: number | "100%"; height: number } {
+  switch (mode) {
+    case "list":
+      if (aspect === "landscape") return { width: 76, height: 48 };
+      if (aspect === "square") return { width: 48, height: 48 };
+      return { width: 42, height: 56 };
+    case "grid-side":
+      if (aspect === "square") return { width: 76, height: 76 };
+      return { width: 68, height: 96 };
+    case "grid-top":
+      if (aspect === "square") return { width: "100%", height: 180 };
+      if (aspect === "book" || aspect === "portrait") return { width: "100%", height: 196 };
+      return { width: "100%", height: 148 };
+    case "bookshelf":
+      if (aspect === "square") return { width: "100%", height: 156 };
+      if (aspect === "landscape") return { width: "100%", height: 112 };
+      return { width: "100%", height: 212 };
+    case "gallery":
+      if (aspect === "portrait" || aspect === "book") return { width: "100%", height: 220 };
+      if (aspect === "square") return { width: "100%", height: 200 };
+      return { width: "100%", height: 168 };
+    case "folder":
+      if (aspect === "landscape") return { width: 64, height: 42 };
+      if (aspect === "book" || aspect === "portrait") return { width: 42, height: 56 };
+      return { width: 46, height: 46 };
+    case "detail":
+      if (aspect === "landscape") return { width: "100%", height: 188 };
+      return { width: "100%", height: 220 };
+  }
 }
 
 function dedupeStrings(values: string[]): string[] {
@@ -57,18 +208,66 @@ function isFileSizeLike(seg: string): boolean {
 }
 
 export function normalizeCatalogItem(item: PluginCatalogItem): NormalizedCatalogItem {
-  let title = (item.name || "").trim();
-  let subtitle = (item.subtitle || "").trim();
-  let summary = (item.summary || item.description || "").trim();
-  let reason = (item.reason || "").trim();
-  let badge = (item.badge || "").trim();
+  let title = decodeHtmlEntities((item.name || item.title || "").trim());
+  let subtitle = decodeHtmlEntities((item.subtitle || "").trim());
+  let summary = decodeHtmlEntities((item.summary || item.description || "").trim());
+  let reason = decodeHtmlEntities((item.reason || "").trim());
+  let badge = decodeHtmlEntities((item.badge || "").trim());
+  const rating =
+    item.rating !== undefined && item.rating !== null && String(item.rating).trim()
+      ? String(item.rating).trim()
+      : "";
   let publishedAt = (item.publishedAt || (item.year ? String(item.year) : "")).trim();
   let stats = (item.stats || "").trim();
   const formatLabel = (item.format || item.formats?.[0] || "").trim().toUpperCase();
   const webUrl = (item.webUrl || "").trim();
   const coverUrl = (item.coverUrl || "").trim();
+  const gallery: PluginCatalogGalleryImage[] = Array.isArray(item.gallery)
+    ? item.gallery
+        .map((g) => {
+          if (typeof g === "string") {
+            const url = g.trim();
+            return url ? { url } : null;
+          }
+          if (g && typeof g === "object" && typeof g.url === "string") {
+            const url = g.url.trim();
+            return url
+              ? { url, caption: g.caption ? decodeHtmlEntities(g.caption.trim()) : undefined }
+              : null;
+          }
+          return null;
+        })
+        .filter((g): g is PluginCatalogGalleryImage => g !== null)
+    : [];
+  const variants: PluginCatalogVariant[] = Array.isArray(item.variants)
+    ? item.variants.filter(
+        (v) => v && typeof v.id === "string" && v.id.trim() && typeof v.label === "string" && v.label.trim(),
+      )
+    : [];
+  const actions: PluginCatalogItemAction[] = Array.isArray(item.actions)
+    ? item.actions.filter(
+        (a) =>
+          a &&
+          typeof a.label === "string" &&
+          a.label.trim() &&
+          (a.webUrl || a.copyText || a.actionId),
+      )
+    : [];
+  const actionLabel = (item.actionLabel || "").trim();
+  const detailNotice: PluginCatalogNotice | null =
+    item.detailNotice &&
+    typeof item.detailNotice === "object" &&
+    typeof item.detailNotice.text === "string" &&
+    item.detailNotice.text.trim()
+      ? item.detailNotice
+      : null;
   const meta = Array.isArray(item.meta)
-    ? item.meta.filter((m) => m && m.label && m.value)
+    ? item.meta
+        .filter((m) => m && m.label && m.value)
+        .map((m) => ({
+          label: decodeHtmlEntities(String(m.label)),
+          value: decodeHtmlEntities(String(m.value)),
+        }))
     : [];
 
   const collectedTags: string[] = Array.isArray(item.tags) ? item.tags.slice() : [];
@@ -102,7 +301,7 @@ export function normalizeCatalogItem(item: PluginCatalogItem): NormalizedCatalog
   }
 
   // Parse item.author cleanly (handles both legacy "推荐理由：... · series" and clean author lists)
-  const rawAuthor = (item.author || "").trim();
+  const rawAuthor = decodeHtmlEntities((item.author || "").trim());
   if (rawAuthor) {
     const parts = rawAuthor.split(" · ").map((s) => s.trim()).filter(Boolean);
     for (const part of parts) {
@@ -182,11 +381,12 @@ export function normalizeCatalogItem(item: PluginCatalogItem): NormalizedCatalog
   }
 
   return {
-    title: title || item.name || item.id,
+    title: title || decodeHtmlEntities(item.name || item.title || "") || item.id,
     subtitle,
     summary,
     reason,
     badge,
+    rating,
     authors,
     tags,
     stats,
@@ -194,8 +394,67 @@ export function normalizeCatalogItem(item: PluginCatalogItem): NormalizedCatalog
     formatLabel,
     webUrl,
     coverUrl,
+    gallery,
+    variants,
+    actions,
+    actionLabel,
+    detailNotice,
     meta,
   };
+}
+
+export function mergeCatalogItemDetail(
+  base: PluginCatalogItem,
+  detail: Record<string, unknown>,
+): PluginCatalogItem {
+  const next: PluginCatalogItem = { ...base };
+  const setNonEmptyString = (key: keyof PluginCatalogItem, val: unknown) => {
+    if (typeof val === "string" && val.trim()) {
+      (next as unknown as Record<string, unknown>)[key] = val.trim();
+    }
+  };
+  setNonEmptyString("name", detail.name);
+  setNonEmptyString("title", detail.title);
+  setNonEmptyString("subtitle", detail.subtitle);
+  setNonEmptyString("summary", detail.summary);
+  setNonEmptyString("description", detail.description);
+  setNonEmptyString("reason", detail.reason);
+  setNonEmptyString("author", detail.author);
+  setNonEmptyString("coverUrl", detail.coverUrl);
+  setNonEmptyString("badge", detail.badge);
+  setNonEmptyString("stats", detail.stats);
+  setNonEmptyString("publishedAt", detail.publishedAt);
+  setNonEmptyString("webUrl", detail.webUrl);
+  setNonEmptyString("actionLabel", detail.actionLabel);
+  setNonEmptyString("downloadUrl", detail.downloadUrl);
+  if (typeof detail.format === "string" && detail.format.trim()) next.format = detail.format.trim();
+  if (typeof detail.language === "string" && detail.language.trim()) next.language = detail.language.trim();
+  if (typeof detail.year === "number" && Number.isFinite(detail.year)) next.year = detail.year;
+  if (typeof detail.rating === "string" || typeof detail.rating === "number") {
+    if (String(detail.rating).trim()) next.rating = detail.rating;
+  }
+  if (Array.isArray(detail.tags) && detail.tags.length > 0) next.tags = detail.tags as string[];
+  if (Array.isArray(detail.meta) && detail.meta.length > 0) {
+    next.meta = detail.meta as PluginCatalogMetaField[];
+  }
+  if (Array.isArray(detail.gallery) && detail.gallery.length > 0) {
+    next.gallery = detail.gallery as Array<string | PluginCatalogGalleryImage>;
+  }
+  if (Array.isArray(detail.variants) && detail.variants.length > 0) {
+    next.variants = detail.variants as PluginCatalogVariant[];
+  }
+  if (Array.isArray(detail.actions) && detail.actions.length > 0) {
+    next.actions = detail.actions as PluginCatalogItemAction[];
+  }
+  if (
+    detail.detailNotice &&
+    typeof detail.detailNotice === "object" &&
+    typeof (detail.detailNotice as PluginCatalogNotice).text === "string" &&
+    (detail.detailNotice as PluginCatalogNotice).text.trim()
+  ) {
+    next.detailNotice = detail.detailNotice as PluginCatalogNotice;
+  }
+  return next;
 }
 
 export function shortFolderLabel(name: string): string {

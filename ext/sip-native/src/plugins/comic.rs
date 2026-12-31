@@ -1,6 +1,6 @@
 /**
  * [INPUT]: reqwest, zip, roxmltree, parking_lot, rss_db, book_db, book_import, security, exec, state::SipState
- * [OUTPUT]: ticketed /plugin-asset proxy tickets, comic/catalog image URL rewriting, comic sandbox actions, SQLite comic reading progress, CBZ chapter packager, ComicInfo.xml parser, natural sort, and single-page random-access CBZ reader
+ * [OUTPUT]: ticketed /plugin-asset proxy tickets, comic/catalog cover & gallery URL rewriting with deduplicated domain diagnostics, check_catalog_image_domains helper, comic sandbox actions, SQLite comic reading progress, CBZ chapter packager, ComicInfo.xml parser, natural sort, and single-page random-access CBZ reader
  * [POS]: Comic & image-proxy subsystem for sip-plugin/v2.2
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,7 +19,7 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::Url;
 use serde_json::{json, Map, Value};
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -169,6 +169,22 @@ fn merge_headers(
     out
 }
 
+fn record_image_block_warning(
+    diagnostics: &mut Option<&mut Vec<String>>,
+    seen_warnings: &mut HashSet<String>,
+    err: &anyhow::Error,
+) {
+    let Some(logs) = diagnostics.as_mut() else {
+        return;
+    };
+    let key = err.to_string();
+    if seen_warnings.insert(key.clone()) {
+        logs.push(format!(
+            "[warn] 图片地址已被安全拦截（{key}）。请确认 coverUrl/gallery 为完整 http(s):// 链接，并将图片 CDN 域名加入 manifest.json 的 permissions.domains。"
+        ));
+    }
+}
+
 fn rewrite_node_with_ports(
     port: u16,
     token: &str,
@@ -176,6 +192,8 @@ fn rewrite_node_with_ports(
     perms: &PluginPermissions,
     val: &mut Value,
     inherited_headers: &[(String, String)],
+    diagnostics: &mut Option<&mut Vec<String>>,
+    seen_warnings: &mut HashSet<String>,
 ) {
     match val {
         Value::Object(map) => {
@@ -194,19 +212,89 @@ fn rewrite_node_with_ports(
             if let Some(Value::String(raw_cover)) = map.get("coverUrl").cloned() {
                 let trimmed = raw_cover.trim();
                 if !trimmed.is_empty() && !trimmed.contains("/plugin-asset?") {
-                    if let Ok(proxied) = mint_plugin_asset_url_parts(
+                    match mint_plugin_asset_url_parts(
                         port,
                         token,
                         plugin_id,
                         perms,
                         trimmed,
-                        effective_cover_headers,
+                        effective_cover_headers.clone(),
                     ) {
-                        map.insert("coverUrl".to_string(), Value::String(proxied));
-                    } else {
-                        map.insert("coverUrl".to_string(), Value::Null);
+                        Ok(proxied) => {
+                            map.insert("coverUrl".to_string(), Value::String(proxied));
+                        }
+                        Err(err) => {
+                            record_image_block_warning(diagnostics, seen_warnings, &err);
+                            map.insert("coverUrl".to_string(), Value::Null);
+                        }
                     }
                 }
+            }
+
+            if let Some(Value::Array(gallery)) = map.get_mut("gallery") {
+                let mut rewritten_gallery = Vec::with_capacity(gallery.len());
+                for entry in gallery.drain(..) {
+                    match entry {
+                        Value::String(raw_url) => {
+                            let trimmed = raw_url.trim();
+                            if trimmed.is_empty() {
+                                continue;
+                            }
+                            if trimmed.contains("/plugin-asset?") {
+                                rewritten_gallery.push(Value::String(trimmed.to_string()));
+                                continue;
+                            }
+                            match mint_plugin_asset_url_parts(
+                                port,
+                                token,
+                                plugin_id,
+                                perms,
+                                trimmed,
+                                effective_cover_headers.clone(),
+                            ) {
+                                Ok(proxied) => rewritten_gallery.push(Value::String(proxied)),
+                                Err(err) => {
+                                    record_image_block_warning(diagnostics, seen_warnings, &err);
+                                }
+                            }
+                        }
+                        Value::Object(mut gmap) => {
+                            let g_hdrs = extract_headers_map(gmap.remove("headers").as_ref());
+                            let _ = gmap.remove("coverHeaders");
+                            let _ = gmap.remove("defaultHeaders");
+                            let merged = if g_hdrs.is_empty() {
+                                effective_cover_headers.clone()
+                            } else {
+                                merge_headers(&effective_cover_headers, &g_hdrs)
+                            };
+                            if let Some(Value::String(raw_url)) = gmap.get("url").cloned() {
+                                let trimmed = raw_url.trim();
+                                if !trimmed.is_empty() && !trimmed.contains("/plugin-asset?") {
+                                    match mint_plugin_asset_url_parts(
+                                        port,
+                                        token,
+                                        plugin_id,
+                                        perms,
+                                        trimmed,
+                                        merged,
+                                    ) {
+                                        Ok(proxied) => {
+                                            gmap.insert("url".to_string(), Value::String(proxied));
+                                            rewritten_gallery.push(Value::Object(gmap));
+                                        }
+                                        Err(err) => {
+                                            record_image_block_warning(diagnostics, seen_warnings, &err);
+                                        }
+                                    }
+                                } else if !trimmed.is_empty() {
+                                    rewritten_gallery.push(Value::Object(gmap));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                *gallery = rewritten_gallery;
             }
 
             if let Some(Value::Array(pages)) = map.get_mut("pages") {
@@ -219,7 +307,7 @@ fn rewrite_node_with_ports(
                         if let Some(Value::String(raw_url)) = pmap.get("url").cloned() {
                             let trimmed = raw_url.trim();
                             if !trimmed.is_empty() && !trimmed.contains("/plugin-asset?") {
-                                if let Ok(proxied) = mint_plugin_asset_url_parts(
+                                match mint_plugin_asset_url_parts(
                                     port,
                                     token,
                                     plugin_id,
@@ -227,9 +315,13 @@ fn rewrite_node_with_ports(
                                     trimmed,
                                     merged,
                                 ) {
-                                    pmap.insert("url".to_string(), Value::String(proxied));
-                                } else {
-                                    pmap.insert("url".to_string(), Value::String(String::new()));
+                                    Ok(proxied) => {
+                                        pmap.insert("url".to_string(), Value::String(proxied));
+                                    }
+                                    Err(err) => {
+                                        record_image_block_warning(diagnostics, seen_warnings, &err);
+                                        pmap.insert("url".to_string(), Value::String(String::new()));
+                                    }
                                 }
                             }
                         }
@@ -238,15 +330,33 @@ fn rewrite_node_with_ports(
             }
 
             for (k, child) in map.iter_mut() {
-                if k == "pages" || k == "coverUrl" {
+                if k == "pages" || k == "coverUrl" || k == "gallery" {
                     continue;
                 }
-                rewrite_node_with_ports(port, token, plugin_id, perms, child, &url_headers);
+                rewrite_node_with_ports(
+                    port,
+                    token,
+                    plugin_id,
+                    perms,
+                    child,
+                    &url_headers,
+                    diagnostics,
+                    seen_warnings,
+                );
             }
         }
         Value::Array(arr) => {
             for item in arr.iter_mut() {
-                rewrite_node_with_ports(port, token, plugin_id, perms, item, inherited_headers);
+                rewrite_node_with_ports(
+                    port,
+                    token,
+                    plugin_id,
+                    perms,
+                    item,
+                    inherited_headers,
+                    diagnostics,
+                    seen_warnings,
+                );
             }
         }
         _ => {}
@@ -260,7 +370,9 @@ pub fn rewrite_comic_value_with_ports(
     perms: &PluginPermissions,
     data: &mut Value,
 ) {
-    rewrite_node_with_ports(port, token, plugin_id, perms, data, &[]);
+    let mut seen = HashSet::new();
+    let mut none_logs = None;
+    rewrite_node_with_ports(port, token, plugin_id, perms, data, &[], &mut none_logs, &mut seen);
 }
 
 pub fn rewrite_comic_value(
@@ -285,6 +397,93 @@ pub fn rewrite_catalog_covers(
     data: &mut Value,
 ) {
     rewrite_comic_value(state, plugin_id, perms, data);
+}
+
+pub fn rewrite_catalog_covers_with_logs(
+    state: &SipState,
+    plugin_id: &str,
+    perms: &PluginPermissions,
+    data: &mut Value,
+    logs: &mut Vec<String>,
+) {
+    let mut seen = HashSet::new();
+    let mut diag = Some(logs);
+    rewrite_node_with_ports(
+        state.book_server.port,
+        &state.book_server.token,
+        plugin_id,
+        perms,
+        data,
+        &[],
+        &mut diag,
+        &mut seen,
+    );
+}
+
+/// Pure diagnostic helper (no book_server needed) used by `sip plugin test` to catch
+/// invalid or non-allowlisted `coverUrl` / `gallery` URLs before shipping.
+pub fn check_catalog_image_domains(perms: &PluginPermissions, data: &Value) -> Vec<String> {
+    fn walk(
+        perms: &PluginPermissions,
+        val: &Value,
+        seen: &mut HashSet<String>,
+        warnings: &mut Vec<String>,
+    ) {
+        let mut check_url = |raw: &str| {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() || trimmed.contains("/plugin-asset?") {
+                return;
+            }
+            let res = Url::parse(trimmed)
+                .map_err(|_| anyhow!("无效的资源 URL：{trimmed}"))
+                .and_then(|parsed| check_domain_allowed(&parsed, perms));
+            if let Err(err) = res {
+                let key = err.to_string();
+                if seen.insert(key.clone()) {
+                    warnings.push(format!(
+                        "图片地址将被宿主安全拦截并置空（{key}）。请确认 coverUrl/gallery 为完整 http(s):// 链接，并将图片 CDN 域名加入 manifest.json 的 permissions.domains。"
+                    ));
+                }
+            }
+        };
+        match val {
+            Value::Object(map) => {
+                if let Some(Value::String(raw_cover)) = map.get("coverUrl") {
+                    check_url(raw_cover);
+                }
+                if let Some(Value::Array(gallery)) = map.get("gallery") {
+                    for entry in gallery {
+                        match entry {
+                            Value::String(raw_url) => check_url(raw_url),
+                            Value::Object(gmap) => {
+                                if let Some(Value::String(raw_url)) = gmap.get("url") {
+                                    check_url(raw_url);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                for (k, child) in map {
+                    if k == "coverUrl" || k == "gallery" {
+                        continue;
+                    }
+                    walk(perms, child, seen, warnings);
+                }
+            }
+            Value::Array(arr) => {
+                for item in arr {
+                    walk(perms, item, seen, warnings);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut seen = HashSet::new();
+    let mut warnings = Vec::new();
+    walk(perms, data, &mut seen, &mut warnings);
+    warnings
 }
 
 fn find_plugin_perms(state: &SipState, plugin_id: &str) -> Result<PluginPermissions> {

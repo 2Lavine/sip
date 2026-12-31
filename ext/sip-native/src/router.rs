@@ -3101,19 +3101,37 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
             let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
             let path = payload.get("path").and_then(Value::as_str).unwrap_or("/");
             let cursor = payload.get("cursor").and_then(Value::as_str);
-            serde_json::to_value(crate::plugins::run_catalog_list(&state, id, path, cursor)?)?
+            let filters = payload.get("filters");
+            let sort = payload.get("sort").and_then(Value::as_str);
+            serde_json::to_value(crate::plugins::run_catalog_list(&state, id, path, cursor, filters, sort)?)?
         }
         "/plugins/catalog/search" => {
             let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
             let query = payload.get("query").and_then(Value::as_str).unwrap_or("");
             let page = payload.get("page").and_then(Value::as_u64).unwrap_or(1);
-            serde_json::to_value(crate::plugins::run_catalog_search(&state, id, query, page)?)?
+            let filters = payload.get("filters");
+            let sort = payload.get("sort").and_then(Value::as_str);
+            serde_json::to_value(crate::plugins::run_catalog_search(&state, id, query, page, filters, sort)?)?
+        }
+        "/plugins/catalog/detail" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            let item_id = payload.get("itemId").and_then(Value::as_str).unwrap_or("");
+            let item = payload.get("item");
+            serde_json::to_value(crate::plugins::run_catalog_detail(&state, id, item_id, item)?)?
+        }
+        "/plugins/catalog/action" => {
+            let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
+            serde_json::to_value(crate::plugins::run_catalog_action(&state, id, &payload)?)?
         }
         "/plugins/catalog/import" => {
             let id = payload.get("id").and_then(Value::as_str).unwrap_or("");
             let item_id = payload.get("itemId").and_then(Value::as_str).unwrap_or("");
             let file_name = payload.get("fileName").and_then(Value::as_str).unwrap_or("book.epub");
-            state.rt.block_on(crate::plugins::run_catalog_import(&state, id, item_id, file_name))?
+            let format = payload.get("format").and_then(Value::as_str);
+            let variant_id = payload.get("variantId").and_then(Value::as_str);
+            state.rt.block_on(crate::plugins::run_catalog_import(
+                &state, id, item_id, file_name, format, variant_id,
+            ))?
         }
         "/plugins/feed/fetch" => {
             let id = payload.get("id").and_then(Value::as_str).unwrap_or("");

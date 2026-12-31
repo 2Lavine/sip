@@ -3432,14 +3432,53 @@ export const sipApi = {
   runPluginExport: (payload: { pluginId: string; targetKind: "article" | "highlight" | "highlights_batch" | "book_notes"; targetId?: string; item?: Record<string, unknown> }) =>
     rpc<import("../types").PluginExecutionResult>("/plugins/export", payload),
 
-  listPluginCatalog: (id: string, path = "/", cursor?: string) =>
-    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/list", { id, path, cursor }),
+  listPluginCatalog: (
+    id: string,
+    path = "/",
+    cursor?: string,
+    opts?: { filters?: Record<string, string>; sort?: string },
+  ) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/list", {
+      id,
+      path,
+      cursor,
+      ...(opts?.filters && Object.keys(opts.filters).length > 0 ? { filters: opts.filters } : {}),
+      ...(opts?.sort ? { sort: opts.sort } : {}),
+    }),
 
-  searchPluginCatalog: (id: string, query: string, page = 1) =>
-    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/search", { id, query, page }),
+  searchPluginCatalog: (
+    id: string,
+    query: string,
+    page = 1,
+    opts?: { filters?: Record<string, string>; sort?: string },
+  ) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/search", {
+      id,
+      query,
+      page,
+      ...(opts?.filters && Object.keys(opts.filters).length > 0 ? { filters: opts.filters } : {}),
+      ...(opts?.sort ? { sort: opts.sort } : {}),
+    }),
 
-  importPluginCatalogItem: (id: string, itemId: string, fileName: string) =>
-    rpc<Record<string, unknown>>("/plugins/catalog/import", { id, itemId, fileName }),
+  getPluginCatalogDetail: (id: string, itemId: string, item?: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/detail", { id, itemId, item }),
+
+  runPluginCatalogAction: (id: string, payload: Record<string, unknown>) =>
+    rpc<import("../types").PluginExecutionResult>("/plugins/catalog/action", { id, ...payload }),
+
+  importPluginCatalogItem: (
+    id: string,
+    itemId: string,
+    fileName: string,
+    opts?: { format?: string; variantId?: string },
+  ) =>
+    rpc<Record<string, unknown>>("/plugins/catalog/import", {
+      id,
+      itemId,
+      fileName,
+      ...(opts?.format ? { format: opts.format } : {}),
+      ...(opts?.variantId ? { variantId: opts.variantId } : {}),
+    }),
 
   fetchPluginFeed: (id: string, cursor?: string) =>
     rpc<{

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: serde, serde_json
- * [OUTPUT]: 清单和市场条目传递本地图标名。defines sip-plugin/v2 manifest, permissions, settings schema, registry, installed plugin, validation report, and execution result types
+ * [OUTPUT]: 清单和市场条目传递本地图标名。defines sip-plugin/v2 manifest (incl. optional catalog declarative view config), permissions, settings schema, registry, installed plugin, validation report, and execution result types
  * [POS]: Shared contract between Rust plugin engine, sip CLI, and TSX UI
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -101,6 +101,25 @@ pub struct SettingFieldSpec {
     pub dynamic_options_action: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginCatalogConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_layout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_aspect: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_fit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_placeholder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary_action_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_unimported_filter: Option<bool>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifestV2 {
@@ -147,6 +166,8 @@ pub struct PluginManifestV2 {
     pub funding_url: Option<String>,
     #[serde(default)]
     pub hook_events: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<PluginCatalogConfig>,
 }
 
 fn default_category() -> String {
@@ -214,6 +235,8 @@ pub struct RegistryEntry {
     pub funding_url: Option<String>,
     #[serde(default)]
     pub hook_events: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<PluginCatalogConfig>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

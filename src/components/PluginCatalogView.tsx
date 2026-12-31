@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PaperJournal 绘制热榜、列表与等待反馈。PaperLibrary 提供论文首页和短标题。pluginStore (pluginCatalogSessions, enabledCatalogPlugins, getInstalledPluginById, openPluginCatalog, openPluginSettings, loadPluginMarketplace), bookStore (books, reloadBooks, openBookReader, openBookshelf), appStore (activeChannel, sidebarVisible, notify, selectChannel, takeBrowseStep), pluginCatalogFormat, SipButton, SipChrome (SipIconButton), SipArt (SipSpinner), SipTooltip, Popup, Icons
- * [OUTPUT]: exports PluginCatalogView & CatalogFinder — full-canvas Obsidian-grade catalog workspace with clickable breadcrumbs, Back/Forward history, persistent quick-nav collection strip, tag/unimported filtering, list/grid switch, untruncated right detail inspector, and direct Import & Read flow into BookReader
+ * [OUTPUT]: exports PluginCatalogView & CatalogFinder — full-canvas Obsidian-grade catalog workspace with declarative views (list/grid/bookshelf/gallery), cover rendering across all modes, tabs/hero/notice/filters/sort strips, clickable breadcrumbs, Back/Forward history, tag/unimported filtering, rich right detail inspector (gallery/rating/actions), and direct Import & Read flow into BookReader
  * [POS]: Full-width Studio view inside SipShell when activeChannel().mode === "plugin-catalog"
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -53,25 +53,42 @@ import {
 import type {
   BookItem,
   InstalledPluginV2,
+  PluginCatalogActionResult,
   PluginCatalogBreadcrumb,
+  PluginCatalogFilterSpec,
+  PluginCatalogHero,
   PluginCatalogItem,
+  PluginCatalogLayout,
+  PluginCatalogNotice,
+  PluginCatalogPageAction,
+  PluginCatalogSection,
+  PluginCatalogSortOption,
+  PluginCatalogTab,
+  PluginCatalogVariant,
+  PluginCatalogViewConfig,
 } from "../types";
 import { t } from "../utils/i18n";
 import {
+  coverBoxFor,
   findMatchingShelfBook,
   formatCopyableSummary,
   humanizeCatalogPath,
+  mergeCatalogItemDetail,
   normalizeCatalogItem,
+  resolveCatalogViewConfig,
   shortFolderLabel,
 } from "../utils/pluginCatalogFormat";
 import { sipButtonTransition, sipPressStyle } from "../utils/motion";
 import { createHorizontalMenuScroll } from "../utils/horizontalMenuScroll";
 import { SIP_ACCENT, SIP_LAYOUT } from "../utils/tokens";
 import {
+  AlertCircle,
   ArrowLeft,
   Blocks,
+  BookMarked,
   BookOpen,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -81,12 +98,14 @@ import {
   ExternalLink,
   FolderOpen,
   Ico,
+  Info,
   LayoutGrid,
   LayoutList,
   PanelLeftOpen,
   RefreshCw,
   Search,
   Settings,
+  Star,
   X,
 } from "./Icons";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
@@ -110,6 +129,46 @@ function extractListPayload(data: Record<string, unknown> | undefined) {
   const rawItems = Array.isArray(data?.items) ? (data!.items as PluginCatalogItem[]) : [];
   const rawTitle = typeof data?.title === "string" ? data.title.trim() : "";
   const rawSubtitle = typeof data?.subtitle === "string" ? data.subtitle.trim() : "";
+  const rawLayout = typeof data?.layout === "string" ? data.layout.trim() : undefined;
+  const rawView =
+    data?.view && typeof data.view === "object" && !Array.isArray(data.view)
+      ? (data.view as PluginCatalogViewConfig)
+      : undefined;
+  const rawSearchPlaceholder =
+    typeof data?.searchPlaceholder === "string" ? data.searchPlaceholder.trim() : undefined;
+  const tabs: PluginCatalogTab[] = Array.isArray(data?.tabs)
+    ? (data!.tabs as PluginCatalogTab[]).filter(
+        (tb) => tb && typeof tb.label === "string" && tb.label.trim() && typeof tb.path === "string" && tb.path.trim(),
+      )
+    : [];
+  const filters: PluginCatalogFilterSpec[] = Array.isArray(data?.filters)
+    ? (data!.filters as PluginCatalogFilterSpec[]).filter(
+        (f) => f && typeof f.key === "string" && f.key.trim() && Array.isArray(f.options) && f.options.length > 0,
+      )
+    : [];
+  const sortOptions: PluginCatalogSortOption[] = Array.isArray(data?.sortOptions)
+    ? (data!.sortOptions as PluginCatalogSortOption[]).filter(
+        (s) => s && typeof s.value === "string" && typeof s.label === "string" && s.label.trim(),
+      )
+    : [];
+  const hero: PluginCatalogHero | null =
+    data?.hero && typeof data.hero === "object" && !Array.isArray(data.hero)
+      ? (data.hero as PluginCatalogHero)
+      : null;
+  const notice: PluginCatalogNotice | null =
+    data?.notice && typeof data.notice === "object" && !Array.isArray(data.notice) && typeof (data.notice as PluginCatalogNotice).text === "string" && (data.notice as PluginCatalogNotice).text.trim()
+      ? (data.notice as PluginCatalogNotice)
+      : null;
+  const sections: PluginCatalogSection[] = Array.isArray(data?.sections)
+    ? (data!.sections as PluginCatalogSection[]).filter(
+        (sec) => sec && typeof sec.title === "string" && Array.isArray(sec.items) && sec.items.length > 0,
+      )
+    : [];
+  const pageActions: PluginCatalogPageAction[] = Array.isArray(data?.pageActions)
+    ? (data!.pageActions as PluginCatalogPageAction[]).filter(
+        (act) => act && typeof act.label === "string" && act.label.trim() && typeof act.actionId === "string" && act.actionId.trim(),
+      )
+    : [];
   const hasMore = Boolean(data?.hasMore);
   const nextCursor =
     typeof data?.nextCursor === "string" && data.nextCursor.trim()
@@ -120,7 +179,50 @@ function extractListPayload(data: Record<string, unknown> | undefined) {
         (b) => b && typeof b.label === "string" && typeof b.path === "string",
       )
     : [];
-  return { rawItems, rawTitle, rawSubtitle, hasMore, nextCursor, breadcrumbs };
+  return {
+    rawItems,
+    rawTitle,
+    rawSubtitle,
+    rawLayout,
+    rawView,
+    rawSearchPlaceholder,
+    tabs,
+    sections,
+    pageActions,
+    filters,
+    sortOptions,
+    hero,
+    notice,
+    hasMore,
+    nextCursor,
+    breadcrumbs,
+  };
+}
+
+function stableFiltersKey(filters?: Record<string, string>): string {
+  if (!filters) return "";
+  return Object.keys(filters)
+    .sort()
+    .map((k) => `${k}=${filters[k] ?? ""}`)
+    .join("&");
+}
+
+function mergeDefaultFilters(
+  specs: PluginCatalogFilterSpec[],
+  current: Record<string, string>,
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const spec of specs) {
+    const existing = current[spec.key];
+    if (existing !== undefined && spec.options.some((o) => o.value === existing)) {
+      next[spec.key] = existing;
+    } else if (spec.defaultValue !== undefined) {
+      next[spec.key] = spec.defaultValue;
+    } else if (spec.options[0]) {
+      next[spec.key] = spec.options[0].value;
+    }
+  }
+  return next;
 }
 
 function extractTopTags(items: PluginCatalogItem[], limit = 6): string[] {
@@ -159,12 +261,21 @@ export function PluginCatalogView(props: {
   const importingId = signal<string | null>(null);
   const openingReaderId = signal<string | null>(null);
   const copiedId = signal<string | null>(null);
+  const detailLoadingId = signal<string | null>(null);
+  const detailRevision = signal(0);
+  const selectedVariantId = signal<string | null>(null);
+  const busyActionId = signal<string | null>(null);
   const switcherOpen = signal(false);
   const switcherAnchor = popupAnchor();
   let searchInputRef: InputRef | null = null;
   let reqSeq = 0;
+  let detailSeq = 0;
   const pendingPaper = signal<{ path: string; label: string; since: number } | null>(null);
   let retryPaper: (() => void) | null = null;
+
+  // 懒加载单条详情缓存（点击列表条目时触发 catalogDetail，避免 N+1 预拉）
+  const detailCache = new Map<string, PluginCatalogItem>();
+  const detailUnsupportedPlugins = new Set<string>();
 
   function stopWait() {
     ++reqSeq;
@@ -187,8 +298,13 @@ export function PluginCatalogView(props: {
     return `${String(s.bilingualTitles ?? "")}|${String(s.maxResults ?? "")}|${String(s.defaultView ?? "")}`;
   }
 
-  function cacheKeyFor(p: InstalledPluginV2, path: string): string {
-    return `${p.manifest.id}::${settingsSignature(p)}::${path}`;
+  function cacheKeyFor(
+    p: InstalledPluginV2,
+    path: string,
+    filters?: Record<string, string>,
+    sort?: string,
+  ): string {
+    return `${p.manifest.id}::${settingsSignature(p)}::${path}::${stableFiltersKey(filters)}::${sort ?? ""}`;
   }
 
   function memoryTtlMs(pid: string, path: string): number {
@@ -197,8 +313,13 @@ export function PluginCatalogView(props: {
     return 3_600_000;
   }
 
-  function requestCatalog(p: InstalledPluginV2, path: string, force = false): Promise<CatalogRes> {
-    const key = cacheKeyFor(p, path);
+  function requestCatalog(
+    p: InstalledPluginV2,
+    path: string,
+    force = false,
+    queryOpts?: { filters?: Record<string, string>; sort?: string },
+  ): Promise<CatalogRes> {
+    const key = cacheKeyFor(p, path, queryOpts?.filters, queryOpts?.sort);
     if (!force) {
       const existing = inflightCatalog.get(key);
       if (existing) return existing;
@@ -206,7 +327,7 @@ export function PluginCatalogView(props: {
     const wirePath = force && p.manifest.id === PAPER_CATALOG && path !== "/" && !path.includes("?")
       ? `${path}?refresh=1`
       : path;
-    const task = sipApi.listPluginCatalog(p.manifest.id, wirePath);
+    const task = sipApi.listPluginCatalog(p.manifest.id, wirePath, undefined, queryOpts);
     inflightCatalog.set(key, task);
     void task.then(
       (res) => {
@@ -274,9 +395,37 @@ export function PluginCatalogView(props: {
           ? parsed.rawItems.filter((it) => it.isFolder)
           : prev.rootFolders;
 
+      const resolvedView = resolveCatalogViewConfig(
+        targetPlugin.manifest.catalog,
+        parsed.rawView,
+        parsed.rawLayout,
+        parsed.rawSearchPlaceholder,
+        nextItems,
+      );
+      const nextLayout: PluginCatalogLayout =
+        !prev.layoutPinned && !append ? resolvedView.layout : prev.layoutMode;
+      const nextTabs = parsed.tabs.length > 0 ? parsed.tabs : isRoot ? [] : prev.tabs;
+      const nextFilters = append ? prev.filters : parsed.filters;
+      const nextActiveFilters = append
+        ? prev.activeFilters
+        : mergeDefaultFilters(nextFilters, prev.activeFilters);
+      const nextSortOptions = append ? prev.sortOptions : parsed.sortOptions;
+      const nextActiveSort = append
+        ? prev.activeSort
+        : nextSortOptions.some((o) => o.value === prev.activeSort)
+          ? prev.activeSort
+          : nextSortOptions[0]?.value ?? "";
+
+      const sectionItemIds = new Set<string>();
+      for (const sec of parsed.sections) {
+        for (const it of sec.items) {
+          if (!it.isFolder) sectionItemIds.add(it.id);
+        }
+      }
       const nextSelectedId = append
         ? prev.selectedId
-        : parsed.rawItems.some((it) => !it.isFolder && it.id === prev.selectedId)
+        : parsed.rawItems.some((it) => !it.isFolder && it.id === prev.selectedId) ||
+            (prev.selectedId && sectionItemIds.has(prev.selectedId))
           ? prev.selectedId
           : null;
 
@@ -295,6 +444,17 @@ export function PluginCatalogView(props: {
         searchPage: 1,
         selectedId: nextSelectedId,
         activeTag: append ? prev.activeTag : "all",
+        layoutMode: nextLayout,
+        viewConfig: resolvedView,
+        tabs: nextTabs,
+        sections: append ? prev.sections : parsed.sections,
+        pageActions: append ? prev.pageActions : parsed.pageActions,
+        filters: nextFilters,
+        activeFilters: nextActiveFilters,
+        sortOptions: nextSortOptions,
+        activeSort: nextActiveSort,
+        hero: append ? prev.hero : parsed.hero,
+        notice: append ? prev.notice : parsed.notice,
         loaded: true,
       };
     });
@@ -369,6 +529,11 @@ export function PluginCatalogView(props: {
     const pend = pendingPaper();
     if (pend) return pend.path;
     if (session().searchActive) return "";
+    if (session().tabs.length > 0) {
+      const curPath = currentCrumb().path;
+      const hit = session().tabs.find((tb) => tb.path === curPath);
+      return hit ? hit.path : "";
+    }
     if (currentCrumb().path === rootPath()) return "__overview__";
     const match = session().rootFolders.find((folder) => {
       const fPath = folder.path || folder.id;
@@ -384,9 +549,21 @@ export function PluginCatalogView(props: {
   const isWideForInspector = computed(() => paneWidth() >= 880);
   const paper = () => channelPluginId() === PAPER_CATALOG;
 
+  const allSectionItems = computed<PluginCatalogItem[]>(() => {
+    const out: PluginCatalogItem[] = [];
+    for (const sec of session().sections) {
+      for (const it of sec.items) out.push(it);
+    }
+    return out;
+  });
+
   const normalizedMap = computed(() => {
+    void detailRevision();
+    const pid = channelPluginId();
     const m: Record<string, ReturnType<typeof normalizeCatalogItem>> = {};
-    for (const item of session().items) {
+    const combinedList = [...session().items, ...allSectionItems()];
+    for (const rawItem of combinedList) {
+      const item = detailCache.get(`${pid}::${rawItem.id}`) ?? rawItem;
       // 热榜把简介和作者合在 author 中。短句也应单独显示。
       const raw = item.author || "";
       const split = raw.lastIndexOf(" · ");
@@ -402,7 +579,7 @@ export function PluginCatalogView(props: {
     const m: Record<string, BookItem | null> = {};
     const shelf = books();
     const imported = session().importedBooks;
-    for (const item of session().items) {
+    for (const item of [...session().items, ...allSectionItems()]) {
       if (item.isFolder) continue;
       m[item.id] = findMatchingShelfBook(item, shelf, imported);
     }
@@ -436,9 +613,15 @@ export function PluginCatalogView(props: {
   });
 
   const selectedItem = computed<PluginCatalogItem | null>(() => {
+    void detailRevision();
     const sid = session().selectedId;
     if (!sid) return null;
-    return allFileItems().find((i) => i.id === sid) ?? null;
+    const base =
+      allFileItems().find((i) => i.id === sid) ??
+      allSectionItems().find((i) => !i.isFolder && i.id === sid) ??
+      null;
+    if (!base) return null;
+    return detailCache.get(`${channelPluginId()}::${sid}`) ?? base;
   });
 
   const selectedIndex = computed(() => {
@@ -448,6 +631,26 @@ export function PluginCatalogView(props: {
   });
 
   const detailOpen = computed(() => selectedItem() !== null);
+  const activeView = computed(() =>
+    resolveCatalogViewConfig(
+      plugin()?.manifest.catalog,
+      session().viewConfig,
+      undefined,
+      session().viewConfig.searchPlaceholder,
+      session().items,
+    ),
+  );
+  const coverFitClass = computed(() =>
+    activeView().coverFit === "contain" ? "object-contain" : "object-cover",
+  );
+  const searchHint = computed(
+    () =>
+      activeView().searchPlaceholder ||
+      plugin()?.manifest.catalog?.searchPlaceholder ||
+      t("plugins.catalog.searchPlaceholder"),
+  );
+  const primaryActionText = (item: PluginCatalogItem, norm: ReturnType<typeof normalizeCatalogItem>) =>
+    norm.actionLabel || activeView().primaryActionLabel || t("plugins.catalog.importShort");
 
   function patchSession(updater: (prev: PluginCatalogSession) => PluginCatalogSession) {
     const id = channelPluginId();
@@ -465,6 +668,8 @@ export function PluginCatalogView(props: {
       cursor?: string;
       force?: boolean;
       append?: boolean;
+      filters?: Record<string, string>;
+      sort?: string;
     },
   ) {
     const seq = ++reqSeq;
@@ -472,7 +677,11 @@ export function PluginCatalogView(props: {
     const rLabel = pluginDisplayName(targetPlugin);
     const pid = targetPlugin.manifest.id;
     const append = Boolean(opts?.append && opts?.cursor);
-    const key = cacheKeyFor(targetPlugin, path);
+    const queryOpts =
+      opts?.filters !== undefined || opts?.sort !== undefined
+        ? { filters: opts?.filters, sort: opts?.sort }
+        : undefined;
+    const key = cacheKeyFor(targetPlugin, path, queryOpts?.filters, queryOpts?.sort);
 
     // 命中内存缓存：0ms 瞬切无闪烁，若已过期则后台 SWR 静默刷新。
     if (!append && !opts?.cursor && !opts?.force) {
@@ -486,7 +695,7 @@ export function PluginCatalogView(props: {
         applyCatalogResponse(targetPlugin, path, cached.res, opts);
         schedulePaperPrefetch(targetPlugin, path);
         if (cached.until <= Date.now()) {
-          void requestCatalog(targetPlugin, path, false).then(
+          void requestCatalog(targetPlugin, path, false, queryOpts).then(
             (fresh) => {
               if (disposed || seq !== reqSeq || channelPluginId() !== pid) return;
               if (fresh.ok && extractListPayload(fresh.data).rawItems.length > 0) {
@@ -511,8 +720,8 @@ export function PluginCatalogView(props: {
 
     try {
       const res = await (opts?.cursor
-        ? sipApi.listPluginCatalog(pid, path, opts.cursor)
-        : requestCatalog(targetPlugin, path, Boolean(opts?.force)));
+        ? sipApi.listPluginCatalog(pid, path, opts.cursor, queryOpts)
+        : requestCatalog(targetPlugin, path, Boolean(opts?.force), queryOpts));
       if (seq !== reqSeq || channelPluginId() !== pid) return;
       applyCatalogResponse(targetPlugin, path, res, { ...opts, append });
       if (!append && !opts?.cursor) schedulePaperPrefetch(targetPlugin, path);
@@ -529,7 +738,12 @@ export function PluginCatalogView(props: {
     }
   }
 
-  async function runSearch(rawQuery?: string, page = 1, append = false) {
+  async function runSearch(
+    rawQuery?: string,
+    page = 1,
+    append = false,
+    overrideOpts?: { filters?: Record<string, string>; sort?: string },
+  ) {
     const p = plugin();
     if (!p) return;
     const q = (rawQuery ?? session().query).trim();
@@ -542,6 +756,8 @@ export function PluginCatalogView(props: {
     const pid = p.manifest.id;
     const rPath = getRootPath(p);
     const rLabel = p.manifest.name;
+    const filters = overrideOpts?.filters ?? session().activeFilters;
+    const sort = overrideOpts?.sort ?? (session().activeSort || undefined);
     retryPaper = null;
     pendingPaper.set(pid === PAPER_CATALOG && !append ? {
       path: "@search", since: Date.now(), label: t("plugins.paperQuery", { query: q }),
@@ -551,27 +767,49 @@ export function PluginCatalogView(props: {
     error.set(null);
     patchSession((prev) => ({ ...prev, query: q }));
     try {
-      const res = await sipApi.searchPluginCatalog(pid, q, page);
+      const res = await sipApi.searchPluginCatalog(pid, q, page, { filters, sort });
       if (seq !== reqSeq || channelPluginId() !== pid) return;
       const parsed = extractListPayload(res.data);
       const hasMore = Boolean(parsed.hasMore || parsed.nextCursor);
-      patchPluginCatalogSession(pid, rPath, rLabel, (prev) => ({
-        ...prev,
-        items: append ? [...prev.items, ...parsed.rawItems] : parsed.rawItems,
-        pageTitle: parsed.rawTitle || t("plugins.catalog.searchResultTitle", { query: q }),
-        pageSubtitle: parsed.rawSubtitle || "",
-        hasMore,
-        nextCursor: parsed.nextCursor,
-        searchActive: true,
-        searchLabel: q,
-        searchPage: page,
-        selectedId: append ? prev.selectedId : null,
-        activeTag: append ? prev.activeTag : "all",
-        loaded: true,
-      }));
+      patchPluginCatalogSession(pid, rPath, rLabel, (prev) => {
+        const nextItems = append ? [...prev.items, ...parsed.rawItems] : parsed.rawItems;
+        const resolvedView = resolveCatalogViewConfig(
+          p.manifest.catalog,
+          parsed.rawView,
+          parsed.rawLayout,
+          parsed.rawSearchPlaceholder,
+          nextItems,
+        );
+        const nextFilters = append ? prev.filters : parsed.filters.length > 0 ? parsed.filters : prev.filters;
+        const nextSortOptions = append ? prev.sortOptions : parsed.sortOptions.length > 0 ? parsed.sortOptions : prev.sortOptions;
+        return {
+          ...prev,
+          items: nextItems,
+          pageTitle: parsed.rawTitle || t("plugins.catalog.searchResultTitle", { query: q }),
+          pageSubtitle: parsed.rawSubtitle || "",
+          hasMore,
+          nextCursor: parsed.nextCursor,
+          searchActive: true,
+          searchLabel: q,
+          searchPage: page,
+          selectedId: append ? prev.selectedId : null,
+          activeTag: append ? prev.activeTag : "all",
+          layoutMode: !prev.layoutPinned && !append ? resolvedView.layout : prev.layoutMode,
+          viewConfig: resolvedView,
+          sections: append ? prev.sections : parsed.sections,
+          pageActions: append ? prev.pageActions : parsed.pageActions,
+          filters: nextFilters,
+          activeFilters: append ? prev.activeFilters : mergeDefaultFilters(nextFilters, filters),
+          sortOptions: nextSortOptions,
+          activeSort: append ? prev.activeSort : sort || nextSortOptions[0]?.value || "",
+          hero: append ? prev.hero : parsed.hero,
+          notice: append ? prev.notice : parsed.notice,
+          loaded: true,
+        };
+      });
     } catch (e) {
       if (seq !== reqSeq || channelPluginId() !== pid) return;
-      if (pid === PAPER_CATALOG) retryPaper = () => void runSearch(q, page, append);
+      if (pid === PAPER_CATALOG) retryPaper = () => void runSearch(q, page, append, overrideOpts);
       error.set(e instanceof Error ? e.message : String(e));
     } finally {
       if (seq === reqSeq) {
@@ -580,6 +818,58 @@ export function PluginCatalogView(props: {
         loadingMore.set(false);
       }
     }
+  }
+
+  function applyFilterChange(key: string, value: string) {
+    const p = plugin();
+    if (!p) return;
+    const nextFilters = { ...session().activeFilters, [key]: value };
+    const nextSort = session().activeSort || undefined;
+    patchSession((prev) => ({ ...prev, activeFilters: nextFilters }));
+    if (session().searchActive && session().searchLabel) {
+      void runSearch(session().searchLabel, 1, false, { filters: nextFilters, sort: nextSort });
+      return;
+    }
+    const cur = currentCrumb();
+    void fetchDirectory(p, cur.path, {
+      label: cur.label,
+      trail: session().trail,
+      preserveForward: true,
+      force: true,
+      filters: nextFilters,
+      sort: nextSort,
+    });
+  }
+
+  function applySortChange(value: string) {
+    const p = plugin();
+    if (!p) return;
+    const nextFilters = session().activeFilters;
+    patchSession((prev) => ({ ...prev, activeSort: value }));
+    if (session().searchActive && session().searchLabel) {
+      void runSearch(session().searchLabel, 1, false, { filters: nextFilters, sort: value });
+      return;
+    }
+    const cur = currentCrumb();
+    void fetchDirectory(p, cur.path, {
+      label: cur.label,
+      trail: session().trail,
+      preserveForward: true,
+      force: true,
+      filters: nextFilters,
+      sort: value,
+    });
+  }
+
+  function jumpToTab(tab: PluginCatalogTab) {
+    const p = plugin();
+    if (!p) return;
+    void fetchDirectory(p, tab.path, {
+      label: tab.label,
+      trail: tab.path === rootPath()
+        ? [{ path: rootPath(), label: rootLabel() }]
+        : [{ path: rootPath(), label: rootLabel() }, { path: tab.path, label: tab.label }],
+    });
   }
 
   function enterFolder(item: PluginCatalogItem) {
@@ -728,13 +1018,16 @@ export function PluginCatalogView(props: {
     });
   }
 
-  async function importItem(item: PluginCatalogItem, openAfter: boolean) {
+  async function importItem(item: PluginCatalogItem, openAfter: boolean, variant?: PluginCatalogVariant | null) {
     const p = plugin();
     if (!p || importingId() || openingReaderId()) return;
     if (openAfter) openingReaderId.set(item.id);
     else importingId.set(item.id);
     try {
-      const res = await sipApi.importPluginCatalogItem(p.manifest.id, item.id, item.name);
+      const importOpts = variant
+        ? { format: variant.format, variantId: variant.id }
+        : undefined;
+      const res = await sipApi.importPluginCatalogItem(p.manifest.id, item.id, item.name, importOpts);
       const bookId = extractImportedBookId(res);
       if (bookId) {
         patchSession((prev) => ({
@@ -758,6 +1051,93 @@ export function PluginCatalogView(props: {
     } finally {
       importingId.set(null);
       openingReaderId.set(null);
+    }
+  }
+
+  async function triggerCatalogAction(
+    actionId: string,
+    opts?: {
+      item?: PluginCatalogItem;
+      payload?: Record<string, unknown>;
+      key?: string;
+    },
+  ) {
+    const p = plugin();
+    if (!p || !actionId || busyActionId()) return;
+    const busyKey = opts?.key || actionId;
+    busyActionId.set(busyKey);
+    try {
+      const res = await sipApi.runPluginCatalogAction(p.manifest.id, {
+        actionId,
+        itemId: opts?.item?.id,
+        item: opts?.item,
+        path: currentCrumb().path,
+        payload: opts?.payload ?? {},
+      });
+      const out = (res.data ?? {}) as PluginCatalogActionResult;
+      if (out.message || out.toast) {
+        notify(String(out.message || out.toast), out.ok === false ? "error" : undefined);
+      }
+      if (out.copyText) {
+        await Clipboard.writeText(out.copyText).catch(() => {});
+        if (!out.message && !out.toast) notify(t("plugins.catalog.copied"));
+      }
+      if (out.patchItem) {
+        const targetId = out.patchItem.id || opts?.item?.id;
+        if (targetId) {
+          const cacheKey = `${p.manifest.id}::${targetId}`;
+          const prevCached = detailCache.get(cacheKey);
+          const baseItem =
+            prevCached ??
+            opts?.item ??
+            allFileItems().find((i) => i.id === targetId) ??
+            allSectionItems().find((i) => i.id === targetId);
+          if (baseItem) {
+            detailCache.set(cacheKey, mergeCatalogItemDetail(baseItem, out.patchItem as Record<string, unknown>));
+            detailRevision.update((v) => v + 1);
+          }
+          patchSession((prev) => ({
+            ...prev,
+            items: prev.items.map((it) =>
+              it.id === targetId ? mergeCatalogItemDetail(it, out.patchItem as Record<string, unknown>) : it,
+            ),
+            sections: prev.sections.map((sec) => ({
+              ...sec,
+              items: sec.items.map((it) =>
+                it.id === targetId ? mergeCatalogItemDetail(it, out.patchItem as Record<string, unknown>) : it,
+              ),
+            })),
+          }));
+        }
+      }
+      if (out.notice !== undefined) {
+        patchSession((prev) => ({ ...prev, notice: out.notice ?? null }));
+      }
+      if (out.hero !== undefined) {
+        patchSession((prev) => ({ ...prev, hero: out.hero ?? null }));
+      }
+      if (out.openUrl) {
+        void openUrl(out.openUrl);
+      }
+      if (out.searchQuery && out.searchQuery.trim()) {
+        await runSearch(out.searchQuery.trim());
+        return;
+      }
+      if (out.navigatePath && out.navigatePath.trim()) {
+        await fetchDirectory(p, out.navigatePath.trim(), {
+          trail: [{ path: rootPath(), label: rootLabel() }, { path: out.navigatePath.trim(), label: out.navigatePath.trim() }],
+          force: true,
+        });
+        return;
+      }
+      if (out.refresh) {
+        catalogCache.clear();
+        refreshCurrent();
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      if (busyActionId() === busyKey) busyActionId.set(null);
     }
   }
 
@@ -840,12 +1220,60 @@ export function PluginCatalogView(props: {
     }
   });
 
+  // On-demand lazy catalogDetail fetch when the user clicks an item.
+  effect(() => {
+    const pid = channelPluginId();
+    const sid = session().selectedId;
+    selectedVariantId.set(null);
+    if (!pid || !sid || detailUnsupportedPlugins.has(pid)) {
+      detailLoadingId.set(null);
+      return;
+    }
+    const cacheKey = `${pid}::${sid}`;
+    if (detailCache.has(cacheKey)) {
+      detailLoadingId.set(null);
+      return;
+    }
+    const base =
+      allFileItems().find((i) => i.id === sid) ??
+      allSectionItems().find((i) => !i.isFolder && i.id === sid) ??
+      null;
+    if (!base) return;
+    const seq = ++detailSeq;
+    detailLoadingId.set(sid);
+    void sipApi
+      .getPluginCatalogDetail(pid, sid, base as unknown as Record<string, unknown>)
+      .then((res) => {
+        if (disposed || seq !== detailSeq || channelPluginId() !== pid) return;
+        const data = (res.data ?? {}) as Record<string, unknown>;
+        if (data.supported === false) {
+          detailUnsupportedPlugins.add(pid);
+          return;
+        }
+        detailCache.set(cacheKey, mergeCatalogItemDetail(base, data));
+        detailRevision.update((v) => v + 1);
+      })
+      .catch(() => {
+        // 详情按需加载失败不阻塞右侧面板，保留列表已有信息
+      })
+      .finally(() => {
+        if (seq === detailSeq) detailLoadingId.set(null);
+      });
+  });
+
   function renderDetailPane(item: PluginCatalogItem, overlay: boolean) {
     const n = () => normalizedMap()[item.id] ?? normalizeCatalogItem(item);
     const matched = () => matchedBookMap()[item.id] ?? null;
     const isImporting = () => importingId() === item.id;
     const isOpening = () => openingReaderId() === item.id;
     const isCopied = () => copiedId() === item.id;
+    const isDetailLoading = () => detailLoadingId() === item.id;
+    const activeVariant = () => {
+      const list = n().variants;
+      if (list.length === 0) return null;
+      const vid = selectedVariantId();
+      return list.find((v) => v.id === vid) ?? list[0];
+    };
     const total = () => visibleFileItems().length;
     const idx = () => selectedIndex();
 
@@ -895,9 +1323,33 @@ export function PluginCatalogView(props: {
               <View class="rounded-xl overflow-hidden border border-border bg-muted items-center justify-center">
                 <Image
                   src={n().coverUrl}
-                  style={{ width: "100%", height: 180 }}
+                  style={{ width: "100%", height: coverBoxFor(activeView().coverAspect, "detail").height }}
                   class="object-contain"
                 />
+              </View>
+            </If>
+
+            <If when={isDetailLoading()}>
+              <View class="flex-row items-center gap-2 px-3 py-2 rounded-lg bg-muted/60">
+                <SipSpinner size={12} />
+                <Text class="text-[12px] text-muted-foreground">
+                  {t("plugins.catalog.loadingDetail")}
+                </Text>
+              </View>
+            </If>
+
+            <If when={n().detailNotice !== null}>
+              <View
+                class={`flex-row items-center gap-2 rounded-lg px-3 py-2 border ${
+                  n().detailNotice?.tone === "warning"
+                    ? "bg-amber-500/10 border-amber-500/25"
+                    : "bg-accent/55 border-border/60"
+                }`}
+              >
+                <Ico icon={Info} size={13} class="text-muted-foreground shrink-0" />
+                <Text class="text-[12px] leading-[18px] text-foreground/85 flex-1 min-w-0">
+                  {n().detailNotice?.text}
+                </Text>
               </View>
             </If>
 
@@ -911,6 +1363,14 @@ export function PluginCatalogView(props: {
               <If when={Boolean(n().badge)}>
                 <View class="px-2 py-0.5 rounded-md bg-sip-dot/12">
                   <Text class={`text-[11px] font-semibold ${SIP_ACCENT.text}`}>{n().badge}</Text>
+                </View>
+              </If>
+              <If when={Boolean(n().rating)}>
+                <View class="flex-row items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/12">
+                  <Ico icon={Star} size={11} class="text-amber-600 dark:text-amber-400" />
+                  <Text class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                    {n().rating}
+                  </Text>
                 </View>
               </If>
               <If when={Boolean(n().stats)}>
@@ -997,6 +1457,37 @@ export function PluginCatalogView(props: {
               </View>
             </If>
 
+            {/* Detail Preview Gallery */}
+            <If when={n().gallery.length > 0}>
+              <View class="gap-1.5">
+                <Text class="text-[11.5px] font-semibold text-muted-foreground">
+                  {t("plugins.catalog.galleryLabel")}
+                </Text>
+                <Scroll horizontal={true} fadingEdgeLength={16}>
+                  <View class="flex-row gap-2.5 pb-1">
+                    <Each of={n().gallery}>
+                      {(img) => (
+                        <View class="gap-1 shrink-0" style={{ width: 160 }}>
+                          <View class="rounded-lg overflow-hidden border border-border bg-muted" style={{ width: 160, height: 108 }}>
+                            <Image
+                              src={img().url}
+                              style={{ width: 160, height: 108 }}
+                              class="object-cover"
+                            />
+                          </View>
+                          <If when={Boolean(img().caption)}>
+                            <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                              {img().caption}
+                            </Text>
+                          </If>
+                        </View>
+                      )}
+                    </Each>
+                  </View>
+                </Scroll>
+              </View>
+            </If>
+
             {/* Structured Metadata */}
             <If when={n().meta.length > 0}>
               <View class="gap-1.5">
@@ -1026,6 +1517,38 @@ export function PluginCatalogView(props: {
 
         {/* Sticky Inspector Action Footer */}
         <View class="px-5 py-3.5 border-t border-border bg-background/95 gap-2 shrink-0">
+          <If when={!matched() && n().variants.length > 1}>
+            <View class="flex-row items-center flex-wrap gap-1.5 pb-1">
+              <Text class="text-[11px] text-muted-foreground mr-1">
+                {t("plugins.catalog.formatsLabel")}
+              </Text>
+              <Each of={n().variants}>
+                {(v) => {
+                  const active = () => activeVariant()?.id === v().id;
+                  return (
+                    <View
+                      role="button"
+                      onPress={() => selectedVariantId.set(v().id)}
+                      style={{ cursor: "pointer", borderCurve: "continuous" }}
+                      class={`px-2 py-0.5 rounded-md border ${
+                        active()
+                          ? "bg-foreground border-foreground"
+                          : "bg-muted/50 border-border hover:bg-accent"
+                      }`}
+                    >
+                      <Text
+                        class={`text-[11px] font-medium ${
+                          active() ? "text-background" : "text-foreground/85"
+                        }`}
+                      >
+                        {v().size ? `${v().label} · ${v().size}` : v().label}
+                      </Text>
+                    </View>
+                  );
+                }}
+              </Each>
+            </View>
+          </If>
           <If
             when={Boolean(matched())}
             else={
@@ -1034,7 +1557,7 @@ export function PluginCatalogView(props: {
                   testID="catalog-detail-import-read"
                   role="button"
                   onPress={() => {
-                    if (!isOpening() && !isImporting()) void importItem(item, true);
+                    if (!isOpening() && !isImporting()) void importItem(item, true, activeVariant());
                   }}
                   activeStyle={sipPressStyle(isOpening() || isImporting(), 0.985)}
                   style={{
@@ -1095,8 +1618,8 @@ export function PluginCatalogView(props: {
                     icon={Download}
                     loading={isImporting}
                     disabled={() => isOpening() || isImporting()}
-                    label={t("plugins.catalog.addToShelfOnly")}
-                    onPress={() => void importItem(item, false)}
+                    label={n().actionLabel || activeView().primaryActionLabel || t("plugins.catalog.addToShelfOnly")}
+                    onPress={() => void importItem(item, false, activeVariant())}
                   />
                 </If>
               }
@@ -1125,6 +1648,37 @@ export function PluginCatalogView(props: {
               label={() => (isCopied() ? t("plugins.catalog.copied") : t("plugins.catalog.copySummary"))}
               onPress={() => copySummary(item)}
             />
+            <Each of={n().actions}>
+              {(act) => {
+                const actionBusyKey = () => `item:${item.id}:${act().id || act().actionId || act().label}`;
+                return (
+                  <SipButton
+                    variant="ghost"
+                    size="sm"
+                    loading={() => Boolean(act().actionId) && busyActionId() === actionBusyKey()}
+                    disabled={() => Boolean(act().actionId) && busyActionId() !== null}
+                    icon={act().webUrl ? ExternalLink : act().copyText ? Copy : RefreshCw}
+                    label={act().label}
+                    onPress={() => {
+                      const a = act();
+                      if (a.actionId) {
+                        void triggerCatalogAction(a.actionId, {
+                          item,
+                          payload: a.payload,
+                          key: actionBusyKey(),
+                        });
+                      } else if (a.webUrl) {
+                        void openUrl(a.webUrl);
+                      } else if (a.copyText) {
+                        void Clipboard.writeText(a.copyText)
+                          .then(() => notify(t("plugins.catalog.copied")))
+                          .catch(() => {});
+                      }
+                    }}
+                  />
+                );
+              }}
+            </Each>
           </View>
         </View>
       </View>
@@ -1266,7 +1820,7 @@ export function PluginCatalogView(props: {
                 value={session().query}
                 onChange={(e) => patchSession((prev) => ({ ...prev, query: e.value }))}
                 onSubmit={() => void runSearch()}
-                placeholder={t("plugins.catalog.searchPlaceholder")}
+                placeholder={searchHint()}
                 class="flex-1 min-w-0 text-[12.5px] text-foreground bg-transparent"
               />
               <If when={Boolean(session().query) || session().searchActive}>
@@ -1336,7 +1890,7 @@ export function PluginCatalogView(props: {
 
       <If when={Boolean(plugin())}>
         {/* Persistent Quick-Nav Collection Strip */}
-        <If when={(!paperHome() || !!pendingPaper()) && session().rootFolders.length > 0}>
+        <If when={(!paperHome() || !!pendingPaper()) && (session().tabs.length > 0 || session().rootFolders.length > 0)}>
           <View
             testID="catalog-quick-nav"
             class="border-b border-border bg-background/85 px-5 py-2 shrink-0"
@@ -1350,68 +1904,112 @@ export function PluginCatalogView(props: {
               onScrollEnd={quickNavMenu.onScrollEnd}
             >
               <View class="flex-row items-center gap-1.5" onLayout={quickNavMenu.onContentLayout}>
-                <View
-                  testID="catalog-quick-overview"
-                  role="button"
-                  onLayout={quickNavMenu.onItemLayout("__overview__")}
-                  onPress={() => {
-                    const p = plugin();
-                    if (p) {
-                      void fetchDirectory(p, rootPath(), {
-                        label: rootLabel(),
-                        trail: [{ path: rootPath(), label: rootLabel() }],
-                      });
-                    }
-                  }}
-                  style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
-                  class={`px-3 py-1 rounded-full shrink-0 ${
-                    !pendingPaper() && !session().searchActive && currentCrumb().path === rootPath()
-                      ? "bg-foreground text-background"
-                      : "bg-muted/60 text-foreground/80 hover:bg-accent"
-                  }`}
-                >
-                  <Text
-                    class={`text-[12px] font-medium ${
-                      !pendingPaper() && !session().searchActive && currentCrumb().path === rootPath()
-                        ? "text-background"
-                        : "text-foreground/80"
-                    }`}
-                  >
-                    {t("plugins.catalog.overview")}
-                  </Text>
-                </View>
-
-                <Each of={session().rootFolders}>
-                  {(folder) => {
-                    const fPath = () => folder().path || folder().id;
-                    const active = () => pendingPaper() ? pendingPaper()?.path === fPath() :
-                      !session().searchActive &&
-                      (currentCrumb().path === fPath() ||
-                        session().trail.some((c) => c.path === fPath()));
-                    return (
+                <If
+                  when={session().tabs.length > 0}
+                  else={
+                    <>
                       <View
-                        testID={`catalog-quick-${folder().id}`}
+                        testID="catalog-quick-overview"
                         role="button"
-                        onLayout={(e) => quickNavMenu.onItemLayout(fPath())(e)}
-                        onPress={() => jumpToRootFolder(folder())}
+                        onLayout={quickNavMenu.onItemLayout("__overview__")}
+                        onPress={() => {
+                          const p = plugin();
+                          if (p) {
+                            void fetchDirectory(p, rootPath(), {
+                              label: rootLabel(),
+                              trail: [{ path: rootPath(), label: rootLabel() }],
+                            });
+                          }
+                        }}
                         style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
                         class={`px-3 py-1 rounded-full shrink-0 ${
-                          active()
-                            ? "bg-foreground"
-                            : "bg-muted/60 hover:bg-accent"
+                          !pendingPaper() && !session().searchActive && currentCrumb().path === rootPath()
+                            ? "bg-foreground text-background"
+                            : "bg-muted/60 text-foreground/80 hover:bg-accent"
                         }`}
                       >
                         <Text
                           class={`text-[12px] font-medium ${
-                            active() ? "text-background" : "text-foreground/80"
+                            !pendingPaper() && !session().searchActive && currentCrumb().path === rootPath()
+                              ? "text-background"
+                              : "text-foreground/80"
                           }`}
                         >
-                          {paper() ? paperTopic(folder()).title : shortFolderLabel(normalizeCatalogItem(folder()).title)}
+                          {t("plugins.catalog.overview")}
                         </Text>
                       </View>
-                    );
-                  }}
-                </Each>
+
+                      <Each of={session().rootFolders}>
+                        {(folder) => {
+                          const fPath = () => folder().path || folder().id;
+                          const active = () => pendingPaper() ? pendingPaper()?.path === fPath() :
+                            !session().searchActive &&
+                            (currentCrumb().path === fPath() ||
+                              session().trail.some((c) => c.path === fPath()));
+                          return (
+                            <View
+                              testID={`catalog-quick-${folder().id}`}
+                              role="button"
+                              onLayout={(e) => quickNavMenu.onItemLayout(fPath())(e)}
+                              onPress={() => jumpToRootFolder(folder())}
+                              style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
+                              class={`px-3 py-1 rounded-full shrink-0 ${
+                                active()
+                                  ? "bg-foreground"
+                                  : "bg-muted/60 hover:bg-accent"
+                              }`}
+                            >
+                              <Text
+                                class={`text-[12px] font-medium ${
+                                  active() ? "text-background" : "text-foreground/80"
+                                }`}
+                              >
+                                {paper() ? paperTopic(folder()).title : shortFolderLabel(normalizeCatalogItem(folder()).title)}
+                              </Text>
+                            </View>
+                          );
+                        }}
+                      </Each>
+                    </>
+                  }
+                >
+                  <Each of={session().tabs}>
+                    {(tab) => {
+                      const active = () => !session().searchActive && currentCrumb().path === tab().path;
+                      return (
+                        <View
+                          testID={`catalog-tab-${tab().id}`}
+                          role="button"
+                          onLayout={(e) => quickNavMenu.onItemLayout(tab().path)(e)}
+                          onPress={() => jumpToTab(tab())}
+                          style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
+                          class={`flex-row items-center gap-1.5 px-3 py-1 rounded-full shrink-0 ${
+                            active()
+                              ? "bg-foreground"
+                              : "bg-muted/60 hover:bg-accent"
+                          }`}
+                        >
+                          <Text
+                            class={`text-[12px] font-medium ${
+                              active() ? "text-background" : "text-foreground/80"
+                            }`}
+                          >
+                            {tab().label}
+                          </Text>
+                          <If when={Boolean(tab().badge)}>
+                            <Text
+                              class={`text-[10.5px] font-semibold ${
+                                active() ? "text-background/80" : "text-muted-foreground"
+                              }`}
+                            >
+                              {tab().badge}
+                            </Text>
+                          </If>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </If>
               </View>
             </Scroll>
           </View>
@@ -1465,58 +2063,161 @@ export function PluginCatalogView(props: {
                 </If>
               </View>
 
-              {/* Right Controls: Unimported Toggle & Layout Switch */}
-              <If when={allFileItems().length > 0}>
-                <View class="flex-row items-center gap-2 shrink-0">
-                  <View
-                    testID="catalog-filter-unimported"
-                    role="button"
-                    onPress={() =>
-                      patchSession((prev) => ({ ...prev, onlyUnimported: !prev.onlyUnimported }))
-                    }
-                    style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
-                    class={`px-2.5 py-1 rounded-lg border ${
-                      session().onlyUnimported
-                        ? "bg-foreground border-foreground"
-                        : "bg-card border-border hover:bg-accent/50"
-                    }`}
-                  >
-                    <Text
-                      class={`text-[12px] font-medium ${
-                        session().onlyUnimported ? "text-background" : "text-foreground/80"
+              {/* Right Controls: Page Actions, Unimported Toggle & Layout Switch */}
+              <If when={allFileItems().length > 0 || session().pageActions.length > 0}>
+                <View class="flex-row items-center gap-2 shrink-0 flex-wrap">
+                  <Each of={session().pageActions}>
+                    {(pa) => (
+                      <SipButton
+                        variant={pa().variant === "ghost" ? "ghost" : "secondary"}
+                        size="xs"
+                        loading={() => busyActionId() === `page:${pa().id}`}
+                        disabled={() => busyActionId() !== null}
+                        label={pa().label}
+                        onPress={() =>
+                          void triggerCatalogAction(pa().actionId, {
+                            payload: pa().payload,
+                            key: `page:${pa().id}`,
+                          })
+                        }
+                      />
+                    )}
+                  </Each>
+                  <If when={allFileItems().length > 0 && activeView().showUnimportedFilter}>
+                    <View
+                      testID="catalog-filter-unimported"
+                      role="button"
+                      onPress={() =>
+                        patchSession((prev) => ({ ...prev, onlyUnimported: !prev.onlyUnimported }))
+                      }
+                      style={{ cursor: "pointer", borderCurve: "continuous", ...sipButtonTransition() }}
+                      class={`px-2.5 py-1 rounded-lg border ${
+                        session().onlyUnimported
+                          ? "bg-foreground border-foreground"
+                          : "bg-card border-border hover:bg-accent/50"
                       }`}
                     >
-                      {t("plugins.catalog.onlyUnimported")}
-                    </Text>
-                  </View>
+                      <Text
+                        class={`text-[12px] font-medium ${
+                          session().onlyUnimported ? "text-background" : "text-foreground/80"
+                        }`}
+                      >
+                        {t("plugins.catalog.onlyUnimported")}
+                      </Text>
+                    </View>
+                  </If>
 
-                  <View class="flex-row items-center rounded-lg bg-muted p-0.5">
-                    <View
-                      role="button"
-                      tooltip={<SipTooltip label={t("plugins.catalog.viewList")} placement="bottom" />}
-                      onPress={() => patchSession((prev) => ({ ...prev, layoutMode: "list" }))}
-                      style={{ cursor: "pointer", borderCurve: "continuous" }}
-                      class={`p-1.5 rounded-md ${
-                        session().layoutMode === "list" ? "bg-background shadow-xs" : "hover:bg-background/40"
-                      }`}
-                    >
-                      <Ico icon={LayoutList} size={13.5} class="text-foreground/80" />
+                  <If when={allFileItems().length > 0 && activeView().showLayoutSwitcher}>
+                    <View class="flex-row items-center rounded-lg bg-muted p-0.5">
+                      <View
+                        testID="catalog-layout-list"
+                        role="button"
+                        tooltip={<SipTooltip label={t("plugins.catalog.viewList")} placement="bottom" />}
+                        onPress={() => patchSession((prev) => ({ ...prev, layoutMode: "list", layoutPinned: true }))}
+                        style={{ cursor: "pointer", borderCurve: "continuous" }}
+                        class={`p-1.5 rounded-md ${
+                          session().layoutMode === "list" ? "bg-background shadow-xs" : "hover:bg-background/40"
+                        }`}
+                      >
+                        <Ico icon={LayoutList} size={13.5} class="text-foreground/80" />
+                      </View>
+                      <View
+                        testID="catalog-layout-grid"
+                        role="button"
+                        tooltip={<SipTooltip label={t("plugins.catalog.viewGrid")} placement="bottom" />}
+                        onPress={() => patchSession((prev) => ({ ...prev, layoutMode: "grid", layoutPinned: true }))}
+                        style={{ cursor: "pointer", borderCurve: "continuous" }}
+                        class={`p-1.5 rounded-md ${
+                          session().layoutMode === "grid" ? "bg-background shadow-xs" : "hover:bg-background/40"
+                        }`}
+                      >
+                        <Ico icon={LayoutGrid} size={13.5} class="text-foreground/80" />
+                      </View>
+                      <View
+                        testID="catalog-layout-bookshelf"
+                        role="button"
+                        tooltip={<SipTooltip label={t("plugins.catalog.viewBookshelf")} placement="bottom" />}
+                        onPress={() => patchSession((prev) => ({ ...prev, layoutMode: "bookshelf", layoutPinned: true }))}
+                        style={{ cursor: "pointer", borderCurve: "continuous" }}
+                        class={`p-1.5 rounded-md ${
+                          session().layoutMode === "bookshelf" ? "bg-background shadow-xs" : "hover:bg-background/40"
+                        }`}
+                      >
+                        <Ico icon={BookMarked} size={13.5} class="text-foreground/80" />
+                      </View>
                     </View>
-                    <View
-                      role="button"
-                      tooltip={<SipTooltip label={t("plugins.catalog.viewGrid")} placement="bottom" />}
-                      onPress={() => patchSession((prev) => ({ ...prev, layoutMode: "grid" }))}
-                      style={{ cursor: "pointer", borderCurve: "continuous" }}
-                      class={`p-1.5 rounded-md ${
-                        session().layoutMode === "grid" ? "bg-background shadow-xs" : "hover:bg-background/40"
-                      }`}
-                    >
-                      <Ico icon={LayoutGrid} size={13.5} class="text-foreground/80" />
-                    </View>
-                  </View>
+                  </If>
                 </View>
               </If>
             </View>
+
+            {/* Server-side Declarative Filters & Sort Strip */}
+            <If when={session().filters.length > 0 || session().sortOptions.length > 0}>
+              <View class="px-6 pb-2.5 gap-2 shrink-0">
+                <Each of={session().filters}>
+                  {(filterSpec) => (
+                    <View class="flex-row items-center flex-wrap gap-1.5">
+                      <Text class="text-[11.5px] text-muted-foreground mr-1 shrink-0">
+                        {filterSpec().label}
+                      </Text>
+                      <Each of={filterSpec().options}>
+                        {(opt) => {
+                          const active = () => (session().activeFilters[filterSpec().key] ?? filterSpec().defaultValue ?? filterSpec().options[0]?.value) === opt().value;
+                          return (
+                            <View
+                              role="button"
+                              onPress={() => applyFilterChange(filterSpec().key, opt().value)}
+                              style={{ cursor: "pointer", borderCurve: "continuous" }}
+                              class={`px-2.5 py-0.5 rounded-full ${
+                                active() ? "bg-foreground" : "bg-muted/60 hover:bg-accent"
+                              }`}
+                            >
+                              <Text
+                                class={`text-[11.5px] font-medium ${
+                                  active() ? "text-background" : "text-foreground/80"
+                                }`}
+                              >
+                                {opt().label}
+                              </Text>
+                            </View>
+                          );
+                        }}
+                      </Each>
+                    </View>
+                  )}
+                </Each>
+                <If when={session().sortOptions.length > 0}>
+                  <View class="flex-row items-center flex-wrap gap-1.5">
+                    <Text class="text-[11.5px] text-muted-foreground mr-1 shrink-0">
+                      {t("plugins.catalog.sortLabel")}
+                    </Text>
+                    <Each of={session().sortOptions}>
+                      {(opt) => {
+                        const active = () => (session().activeSort || session().sortOptions[0]?.value) === opt().value;
+                        return (
+                          <View
+                            role="button"
+                            onPress={() => applySortChange(opt().value)}
+                            style={{ cursor: "pointer", borderCurve: "continuous" }}
+                            class={`px-2.5 py-0.5 rounded-full ${
+                              active() ? "bg-sip-dot/14" : "bg-muted/60 hover:bg-accent"
+                            }`}
+                          >
+                            <Text
+                              class={`text-[11.5px] font-medium ${
+                                active() ? SIP_ACCENT.text : "text-muted-foreground"
+                              }`}
+                            >
+                              {opt().label}
+                            </Text>
+                          </View>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                </If>
+              </View>
+            </If>
 
             {/* Tag Filter Chips Row */}
             <If when={topTags().length > 1}>
@@ -1569,6 +2270,149 @@ export function PluginCatalogView(props: {
             {/* Scrollable Body */}
             <Scroll class="flex-1 min-h-0">
               <View class="px-6 pb-8 gap-5">
+                {/* Declarative Notice Banner (Soft rounded surface, ZERO left vertical bar) */}
+                <If when={!blocking() && session().notice !== null}>
+                  {(() => {
+                    const nt = () => session().notice!;
+                    const toneCls = () =>
+                      nt().tone === "warning"
+                        ? "bg-amber-500/12 border-amber-500/25"
+                        : nt().tone === "success"
+                          ? "bg-emerald-500/12 border-emerald-500/25"
+                          : "bg-accent/60 border-border/70";
+                    const iconCls = () =>
+                      nt().tone === "warning"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : nt().tone === "success"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-foreground/75";
+                    return (
+                      <View
+                        testID="catalog-notice-banner"
+                        class={`flex-row items-center justify-between gap-3 rounded-xl border px-4 py-3 ${toneCls()}`}
+                        style={{ borderCurve: "continuous" }}
+                      >
+                        <View class="flex-row items-center gap-2.5 flex-1 min-w-0">
+                          <Ico
+                            icon={nt().tone === "warning" ? AlertCircle : nt().tone === "success" ? Check : Info}
+                            size={15}
+                            class={`${iconCls()} shrink-0`}
+                          />
+                          <Text class="text-[12.5px] leading-[19px] text-foreground/90 flex-1 min-w-0">
+                            {nt().text}
+                          </Text>
+                        </View>
+                        <If when={Boolean(nt().actionLabel && nt().action)}>
+                          <SipButton
+                            variant="secondary"
+                            size="xs"
+                            loading={() => nt().action === "catalog-action" && busyActionId() === `notice:${nt().actionId || ""}`}
+                            label={nt().actionLabel!}
+                            onPress={() => {
+                              const act = nt().action;
+                              if (act === "open-settings") {
+                                const p = plugin();
+                                if (p) openPluginSettings(p);
+                              } else if (act === "refresh") {
+                                refreshCurrent();
+                              } else if (act === "open-url" && nt().url) {
+                                void openUrl(nt().url!);
+                              } else if (act === "catalog-action" && nt().actionId) {
+                                void triggerCatalogAction(nt().actionId!, {
+                                  payload: nt().payload,
+                                  key: `notice:${nt().actionId}`,
+                                });
+                              }
+                            }}
+                          />
+                        </If>
+                      </View>
+                    );
+                  })()}
+                </If>
+
+                {/* Declarative Hero Feature Card */}
+                <If when={!blocking() && session().hero !== null && Boolean(session().hero?.title || session().hero?.subtitle || session().hero?.coverUrl)}>
+                  {(() => {
+                    const hr = () => session().hero!;
+                    return (
+                      <View
+                        testID="catalog-hero-card"
+                        class="flex-row items-center gap-4 rounded-2xl border border-border bg-card p-5"
+                        style={{ borderCurve: "continuous" }}
+                      >
+                        <If when={Boolean(hr().coverUrl)}>
+                          <View class="rounded-xl overflow-hidden border border-border bg-muted shrink-0" style={{ width: 92, height: 124 }}>
+                            <Image
+                              src={hr().coverUrl!}
+                              style={{ width: 92, height: 124 }}
+                              class={coverFitClass()}
+                            />
+                          </View>
+                        </If>
+                        <View class="flex-1 min-w-0 gap-2">
+                          <View class="flex-row items-center gap-2 flex-wrap">
+                            <If when={Boolean(hr().badge)}>
+                              <View class="px-2 py-0.5 rounded-md bg-sip-dot/12">
+                                <Text class={`text-[11px] font-semibold ${SIP_ACCENT.text}`}>{hr().badge}</Text>
+                              </View>
+                            </If>
+                            <If when={Boolean(hr().title)}>
+                              <Text class="text-[17px] font-semibold text-foreground">{hr().title}</Text>
+                            </If>
+                          </View>
+                          <If when={Boolean(hr().subtitle)}>
+                            <Text class="text-[13px] leading-[20px] text-muted-foreground line-clamp-2">
+                              {hr().subtitle}
+                            </Text>
+                          </If>
+                          <If when={Boolean(hr().stats?.length)}>
+                            <View class="flex-row flex-wrap gap-2 pt-0.5">
+                              <Each of={hr().stats ?? []}>
+                                {(st) => (
+                                  <View class="px-2.5 py-1 rounded-lg bg-muted/70 flex-row items-center gap-1.5">
+                                    <Text class="text-[11px] text-muted-foreground">{st().label}</Text>
+                                    <Text class="text-[11.5px] font-semibold text-foreground tabular-nums">{st().value}</Text>
+                                  </View>
+                                )}
+                              </Each>
+                            </View>
+                          </If>
+                          <If when={Boolean(hr().action?.label)}>
+                            <View class="pt-1 flex-row">
+                              <SipButton
+                                variant="primary"
+                                size="sm"
+                                loading={() => Boolean(hr().action?.actionId) && busyActionId() === `hero:${hr().action?.actionId || ""}`}
+                                label={hr().action!.label}
+                                onPress={() => {
+                                  const a = hr().action!;
+                                  if (a.actionId) {
+                                    void triggerCatalogAction(a.actionId, {
+                                      payload: a.payload,
+                                      key: `hero:${a.actionId}`,
+                                    });
+                                  } else if (a.path) {
+                                    const p = plugin();
+                                    if (p) {
+                                      void fetchDirectory(p, a.path, {
+                                        label: a.label,
+                                        trail: [{ path: rootPath(), label: rootLabel() }, { path: a.path, label: a.label }],
+                                      });
+                                    }
+                                  } else if (a.webUrl) {
+                                    void openUrl(a.webUrl);
+                                  }
+                                }}
+                              />
+                            </View>
+                          </If>
+                        </View>
+                      </View>
+                    );
+                  })()}
+                </If>
+
                 {/* Error State */}
                 <If when={error() !== null}>
                   <View class="p-4 rounded-xl bg-destructive/10 gap-3">
@@ -1623,14 +2467,20 @@ export function PluginCatalogView(props: {
                   when={
                     !loading() &&
                     !error() &&
+                    session().sections.length === 0 &&
                     allFolders().length === 0 &&
                     visibleFileItems().length === 0
                   }
                 >
                   <View class="items-center justify-center py-20 gap-3">
                     <Text class="text-[13.5px] text-muted-foreground">
-                      {t("plugins.catalog.empty")}
+                      {activeView().emptyTitle || t("plugins.catalog.empty")}
                     </Text>
+                    <If when={Boolean(activeView().emptyHint)}>
+                      <Text class="text-[12.5px] text-muted-foreground/80">
+                        {activeView().emptyHint}
+                      </Text>
+                    </If>
                     <If when={session().activeTag !== "all" || session().onlyUnimported || session().searchActive}>
                       <SipButton
                         variant="secondary"
@@ -1646,6 +2496,112 @@ export function PluginCatalogView(props: {
                         }}
                       />
                     </If>
+                  </View>
+                </If>
+
+                {/* Declarative Editorial Sections / Horizontal Book-Cover Shelves */}
+                <If when={!paperHome() && !blocking() && session().sections.length > 0}>
+                  <View class="gap-5">
+                    <Each of={session().sections}>
+                      {(sec) => (
+                        <View testID={`catalog-section-${sec().id}`} class="gap-2.5">
+                          <View class="flex-row items-end justify-between gap-3">
+                            <View class="gap-0.5 flex-1 min-w-0">
+                              <Text class="text-[15px] font-semibold text-foreground">
+                                {sec().title}
+                              </Text>
+                              <If when={Boolean(sec().subtitle)}>
+                                <Text class="text-[12px] text-muted-foreground">
+                                  {sec().subtitle}
+                                </Text>
+                              </If>
+                            </View>
+                            <If when={Boolean(sec().viewAllPath)}>
+                              <SipButton
+                                variant="ghost"
+                                size="xs"
+                                icon={ChevronRight}
+                                label={sec().viewAllLabel || t("plugins.catalog.viewAll")}
+                                onPress={() => {
+                                  const p = plugin();
+                                  const target = sec().viewAllPath!;
+                                  if (p) {
+                                    void fetchDirectory(p, target, {
+                                      label: sec().title,
+                                      trail: [{ path: rootPath(), label: rootLabel() }, { path: target, label: sec().title }],
+                                    });
+                                  }
+                                }}
+                              />
+                            </If>
+                          </View>
+
+                          <Scroll horizontal={true} fadingEdgeLength={20}>
+                            <View class="flex-row gap-3 pb-1">
+                              <Each of={sec().items}>
+                                {(item) => {
+                                  const norm = () => normalizedMap()[item().id] ?? normalizeCatalogItem(item());
+                                  const isSelected = () => session().selectedId === item().id;
+                                  return (
+                                    <View
+                                      testID={`catalog-section-item-${item().id}`}
+                                      role="button"
+                                      onPress={() =>
+                                        patchSession((prev) => ({ ...prev, selectedId: item().id }))
+                                      }
+                                      style={{
+                                        width: 142,
+                                        cursor: "pointer",
+                                        borderCurve: "continuous",
+                                        ...sipButtonTransition(),
+                                      }}
+                                      class={`rounded-xl border p-2 gap-2 shrink-0 ${
+                                        isSelected()
+                                          ? "bg-accent/70 border-foreground/20"
+                                          : "bg-card border-border hover:bg-accent/35"
+                                      }`}
+                                    >
+                                      <View
+                                        class="rounded-lg overflow-hidden border border-border/60 bg-muted items-center justify-center"
+                                        style={{ width: "100%", height: 186 }}
+                                      >
+                                        <If
+                                          when={Boolean(norm().coverUrl)}
+                                          else={
+                                            <View class="p-2.5 items-center justify-center gap-1.5">
+                                              <Text class="text-[10px] font-semibold text-muted-foreground">
+                                                {norm().formatLabel || "BOOK"}
+                                              </Text>
+                                              <Text class="text-[12px] font-semibold text-foreground/85 text-center line-clamp-3">
+                                                {norm().title}
+                                              </Text>
+                                            </View>
+                                          }
+                                        >
+                                          <Image
+                                            src={norm().coverUrl}
+                                            style={{ width: "100%", height: 186 }}
+                                            class={coverFitClass()}
+                                          />
+                                        </If>
+                                      </View>
+                                      <View class="gap-0.5 px-0.5">
+                                        <Text class="text-[12.5px] font-semibold leading-[17px] text-foreground line-clamp-2">
+                                          {norm().title}
+                                        </Text>
+                                        <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                                          {norm().authors || norm().publishedAt || norm().formatLabel || ""}
+                                        </Text>
+                                      </View>
+                                    </View>
+                                  );
+                                }}
+                              </Each>
+                            </View>
+                          </Scroll>
+                        </View>
+                      )}
+                    </Each>
                   </View>
                 </If>
 
@@ -1682,9 +2638,30 @@ export function PluginCatalogView(props: {
                               class="rounded-xl border border-border bg-card hover:bg-accent/40 p-4 gap-2.5"
                             >
                               <View class="flex-row items-center justify-between gap-2">
-                                <View class="w-8 h-8 rounded-lg bg-accent/80 items-center justify-center">
-                                  <Ico icon={FolderOpen} size={16} class={SIP_ACCENT.icon} />
-                                </View>
+                                <If
+                                  when={Boolean(norm().coverUrl)}
+                                  else={
+                                    <View class="w-8 h-8 rounded-lg bg-accent/80 items-center justify-center">
+                                      <Ico icon={FolderOpen} size={16} class={SIP_ACCENT.icon} />
+                                    </View>
+                                  }
+                                >
+                                  {(() => {
+                                    const box = coverBoxFor(activeView().coverAspect, "folder");
+                                    return (
+                                      <View
+                                        class="rounded-lg overflow-hidden border border-border/60 bg-muted shrink-0"
+                                        style={{ width: box.width, height: box.height }}
+                                      >
+                                        <Image
+                                          src={norm().coverUrl}
+                                          style={{ width: box.width, height: box.height }}
+                                          class={coverFitClass()}
+                                        />
+                                      </View>
+                                    );
+                                  })()}
+                                </If>
                                 <View class="flex-row items-center gap-1.5">
                                   <If when={Boolean(countLabel())}>
                                     <View class="px-2 py-0.5 rounded-full bg-muted">
@@ -1724,9 +2701,422 @@ export function PluginCatalogView(props: {
                     </If>
 
                     <If
-                      when={session().layoutMode === "grid"}
+                      when={session().layoutMode === "list"}
                       else={
-                        <If when={paper()} else={
+                        <If
+                          when={session().layoutMode === "bookshelf"}
+                          else={
+                            <If
+                              when={session().layoutMode === "gallery"}
+                              else={
+                                /* Card Grid Mode (supports side-cover & top-cover cleanly!) */
+                                <View class="flex-row flex-wrap gap-3">
+                                  <Each of={visibleFileItems()}>
+                                    {(item) => {
+                                      const norm = () => normalizedMap()[item().id] ?? normalizeCatalogItem(item());
+                                      const matched = () => matchedBookMap()[item().id] ?? null;
+                                      const isSelected = () => session().selectedId === item().id;
+                                      const isBusy = () => importingId() === item().id || openingReaderId() === item().id;
+                                      const useTopCover = () =>
+                                        Boolean(norm().coverUrl) &&
+                                        (activeView().cardStyle === "top-cover" || activeView().coverAspect === "landscape");
+                                      const useSideCover = () => Boolean(norm().coverUrl) && !useTopCover();
+                                      return (
+                                        <View
+                                          testID={`catalog-card-${item().id}`}
+                                          style={{
+                                            flexGrow: 1,
+                                            flexBasis: detailOpen() ? 250 : 280,
+                                            maxWidth: detailOpen() ? 400 : 440,
+                                            borderCurve: "continuous",
+                                            ...sipButtonTransition(),
+                                          }}
+                                          class={`rounded-xl border p-4 justify-between gap-3 ${
+                                            isSelected()
+                                              ? "bg-accent/70 border-foreground/20"
+                                              : "bg-card border-border hover:bg-accent/35"
+                                          }`}
+                                        >
+                                          <View
+                                            role="button"
+                                            onPress={() =>
+                                              patchSession((prev) => ({ ...prev, selectedId: item().id }))
+                                            }
+                                            style={{ cursor: "pointer" }}
+                                            class="gap-2.5"
+                                          >
+                                            <If when={useTopCover()}>
+                                              {(() => {
+                                                const box = coverBoxFor(activeView().coverAspect, "grid-top");
+                                                return (
+                                                  <View
+                                                    class="rounded-lg overflow-hidden border border-border/60 bg-muted"
+                                                    style={{ width: box.width, height: box.height }}
+                                                  >
+                                                    <Image
+                                                      src={norm().coverUrl}
+                                                      style={{ width: box.width, height: box.height }}
+                                                      class={coverFitClass()}
+                                                    />
+                                                  </View>
+                                                );
+                                              })()}
+                                            </If>
+
+                                            <If
+                                              when={useSideCover()}
+                                              else={
+                                                <View class="gap-2">
+                                                  <View class="flex-row items-center justify-between gap-2">
+                                                    <View class="px-1.5 py-0.5 rounded bg-muted">
+                                                      <Text class="text-[10.5px] font-semibold text-muted-foreground">
+                                                        {norm().formatLabel || "DOC"}
+                                                      </Text>
+                                                    </View>
+                                                    <View class="flex-row items-center gap-1.5">
+                                                      <If when={Boolean(norm().rating)}>
+                                                        <View class="flex-row items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/12">
+                                                          <Ico icon={Star} size={10} class="text-amber-600 dark:text-amber-400" />
+                                                          <Text class="text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                                                            {norm().rating}
+                                                          </Text>
+                                                        </View>
+                                                      </If>
+                                                      <If when={Boolean(norm().badge)}>
+                                                        <View class="px-1.5 py-0.5 rounded bg-sip-dot/12">
+                                                          <Text class={`text-[10.5px] font-semibold ${SIP_ACCENT.text}`}>
+                                                            {norm().badge}
+                                                          </Text>
+                                                        </View>
+                                                      </If>
+                                                    </View>
+                                                  </View>
+                                                  <Text class="text-[14px] font-semibold leading-[20px] text-foreground line-clamp-2">
+                                                    {norm().title}
+                                                  </Text>
+                                                  <If when={Boolean(norm().reason || norm().summary || norm().subtitle)}>
+                                                    <Text class="text-[12px] leading-[18px] text-muted-foreground line-clamp-3">
+                                                      {norm().reason || norm().summary || norm().subtitle}
+                                                    </Text>
+                                                  </If>
+                                                </View>
+                                              }
+                                            >
+                                              {(() => {
+                                                const box = coverBoxFor(activeView().coverAspect, "grid-side");
+                                                return (
+                                                  <View class="flex-row items-start gap-3">
+                                                    <View
+                                                      class="rounded-lg overflow-hidden border border-border/60 bg-muted shrink-0"
+                                                      style={{ width: box.width, height: box.height }}
+                                                    >
+                                                      <Image
+                                                        src={norm().coverUrl}
+                                                        style={{ width: box.width, height: box.height }}
+                                                        class={coverFitClass()}
+                                                      />
+                                                    </View>
+                                                    <View class="flex-1 min-w-0 gap-1.5">
+                                                      <View class="flex-row items-center justify-between gap-1.5 flex-wrap">
+                                                        <View class="px-1.5 py-0.5 rounded bg-muted">
+                                                          <Text class="text-[10px] font-semibold text-muted-foreground">
+                                                            {norm().formatLabel || "DOC"}
+                                                          </Text>
+                                                        </View>
+                                                        <View class="flex-row items-center gap-1">
+                                                          <If when={Boolean(norm().rating)}>
+                                                            <View class="flex-row items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/12">
+                                                              <Ico icon={Star} size={10} class="text-amber-600 dark:text-amber-400" />
+                                                              <Text class="text-[10px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                                                                {norm().rating}
+                                                              </Text>
+                                                            </View>
+                                                          </If>
+                                                          <If when={Boolean(norm().badge)}>
+                                                            <View class="px-1.5 py-0.5 rounded bg-sip-dot/12">
+                                                              <Text class={`text-[10px] font-semibold ${SIP_ACCENT.text}`}>
+                                                                {norm().badge}
+                                                              </Text>
+                                                            </View>
+                                                          </If>
+                                                        </View>
+                                                      </View>
+                                                      <Text class="text-[13.5px] font-semibold leading-[19px] text-foreground line-clamp-2">
+                                                        {norm().title}
+                                                      </Text>
+                                                      <If when={Boolean(norm().authors || norm().subtitle)}>
+                                                        <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
+                                                          {norm().authors || norm().subtitle}
+                                                        </Text>
+                                                      </If>
+                                                      <If when={Boolean(norm().reason || norm().summary)}>
+                                                        <Text class="text-[11.5px] leading-[17px] text-muted-foreground/90 line-clamp-2">
+                                                          {norm().reason || norm().summary}
+                                                        </Text>
+                                                      </If>
+                                                    </View>
+                                                  </View>
+                                                );
+                                              })()}
+                                            </If>
+                                          </View>
+
+                                          <View class="flex-row items-center justify-between gap-2 pt-1.5 border-t border-border/50">
+                                            <Text class="text-[11px] text-muted-foreground line-clamp-1 flex-1">
+                                              {[norm().publishedAt, norm().stats, norm().tags[0]].filter(Boolean).join(" · ") || norm().authors}
+                                            </Text>
+                                            <If
+                                              when={Boolean(matched())}
+                                              else={
+                                                <If when={item().supported !== false}>
+                                                  <SipButton
+                                                    variant="secondary"
+                                                    size="xs"
+                                                    icon={Download}
+                                                    loading={isBusy}
+                                                    label={primaryActionText(item(), norm())}
+                                                    onPress={() => void importItem(item(), false)}
+                                                  />
+                                                </If>
+                                              }
+                                            >
+                                              <SipButton
+                                                variant="secondary"
+                                                size="xs"
+                                                icon={BookOpen}
+                                                label={t("plugins.catalog.readShort")}
+                                                onPress={() => {
+                                                  const bk = matched();
+                                                  if (bk) void openBookReader(bk.id);
+                                                }}
+                                              />
+                                            </If>
+                                          </View>
+                                        </View>
+                                      );
+                                    }}
+                                  </Each>
+                                </View>
+                              }
+                            >
+                              {/* Gallery Wide Visual Mode */}
+                              <View class="flex-row flex-wrap gap-3.5">
+                                <Each of={visibleFileItems()}>
+                                  {(item) => {
+                                    const norm = () => normalizedMap()[item().id] ?? normalizeCatalogItem(item());
+                                    const matched = () => matchedBookMap()[item().id] ?? null;
+                                    const isSelected = () => session().selectedId === item().id;
+                                    const isBusy = () => importingId() === item().id || openingReaderId() === item().id;
+                                    const box = coverBoxFor(activeView().coverAspect, "gallery");
+                                    return (
+                                      <View
+                                        style={{
+                                          flexGrow: 1,
+                                          flexBasis: detailOpen() ? 260 : 300,
+                                          maxWidth: 460,
+                                          borderCurve: "continuous",
+                                          ...sipButtonTransition(),
+                                        }}
+                                        class={`rounded-xl border overflow-hidden justify-between ${
+                                          isSelected()
+                                            ? "bg-accent/70 border-foreground/20"
+                                            : "bg-card border-border hover:bg-accent/35"
+                                        }`}
+                                      >
+                                        <View
+                                          role="button"
+                                          onPress={() =>
+                                            patchSession((prev) => ({ ...prev, selectedId: item().id }))
+                                          }
+                                          style={{ cursor: "pointer" }}
+                                        >
+                                          <If
+                                            when={Boolean(norm().coverUrl)}
+                                            else={
+                                              <View
+                                                class="bg-muted items-center justify-center px-4"
+                                                style={{ width: "100%", height: box.height }}
+                                              >
+                                                <Text class="text-[12px] font-semibold text-muted-foreground">
+                                                  {norm().formatLabel || "PREVIEW"}
+                                                </Text>
+                                              </View>
+                                            }
+                                          >
+                                            <Image
+                                              src={norm().coverUrl}
+                                              style={{ width: "100%", height: box.height }}
+                                              class={coverFitClass()}
+                                            />
+                                          </If>
+                                          <View class="p-3.5 gap-1.5">
+                                            <Text class="text-[14px] font-semibold leading-[20px] text-foreground line-clamp-2">
+                                              {norm().title}
+                                            </Text>
+                                            <If when={Boolean(norm().summary || norm().subtitle)}>
+                                              <Text class="text-[12px] leading-[18px] text-muted-foreground line-clamp-2">
+                                                {norm().summary || norm().subtitle}
+                                              </Text>
+                                            </If>
+                                          </View>
+                                        </View>
+                                        <View class="flex-row items-center justify-between gap-2 px-3.5 pb-3 pt-1">
+                                          <Text class="text-[11px] text-muted-foreground line-clamp-1 flex-1">
+                                            {[norm().authors, norm().publishedAt, norm().tags[0]].filter(Boolean).join(" · ")}
+                                          </Text>
+                                          <If
+                                            when={Boolean(matched())}
+                                            else={
+                                              <If when={item().supported !== false}>
+                                                <SipButton
+                                                  variant="secondary"
+                                                  size="xs"
+                                                  icon={Download}
+                                                  loading={isBusy}
+                                                  label={primaryActionText(item(), norm())}
+                                                  onPress={() => void importItem(item(), false)}
+                                                />
+                                              </If>
+                                            }
+                                          >
+                                            <SipButton
+                                              variant="secondary"
+                                              size="xs"
+                                              icon={BookOpen}
+                                              label={t("plugins.catalog.readShort")}
+                                              onPress={() => {
+                                                const bk = matched();
+                                                if (bk) void openBookReader(bk.id);
+                                              }}
+                                            />
+                                          </If>
+                                        </View>
+                                      </View>
+                                    );
+                                  }}
+                                </Each>
+                              </View>
+                            </If>
+                          }
+                        >
+                          {/* Bookshelf Cover-First Mode */}
+                          <View class="flex-row flex-wrap gap-3.5">
+                            <Each of={visibleFileItems()}>
+                              {(item) => {
+                                const norm = () => normalizedMap()[item().id] ?? normalizeCatalogItem(item());
+                                const matched = () => matchedBookMap()[item().id] ?? null;
+                                const isSelected = () => session().selectedId === item().id;
+                                const isBusy = () => importingId() === item().id || openingReaderId() === item().id;
+                                const box = coverBoxFor(activeView().coverAspect, "bookshelf");
+                                return (
+                                  <View
+                                    testID={`catalog-shelf-${item().id}`}
+                                    style={{
+                                      flexGrow: 1,
+                                      flexBasis: detailOpen() ? 148 : 162,
+                                      maxWidth: 210,
+                                      borderCurve: "continuous",
+                                      ...sipButtonTransition(),
+                                    }}
+                                    class={`rounded-xl border p-2.5 justify-between gap-2 ${
+                                      isSelected()
+                                        ? "bg-accent/70 border-foreground/20"
+                                        : "bg-card border-border hover:bg-accent/35"
+                                    }`}
+                                  >
+                                    <View
+                                      role="button"
+                                      onPress={() =>
+                                        patchSession((prev) => ({ ...prev, selectedId: item().id }))
+                                      }
+                                      style={{ cursor: "pointer" }}
+                                      class="gap-2"
+                                    >
+                                      <View
+                                        class="rounded-lg overflow-hidden border border-border/70 bg-muted items-center justify-center"
+                                        style={{ width: "100%", height: box.height }}
+                                      >
+                                        <If
+                                          when={Boolean(norm().coverUrl)}
+                                          else={
+                                            <View class="p-3 items-center justify-center gap-2">
+                                              <View class="px-2 py-0.5 rounded bg-background/80">
+                                                <Text class="text-[10px] font-semibold text-muted-foreground">
+                                                  {norm().formatLabel || "BOOK"}
+                                                </Text>
+                                              </View>
+                                              <Text class="text-[12.5px] font-semibold leading-[18px] text-foreground/85 text-center line-clamp-4">
+                                                {norm().title}
+                                              </Text>
+                                            </View>
+                                          }
+                                        >
+                                          <Image
+                                            src={norm().coverUrl}
+                                            style={{ width: "100%", height: box.height }}
+                                            class={coverFitClass()}
+                                          />
+                                        </If>
+                                      </View>
+                                      <View class="gap-0.5 px-0.5">
+                                        <Text class="text-[13px] font-semibold leading-[18px] text-foreground line-clamp-2">
+                                          {norm().title}
+                                        </Text>
+                                        <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                                          {[norm().authors, norm().publishedAt].filter(Boolean).join(" · ") || norm().tags[0] || ""}
+                                        </Text>
+                                      </View>
+                                    </View>
+                                    <View class="flex-row items-center justify-between gap-1.5 pt-1 px-0.5 border-t border-border/40">
+                                      <View class="flex-row items-center gap-1 min-w-0">
+                                        <Text class="text-[10px] font-semibold text-muted-foreground">
+                                          {norm().formatLabel || "DOC"}
+                                        </Text>
+                                        <If when={Boolean(norm().rating)}>
+                                          <View class="flex-row items-center gap-0.5">
+                                            <Ico icon={Star} size={10} class="text-amber-600 dark:text-amber-400" />
+                                            <Text class="text-[10px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                                              {norm().rating}
+                                            </Text>
+                                          </View>
+                                        </If>
+                                      </View>
+                                      <If
+                                        when={Boolean(matched())}
+                                        else={
+                                          <If when={item().supported !== false}>
+                                            <SipButton
+                                              variant="secondary"
+                                              size="xs"
+                                              icon={Download}
+                                              loading={isBusy}
+                                              label={primaryActionText(item(), norm())}
+                                              onPress={() => void importItem(item(), false)}
+                                            />
+                                          </If>
+                                        }
+                                      >
+                                        <SipButton
+                                          variant="secondary"
+                                          size="xs"
+                                          icon={BookOpen}
+                                          label={t("plugins.catalog.readShort")}
+                                          onPress={() => {
+                                            const bk = matched();
+                                            if (bk) void openBookReader(bk.id);
+                                          }}
+                                        />
+                                      </If>
+                                    </View>
+                                  </View>
+                                );
+                              }}
+                            </Each>
+                          </View>
+                        </If>
+                      }
+                    >
+                      <If when={paper()} else={
                         <View class="gap-2">
                           <Each of={visibleFileItems()}>
                             {(item) => {
@@ -1738,6 +3128,7 @@ export function PluginCatalogView(props: {
                                 [norm().authors, norm().publishedAt, norm().stats]
                                   .filter(Boolean)
                                   .join(" · ");
+                              const box = coverBoxFor(activeView().coverAspect, "list");
 
                               return (
                                 <View
@@ -1768,11 +3159,16 @@ export function PluginCatalogView(props: {
                                         </View>
                                       }
                                     >
-                                      <Image
-                                        src={norm().coverUrl}
-                                        style={{ width: 42, height: 56, borderRadius: 6, flexShrink: 0 }}
-                                        class="object-cover"
-                                      />
+                                      <View
+                                        class="rounded-md overflow-hidden border border-border/60 bg-muted shrink-0"
+                                        style={{ width: box.width, height: box.height }}
+                                      >
+                                        <Image
+                                          src={norm().coverUrl}
+                                          style={{ width: box.width, height: box.height }}
+                                          class={coverFitClass()}
+                                        />
+                                      </View>
                                     </If>
 
                                     <View class="flex-1 min-w-0 gap-1">
@@ -1780,6 +3176,14 @@ export function PluginCatalogView(props: {
                                         <Text style={{ fontSize: 14, lineHeight: 20 }} class="font-semibold text-foreground line-clamp-2 flex-1 min-w-0">
                                           {norm().title}
                                         </Text>
+                                        <If when={Boolean(norm().rating)}>
+                                          <View class="flex-row items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/12 shrink-0 mt-0.5">
+                                            <Ico icon={Star} size={10} class="text-amber-600 dark:text-amber-400" />
+                                            <Text class="text-[10.5px] font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                                              {norm().rating}
+                                            </Text>
+                                          </View>
+                                        </If>
                                         <If when={Boolean(norm().badge)}>
                                           <View class="px-1.5 py-0.5 rounded bg-sip-dot/12 shrink-0 mt-0.5">
                                             <Text class={`text-[10.5px] font-semibold ${SIP_ACCENT.text}`}>
@@ -1834,7 +3238,7 @@ export function PluginCatalogView(props: {
                                             size="sm"
                                             icon={Download}
                                             loading={isBusy}
-                                            label={t("plugins.catalog.importShort")}
+                                            label={primaryActionText(item(), norm())}
                                             onPress={() => void importItem(item(), false)}
                                           />
                                         </If>
@@ -1858,110 +3262,17 @@ export function PluginCatalogView(props: {
                             }}
                           </Each>
                         </View>
-                        }>
-                          <PaperList items={visibleFileItems}
-                            normal={item => normalizedMap()[item.id] ?? normalizeCatalogItem(item)}
-                            rank={item => allFileItems().indexOf(item) + 1}
-                            selected={item => session().selectedId === item.id}
-                            busy={item => importingId() === item.id || openingReaderId() === item.id}
-                            saved={item => !!matchedBookMap()[item.id]}
-                            inspect={item => patchSession(prev => ({ ...prev, selectedId: item.id }))}
-                            open={item => { const book = matchedBookMap()[item.id]; if (book) void openBookReader(book.id); }}
-                            add={item => void importItem(item, false)} />
-                        </If>
-                      }
-                    >
-                      {/* Card Grid Mode */}
-                      <View class="flex-row flex-wrap gap-3">
-                        <Each of={visibleFileItems()}>
-                          {(item) => {
-                            const norm = () => normalizedMap()[item().id] ?? normalizeCatalogItem(item());
-                            const matched = () => matchedBookMap()[item().id] ?? null;
-                            const isSelected = () => session().selectedId === item().id;
-                            const isBusy = () => importingId() === item().id || openingReaderId() === item().id;
-                            return (
-                              <View
-                                style={{
-                                  flexGrow: 1,
-                                  flexBasis: detailOpen() ? 240 : 270,
-                                  maxWidth: detailOpen() ? 380 : 420,
-                                  borderCurve: "continuous",
-                                  ...sipButtonTransition(),
-                                }}
-                                class={`rounded-xl border p-4 justify-between gap-3 ${
-                                  isSelected()
-                                    ? "bg-accent/70 border-foreground/20"
-                                    : "bg-card border-border hover:bg-accent/35"
-                                }`}
-                              >
-                                <View
-                                  role="button"
-                                  onPress={() =>
-                                    patchSession((prev) => ({ ...prev, selectedId: item().id }))
-                                  }
-                                  style={{ cursor: "pointer" }}
-                                  class="gap-2"
-                                >
-                                  <View class="flex-row items-center justify-between gap-2">
-                                    <View class="px-1.5 py-0.5 rounded bg-muted">
-                                      <Text class="text-[10.5px] font-semibold text-muted-foreground">
-                                        {norm().formatLabel || "DOC"}
-                                      </Text>
-                                    </View>
-                                    <If when={Boolean(norm().badge)}>
-                                      <View class="px-1.5 py-0.5 rounded bg-sip-dot/12">
-                                        <Text class={`text-[10.5px] font-semibold ${SIP_ACCENT.text}`}>
-                                          {norm().badge}
-                                        </Text>
-                                      </View>
-                                    </If>
-                                  </View>
-                                  <Text class="text-[14px] font-semibold leading-[20px] text-foreground line-clamp-2">
-                                    {norm().title}
-                                  </Text>
-                                  <If when={Boolean(norm().reason || norm().summary || norm().subtitle)}>
-                                    <Text class="text-[12px] leading-[18px] text-muted-foreground line-clamp-3">
-                                      {norm().reason || norm().summary || norm().subtitle}
-                                    </Text>
-                                  </If>
-                                </View>
-
-                                <View class="flex-row items-center justify-between gap-2 pt-1 border-t border-border/50">
-                                  <Text class="text-[11px] text-muted-foreground line-clamp-1 flex-1">
-                                    {[norm().publishedAt, norm().stats, norm().tags[0]].filter(Boolean).join(" · ") || norm().authors}
-                                  </Text>
-                                  <If
-                                    when={Boolean(matched())}
-                                    else={
-                                      <If when={item().supported !== false}>
-                                        <SipButton
-                                          variant="secondary"
-                                          size="xs"
-                                          icon={Download}
-                                          loading={isBusy}
-                                          label={t("plugins.catalog.importShort")}
-                                          onPress={() => void importItem(item(), false)}
-                                        />
-                                      </If>
-                                    }
-                                  >
-                                    <SipButton
-                                      variant="secondary"
-                                      size="xs"
-                                      icon={BookOpen}
-                                      label={t("plugins.catalog.readShort")}
-                                      onPress={() => {
-                                        const bk = matched();
-                                        if (bk) void openBookReader(bk.id);
-                                      }}
-                                    />
-                                  </If>
-                                </View>
-                              </View>
-                            );
-                          }}
-                        </Each>
-                      </View>
+                      }>
+                        <PaperList items={visibleFileItems}
+                          normal={item => normalizedMap()[item.id] ?? normalizeCatalogItem(item)}
+                          rank={item => allFileItems().indexOf(item) + 1}
+                          selected={item => session().selectedId === item.id}
+                          busy={item => importingId() === item.id || openingReaderId() === item.id}
+                          saved={item => !!matchedBookMap()[item.id]}
+                          inspect={item => patchSession(prev => ({ ...prev, selectedId: item.id }))}
+                          open={item => { const book = matchedBookMap()[item.id]; if (book) void openBookReader(book.id); }}
+                          add={item => void importItem(item, false)} />
+                      </If>
                     </If>
                   </View>
                 </If>
