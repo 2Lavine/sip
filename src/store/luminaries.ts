@@ -7,15 +7,18 @@
 import { computed, signal } from "nsh";
 import { sipApi } from "../api/client";
 import type {
+  LuminaryBook,
   LuminaryDetail,
   LuminaryDomain,
   LuminaryItem,
+  LuminaryLiveFeed,
   LuminaryMediaType,
   LuminarySummary,
   LuminaryTab,
 } from "../types";
 import {
   notify,
+  openDiscoverBookFromCommand,
   openDiscoverPage,
   openSingleUrlInReader,
   selectChannel,
@@ -42,6 +45,12 @@ export const luminaryCreating = signal(false);
 export const luminaryAddingItem = signal(false);
 export const luminaryOpeningItemKey = signal<string | null>(null);
 export const luminarySubscribingSourceUrl = signal<string | null>(null);
+
+export const luminaryLiveFeedMap = signal<Record<string, LuminaryLiveFeed>>({});
+export const luminaryLiveFeedLoadingId = signal<string | null>(null);
+export const luminaryBooksMap = signal<Record<string, LuminaryBook[]>>({});
+export const luminaryBooksLoadingId = signal<string | null>(null);
+export const luminaryWikiGeneratingId = signal<string | null>(null);
 
 export const followedLuminaries = computed(() =>
   luminariesList()
@@ -168,7 +177,7 @@ export async function toggleFollowLuminary(personId: string): Promise<boolean> {
     }
     const targetName =
       res.people?.find((p) => p.id === personId)?.name ?? prevDetail?.name ?? "";
-    notify(next ? `已关注「${targetName}」，已加入左侧群星追踪` : `已取消关注「${targetName}」`);
+    notify(next ? `已关注「${targetName}」，已加入左侧关注人物` : `已取消关注「${targetName}」`);
     return true;
   } catch (e) {
     luminariesList.set(prevList);
@@ -375,4 +384,58 @@ export async function askAssistantAboutLuminary(detail: LuminaryDetail): Promise
   void askLearningAssistant(prompt, undefined, {
     displayQuestion: `带我快速精读「${detail.name}」的核心思想与必看路线`,
   });
+}
+
+export async function loadLuminaryLiveFeed(personId: string, force = false): Promise<LuminaryLiveFeed | null> {
+  if (!personId) return null;
+  if (!force && luminaryLiveFeedMap()[personId]) return luminaryLiveFeedMap()[personId];
+  luminaryLiveFeedLoadingId.set(personId);
+  try {
+    const feed = await sipApi.getLuminaryLiveFeed(personId, force);
+    luminaryLiveFeedMap.update((m) => ({ ...m, [personId]: feed }));
+    return feed;
+  } catch {
+    return luminaryLiveFeedMap()[personId] ?? null;
+  } finally {
+    if (luminaryLiveFeedLoadingId() === personId) luminaryLiveFeedLoadingId.set(null);
+  }
+}
+
+export async function loadLuminaryBooks(personId: string, force = false): Promise<LuminaryBook[]> {
+  if (!personId) return [];
+  if (!force && luminaryBooksMap()[personId]) return luminaryBooksMap()[personId];
+  luminaryBooksLoadingId.set(personId);
+  try {
+    const res = await sipApi.getLuminaryBooks(personId, force);
+    luminaryBooksMap.update((m) => ({ ...m, [personId]: res.books ?? [] }));
+    return res.books ?? [];
+  } catch {
+    return luminaryBooksMap()[personId] ?? [];
+  } finally {
+    if (luminaryBooksLoadingId() === personId) luminaryBooksLoadingId.set(null);
+  }
+}
+
+export async function regenerateLuminaryWiki(personId: string): Promise<boolean> {
+  if (!personId || luminaryWikiGeneratingId() === personId) return false;
+  luminaryWikiGeneratingId.set(personId);
+  try {
+    const res = await sipApi.generateLuminaryWiki(personId);
+    if (res.person && activeLuminaryDetail()?.id === personId) {
+      activeLuminaryDetail.set(res.person);
+    }
+    notify(res.aiGenerated ? "已基于维基百科用 AI 更新人物百科" : "已同步维基百科摘要");
+    return true;
+  } catch (e) {
+    notify(`更新人物百科失败：${String((e as Error)?.message ?? e)}`, "error");
+    return false;
+  } finally {
+    if (luminaryWikiGeneratingId() === personId) luminaryWikiGeneratingId.set(null);
+  }
+}
+
+export function searchBookInSip(query: string): void {
+  const clean = query.trim();
+  if (!clean) return;
+  openDiscoverBookFromCommand(clean, true);
 }

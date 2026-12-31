@@ -1,135 +1,438 @@
 /**
- * [INPUT]: depends on nsh primitives (computed, effect, openUrl, Scroll, signal, Text, View), appStore (activeChannel, openDiscoverPage, sidebarVisible), store/luminaries, LuminaryModals, SipButton, SipTooltip, Icons, i18n, tokens (SIP_ACCENT)
- * [OUTPUT]: exports LuminaryProfileView — full-width role-model dossier with head card, collapsible timeline, official sources strip, strict 2-tab switcher (本人一手 / 深度观察), featured picks, modality/theme filtering, multi-source playback/reading buttons, assistant bridge, refresh discovery, manual link add, and custom person delete
- * [POS]: Full-width Studio view rendered inside SipShell when activeChannel().mode === "luminary"
+ * [INPUT]: depends on nsh primitives (colorScheme, computed, effect, Image, openUrl, Scroll, signal, Text, View, WebView), Menu from "nsh/desktop", appStore (activeChannel, openAiArtifactModal, openDiscoverPage, openSettingsPage, openSingleUrlInReader, sidebarVisible), bookStore (bookServer), store/luminaries, LuminaryModals, PlatformIcon, SipButton, SipTooltip, Icons, i18n, tokens (activeThemePalette, SIP_ACCENT), aiArtifacts (buildArtifactCanvasHtml, AiArtifact)
+ * [OUTPUT]: exports LuminaryProfileView — publication-grade monograph profile inspired by The New Yorker / The Economist / The Atlantic: serif masthead, fixed platform icon+name bar, 4 crisp underline tabs (人物百科 / 动态与文章 / 访谈与视频 / 相关书籍), Economist-style metric ribbon, native Mermaid visual map with AI rewrite, FxEmbed X card + X cookie latest 5 + Blog RSS latest 5 + Bluesky top mentions + influential essays, screening room with multi-source switching, and book jacket gallery with one-click in-app book search
+ * [POS]: Full-width Studio view inside SipShell when activeChannel().mode === "luminary"
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, effect, openUrl, Scroll, signal, Text, View } from "nsh";
-import { activeChannel, openDiscoverPage, sidebarVisible } from "../store/appStore";
+import { colorScheme, computed, effect, Image, openUrl, Scroll, signal, Text, View, WebView } from "nsh";
+import { Menu, type MenuItem } from "nsh/desktop";
+import {
+  activeChannel,
+  openAiArtifactModal,
+  openDiscoverPage,
+  openSettingsPage,
+  openSingleUrlInReader,
+  sidebarVisible,
+} from "../store/appStore";
+import { bookServer } from "../store/bookStore";
 import {
   activeLuminaryDetail,
   askAssistantAboutLuminary,
   fetchLuminaryDetail,
+  loadLuminaryBooks,
+  loadLuminaryLiveFeed,
+  luminaryBooksLoadingId,
+  luminaryBooksMap,
   luminaryDetailError,
   luminaryDetailLoading,
   luminaryFollowingId,
+  luminaryLiveFeedLoadingId,
+  luminaryLiveFeedMap,
   luminaryOpeningItemKey,
   luminaryRefreshingId,
   luminaryRefreshNotice,
   luminarySubscribingSourceUrl,
+  luminaryWikiGeneratingId,
   openLuminaryItemInSip,
   refreshLuminaryItems,
+  regenerateLuminaryWiki,
   removeLuminaryItem,
+  searchBookInSip,
   subscribeLuminaryOfficialSource,
   toggleFollowLuminary,
 } from "../store/luminaries";
-import type { LuminaryItem, LuminaryMediaType, LuminaryTab } from "../types";
+import type {
+  LuminaryBook,
+  LuminaryDetail,
+  LuminaryDomain,
+  LuminaryItem,
+  LuminaryOfficialSource,
+} from "../types";
+import type { AiArtifact } from "../utils/aiArtifacts";
+import { buildArtifactCanvasHtml } from "../utils/aiArtifacts";
 import { t } from "../utils/i18n";
-import { SIP_ACCENT } from "../utils/tokens";
+import { activeThemePalette, SIP_ACCENT } from "../utils/tokens";
 import { chunkRows } from "./DiscoverPrimitives";
 import {
   ArrowLeft,
   BookOpen,
-  ChevronDown,
-  ChevronUp,
+  Ellipsis,
   ExternalLink,
   Feather,
   FileText,
   Globe,
   Headphones,
+  Heart,
   Ico,
-  Link2,
+  Maximize2,
   PanelLeftOpen,
   Play,
-  Plus,
   RefreshCw,
-  Trash2,
+  Rss,
+  Search,
   Tv,
   X,
 } from "./Icons";
 import { AddLuminaryItemDialog, DeleteLuminaryDialog, LuminaryAvatar } from "./LuminaryModals";
+import { PlatformIcon } from "./PlatformIcon";
 import { SipButton } from "./SipButton";
 import { isMacPlatform, SipTooltip } from "./SipTooltip";
 
-type MediaFilter = "all" | Exclude<LuminaryMediaType, "social">;
+type ProfileTab = "wiki" | "feed" | "media" | "books";
+type MediaSubFilter = "all" | "video" | "podcast";
 
-const MEDIA_FILTERS: { id: MediaFilter; labelKey: "luminaries.typeAll" | "luminaries.typeVideo" | "luminaries.typePodcast" | "luminaries.typeArticle" | "luminaries.typeBook" }[] = [
-  { id: "all", labelKey: "luminaries.typeAll" },
-  { id: "video", labelKey: "luminaries.typeVideo" },
-  { id: "podcast", labelKey: "luminaries.typePodcast" },
-  { id: "article", labelKey: "luminaries.typeArticle" },
-  { id: "book", labelKey: "luminaries.typeBook" },
-];
+const EDITORIAL_SERIF = "LXGW WenKai";
 
-function mediaIcon(item: LuminaryItem) {
-  switch (item.mediaType) {
-    case "video": return Tv;
-    case "podcast": return Headphones;
-    case "book": return BookOpen;
-    default: return FileText;
+function domainLabel(domain: LuminaryDomain): string {
+  switch (domain) {
+    case "ai-tech": return t("luminaries.domainAiTech");
+    case "business-invest": return t("luminaries.domainBusinessInvest");
+    case "builders-thinkers": return t("luminaries.domainBuildersThinkers");
+    case "leadership-state": return t("luminaries.domainLeadershipState");
   }
 }
 
-function platformLabel(platform: string): string {
+function formatCompactCount(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  if (n >= 10000) {
+    const w = n / 10000;
+    return w >= 100 ? `${Math.round(w)}万` : `${w.toFixed(1)}万`;
+  }
+  return String(n);
+}
+
+function formatShortDate(ms: number): string {
+  if (!ms || ms <= 0) return "";
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function platformDisplayName(platform: string): string {
   switch (platform.toLowerCase()) {
     case "youtube": return "YouTube";
     case "bilibili": return "B站";
     case "ted": return "TED";
     case "podcast": return "播客";
-    case "book": return "著作";
     case "x": return "X";
+    case "bluesky": return "Bluesky";
+    case "wikipedia": return "维基百科";
+    case "rss": return "博客 RSS";
     default: return "网页";
   }
 }
 
-function sourceBadgeLabel(src: LuminaryItem["curationSource"]): string {
-  switch (src) {
-    case "auto": return t("luminaries.sourceAuto");
-    case "user": return t("luminaries.sourceUser");
-    default: return t("luminaries.sourceEditorial");
-  }
+function isSubscribableSource(src: LuminaryOfficialSource): boolean {
+  const p = src.platform.toLowerCase();
+  return p === "rss" || p === "podcast" || p === "youtube" || p === "x";
 }
 
-function openActionLabel(item: LuminaryItem): string {
-  if (item.mediaType === "book") return t("luminaries.openBook");
-  if (item.mediaType === "video" || item.mediaType === "podcast") return t("luminaries.openMedia");
-  return t("luminaries.openArticle");
+function SourceChip(props: { source: LuminaryOfficialSource }) {
+  const s = () => props.source;
+  const p = () => s().platform.toLowerCase();
+  const usePlatformAsset = () =>
+    p() === "x" || p() === "bilibili" || p() === "ted" || p() === "bluesky";
+  const fallbackIcon = () => {
+    switch (p()) {
+      case "rss": return Rss;
+      case "youtube": return Tv;
+      case "podcast": return Headphones;
+      case "wikipedia": return BookOpen;
+      default: return Globe;
+    }
+  };
+  const subBusy = () => luminarySubscribingSourceUrl() === s().url;
+  const chipLabel = () => (p() === "wikipedia" ? "维基百科" : s().label);
+
+  return (
+    <View class="flex-row items-center rounded-full border border-border/80 bg-card/90 pl-2.5 pr-1.5 py-1 gap-1.5 hover:border-foreground/25">
+      <View
+        role="button"
+        onPress={() => void openUrl(s().url)}
+        style={{ cursor: "pointer" }}
+        class="flex-row items-center gap-1.5 active:opacity-75"
+      >
+        <If
+          when={usePlatformAsset()}
+          else={<Ico icon={fallbackIcon()} size={12.5} class="text-muted-foreground" />}
+        >
+          <PlatformIcon platform={p()} size={13} variant="glyph" />
+        </If>
+        <Text class="text-[12px] font-medium text-foreground/90">{chipLabel()}</Text>
+      </View>
+      <If when={isSubscribableSource(s())}>
+        <View
+          role="button"
+          accessibilityLabel={t("luminaries.subscribe")}
+          tooltip={<SipTooltip label={() => `${t("luminaries.subscribe")} ${s().label}`} />}
+          onPress={() => {
+            if (!subBusy()) void subscribeLuminaryOfficialSource(s().url, s().platform, s().label);
+          }}
+          style={{ cursor: "pointer", height: 18 }}
+          class="rounded-full bg-muted/80 px-1.5 items-center justify-center hover:bg-sip-dot/15 active:opacity-70"
+        >
+          <Text class="text-[10.5px] font-medium text-muted-foreground">
+            {subBusy() ? "…" : t("luminaries.subscribe")}
+          </Text>
+        </View>
+      </If>
+    </View>
+  );
 }
 
-function FeaturedItemCard(props: { item: LuminaryItem }) {
-  const it = () => props.item;
-  const busy = () => luminaryOpeningItemKey() === `${it().id}:${it().url}`;
+function SectionEyebrow(props: { num: string; title: string; right?: () => unknown }) {
+  return (
+    <View class="flex-row items-baseline justify-between gap-3 pb-2.5 border-b border-border/70">
+      <View class="flex-row items-baseline gap-2.5 min-w-0">
+        <Text class="text-[11px] font-semibold tabular-nums tracking-widest text-sip-accent">
+          {props.num}
+        </Text>
+        <Text
+          class="text-[19px] font-semibold text-foreground"
+          style={{ fontFamily: EDITORIAL_SERIF }}
+        >
+          {props.title}
+        </Text>
+      </View>
+      <If when={Boolean(props.right)}>
+        <View class="flex-row items-center gap-2">{props.right?.() as never}</View>
+      </If>
+    </View>
+  );
+}
+
+function BookJacketCard(props: { book: LuminaryBook; index: number }) {
+  const b = () => props.book;
+  const brokenUrl = signal<string | null>(null);
+  const relationLabel = () => {
+    switch (b().relation) {
+      case "authored": return t("luminaries.bookAuthored");
+      case "discovered": return t("luminaries.bookDiscovered");
+      default: return t("luminaries.bookAbout");
+    }
+  };
+  const displayTitle = () => b().titleZh || b().title;
+
   return (
     <View
-      testID={`luminary-featured-${it().id}`}
-      class="flex-1 min-w-0 rounded-2xl border border-border bg-card p-4 justify-between gap-3"
+      testID={`luminary-book-card-${props.index}`}
+      class="flex-1 min-w-0 flex-row gap-3.5 py-4 border-b border-border/55"
     >
-      <View class="gap-1.5">
-        <View class="flex-row items-center gap-1.5 flex-wrap">
-          <Ico icon={mediaIcon(it())} size={13} class={SIP_ACCENT.text} />
-          <Text class="text-[11px] font-medium text-sip-accent">{platformLabel(it().platform)}</Text>
-          <If when={Boolean(it().duration)}>
-            <Text class="text-[11px] text-muted-foreground">· {it().duration}</Text>
-          </If>
-          <If when={Boolean(it().publishedYear)}>
-            <Text class="text-[11px] tabular-nums text-muted-foreground">· {it().publishedYear}</Text>
+      {/* Book Jacket Cover */}
+      <View
+        class="rounded-lg overflow-hidden border border-border/75 bg-muted/55 items-center justify-center"
+        style={{ width: 76, height: 108, flexShrink: 0 }}
+      >
+        <If
+          when={Boolean(b().coverUrl) && brokenUrl() !== b().coverUrl}
+          else={
+            <View class="w-full h-full p-2 justify-between bg-muted/70">
+              <Text class="text-[9px] tracking-wider text-muted-foreground">
+                {relationLabel()}
+              </Text>
+              <Text
+                class="text-[11.5px] leading-[15px] font-semibold text-foreground line-clamp-3"
+                style={{ fontFamily: EDITORIAL_SERIF }}
+              >
+                {displayTitle()}
+              </Text>
+              <Text class="text-[9px] text-muted-foreground line-clamp-1">
+                {b().author || ""}
+              </Text>
+            </View>
+          }
+        >
+          <Image
+            src={b().coverUrl!}
+            style={{ width: 76, height: 108 }}
+            class="object-cover"
+            onError={() => brokenUrl.set(b().coverUrl ?? null)}
+          />
+        </If>
+      </View>
+
+      {/* Book Editorial Metadata */}
+      <View class="flex-1 min-w-0 justify-between gap-2">
+        <View class="gap-1">
+          <View class="flex-row items-center gap-1.5 flex-wrap">
+            <View
+              class={
+                b().relation === "authored"
+                  ? "rounded-full bg-sip-dot/12 px-2 py-0.5"
+                  : "rounded-full bg-muted px-2 py-0.5"
+              }
+            >
+              <Text
+                class={
+                  b().relation === "authored"
+                    ? "text-[10px] font-semibold text-sip-accent"
+                    : "text-[10px] font-medium text-muted-foreground"
+                }
+              >
+                {relationLabel()}
+              </Text>
+            </View>
+            <If when={Boolean(b().rating && b().rating! > 0)}>
+              <Text class="text-[11px] font-semibold tabular-nums text-sip-accent">
+                {b().rating!.toFixed(1)}
+              </Text>
+            </If>
+            <If when={Boolean(b().source)}>
+              <Text class="text-[10.5px] text-muted-foreground">{b().source}</Text>
+            </If>
+          </View>
+          <Text
+            class="text-[15px] leading-[21px] font-semibold text-foreground line-clamp-2"
+            style={{ fontFamily: EDITORIAL_SERIF }}
+          >
+            {displayTitle()}
+          </Text>
+          <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
+            {[b().author, b().year ? String(b().year) : ""].filter(Boolean).join(" · ")}
+          </Text>
+          <If when={Boolean(b().blurb)}>
+            <Text class="text-[12px] leading-[18px] text-foreground/75 line-clamp-2">
+              {b().blurb}
+            </Text>
           </If>
         </View>
-        <Text class="text-[14px] leading-[20px] font-semibold text-foreground line-clamp-2">
+        <View class="flex-row items-center gap-2">
+          <SipButton
+            testID={`luminary-book-search-${props.index}`}
+            size="xs"
+            variant="secondary"
+            icon={Search}
+            label={() => t("luminaries.bookSearchInSip")}
+            onPress={() => searchBookInSip(b().searchQuery || b().titleZh || b().title)}
+          />
+          <If when={Boolean(b().detailUrl)}>
+            <View
+              role="button"
+              accessibilityLabel={t("luminaries.openExternal")}
+              tooltip={<SipTooltip label={() => t("luminaries.openExternal")} />}
+              onPress={() => void openUrl(b().detailUrl!)}
+              style={{ width: 24, height: 24, cursor: "pointer" }}
+              class="rounded-md items-center justify-center hover:bg-accent active:opacity-75"
+            >
+              <Ico icon={ExternalLink} size={12} class="text-muted-foreground" />
+            </View>
+          </If>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function MediaScreeningRow(props: { item: LuminaryItem }) {
+  const it = () => props.item;
+  const busy = () => luminaryOpeningItemKey() === `${it().id}:${it().url}`;
+  const showAltTitle = () => Boolean(it().titleZh) && it().titleZh !== it().title;
+  const p = () => it().platform.toLowerCase();
+  const isPlatformAsset = () => p() === "bilibili" || p() === "ted";
+
+  return (
+    <View
+      testID={`luminary-item-${it().id}`}
+      class="py-5 border-b border-border/55 gap-2.5"
+    >
+      <View class="flex-row items-center justify-between gap-2">
+        <View class="flex-row items-center gap-2 flex-wrap flex-1 min-w-0">
+          <If
+            when={isPlatformAsset()}
+            else={
+              <Ico
+                icon={it().mediaType === "podcast" ? Headphones : Tv}
+                size={13}
+                class={SIP_ACCENT.text}
+              />
+            }
+          >
+            <PlatformIcon platform={p()} size={13} variant="glyph" />
+          </If>
+          <Text class="text-[11.5px] font-semibold tracking-wide text-sip-accent">
+            {platformDisplayName(it().platform)}
+          </Text>
+          <If when={Boolean(it().authorOrHost)}>
+            <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
+              · {it().authorOrHost}
+            </Text>
+          </If>
+          <If when={Boolean(it().publishedYear)}>
+            <Text class="text-[11.5px] tabular-nums text-muted-foreground">
+              · {it().publishedYear}
+            </Text>
+          </If>
+          <If when={Boolean(it().duration)}>
+            <Text class="text-[11.5px] text-muted-foreground">· {it().duration}</Text>
+          </If>
+        </View>
+        <View class="flex-row items-center gap-1" style={{ flexShrink: 0 }}>
+          <View
+            role="button"
+            accessibilityLabel={t("luminaries.openExternal")}
+            tooltip={<SipTooltip label={() => t("luminaries.openExternal")} />}
+            onPress={() => void openUrl(it().url)}
+            style={{ width: 26, height: 26, cursor: "pointer" }}
+            class="rounded-md items-center justify-center hover:bg-accent active:opacity-75"
+          >
+            <Ico icon={ExternalLink} size={12.5} class="text-muted-foreground" />
+          </View>
+          <View
+            testID={`luminary-remove-item-${it().id}`}
+            role="button"
+            accessibilityLabel={t("luminaries.removeItem")}
+            tooltip={<SipTooltip label={() => it().curationSource === "editorial" ? t("luminaries.hideItem") : t("luminaries.removeItem")} />}
+            onPress={() => void removeLuminaryItem(it())}
+            style={{ width: 26, height: 26, cursor: "pointer" }}
+            class="rounded-md items-center justify-center hover:bg-accent active:opacity-75"
+          >
+            <Ico icon={X} size={12.5} class="text-muted-foreground" />
+          </View>
+        </View>
+      </View>
+
+      <View class="gap-1">
+        <Text
+          class="text-[17px] leading-[24px] font-semibold text-foreground"
+          style={{ fontFamily: EDITORIAL_SERIF }}
+        >
           {it().titleZh || it().title}
         </Text>
-        <If when={Boolean(it().whyWatch)}>
-          <Text class="text-[12px] leading-[18px] text-muted-foreground line-clamp-2">
-            {it().whyWatch}
+        <If when={showAltTitle()}>
+          <Text class="text-[12px] leading-[17px] text-muted-foreground line-clamp-1">
+            {it().title}
           </Text>
         </If>
       </View>
-      <View class="flex-row flex-wrap items-center gap-2">
+
+      <If when={Boolean(it().whyWatch)}>
+        <Text class="text-[13.5px] leading-[21px] text-foreground/80">
+          {it().whyWatch}
+        </Text>
+      </If>
+
+      <If when={(it().takeaways ?? []).length > 0}>
+        <View class="rounded-xl bg-muted/35 px-4 py-2.5 gap-1">
+          <Each of={it().takeaways}>
+            {(pt) => (
+              <Text class="text-[12.5px] leading-[19px] text-foreground/80">
+                — {pt()}
+              </Text>
+            )}
+          </Each>
+        </View>
+      </If>
+
+      <View class="flex-row flex-wrap items-center gap-2 pt-0.5">
         <SipButton
+          testID={`luminary-open-item-${it().id}`}
           size="xs"
           variant="primary"
-          icon={it().mediaType === "book" ? BookOpen : it().mediaType === "article" ? FileText : Play}
-          label={() => openActionLabel(it())}
+          icon={Play}
+          label={() => t("luminaries.openMedia")}
           loadingLabel={t("luminaries.opening")}
           loading={busy}
           onPress={() => void openLuminaryItemInSip(it())}
@@ -139,6 +442,7 @@ function FeaturedItemCard(props: { item: LuminaryItem }) {
             const altBusy = () => luminaryOpeningItemKey() === `${it().id}:${alt().url}`;
             return (
               <SipButton
+                testID={`luminary-open-alt-${it().id}-${alt().platform}`}
                 size="xs"
                 variant="secondary"
                 label={() => alt().label}
@@ -153,125 +457,59 @@ function FeaturedItemCard(props: { item: LuminaryItem }) {
   );
 }
 
-function LuminaryItemRow(props: { item: LuminaryItem }) {
+function EssayRow(props: { item: LuminaryItem }) {
   const it = () => props.item;
   const busy = () => luminaryOpeningItemKey() === `${it().id}:${it().url}`;
-  const showAltTitle = () => Boolean(it().titleZh) && it().titleZh !== it().title;
-
   return (
     <View
       testID={`luminary-item-${it().id}`}
-      class="rounded-2xl border border-border bg-card p-4 gap-2.5 hover:border-foreground/15"
+      class="py-4 border-b border-border/55 flex-row items-start justify-between gap-4"
     >
-      <View class="flex-row items-center justify-between gap-2">
-        <View class="flex-row items-center gap-2 flex-wrap flex-1 min-w-0">
-          <View class="flex-row items-center gap-1 rounded-md bg-muted/80 px-1.5 py-0.5">
-            <Ico icon={mediaIcon(it())} size={12} class="text-muted-foreground" />
-            <Text class="text-[11px] font-medium text-foreground/80">{platformLabel(it().platform)}</Text>
-          </View>
-          <If when={Boolean(it().authorOrHost)}>
-            <Text class="text-[11.5px] text-muted-foreground line-clamp-1">{it().authorOrHost}</Text>
-          </If>
+      <View class="flex-1 min-w-0 gap-1">
+        <View class="flex-row items-center gap-2 flex-wrap">
           <If when={Boolean(it().publishedYear)}>
-            <Text class="text-[11.5px] tabular-nums text-muted-foreground">{it().publishedYear}</Text>
+            <Text class="text-[11px] font-semibold tabular-nums text-sip-accent">
+              {it().publishedYear}
+            </Text>
+          </If>
+          <If when={Boolean(it().authorOrHost)}>
+            <Text class="text-[11.5px] text-muted-foreground">{it().authorOrHost}</Text>
           </If>
           <If when={Boolean(it().duration)}>
             <Text class="text-[11.5px] text-muted-foreground">· {it().duration}</Text>
           </If>
-          <View class="rounded-full bg-background border border-border px-2 py-0.5">
-            <Text class="text-[10.5px] text-muted-foreground">{sourceBadgeLabel(it().curationSource)}</Text>
-          </View>
         </View>
-        <View class="flex-row items-center gap-1" style={{ flexShrink: 0 }}>
-          <View
-            role="button"
-            accessibilityLabel={t("luminaries.openExternal")}
-            tooltip={<SipTooltip label={() => t("luminaries.openExternal")} />}
-            onPress={() => void openUrl(it().url)}
-            style={{ width: 26, height: 26, cursor: "pointer" }}
-            class="rounded-lg items-center justify-center hover:bg-accent active:opacity-75"
-          >
-            <Ico icon={ExternalLink} size={13} class="text-muted-foreground" />
-          </View>
-          <View
-            testID={`luminary-remove-item-${it().id}`}
-            role="button"
-            accessibilityLabel={it().curationSource === "editorial" ? t("luminaries.hideItem") : t("luminaries.removeItem")}
-            tooltip={<SipTooltip label={() => it().curationSource === "editorial" ? t("luminaries.hideItem") : t("luminaries.removeItem")} />}
-            onPress={() => void removeLuminaryItem(it())}
-            style={{ width: 26, height: 26, cursor: "pointer" }}
-            class="rounded-lg items-center justify-center hover:bg-accent active:opacity-75"
-          >
-            <Ico icon={X} size={13} class="text-muted-foreground" />
-          </View>
-        </View>
-      </View>
-
-      <View class="gap-0.5">
-        <Text class="text-[14.5px] leading-[21px] font-semibold text-foreground">
+        <Text
+          class="text-[16px] leading-[23px] font-semibold text-foreground"
+          style={{ fontFamily: EDITORIAL_SERIF }}
+        >
           {it().titleZh || it().title}
         </Text>
-        <If when={showAltTitle()}>
-          <Text class="text-[12px] leading-[17px] text-muted-foreground line-clamp-1">
-            {it().title}
+        <If when={Boolean(it().whyWatch)}>
+          <Text class="text-[12.5px] leading-[19px] text-muted-foreground line-clamp-2">
+            {it().whyWatch}
           </Text>
         </If>
       </View>
-
-      <If when={Boolean(it().whyWatch)}>
-        <Text class="text-[12.5px] leading-[19px] text-foreground/80">
-          {it().whyWatch}
-        </Text>
-      </If>
-
-      <If when={(it().takeaways ?? []).length > 0}>
-        <View class="rounded-xl bg-muted/45 px-3 py-2 gap-1">
-          <Each of={it().takeaways}>
-            {(pt) => (
-              <Text class="text-[12px] leading-[18px] text-foreground/80">
-                • {pt()}
-              </Text>
-            )}
-          </Each>
-        </View>
-      </If>
-
-      <View class="flex-row flex-wrap items-center justify-between gap-2 pt-0.5">
-        <View class="flex-row flex-wrap items-center gap-2">
-          <SipButton
-            testID={`luminary-open-item-${it().id}`}
-            size="sm"
-            variant="secondary"
-            icon={it().mediaType === "book" ? BookOpen : it().mediaType === "article" ? FileText : Play}
-            label={() => openActionLabel(it())}
-            loadingLabel={t("luminaries.opening")}
-            loading={busy}
-            onPress={() => void openLuminaryItemInSip(it())}
-          />
-          <Each of={it().altSources ?? []}>
-            {(alt) => {
-              const altBusy = () => luminaryOpeningItemKey() === `${it().id}:${alt().url}`;
-              return (
-                <SipButton
-                  testID={`luminary-open-alt-${it().id}-${alt().platform}`}
-                  size="sm"
-                  variant="ghost"
-                  label={() => alt().label}
-                  loading={altBusy}
-                  onPress={() => void openLuminaryItemInSip(it(), alt().url, alt().platform)}
-                />
-              );
-            }}
-          </Each>
-        </View>
-        <View class="flex-row items-center gap-1 flex-wrap">
-          <Each of={(it().themes ?? []).slice(0, 3)}>
-            {(th) => (
-              <View class="rounded-md bg-background border border-border/70 px-1.5 py-0.5">
-                <Text class="text-[10.5px] text-muted-foreground">{th()}</Text>
-              </View>
-            )}
-          </Each>
+      <View class="flex-row items-center gap-1.5 pt-1" style={{ flexShrink: 0 }}>
+        <SipButton
+          testID={`luminary-open-item-${it().id}`}
+          size="xs"
+          variant="secondary"
+          icon={FileText}
+          label={() => t("luminaries.openArticle")}
+          loading={busy}
+          onPress={() => void openLuminaryItemInSip(it())}
+        />
+        <View
+          role="button"
+          accessibilityLabel={t("luminaries.openExternal")}
+          tooltip={<SipTooltip label={() => t("luminaries.openExternal")} />}
+          onPress={() => void openUrl(it().url)}
+          style={{ width: 24, height: 24, cursor: "pointer" }}
+          class="rounded-md items-center justify-center hover:bg-accent active:opacity-75"
+        >
+          <Ico icon={ExternalLink} size={12} class="text-muted-foreground" />
         </View>
       </View>
     </View>
@@ -280,10 +518,8 @@ function LuminaryItemRow(props: { item: LuminaryItem }) {
 
 export function LuminaryProfileView() {
   const mac = isMacPlatform();
-  const activeTab = signal<LuminaryTab>("firsthand");
-  const mediaFilter = signal<MediaFilter>("all");
-  const themeFilter = signal<string>("all");
-  const timelineOpen = signal(false);
+  const activeTab = signal<ProfileTab>("wiki");
+  const mediaSubFilter = signal<MediaSubFilter>("all");
   const addItemOpen = signal(false);
   const deleteOpen = signal(false);
 
@@ -298,10 +534,8 @@ export function LuminaryProfileView() {
     if (!id || id === lastPersonId) return;
     lastPersonId = id;
     queueMicrotask(() => {
-      activeTab.set("firsthand");
-      mediaFilter.set("all");
-      themeFilter.set("all");
-      timelineOpen.set(false);
+      activeTab.set("wiki");
+      mediaSubFilter.set("all");
       if (activeLuminaryDetail()?.id !== id) {
         void fetchLuminaryDetail(id);
       }
@@ -313,48 +547,97 @@ export function LuminaryProfileView() {
     return d && d.id === personId() ? d : null;
   };
 
-  const firsthandItems = computed(() => (detail()?.items ?? []).filter((it) => it.tab === "firsthand"));
-  const observerItems = computed(() => (detail()?.items ?? []).filter((it) => it.tab === "observer"));
-  const tabItems = computed(() => (activeTab() === "firsthand" ? firsthandItems() : observerItems()));
+  function selectTab(tab: ProfileTab) {
+    activeTab.set(tab);
+    const id = personId();
+    if (!id) return;
+    if (tab === "feed") void loadLuminaryLiveFeed(id, false);
+    if (tab === "books") void loadLuminaryBooks(id, false);
+  }
 
+  const mediaItems = computed(() =>
+    (detail()?.items ?? []).filter((it) => it.mediaType === "video" || it.mediaType === "podcast"),
+  );
+  const filteredMedia = computed(() => {
+    const sf = mediaSubFilter();
+    return mediaItems().filter((it) => sf === "all" || it.mediaType === sf);
+  });
+  const essayItems = computed(() =>
+    (detail()?.items ?? []).filter((it) => it.mediaType === "article" || it.mediaType === "social"),
+  );
   const featuredPicks = computed(() =>
-    activeTab() === "firsthand" && mediaFilter() === "all" && themeFilter() === "all"
-      ? firsthandItems().filter((it) => it.featured).slice(0, 4)
-      : [],
+    (detail()?.items ?? []).filter((it) => it.featured).slice(0, 3),
   );
 
-  const filteredItems = computed(() => {
-    const mf = mediaFilter();
-    const tf = themeFilter();
-    return tabItems().filter((it) => {
-      if (mf !== "all" && it.mediaType !== mf) return false;
-      if (tf !== "all" && !(it.themes ?? []).includes(tf)) return false;
-      return true;
-    });
-  });
+  const liveFeed = () => {
+    const id = personId();
+    return id ? luminaryLiveFeedMap()[id] ?? null : null;
+  };
+  const liveFeedBusy = () => Boolean(personId() && luminaryLiveFeedLoadingId() === personId());
 
+  const resolvedBooks = computed<LuminaryBook[]>(() => {
+    const id = personId();
+    const enriched = id ? luminaryBooksMap()[id] : undefined;
+    if (enriched && enriched.length > 0) return enriched;
+    return detail()?.books ?? [];
+  });
+  const booksBusy = () => Boolean(personId() && luminaryBooksLoadingId() === personId());
+
+  const wikiBusy = () => Boolean(personId() && luminaryWikiGeneratingId() === personId());
   const refreshBusy = () => Boolean(personId() && luminaryRefreshingId() === personId());
   const refreshNoticeText = () => {
     const n = luminaryRefreshNotice();
     return n && n.id === personId() ? n.text : null;
   };
 
+  function openMoreMenu(d: LuminaryDetail, pos: { x: number; y: number }) {
+    const items: MenuItem[] = [
+      { label: t("luminaries.refresh"), onSelect: () => void refreshLuminaryItems(d.id) },
+      { label: t("luminaries.addLink"), onSelect: () => addItemOpen.set(true) },
+    ];
+    if (d.origin === "custom") {
+      items.push({ type: "separator" });
+      items.push({ label: t("luminaries.deletePerson"), onSelect: () => deleteOpen.set(true) });
+    }
+    void Menu.popup(items, pos);
+  }
+
+  function buildMermaidArtifact(d: LuminaryDetail): AiArtifact | null {
+    const code = d.dossier?.mermaidCode?.trim();
+    if (!code) return null;
+    return {
+      id: `luminary-mermaid-${d.id}`,
+      kind: "mermaid",
+      title: d.dossier?.mermaidTitle || d.name,
+      code,
+      streaming: false,
+      mermaid: { svg: null, diagramType: "flowchart" },
+    };
+  }
+
+  const tabs = computed<{ id: ProfileTab; label: string; count?: number }[]>(() => [
+    { id: "wiki", label: t("luminaries.tabWiki") },
+    { id: "feed", label: t("luminaries.tabFeed") },
+    { id: "media", label: t("luminaries.tabMedia"), count: mediaItems().length },
+    { id: "books", label: t("luminaries.tabBooks"), count: resolvedBooks().length },
+  ]);
+
   return (
     <View testID="luminary-profile-view" class="flex-1 min-w-0 bg-background">
-      {/* Sticky top bar */}
-      <View class="border-b border-border bg-background px-6 items-center">
-        <View desktop={{ windowDrag: true }} style={{ height: mac ? 28 : 10 }} class="w-full" />
-        <View class="w-full flex-row flex-wrap items-center justify-between gap-2.5 pb-2.5" style={{ maxWidth: 960 }}>
+      {/* Minimal Sticky Header */}
+      <View class="border-b border-border/70 bg-background px-6 items-center">
+        <View desktop={{ windowDrag: true }} style={{ height: mac ? 26 : 10 }} class="w-full" />
+        <View class="w-full flex-row items-center justify-between gap-3 pb-2.5" style={{ maxWidth: 840 }}>
           <View class="flex-row items-center gap-2 min-w-0 flex-1">
             <If when={!sidebarVisible()}>
               <View
                 role="button"
                 accessibilityLabel={t("common.expandSidebar")}
                 onPress={() => sidebarVisible.set(true)}
-                style={{ width: 30, height: 30, cursor: "pointer" }}
+                style={{ width: 28, height: 28, cursor: "pointer" }}
                 class="rounded-lg items-center justify-center hover:bg-accent active:opacity-75"
               >
-                <Ico icon={PanelLeftOpen} size={16} class="text-muted-foreground" />
+                <Ico icon={PanelLeftOpen} size={15} class="text-muted-foreground" />
               </View>
             </If>
             <View
@@ -363,21 +646,16 @@ export function LuminaryProfileView() {
               accessibilityLabel={t("luminaries.backToList")}
               onPress={() => openDiscoverPage("luminaries")}
               style={{ cursor: "pointer", height: 28 }}
-              class="flex-row items-center gap-1 rounded-lg px-2 hover:bg-accent active:opacity-75"
+              class="flex-row items-center gap-1 rounded-lg px-1.5 hover:bg-accent active:opacity-75"
             >
               <Ico icon={ArrowLeft} size={14} class="text-muted-foreground" />
               <Text class="text-[12.5px] text-muted-foreground">{t("luminaries.backToList")}</Text>
             </View>
-            <If when={Boolean(detail())}>
-              <Text class="text-[14px] font-semibold text-foreground line-clamp-1">
-                {detail()!.name}
-              </Text>
-            </If>
           </View>
 
           <If when={detail()}>
             {(d) => (
-              <View class="flex-row flex-wrap items-center gap-1.5">
+              <View class="flex-row items-center gap-1.5">
                 <If when={Boolean(refreshNoticeText())}>
                   <Text class="text-[11.5px] text-sip-accent px-1">{refreshNoticeText()}</Text>
                 </If>
@@ -390,16 +668,6 @@ export function LuminaryProfileView() {
                   onPress={() => void toggleFollowLuminary(d().id)}
                 />
                 <SipButton
-                  testID="luminary-profile-refresh-btn"
-                  size="sm"
-                  variant="secondary"
-                  icon={RefreshCw}
-                  label={() => t("luminaries.refresh")}
-                  loadingLabel={t("luminaries.refreshing")}
-                  loading={refreshBusy}
-                  onPress={() => void refreshLuminaryItems(d().id)}
-                />
-                <SipButton
                   testID="luminary-profile-ask-btn"
                   size="sm"
                   variant="ghost"
@@ -407,43 +675,33 @@ export function LuminaryProfileView() {
                   label={() => t("luminaries.askAssistant")}
                   onPress={() => void askAssistantAboutLuminary(d())}
                 />
-                <SipButton
-                  testID="luminary-profile-add-item-btn"
-                  size="sm"
-                  variant="ghost"
-                  icon={Plus}
-                  label={() => t("luminaries.addLink")}
-                  onPress={() => addItemOpen.set(true)}
-                />
-                <If when={d().origin === "custom"}>
-                  <View
-                    testID="luminary-profile-delete-btn"
-                    role="button"
-                    accessibilityLabel={t("luminaries.deletePerson")}
-                    tooltip={<SipTooltip label={() => t("luminaries.deletePerson")} />}
-                    onPress={() => deleteOpen.set(true)}
-                    style={{ width: 28, height: 28, cursor: "pointer" }}
-                    class="rounded-lg items-center justify-center hover:bg-destructive/10 active:opacity-75"
-                  >
-                    <Ico icon={Trash2} size={14} class="text-muted-foreground" />
-                  </View>
-                </If>
+                <View
+                  testID="luminary-more-btn"
+                  role="button"
+                  accessibilityLabel={t("luminaries.moreActions")}
+                  tooltip={<SipTooltip label={() => t("luminaries.moreActions")} />}
+                  onPress={(e) => openMoreMenu(d(), e.pagePosition)}
+                  style={{ width: 30, height: 30, cursor: "pointer" }}
+                  class="rounded-lg items-center justify-center hover:bg-accent active:opacity-75"
+                >
+                  <Ico icon={Ellipsis} size={15} class="text-muted-foreground" />
+                </View>
               </View>
             )}
           </If>
         </View>
       </View>
 
-      <Scroll class="flex-1 min-h-0" contentClass="px-6 py-6 items-center">
-        <View class="w-full gap-5" style={{ maxWidth: 960 }}>
+      <Scroll class="flex-1 min-h-0" contentClass="px-6 pt-7 pb-14 items-center">
+        <View class="w-full" style={{ maxWidth: 840 }}>
           <If when={luminaryDetailLoading() && !detail()}>
-            <View class="rounded-2xl border border-border bg-card p-10 items-center">
+            <View class="py-16 items-center">
               <Text class="text-[13px] text-muted-foreground">{t("discover.catalogWorking")}</Text>
             </View>
           </If>
 
           <If when={luminaryDetailError() && !detail()}>
-            <View class="rounded-2xl border border-border bg-card p-8 items-center gap-2">
+            <View class="py-12 items-center gap-3">
               <Text class="text-[13px] text-muted-foreground">{luminaryDetailError()}</Text>
               <SipButton
                 size="sm"
@@ -456,259 +714,688 @@ export function LuminaryProfileView() {
 
           <If when={detail()}>
             {(d) => (
-              <>
-                {/* Head Card */}
-                <View class="rounded-2xl border border-border bg-card p-5 gap-4">
-                  <View class="flex-row items-start gap-4">
-                    <LuminaryAvatar id={d().id} name={d().name} avatarUrl={d().avatarUrl} size={64} />
-                    <View class="flex-1 min-w-0 gap-1.5">
-                      <View class="flex-row flex-wrap items-center gap-2">
-                        <Text class="text-[22px] font-semibold text-foreground">{d().name}</Text>
-                        <If when={d().nameEn && d().nameEn !== d().name}>
-                          <Text class="text-[14px] text-muted-foreground">{d().nameEn}</Text>
-                        </If>
-                        <View class="rounded-full bg-muted px-2 py-0.5">
-                          <Text class="text-[11px] font-medium text-muted-foreground">
-                            {d().origin === "custom"
-                              ? t("luminaries.statusCustom")
-                              : d().status === "classic"
-                                ? t("luminaries.statusClassic")
-                                : t("luminaries.statusActive")}
-                          </Text>
-                        </View>
-                      </View>
-                      <Text class="text-[13.5px] font-medium text-foreground/85">{d().tagline}</Text>
-                      <Text class="text-[13px] leading-[20px] text-muted-foreground">{d().bio}</Text>
-                    </View>
-                  </View>
-
-                  <If when={Boolean(d().signatureQuote)}>
-                    <View class="rounded-xl bg-muted/55 px-4 py-3">
-                      <Text class="text-[13.5px] leading-[21px] font-medium text-foreground">
-                        “{d().signatureQuote}”
+              <View class="gap-6">
+                {/* Editorial Masthead Hero (zero heavy card box) */}
+                <View class="flex-row items-start gap-5">
+                  <LuminaryAvatar
+                    id={d().id}
+                    name={d().name}
+                    avatarUrl={d().avatarUrl}
+                    size={84}
+                  />
+                  <View class="flex-1 min-w-0 gap-1.5">
+                    <View class="flex-row items-center gap-2 flex-wrap">
+                      <Text class="text-[11px] font-semibold tracking-widest text-sip-accent">
+                        {domainLabel(d().domain)}
+                      </Text>
+                      <Text class="text-[11px] text-muted-foreground">·</Text>
+                      <Text class="text-[11px] font-medium text-muted-foreground">
+                        {d().origin === "custom"
+                          ? t("luminaries.statusCustom")
+                          : d().status === "classic"
+                            ? t("luminaries.statusClassic")
+                            : t("luminaries.statusActive")}
                       </Text>
                     </View>
-                  </If>
+                    <View class="flex-row items-baseline gap-3 flex-wrap">
+                      <Text
+                        class="text-[32px] leading-[38px] font-semibold text-foreground"
+                        style={{ fontFamily: EDITORIAL_SERIF }}
+                      >
+                        {d().name}
+                      </Text>
+                      <If when={d().nameEn && d().nameEn !== d().name}>
+                        <Text class="text-[15px] text-muted-foreground">{d().nameEn}</Text>
+                      </If>
+                    </View>
+                    <Text class="text-[14.5px] leading-[22px] text-foreground/80">
+                      {d().tagline}
+                    </Text>
+                    {/* Fixed Platform Icon + Name Strip */}
+                    <If when={(d().officialSources ?? []).length > 0}>
+                      <View testID="luminary-official-sources" class="flex-row flex-wrap items-center gap-1.5 pt-1.5">
+                        <Each of={d().officialSources}>
+                          {(src) => <SourceChip source={src()} />}
+                        </Each>
+                      </View>
+                    </If>
+                  </View>
+                </View>
 
-                  <If when={(d().officialSources ?? []).length > 0 || (d().timeline ?? []).length > 0}>
-                    <View class="flex-row flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-border/60">
-                      <View class="flex-row flex-wrap items-center gap-2">
-                        <If when={(d().officialSources ?? []).length > 0}>
-                          <Text class="text-[11.5px] text-muted-foreground">{t("luminaries.officialSources")}</Text>
-                          <Each of={d().officialSources}>
-                            {(src) => {
-                              const subBusy = () => luminarySubscribingSourceUrl() === src().url;
+                {/* True 4-Tab Editorial Underline Bar */}
+                <View class="flex-row items-center gap-7 border-b border-border">
+                  <Each of={tabs()}>
+                    {(tb) => {
+                      const active = () => activeTab() === tb().id;
+                      const indicatorColor = () => activeThemePalette(colorScheme()).accentDot;
+                      return (
+                        <View
+                          testID={`luminary-tab-${tb().id}`}
+                          role="button"
+                          accessibilityLabel={tb().label}
+                          accessibilityState={{ selected: active() }}
+                          onPress={() => selectTab(tb().id)}
+                          style={{ cursor: "pointer", paddingBottom: 11, position: "relative" }}
+                          class="flex-row items-center gap-1.5 hover:opacity-85 active:opacity-70"
+                        >
+                          <Text
+                            class={
+                              active()
+                                ? "text-[14px] font-semibold text-foreground"
+                                : "text-[14px] font-medium text-muted-foreground"
+                            }
+                          >
+                            {tb().label}
+                          </Text>
+                          <If when={typeof tb().count === "number" && tb().count! > 0}>
+                            <Text class="text-[11.5px] tabular-nums text-muted-foreground">
+                              {tb().count}
+                            </Text>
+                          </If>
+                          <If when={active()}>
+                            <View
+                              style={{
+                                position: "absolute",
+                                left: 0,
+                                right: 0,
+                                bottom: -1,
+                                height: 2,
+                                borderRadius: 2,
+                                backgroundColor: indicatorColor(),
+                              }}
+                            />
+                          </If>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </View>
+
+                {/* ── TAB 1: 人物百科 (Readable Visual Dossier) ───────────────── */}
+                <If when={activeTab() === "wiki"}>
+                  <View testID="luminary-panel-wiki" class="gap-8 pt-1">
+                    {/* Economist-style 4-column metric ribbon */}
+                    <If when={(d().dossier?.metrics ?? []).length > 0}>
+                      <View class="flex-row rounded-2xl bg-muted/35 py-4 px-2">
+                        <Each of={d().dossier!.metrics.slice(0, 4)}>
+                          {(m, i) => (
+                            <View
+                              class={`flex-1 min-w-0 px-4 gap-0.5 ${i() < Math.min(4, d().dossier!.metrics.length) - 1 ? "border-r border-border/60" : ""}`}
+                            >
+                              <Text class="text-[11px] font-medium text-muted-foreground line-clamp-1">
+                                {m().label}
+                              </Text>
+                              <Text
+                                class="text-[15.5px] font-semibold text-foreground line-clamp-1"
+                                style={{ fontFamily: EDITORIAL_SERIF }}
+                              >
+                                {m().value}
+                              </Text>
+                            </View>
+                          )}
+                        </Each>
+                      </View>
+                    </If>
+
+                    {/* Pull-quote Stage (zero left accent bar) */}
+                    <If when={Boolean(d().signatureQuote)}>
+                      <View class="rounded-2xl bg-muted/30 px-7 py-5 gap-1">
+                        <Text
+                          class="text-[18px] leading-[29px] text-foreground"
+                          style={{ fontFamily: EDITORIAL_SERIF }}
+                        >
+                          “{d().signatureQuote}”
+                        </Text>
+                      </View>
+                    </If>
+
+                    {/* 01 · Readable Biography */}
+                    <View class="gap-3.5">
+                      <SectionEyebrow
+                        num="01"
+                        title={t("luminaries.wikiOverview")}
+                        right={() => (
+                          <>
+                            <If when={Boolean(d().dossier?.sourceUrl)}>
+                              <View
+                                role="button"
+                                onPress={() => void openUrl(d().dossier!.sourceUrl!)}
+                                style={{ cursor: "pointer" }}
+                                class="flex-row items-center gap-1 px-1.5 py-0.5 rounded hover:bg-accent active:opacity-75"
+                              >
+                                <Text class="text-[11.5px] text-muted-foreground">
+                                  {t("luminaries.wikiSource")}
+                                </Text>
+                                <Ico icon={ExternalLink} size={11} class="text-muted-foreground" />
+                              </View>
+                            </If>
+                            <SipButton
+                              testID="luminary-wiki-regenerate"
+                              size="xs"
+                              variant="ghost"
+                              icon={RefreshCw}
+                              label={() => t("luminaries.wikiRegenerate")}
+                              loadingLabel={t("luminaries.wikiRegenerating")}
+                              loading={wikiBusy}
+                              onPress={() => void regenerateLuminaryWiki(d().id)}
+                            />
+                          </>
+                        )}
+                      />
+                      <View class="gap-3">
+                        <Each
+                          of={
+                            (d().dossier?.summary ?? []).length > 0
+                              ? d().dossier!.summary
+                              : [d().bio]
+                          }
+                        >
+                          {(para) => (
+                            <Text class="text-[15px] leading-[26px] text-foreground/88">
+                              {para()}
+                            </Text>
+                          )}
+                        </Each>
+                      </View>
+                    </View>
+
+                    {/* 02 · Native Mermaid Diagram */}
+                    <If when={Boolean(d().dossier?.mermaidCode?.trim())}>
+                      <View class="gap-3.5">
+                        <SectionEyebrow
+                          num="02"
+                          title={d().dossier?.mermaidTitle || t("luminaries.wikiDiagram")}
+                          right={() => {
+                            const art = buildMermaidArtifact(d());
+                            return (
+                              <If when={Boolean(art)}>
+                                <SipButton
+                                  size="xs"
+                                  variant="ghost"
+                                  icon={Maximize2}
+                                  label={() => t("luminaries.wikiFullscreen")}
+                                  onPress={() => {
+                                    if (art) openAiArtifactModal(art);
+                                  }}
+                                />
+                              </If>
+                            );
+                          }}
+                        />
+                        <If
+                          when={Boolean(bookServer()?.baseUrl)}
+                          else={
+                            <View class="rounded-2xl bg-muted/30 p-5 gap-1.5">
+                              <Text class="text-[12.5px] font-medium text-muted-foreground">
+                                {d().dossier?.mermaidTitle}
+                              </Text>
+                              <Text class="text-[12px] leading-[18px] text-muted-foreground">
+                                {d().dossier?.mermaidCode}
+                              </Text>
+                            </View>
+                          }
+                        >
+                          <View
+                            class="w-full rounded-2xl border border-border/70 bg-card overflow-hidden"
+                            style={{ height: 270 }}
+                          >
+                            <WebView
+                              scrollable={false}
+                              zoomable={false}
+                              html={buildArtifactCanvasHtml(
+                                buildMermaidArtifact(d())!,
+                                activeThemePalette(),
+                                colorScheme() === "dark",
+                                bookServer()?.baseUrl,
+                                undefined,
+                                { mode: "inline" },
+                              )}
+                              onMessage={(e) => {
+                                try {
+                                  const msg = JSON.parse(e.data) as { type?: string };
+                                  if (msg.type === "openFullscreen") {
+                                    const art = buildMermaidArtifact(d());
+                                    if (art) openAiArtifactModal(art);
+                                  }
+                                } catch {
+                                  // ignore malformed message
+                                }
+                              }}
+                              class="w-full h-full"
+                            />
+                          </View>
+                        </If>
+                      </View>
+                    </If>
+
+                    {/* 03 · Core Mental Models */}
+                    <If when={(d().dossier?.mentalModels ?? []).length > 0}>
+                      <View class="gap-3.5">
+                        <SectionEyebrow num="03" title={t("luminaries.wikiModels")} />
+                        <View class="gap-3">
+                          <Each of={chunkRows(d().dossier!.mentalModels, 2)}>
+                            {(row, rowIdx) => (
+                              <View class="flex-row gap-3">
+                                <Each of={row()}>
+                                  {(mm, colIdx) => (
+                                    <View class="flex-1 min-w-0 rounded-2xl bg-muted/30 p-4 gap-1.5">
+                                      <Text class="text-[11px] font-semibold tabular-nums text-sip-accent">
+                                        {String(rowIdx() * 2 + colIdx() + 1).padStart(2, "0")}
+                                      </Text>
+                                      <Text
+                                        class="text-[15.5px] font-semibold text-foreground"
+                                        style={{ fontFamily: EDITORIAL_SERIF }}
+                                      >
+                                        {mm().title}
+                                      </Text>
+                                      <Text class="text-[13px] leading-[20px] text-foreground/78">
+                                        {mm().desc}
+                                      </Text>
+                                    </View>
+                                  )}
+                                </Each>
+                                <If when={row().length < 2}>
+                                  <View class="flex-1" />
+                                </If>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
+
+                    {/* 04 · Print-Monograph Timeline */}
+                    <If when={(d().timeline ?? []).length > 0}>
+                      <View class="gap-2">
+                        <SectionEyebrow num="04" title={t("luminaries.wikiTimeline")} />
+                        <View>
+                          <Each of={d().timeline}>
+                            {(node) => (
+                              <View class="flex-row items-baseline gap-5 py-2.5 border-b border-border/45">
+                                <Text
+                                  class="text-[13px] font-semibold tabular-nums text-sip-accent"
+                                  style={{ width: 52, flexShrink: 0 }}
+                                >
+                                  {node().year}
+                                </Text>
+                                <Text class="text-[14px] leading-[21px] text-foreground/86 flex-1 min-w-0">
+                                  {node().event}
+                                </Text>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
+
+                    {/* 05 · Start Here Picks */}
+                    <If when={featuredPicks().length > 0}>
+                      <View class="gap-2">
+                        <SectionEyebrow num="05" title={t("luminaries.featuredHeading")} />
+                        <View>
+                          <Each of={featuredPicks()}>
+                            {(it) => {
+                              const busy = () => luminaryOpeningItemKey() === `${it().id}:${it().url}`;
                               return (
-                                <View class="flex-row items-center gap-1 rounded-full border border-border bg-background pl-2.5 pr-1 py-0.5">
-                                  <Ico icon={Globe} size={11} class="text-muted-foreground" />
-                                  <View
-                                    role="button"
-                                    style={{ cursor: "pointer" }}
-                                    onPress={() => void openUrl(src().url)}
-                                  >
-                                    <Text class="text-[11.5px] text-foreground/85 hover:underline">
-                                      {src().label}
+                                <View class="flex-row items-center justify-between gap-4 py-3.5 border-b border-border/45">
+                                  <View class="flex-1 min-w-0 gap-0.5">
+                                    <View class="flex-row items-center gap-2">
+                                      <Text class="text-[11px] font-semibold text-sip-accent">
+                                        {platformDisplayName(it().platform)}
+                                      </Text>
+                                      <If when={Boolean(it().duration)}>
+                                        <Text class="text-[11px] text-muted-foreground">
+                                          · {it().duration}
+                                        </Text>
+                                      </If>
+                                    </View>
+                                    <Text
+                                      class="text-[15.5px] font-semibold text-foreground line-clamp-1"
+                                      style={{ fontFamily: EDITORIAL_SERIF }}
+                                    >
+                                      {it().titleZh || it().title}
                                     </Text>
+                                    <If when={Boolean(it().whyWatch)}>
+                                      <Text class="text-[12.5px] text-muted-foreground line-clamp-1">
+                                        {it().whyWatch}
+                                      </Text>
+                                    </If>
                                   </View>
                                   <SipButton
                                     size="xs"
-                                    variant="ghost"
-                                    label={() => t("luminaries.subscribe")}
-                                    loading={subBusy}
-                                    onPress={() => void subscribeLuminaryOfficialSource(src().url, src().platform, src().label)}
+                                    variant="secondary"
+                                    label={() =>
+                                      it().mediaType === "article"
+                                        ? t("luminaries.openArticle")
+                                        : t("luminaries.openMedia")
+                                    }
+                                    loading={busy}
+                                    onPress={() => void openLuminaryItemInSip(it())}
                                   />
                                 </View>
                               );
                             }}
                           </Each>
-                        </If>
-                      </View>
-                      <If when={(d().timeline ?? []).length > 0}>
-                        <View
-                          testID="luminary-timeline-toggle"
-                          role="button"
-                          onPress={() => timelineOpen.set(!timelineOpen())}
-                          style={{ cursor: "pointer", height: 26 }}
-                          class="flex-row items-center gap-1 rounded-lg px-2 hover:bg-accent active:opacity-75"
-                        >
-                          <Text class="text-[12px] text-muted-foreground">
-                            {timelineOpen() ? t("luminaries.timelineHide") : t("luminaries.timelineShow")}
-                          </Text>
-                          <Ico icon={timelineOpen() ? ChevronUp : ChevronDown} size={13} class="text-muted-foreground" />
                         </View>
-                      </If>
-                    </View>
-                  </If>
-
-                  <If when={timelineOpen() && (d().timeline ?? []).length > 0}>
-                    <View class="rounded-xl bg-muted/40 p-3.5 gap-2">
-                      <Each of={d().timeline}>
-                        {(node) => (
-                          <View class="flex-row items-start gap-3">
-                            <View class="rounded-md bg-background border border-border px-2 py-0.5" style={{ flexShrink: 0 }}>
-                              <Text class="text-[11.5px] font-semibold tabular-nums text-foreground">
-                                {node().year}
-                              </Text>
-                            </View>
-                            <Text class="text-[12.5px] leading-[19px] text-foreground/85 flex-1 min-w-0">
-                              {node().event}
-                            </Text>
-                          </View>
-                        )}
-                      </Each>
-                    </View>
-                  </If>
-                </View>
-
-                {/* Strict 2-tab switcher: Firsthand vs Observer */}
-                <View class="flex-row gap-3">
-                  {(["firsthand", "observer"] as const).map((tid) => {
-                    const active = () => activeTab() === tid;
-                    const count = () => (tid === "firsthand" ? firsthandItems().length : observerItems().length);
-                    return (
-                      <View
-                        testID={`luminary-tab-${tid}`}
-                        role="button"
-                        accessibilityState={{ selected: active() }}
-                        onPress={() => {
-                          activeTab.set(tid);
-                          mediaFilter.set("all");
-                          themeFilter.set("all");
-                        }}
-                        style={{ cursor: "pointer" }}
-                        class={
-                          active()
-                            ? "flex-1 rounded-2xl border border-sip-dot/30 bg-sip-dot/[0.06] px-4 py-3 gap-0.5 active:opacity-85"
-                            : "flex-1 rounded-2xl border border-border bg-card px-4 py-3 gap-0.5 hover:bg-accent/50 active:opacity-85"
-                        }
-                      >
-                        <View class="flex-row items-center gap-2">
-                          <Text class={active() ? "text-[14.5px] font-semibold text-foreground" : "text-[14.5px] font-medium text-foreground/80"}>
-                            {t(tid === "firsthand" ? "luminaries.tabFirsthand" : "luminaries.tabObserver")}
-                          </Text>
-                          <View class={active() ? "rounded-full bg-sip-dot/15 px-2 py-0.5" : "rounded-full bg-muted px-2 py-0.5"}>
-                            <Text class={active() ? "text-[11px] font-semibold tabular-nums text-sip-accent" : "text-[11px] tabular-nums text-muted-foreground"}>
-                              {count()}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
-                          {t(tid === "firsthand" ? "luminaries.tabFirsthandHint" : "luminaries.tabObserverHint")}
-                        </Text>
                       </View>
-                    );
-                  })}
-                </View>
-
-                {/* Featured Start Here picks */}
-                <If when={featuredPicks().length > 0}>
-                  <View class="gap-2.5">
-                    <Text class="text-[13.5px] font-semibold text-foreground">
-                      {t("luminaries.featuredHeading")}
-                    </Text>
-                    <View class="gap-3">
-                      <Each of={chunkRows(featuredPicks(), 2)}>
-                        {(row) => (
-                          <View class="flex-row gap-3">
-                            <Each of={row()}>
-                              {(it) => <FeaturedItemCard item={it()} />}
-                            </Each>
-                            <If when={row().length < 2}>
-                              <View class="flex-1" />
-                            </If>
-                          </View>
-                        )}
-                      </Each>
-                    </View>
+                    </If>
                   </View>
                 </If>
 
-                {/* Secondary Modality & Theme Filters */}
-                <View class="flex-row flex-wrap items-center justify-between gap-2">
-                  <View class="flex-row flex-wrap items-center gap-1.5">
-                    <Each of={MEDIA_FILTERS}>
-                      {(mf) => {
-                        const active = () => mediaFilter() === mf().id;
-                        return (
-                          <View
-                            testID={`luminary-type-${mf().id}`}
-                            role="button"
-                            accessibilityState={{ selected: active() }}
-                            onPress={() => mediaFilter.set(mf().id)}
-                            style={{ cursor: "pointer", height: 26 }}
-                            class={
-                              active()
-                                ? "rounded-full bg-primary px-2.5 items-center justify-center active:opacity-75"
-                                : "rounded-full border border-border bg-card px-2.5 items-center justify-center hover:bg-accent active:opacity-75"
-                            }
-                          >
-                            <Text class={active() ? "text-[11.5px] font-medium text-primary-foreground" : "text-[11.5px] text-muted-foreground"}>
-                              {t(mf().labelKey)}
-                            </Text>
+                {/* ── TAB 2: 动态与文章 (FxEmbed X + Blog RSS + Bluesky + Essays) ── */}
+                <If when={activeTab() === "feed"}>
+                  <View testID="luminary-panel-feed" class="gap-7 pt-1">
+                    <View class="flex-row items-center justify-between gap-2">
+                      <Text class="text-[12px] text-muted-foreground">
+                        {liveFeedBusy() ? t("luminaries.feedRefreshing") : ""}
+                      </Text>
+                      <SipButton
+                        testID="luminary-feed-refresh-btn"
+                        size="xs"
+                        variant="secondary"
+                        icon={RefreshCw}
+                        label={() => t("luminaries.feedRefresh")}
+                        loadingLabel={t("luminaries.feedRefreshing")}
+                        loading={liveFeedBusy}
+                        onPress={() => void loadLuminaryLiveFeed(d().id, true)}
+                      />
+                    </View>
+
+                    {/* X Live Section (FxEmbed Profile + Optional Latest 5 Posts) */}
+                    <If when={Boolean(liveFeed()?.xHandle || d().officialSources.some((s) => s.platform === "x"))}>
+                      <View class="gap-3">
+                        <SectionEyebrow num="X" title={t("luminaries.feedXHeading")} />
+                        <If when={liveFeed()?.xProfile}>
+                          {(xp) => (
+                            <View class="rounded-2xl bg-muted/35 p-4 flex-row items-center justify-between gap-4">
+                              <View class="flex-row items-center gap-3 flex-1 min-w-0">
+                                <PlatformIcon platform="x" size={20} variant="badge" />
+                                <View class="flex-1 min-w-0 gap-0.5">
+                                  <View class="flex-row items-center gap-2 flex-wrap">
+                                    <Text class="text-[14px] font-semibold text-foreground">
+                                      {xp().name}
+                                    </Text>
+                                    <Text class="text-[12px] text-muted-foreground">
+                                      @{xp().handle}
+                                    </Text>
+                                    <Text class="text-[11.5px] font-medium tabular-nums text-sip-accent">
+                                      {formatCompactCount(xp().followers)} {t("luminaries.feedXFollowers")}
+                                    </Text>
+                                  </View>
+                                  <If when={Boolean(xp().bio)}>
+                                    <Text class="text-[12.5px] text-muted-foreground line-clamp-2">
+                                      {xp().bio}
+                                    </Text>
+                                  </If>
+                                </View>
+                              </View>
+                              <SipButton
+                                size="xs"
+                                variant="ghost"
+                                icon={ExternalLink}
+                                label={() => "打开主页"}
+                                onPress={() => void openUrl(xp().url)}
+                              />
+                            </View>
+                          )}
+                        </If>
+
+                        <If
+                          when={Boolean(liveFeed()?.xSignedIn) && (liveFeed()?.xPosts ?? []).length > 0}
+                          else={
+                            <If when={!liveFeed()?.xSignedIn}>
+                              <View class="rounded-xl bg-muted/25 px-4 py-3 flex-row items-center justify-between gap-3">
+                                <Text class="text-[12.5px] text-muted-foreground flex-1 min-w-0">
+                                  {t("luminaries.feedXConnectHint")}
+                                </Text>
+                                <SipButton
+                                  size="xs"
+                                  variant="secondary"
+                                  label={() => t("luminaries.feedXConnectBtn")}
+                                  onPress={() => openSettingsPage("social")}
+                                />
+                              </View>
+                            </If>
+                          }
+                        >
+                          <View>
+                            <Each of={liveFeed()!.xPosts}>
+                              {(post) => (
+                                <View class="py-3 border-b border-border/45 flex-row items-start justify-between gap-3">
+                                  <View class="flex-1 min-w-0 gap-1">
+                                    <Text class="text-[13.5px] leading-[20px] text-foreground/90">
+                                      {post().text || post().title}
+                                    </Text>
+                                    <Text class="text-[11px] tabular-nums text-muted-foreground">
+                                      {formatShortDate(post().publishedAt)}
+                                    </Text>
+                                  </View>
+                                  <SipButton
+                                    size="xs"
+                                    variant="ghost"
+                                    label={() => t("luminaries.openArticle")}
+                                    onPress={() => void openSingleUrlInReader(post().url)}
+                                  />
+                                </View>
+                              )}
+                            </Each>
                           </View>
-                        );
-                      }}
-                    </Each>
+                        </If>
+                      </View>
+                    </If>
+
+                    {/* Latest 5 Blog RSS Posts */}
+                    <If when={(liveFeed()?.blogPosts ?? []).length > 0}>
+                      <View class="gap-2">
+                        <SectionEyebrow num="RSS" title={t("luminaries.feedBlogHeading")} />
+                        <View>
+                          <Each of={liveFeed()!.blogPosts}>
+                            {(bp) => (
+                              <View
+                                testID={`luminary-blog-post`}
+                                class="py-3.5 border-b border-border/45 flex-row items-start justify-between gap-4"
+                              >
+                                <View class="flex-1 min-w-0 gap-1">
+                                  <View class="flex-row items-center gap-2">
+                                    <Text class="text-[11px] font-medium tabular-nums text-sip-accent">
+                                      {formatShortDate(bp().publishedAt) || bp().sourceName}
+                                    </Text>
+                                  </View>
+                                  <Text
+                                    class="text-[15.5px] font-semibold text-foreground"
+                                    style={{ fontFamily: EDITORIAL_SERIF }}
+                                  >
+                                    {bp().title}
+                                  </Text>
+                                  <If when={Boolean(bp().summary)}>
+                                    <Text class="text-[12.5px] text-muted-foreground line-clamp-2">
+                                      {bp().summary}
+                                    </Text>
+                                  </If>
+                                </View>
+                                <SipButton
+                                  size="xs"
+                                  variant="secondary"
+                                  label={() => t("luminaries.openArticle")}
+                                  onPress={() => void openSingleUrlInReader(bp().url)}
+                                />
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
+
+                    {/* Top Bluesky Mentions */}
+                    <If when={(liveFeed()?.blueskyPosts ?? []).length > 0}>
+                      <View class="gap-3">
+                        <SectionEyebrow num="BS" title={t("luminaries.feedBskyHeading")} />
+                        <View class="gap-2.5">
+                          <Each of={liveFeed()!.blueskyPosts}>
+                            {(bp) => (
+                              <View
+                                role="button"
+                                onPress={() => {
+                                  if (bp().url) void openUrl(bp().url);
+                                }}
+                                style={{ cursor: "pointer" }}
+                                class="rounded-xl bg-muted/30 p-3.5 gap-1.5 hover:bg-muted/50 active:opacity-80"
+                              >
+                                <View class="flex-row items-center justify-between gap-2">
+                                  <View class="flex-row items-center gap-2 min-w-0">
+                                    <PlatformIcon platform="bluesky" size={14} variant="glyph" />
+                                    <Text class="text-[12.5px] font-semibold text-foreground line-clamp-1">
+                                      {bp().authorName}
+                                    </Text>
+                                    <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
+                                      @{bp().authorHandle}
+                                    </Text>
+                                  </View>
+                                  <View class="flex-row items-center gap-2" style={{ flexShrink: 0 }}>
+                                    <View class="flex-row items-center gap-1">
+                                      <Ico icon={Heart} size={11} class="text-muted-foreground" />
+                                      <Text class="text-[11px] tabular-nums text-muted-foreground">
+                                        {bp().likes}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                </View>
+                                <Text class="text-[13px] leading-[19px] text-foreground/85">
+                                  {bp().text}
+                                </Text>
+                              </View>
+                            )}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
+
+                    {/* Curated Influential Essays */}
+                    <If when={essayItems().length > 0}>
+                      <View class="gap-1">
+                        <SectionEyebrow num="文" title={t("luminaries.feedArticlesHeading")} />
+                        <View>
+                          <Each of={essayItems()}>
+                            {(it) => <EssayRow item={it()} />}
+                          </Each>
+                        </View>
+                      </View>
+                    </If>
                   </View>
-                  <If when={(d().themes ?? []).length > 0}>
-                    <View class="flex-row flex-wrap items-center gap-1">
-                      <Each of={d().themes}>
-                        {(th) => {
-                          const active = () => themeFilter() === th();
+                </If>
+
+                {/* ── TAB 3: 访谈与视频 (Curated Screening Room) ─────────────── */}
+                <If when={activeTab() === "media"}>
+                  <View testID="luminary-panel-media" class="gap-3 pt-1">
+                    <View class="flex-row items-center justify-between gap-2 pb-1">
+                      <View class="flex-row items-center gap-1.5">
+                        {(["all", "video", "podcast"] as const).map((mf) => {
+                          const active = () => mediaSubFilter() === mf;
                           return (
                             <View
                               role="button"
                               accessibilityState={{ selected: active() }}
-                              onPress={() => themeFilter.set(active() ? "all" : th())}
-                              style={{ cursor: "pointer", height: 24 }}
+                              onPress={() => mediaSubFilter.set(mf)}
+                              style={{ cursor: "pointer", height: 26 }}
                               class={
                                 active()
-                                  ? "rounded-md bg-sip-dot/15 px-2 items-center justify-center active:opacity-75"
-                                  : "rounded-md bg-muted/60 px-2 items-center justify-center hover:bg-muted active:opacity-75"
+                                  ? "rounded-full bg-primary px-3 items-center justify-center active:opacity-75"
+                                  : "rounded-full border border-border bg-card px-3 items-center justify-center hover:bg-accent active:opacity-75"
                               }
                             >
-                              <Text class={active() ? "text-[11px] font-medium text-sip-accent" : "text-[11px] text-muted-foreground"}>
-                                {th()}
+                              <Text
+                                class={
+                                  active()
+                                    ? "text-[11.5px] font-medium text-primary-foreground"
+                                    : "text-[11.5px] text-muted-foreground"
+                                }
+                              >
+                                {t(
+                                  mf === "all"
+                                    ? "luminaries.mediaFilterAll"
+                                    : mf === "video"
+                                      ? "luminaries.typeVideo"
+                                      : "luminaries.typePodcast",
+                                )}
                               </Text>
                             </View>
                           );
-                        }}
-                      </Each>
-                    </View>
-                  </If>
-                </View>
-
-                {/* Items List */}
-                <If
-                  when={filteredItems().length > 0}
-                  else={
-                    <View class="rounded-2xl border border-border bg-card p-8 items-center gap-2">
-                      <Text class="text-[13.5px] font-medium text-foreground">{t("luminaries.itemsEmpty")}</Text>
-                      <Text class="text-[12px] text-muted-foreground">{t("luminaries.itemsEmptyHint")}</Text>
-                      <View class="flex-row items-center gap-2 pt-1">
-                        <SipButton
-                          size="sm"
-                          variant="secondary"
-                          icon={RefreshCw}
-                          label={() => t("luminaries.refresh")}
-                          loading={refreshBusy}
-                          onPress={() => void refreshLuminaryItems(d().id)}
-                        />
-                        <SipButton
-                          size="sm"
-                          variant="ghost"
-                          icon={Link2}
-                          label={() => t("luminaries.addLink")}
-                          onPress={() => addItemOpen.set(true)}
-                        />
+                        })}
                       </View>
+                      <SipButton
+                        size="xs"
+                        variant="ghost"
+                        icon={RefreshCw}
+                        label={() => t("luminaries.refresh")}
+                        loadingLabel={t("luminaries.refreshing")}
+                        loading={refreshBusy}
+                        onPress={() => void refreshLuminaryItems(d().id)}
+                      />
                     </View>
-                  }
-                >
-                  <View class="gap-3 pb-8">
-                    <Each of={filteredItems()}>
-                      {(item) => <LuminaryItemRow item={item()} />}
-                    </Each>
+
+                    <If
+                      when={filteredMedia().length > 0}
+                      else={
+                        <View class="py-12 items-center gap-2">
+                          <Text class="text-[13.5px] text-muted-foreground">{t("luminaries.itemsEmpty")}</Text>
+                        </View>
+                      }
+                    >
+                      <View>
+                        <Each of={filteredMedia()}>
+                          {(it) => <MediaScreeningRow item={it()} />}
+                        </Each>
+                      </View>
+                    </If>
+                  </View>
+                </If>
+
+                {/* ── TAB 4: 相关书籍 (Book Jacket Gallery + 站内找书) ─────────── */}
+                <If when={activeTab() === "books"}>
+                  <View testID="luminary-panel-books" class="gap-4 pt-1">
+                    <View class="flex-row items-center justify-between gap-2">
+                      <Text class="text-[12px] text-muted-foreground">
+                        {booksBusy() ? t("luminaries.booksRefreshing") : "封面与书单自动联动豆瓣与 OpenLibrary"}
+                      </Text>
+                      <SipButton
+                        testID="luminary-books-refresh-btn"
+                        size="xs"
+                        variant="secondary"
+                        icon={RefreshCw}
+                        label={() => t("luminaries.booksRefresh")}
+                        loadingLabel={t("luminaries.booksRefreshing")}
+                        loading={booksBusy}
+                        onPress={() => void loadLuminaryBooks(d().id, true)}
+                      />
+                    </View>
+
+                    <If
+                      when={resolvedBooks().length > 0}
+                      else={
+                        <View class="py-12 items-center gap-2">
+                          <Text class="text-[13.5px] text-muted-foreground">
+                            {booksBusy() ? t("luminaries.booksRefreshing") : t("luminaries.booksEmpty")}
+                          </Text>
+                        </View>
+                      }
+                    >
+                      <View>
+                        <Each of={chunkRows(resolvedBooks(), 2)}>
+                          {(row, rIdx) => (
+                            <View class="flex-row gap-6">
+                              <Each of={row()}>
+                                {(b, cIdx) => (
+                                  <BookJacketCard book={b()} index={rIdx() * 2 + cIdx()} />
+                                )}
+                              </Each>
+                              <If when={row().length < 2}>
+                                <View class="flex-1" />
+                              </If>
+                            </View>
+                          )}
+                        </Each>
+                      </View>
+                    </If>
                   </View>
                 </If>
 
@@ -716,7 +1403,7 @@ export function LuminaryProfileView() {
                   open={addItemOpen}
                   personId={d().id}
                   personName={d().name}
-                  defaultTab={activeTab()}
+                  defaultTab="firsthand"
                   onClose={() => addItemOpen.set(false)}
                 />
                 <DeleteLuminaryDialog
@@ -725,7 +1412,7 @@ export function LuminaryProfileView() {
                   personName={d().name}
                   onClose={() => deleteOpen.set(false)}
                 />
-              </>
+              </View>
             )}
           </If>
         </View>

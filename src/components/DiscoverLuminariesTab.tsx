@@ -66,7 +66,10 @@ function LuminaryCard(props: { person: LuminarySummary }) {
           />
           <View class="flex-1 min-w-0 gap-0.5">
             <View class="flex-row items-center gap-1.5 flex-wrap">
-              <Text class="text-[15px] font-semibold text-foreground line-clamp-1">
+              <Text
+                class="text-[16.5px] font-semibold text-foreground line-clamp-1"
+                style={{ fontFamily: "LXGW WenKai" }}
+              >
                 {p().name}
               </Text>
               <View
@@ -205,7 +208,12 @@ export function DiscoverLuminariesTab() {
     <View testID="discover-luminaries-tab" class="flex-col gap-4">
       <View class="flex-row flex-wrap items-center justify-between gap-3">
         <View class="gap-0.5 flex-1 min-w-0">
-          <Text class="text-[18px] font-semibold text-foreground">{t("luminaries.title")}</Text>
+          <Text
+            class="text-[24px] leading-[30px] font-semibold text-foreground"
+            style={{ fontFamily: "LXGW WenKai" }}
+          >
+            {t("luminaries.title")}
+          </Text>
           <Text class="text-[12.5px] text-muted-foreground">{t("luminaries.subtitle")}</Text>
         </View>
         <View class="flex-row items-center gap-2">

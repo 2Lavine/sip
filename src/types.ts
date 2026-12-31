@@ -3576,6 +3576,89 @@ export interface LuminaryOfficialSource {
   url: string;
 }
 
+export interface LuminaryMetric {
+  label: string;
+  value: string;
+}
+
+export interface LuminaryMentalModel {
+  title: string;
+  desc: string;
+}
+
+export interface LuminaryDossier {
+  metrics: LuminaryMetric[];
+  summary: string[];
+  mentalModels: LuminaryMentalModel[];
+  mermaidTitle: string;
+  mermaidCode: string;
+  sourceUrl?: string | null;
+  aiGenerated: boolean;
+  updatedAt: number;
+}
+
+export interface LuminaryBook {
+  title: string;
+  titleZh?: string | null;
+  author: string;
+  year?: number | null;
+  relation: "authored" | "about" | "discovered";
+  blurb: string;
+  coverUrl?: string | null;
+  rating?: number | null;
+  searchQuery: string;
+  source?: string | null;
+  detailUrl?: string | null;
+}
+
+export interface LuminaryXProfile {
+  handle: string;
+  name: string;
+  bio: string;
+  followers: number;
+  tweets: number;
+  avatarUrl?: string | null;
+  url: string;
+}
+
+export interface LuminaryXPost {
+  id: string;
+  text: string;
+  title: string;
+  url: string;
+  publishedAt: number;
+}
+
+export interface LuminaryBlogPost {
+  title: string;
+  url: string;
+  summary: string;
+  publishedAt: number;
+  sourceName: string;
+}
+
+export interface LuminaryBlueskyPost {
+  text: string;
+  authorName: string;
+  authorHandle: string;
+  avatarUrl?: string | null;
+  url: string;
+  likes: number;
+  reposts: number;
+  createdAt: string;
+}
+
+export interface LuminaryLiveFeed {
+  personId: string;
+  fetchedAt: number;
+  xSignedIn: boolean;
+  xHandle?: string | null;
+  xProfile?: LuminaryXProfile | null;
+  xPosts: LuminaryXPost[];
+  blogPosts: LuminaryBlogPost[];
+  blueskyPosts: LuminaryBlueskyPost[];
+}
+
 export interface LuminaryAltSource {
   label: string;
   platform: string;
@@ -3641,6 +3724,8 @@ export interface LuminaryDetail {
   themes: string[];
   timeline: LuminaryTimelineNode[];
   officialSources: LuminaryOfficialSource[];
+  dossier?: LuminaryDossier | null;
+  books?: LuminaryBook[];
   followed: boolean;
   followedAt: number;
   cloudVersion: string;

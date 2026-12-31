@@ -1372,6 +1372,11 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         "/luminaries/add-item" => crate::luminaries::add_item(&state, &payload)?,
         "/luminaries/remove-item" => crate::luminaries::remove_item(&state, &payload)?,
         "/luminaries/sync-cloud" => state.rt.block_on(crate::luminaries::sync_cloud(&state))?,
+        "/luminaries/live-feed" => state.rt.block_on(crate::luminaries::live_feed(&state, &payload))?,
+        "/luminaries/books" => state.rt.block_on(crate::luminaries::books(&state, &payload))?,
+        "/luminaries/generate-wiki" => {
+            state.rt.block_on(crate::luminaries::generate_wiki(&state, &payload))?
+        }
 
         // ── Discovery Catalog ────────────────────────────────────────────────
         "/discovery/query" => {

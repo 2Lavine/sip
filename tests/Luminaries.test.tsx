@@ -1,17 +1,18 @@
 /**
  * [INPUT]: LuminariesFixture.tsx with deterministic in-memory sipApi stubs.
- * [OUTPUT]: verifies Discover luminaries wall, domain filtering, profile head card, strict firsthand/observer dual-tab switching, follow toggle, custom person creation, and manual link addition
- * [POS]: Headless NSH UI test suite for 「群星闪耀时（Luminaries）」
+ * [OUTPUT]: verifies 「人物」directory wall, domain filter, follow toggle, magazine masthead + fixed platform chips, 4 crisp underline tabs (人物百科 / 动态与文章 / 访谈与视频 / 相关书籍), FxEmbed + Blog RSS + Bluesky feed, screening room alt sources, book jacket card + 站内找书, and custom person creation
+ * [POS]: Headless NSH UI test suite for 「人物（Luminaries V2）」
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { expect, open, test } from "nsh/test";
 
-test("群星闪耀时：筛选领域、关注切换、双 Tab 切换、自定义创建人物与收录链接", async () => {
+test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/访谈/书籍）与自定义创建", async () => {
   using app = await open("./LuminariesFixture.tsx", { locale: "zh-CN" });
-  await app.setViewport(1200, 820);
+  await app.setViewport(1200, 860);
 
-  // 1. Catalog renders seeded people
+  // 1. Directory renders renamed title 「人物」 and seeded people
   await app.waitFor("id:discover-luminaries-tab");
+  await app.waitFor("text:人物");
   await app.waitFor("id:luminary-card-sam-altman");
   await app.waitFor("id:luminary-card-charlie-munger");
 
@@ -29,30 +30,37 @@ test("群星闪耀时：筛选领域、关注切换、双 Tab 切换、自定义
   await app.press("id:luminary-follow-sam-altman");
   await app.waitFor("id:luminaries-filter-followed");
 
-  // 4. Open Sam Altman profile and inspect Firsthand vs Observer tabs
+  // 4. Open Sam Altman profile: verify masthead, fixed platform strip, and default 人物百科 tab
   await app.press("id:luminary-open-sam-altman");
   await app.waitFor("id:luminary-profile-view");
+  await app.waitFor("id:luminary-official-sources");
+  await app.waitFor("text:维基百科");
+  await app.waitFor("text:@sama");
+  await app.waitFor("id:luminary-panel-wiki");
+  await app.waitFor("text:可读版人物志");
+  await app.waitFor("text:指数复利优先");
+
+  // 5. Switch to 动态与文章 tab: FxEmbed profile + Blog RSS + Bluesky mention
+  await app.press("id:luminary-tab-feed");
+  await app.waitFor("id:luminary-panel-feed");
+  await app.waitFor("text:663万 关注者");
+  await app.waitFor("text:The Gentle Singularity");
+  await app.waitFor("text:Interesting conversation on compute and energy.");
+
+  // 6. Switch to 访谈与视频 tab: screening room with Bilibili alt source
+  await app.press("id:luminary-tab-media");
+  await app.waitFor("id:luminary-panel-media");
   await app.waitFor("id:luminary-item-sam-lex-419");
   await app.waitFor("id:luminary-open-alt-sam-lex-419-bilibili");
-  expect(app.shows("id:luminary-item-sam-obs-1")).toBe(false);
 
-  // Switch to Observer tab
-  await app.press("id:luminary-tab-observer");
-  await app.waitFor("id:luminary-item-sam-obs-1");
-  for (let i = 0; i < 20 && app.shows("id:luminary-item-sam-lex-419"); i++) {
-    await new Promise((r) => setTimeout(r, 40));
-  }
-  expect(app.shows("id:luminary-item-sam-lex-419")).toBe(false);
+  // 7. Switch to 相关书籍 tab: book jacket card + one-click 站内找书
+  await app.press("id:luminary-tab-books");
+  await app.waitFor("id:luminary-panel-books");
+  await app.waitFor("id:luminary-book-card-0");
+  await app.waitFor("text:乐观主义者：山姆·奥特曼与 OpenAI");
+  await app.waitFor("id:luminary-book-search-0");
 
-  // 5. Add a manual link directly into Observer tab
-  await app.press("id:luminary-profile-add-item-btn");
-  await app.waitFor("id:luminary-add-item-dialog");
-  await app.type("id:luminary-add-item-url", "https://example.com/altman-essay");
-  await app.type("id:luminary-add-item-title", "深度解析：OpenAI 组织演变");
-  await app.press("id:luminary-add-item-submit");
-  await app.waitFor("text:深度解析：OpenAI 组织演变");
-
-  // 6. Back to list & create custom person
+  // 8. Back to list & create custom person
   await app.press("id:luminary-back-btn");
   await app.waitFor("id:discover-luminaries-tab");
   await app.press("id:luminaries-add-person-btn");
@@ -62,5 +70,5 @@ test("群星闪耀时：筛选领域、关注切换、双 Tab 切换、自定义
   await app.press("id:luminary-create-submit");
   await app.waitFor("id:luminary-profile-view");
   await app.waitFor("text:纳瓦尔");
-  await app.waitFor("id:luminary-profile-delete-btn");
+  await app.waitFor("id:luminary-more-btn");
 });

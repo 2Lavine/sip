@@ -3706,4 +3706,21 @@ export const sipApi = {
       catalogVersion?: string;
       people: import("../types").LuminarySummary[];
     }>("/luminaries/sync-cloud", {}),
+
+  getLuminaryLiveFeed: (id: string, force = false) =>
+    rpc<import("../types").LuminaryLiveFeed>("/luminaries/live-feed", { id, force }),
+
+  getLuminaryBooks: (id: string, force = false) =>
+    rpc<{
+      personId: string;
+      fetchedAt: number;
+      books: import("../types").LuminaryBook[];
+    }>("/luminaries/books", { id, force }),
+
+  generateLuminaryWiki: (id: string) =>
+    rpc<{
+      ok: boolean;
+      aiGenerated: boolean;
+      person: import("../types").LuminaryDetail;
+    }>("/luminaries/generate-wiki", { id }),
 };

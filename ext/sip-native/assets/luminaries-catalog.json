@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.31-v1",
+  "version": "2026.12.31-v2",
   "updatedAt": "2026-12-31T08:00:00Z",
   "people": [
     {
@@ -7,25 +7,67 @@
       "slug": "sam-altman",
       "name": "山姆·奥特曼",
       "nameEn": "Sam Altman",
-      "aliases": ["Sam Altman", "山姆·奥特曼", "萨姆·奥尔特曼", "奥特曼", "OpenAI CEO"],
+      "aliases": [
+        "Sam Altman",
+        "山姆·奥特曼",
+        "萨姆·奥尔特曼",
+        "奥特曼",
+        "OpenAI CEO"
+      ],
       "tagline": "OpenAI CEO · 通用人工智能时代的核心推手",
       "domain": "ai-tech",
       "status": "active",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Meeting_with_Masayoshi_Son_and_Sam_Altman_%28February_3%2C_2025%29_%283x4_cropped_on_Altman%29.jpg/330px-Meeting_with_Masayoshi_Son_and_Sam_Altman_%28February_3%2C_2025%29_%283x4_cropped_on_Altman%29.jpg",
       "bio": "前 Y Combinator 总裁、OpenAI 联合创始人兼 CEO。长期关注指数级复利、能源与算力基础设施，以及通用人工智能对社会与个体的重塑。",
       "signatureQuote": "复利、独立思考与对未来高度确信的雄心，是少数能带来非线性回报的变量。",
-      "themes": ["AGI 路线图", "创业与杠杆", "算力与能源", "独立思考"],
+      "themes": [
+        "AGI 路线图",
+        "创业与杠杆",
+        "算力与能源",
+        "独立思考"
+      ],
       "timeline": [
-        { "year": "2005", "event": "从斯坦福辍学创立位置社交公司 Loopt" },
-        { "year": "2014", "event": "接任 Y Combinator 总裁，主导斯坦福创业课程" },
-        { "year": "2015", "event": "联合创立 OpenAI" },
-        { "year": "2019", "event": "出任 OpenAI CEO，转向有限盈利架构" },
-        { "year": "2022", "event": "发布 ChatGPT，开启生成式 AI 普及浪潮" },
-        { "year": "2024", "event": "经历董事会风波后重返掌舵，推进多模态与推理模型" }
+        {
+          "year": "2005",
+          "event": "从斯坦福辍学创立位置社交公司 Loopt"
+        },
+        {
+          "year": "2014",
+          "event": "接任 Y Combinator 总裁，主导斯坦福创业课程"
+        },
+        {
+          "year": "2015",
+          "event": "联合创立 OpenAI"
+        },
+        {
+          "year": "2019",
+          "event": "出任 OpenAI CEO，转向有限盈利架构"
+        },
+        {
+          "year": "2022",
+          "event": "发布 ChatGPT，开启生成式 AI 普及浪潮"
+        },
+        {
+          "year": "2024",
+          "event": "经历董事会风波后重返掌舵，推进多模态与推理模型"
+        }
       ],
       "officialSources": [
-        { "label": "Sam Altman Blog", "platform": "rss", "url": "https://blog.samaltman.com/posts.atom" },
-        { "label": "@sama", "platform": "x", "url": "https://x.com/sama" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Sam_Altman"
+        },
+        {
+          "label": "Sam Altman Blog",
+          "platform": "rss",
+          "url": "https://blog.samaltman.com/posts.atom"
+        },
+        {
+          "label": "@sama",
+          "platform": "x",
+          "url": "https://x.com/sama"
+        }
       ],
       "items": [
         {
@@ -37,7 +79,11 @@
           "titleZh": "Lex Fridman #419：董事会风波、Sora、算力与 AGI",
           "url": "https://www.youtube.com/watch?v=jvqFAi7vkBc",
           "altSources": [
-            { "label": "B站中英字幕", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1RJ4m1b7wZ" }
+            {
+              "label": "B站中英字幕",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1RJ4m1b7wZ"
+            }
           ],
           "authorOrHost": "Lex Fridman",
           "publishedYear": 2024,
@@ -49,7 +95,10 @@
             "安全对齐必须通过真实部署中的渐进迭代完成",
             "从危机中沉淀治理结构比追求零失误更重要"
           ],
-          "themes": ["AGI 路线图", "算力与能源"],
+          "themes": [
+            "AGI 路线图",
+            "算力与能源"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -70,7 +119,9 @@
             "AI 正从单轮对话工具转向可长期协作的智能体",
             "技术红利与社会适应速度之间的张力将持续放大"
           ],
-          "themes": ["AGI 路线图"],
+          "themes": [
+            "AGI 路线图"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -92,7 +143,10 @@
             "近乎偏执的自信要与对事实的诚实校准并存",
             "学会销售和独立思考，是跨越平庸的关键杠杆"
           ],
-          "themes": ["创业与杠杆", "独立思考"],
+          "themes": [
+            "创业与杠杆",
+            "独立思考"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -104,7 +158,11 @@
           "titleZh": "Lex Fridman #367：GPT-4、ChatGPT 与 AI 的未来",
           "url": "https://www.youtube.com/watch?v=L_Guz73e6fw",
           "altSources": [
-            { "label": "B站中英字幕", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1PX4y1R71T" }
+            {
+              "label": "B站中英字幕",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1PX4y1R71T"
+            }
           ],
           "authorOrHost": "Lex Fridman",
           "publishedYear": 2023,
@@ -115,7 +173,9 @@
             "推理能力与真实世界反馈将逐步降低模型幻觉",
             "让社会早日接触不完美的系统，有助于共同制定规则"
           ],
-          "themes": ["AGI 路线图"],
+          "themes": [
+            "AGI 路线图"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -136,7 +196,10 @@
             "顶尖创始人往往在共识形成前很久就已做出长期承诺",
             "执行密度和人才吸引形成最强护城河"
           ],
-          "themes": ["创业与杠杆", "独立思考"],
+          "themes": [
+            "创业与杠杆",
+            "独立思考"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -157,7 +220,10 @@
             "未来十年的关键变化在于多模态、长记忆与个性化",
             "核聚变与电网升级会成为智能时代的底座"
           ],
-          "themes": ["算力与能源", "AGI 路线图"],
+          "themes": [
+            "算力与能源",
+            "AGI 路线图"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -178,7 +244,9 @@
             "先做出一小撮用户极度热爱的产品，再谈增长",
             "早期团队和创始人执行力决定公司上限"
           ],
-          "themes": ["创业与杠杆"],
+          "themes": [
+            "创业与杠杆"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -198,7 +266,10 @@
           "takeaways": [
             "AI 工具正在大幅压缩从想法到全球产品的组织半径"
           ],
-          "themes": ["创业与杠杆", "算力与能源"],
+          "themes": [
+            "创业与杠杆",
+            "算力与能源"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -219,7 +290,9 @@
             "我们现在已基本知道如何构建传统意义上的 AGI",
             "智能体的加入将真实改变各行业的知识生产方式"
           ],
-          "themes": ["AGI 路线图"],
+          "themes": [
+            "AGI 路线图"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -239,7 +312,9 @@
           "takeaways": [
             "完整串联 Loopt、YC、OpenAI 与核能/生物投资履历"
           ],
-          "themes": ["创业与杠杆"],
+          "themes": [
+            "创业与杠杆"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -259,7 +334,9 @@
           "takeaways": [
             "把复杂战略压成清晰短句本身就是一种思考检验"
           ],
-          "themes": ["独立思考"],
+          "themes": [
+            "独立思考"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -279,8 +356,86 @@
           "takeaways": [
             "开源与闭源路线之争背后是对安全风险的不同假设"
           ],
-          "themes": ["AGI 路线图"],
+          "themes": [
+            "AGI 路线图"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "OpenAI"
+          },
+          {
+            "label": "关键经历",
+            "value": "YC 前总裁"
+          },
+          {
+            "label": "核心议题",
+            "value": "AGI · 算力"
+          },
+          {
+            "label": "出生年份",
+            "value": "1985"
+          }
+        ],
+        "summary": [
+          "山姆·奥特曼 19 岁从斯坦福辍学创立位置社交应用 Loopt，这段不算轰动却极其磨炼执行力的早期创业，让他赢得保罗·格雷厄姆的赏识，并在 2014 年接任 Y Combinator 总裁。掌舵 YC 期间，他系统总结了「如何取得超常成功」等高传播方法论，也把视野从单家软件公司拉升到能源、核聚变、生物科技与人工智能基础设施。",
+          "2015 年他联合创立 OpenAI，并在 2019 年推动组织转向有限盈利架构以承接百亿美元级算力投入。2022 年底 ChatGPT 的横空出世重塑全球科技格局。历经董事会危机与快速扩张，他始终围绕一条核心主线下注：算力与能源的指数级扩张，最终会带来通用人工智能的复利奇点。"
+        ],
+        "mentalModels": [
+          {
+            "title": "指数复利优先",
+            "desc": "尽量让自己站在能随时间产生非线性放大的资产、平台与技术曲线上，而非线性出售工时。"
+          },
+          {
+            "title": "近乎偏执的自信 + 校准",
+            "desc": "敢在共识形成前押注宏大目标，同时用对事实的诚实判断不断修正路径。"
+          },
+          {
+            "title": "算力与能源底座",
+            "desc": "把智能视作物理约束下的基础设施问题，提前布局芯片、电力与核聚变。"
+          },
+          {
+            "title": "小团队高密度 leverage",
+            "desc": "用顶级人才密度与清晰愿景撬动传统巨头难以企及的执行速度。"
+          }
+        ],
+        "mermaidTitle": "山姆·奥特曼的复利与 AGI 推进路径",
+        "mermaidCode": "flowchart LR\n  A[\"Loopt 创业 (2005)\"] --> B[\"YC 总裁 (2014)\"]\n  B --> C[\"创立 OpenAI (2015)\"]\n  C --> D[\"有限盈利与算力押注 (2019)\"]\n  D --> E[\"ChatGPT 爆发 (2022)\"]\n  E --> F[\"智能体 · 能源 · AGI\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Sam_Altman",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "The Optimist: Sam Altman, OpenAI, and the Race to Invent the Future",
+          "titleZh": "乐观主义者：山姆·奥特曼与 OpenAI",
+          "author": "Keach Hagey",
+          "year": 2025,
+          "relation": "about",
+          "blurb": "《华尔街日报》记者基于百余位亲历者访谈撰写的深度传记，还原奥特曼从 Loopt、YC 到 OpenAI 宫斗风云的完整路径。",
+          "searchQuery": "The Optimist Sam Altman"
+        },
+        {
+          "title": "The Worlds I See",
+          "titleZh": "我看见的世界（AI 时代背景必读）",
+          "author": "Fei-Fei Li",
+          "year": 2023,
+          "relation": "about",
+          "blurb": "理解深度学习与大模型浪潮如何从实验室一路爆发成全球产业的经典一手回顾。",
+          "searchQuery": "我看见的世界 李飞飞"
+        },
+        {
+          "title": "Empire of AI",
+          "titleZh": "AI 帝国：OpenAI 内幕与权力博弈",
+          "author": "Karen Hao",
+          "year": 2025,
+          "relation": "about",
+          "blurb": "长期追踪 OpenAI 的科技记者作品，从另一视角审视超级算力、商业化转型与全球治理争议。",
+          "searchQuery": "Empire of AI Karen Hao"
         }
       ]
     },
@@ -289,25 +444,66 @@
       "slug": "dario-amodei",
       "name": "达里奥·阿莫代伊",
       "nameEn": "Dario Amodei",
-      "aliases": ["Dario Amodei", "达里奥·阿莫代伊", "达里奥", "Anthropic CEO"],
+      "aliases": [
+        "Dario Amodei",
+        "达里奥·阿莫代伊",
+        "达里奥",
+        "Anthropic CEO"
+      ],
       "tagline": "Anthropic CEO · 规模定律与安全对齐的科学家掌舵人",
       "domain": "ai-tech",
       "status": "active",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Dario_Amodei_at_TechCrunch_Disrupt_2023_01_%28cropped%29.jpg/330px-Dario_Amodei_at_TechCrunch_Disrupt_2023_01_%28cropped%29.jpg",
       "bio": "计算神经科学博士，前 OpenAI 研究副总裁，Anthropic 联合创始人兼 CEO。在技术乐观与风险审慎之间保持少见的学术严谨与政策清晰度。",
       "signatureQuote": "强大的 AI 可能成为人类历史上压缩百年的科学加速器，前提是我们安全走过技术的青春期。",
-      "themes": ["AI 安全与可解释性", "规模定律", "生物与科学", "治理与政策"],
+      "themes": [
+        "AI 安全与可解释性",
+        "规模定律",
+        "生物与科学",
+        "治理与政策"
+      ],
       "timeline": [
-        { "year": "2011", "event": "获得普林斯顿大学生物物理学博士学位" },
-        { "year": "2016", "event": "加入 OpenAI，后续担任研究副总裁并主导 GPT-2/GPT-3" },
-        { "year": "2021", "event": "携核心安全团队创立 Anthropic" },
-        { "year": "2024", "event": "发表长文《Machines of Loving Grace》，系统阐述 AI 上行空间" },
-        { "year": "2025", "event": "发表《The Urgency of Interpretability》推动机制可解释性" },
-        { "year": "2026", "event": "发表《The Adolescence of Technology》与前沿治理框架" }
+        {
+          "year": "2011",
+          "event": "获得普林斯顿大学生物物理学博士学位"
+        },
+        {
+          "year": "2016",
+          "event": "加入 OpenAI，后续担任研究副总裁并主导 GPT-2/GPT-3"
+        },
+        {
+          "year": "2021",
+          "event": "携核心安全团队创立 Anthropic"
+        },
+        {
+          "year": "2024",
+          "event": "发表长文《Machines of Loving Grace》，系统阐述 AI 上行空间"
+        },
+        {
+          "year": "2025",
+          "event": "发表《The Urgency of Interpretability》推动机制可解释性"
+        },
+        {
+          "year": "2026",
+          "event": "发表《The Adolescence of Technology》与前沿治理框架"
+        }
       ],
       "officialSources": [
-        { "label": "Dario Amodei Essays", "platform": "web", "url": "https://darioamodei.com/" },
-        { "label": "@DarioAmodei", "platform": "x", "url": "https://x.com/DarioAmodei" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Dario_Amodei"
+        },
+        {
+          "label": "Dario Amodei Essays",
+          "platform": "web",
+          "url": "https://darioamodei.com/"
+        },
+        {
+          "label": "@DarioAmodei",
+          "platform": "x",
+          "url": "https://x.com/DarioAmodei"
+        }
       ],
       "items": [
         {
@@ -329,7 +525,10 @@
             "把百年科学进展压缩到 5–10 年，同时受限于物理实验周期",
             "谈安全的同时必须看清不发展或滥用的双面代价"
           ],
-          "themes": ["生物与科学", "规模定律"],
+          "themes": [
+            "生物与科学",
+            "规模定律"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -341,7 +540,11 @@
           "titleZh": "Lex Fridman #452：Claude、AGI 与 AI 的未来（含核心团队）",
           "url": "https://www.youtube.com/watch?v=ugvHCXCOmm4",
           "altSources": [
-            { "label": "B站中英精校", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1qCmtYPELG" }
+            {
+              "label": "B站中英精校",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1qCmtYPELG"
+            }
           ],
           "authorOrHost": "Lex Fridman",
           "publishedYear": 2024,
@@ -353,7 +556,10 @@
             "Claude 的训练哲学强调诚实、细腻与原则内化",
             "数据中心里的「天才国家」将是 AGI 的直观形态"
           ],
-          "themes": ["AI 安全与可解释性", "规模定律"],
+          "themes": [
+            "AI 安全与可解释性",
+            "规模定律"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -374,7 +580,10 @@
             "模型能力指数攀升与社会组织缓慢吸收之间存在巨大时滞",
             "前沿算力投入是一场极高容错成本的长期判断"
           ],
-          "themes": ["规模定律", "治理与政策"],
+          "themes": [
+            "规模定律",
+            "治理与政策"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -395,7 +604,9 @@
             "简洁的规模定律往往战胜复杂的局部工程巧思",
             "算力、数据与目标函数共同决定涌现边界"
           ],
-          "themes": ["规模定律"],
+          "themes": [
+            "规模定律"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -415,7 +626,10 @@
           "takeaways": [
             "前沿实验室必须在商业竞赛中保留透明评估与刹车机制"
           ],
-          "themes": ["治理与政策", "AI 安全与可解释性"],
+          "themes": [
+            "治理与政策",
+            "AI 安全与可解释性"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -435,7 +649,9 @@
           "takeaways": [
             "可解释性是验证模型是否欺骗、对齐是否真实的关键抓手"
           ],
-          "themes": ["AI 安全与可解释性"],
+          "themes": [
+            "AI 安全与可解释性"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -456,7 +672,10 @@
             "将 AI 风险拆解为自主失控、生物滥用、集权监控与经济冲击",
             "务实的应对策略胜过末日论或盲目乐观"
           ],
-          "themes": ["AI 安全与可解释性", "治理与政策"],
+          "themes": [
+            "AI 安全与可解释性",
+            "治理与政策"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -476,7 +695,9 @@
           "takeaways": [
             "开放与受控之间存在深刻的博弈权衡"
           ],
-          "themes": ["治理与政策"],
+          "themes": [
+            "治理与政策"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -496,8 +717,77 @@
           "takeaways": [
             "跨学科背景塑造了他用物理直觉理解深度学习的方式"
           ],
-          "themes": ["规模定律"],
+          "themes": [
+            "规模定律"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "Anthropic"
+          },
+          {
+            "label": "学术背景",
+            "value": "普林斯顿博士"
+          },
+          {
+            "label": "核心议题",
+            "value": "安全 · 规模律"
+          },
+          {
+            "label": "出生年份",
+            "value": "1983"
+          }
+        ],
+        "summary": [
+          "达里奥·阿莫代伊拥有普林斯顿生物物理学博士学位，曾先后在百度硅谷 AI 实验室、Google Brain 与 OpenAI 担任核心研究负责人，并深度主导了 GPT-2 与 GPT-3 的研发。相比纯粹的工程派或商业派，他更习惯用物理直觉理解深度学习——抓住简洁的 Scaling Law（规模定律），而不是堆砌脆弱的局部技巧。",
+          "2021 年，他与妹妹 Daniela Amodei 及多位安全研究员出走创立 Anthropic，打造出 Claude 系列模型。他接连发表《Machines of Loving Grace》《可解释性的紧迫性》《技术的青春期》等万字长文，把对 AI 百年科学红利的乐观与对失控、滥用风险的克制治理融为一体。"
+        ],
+        "mentalModels": [
+          {
+            "title": "规模定律直觉",
+            "desc": "当简洁的算力—数据—loss 曲线成立时，持续验证并沿着它系统投入。"
+          },
+          {
+            "title": "机制可解释性",
+            "desc": "造出 AI 的「核磁共振」，在能力跃迁前看懂神经网络内部回路。"
+          },
+          {
+            "title": "乐观与审慎并存",
+            "desc": "正视 AI 加速生物医学的巨大上行空间，同时诚实拆解五大现实风险。"
+          },
+          {
+            "title": "负责任扩张边界",
+            "desc": "用透明评估、第三方审计和分阶段刹车避免无底线竞赛。"
+          }
+        ],
+        "mermaidTitle": "Anthropic 双轨路线图：能力与安全并进",
+        "mermaidCode": "flowchart LR\n  A[\"规模定律 Scaling\"] --> B[\"Claude 能力跃迁\"]\n  C[\"机制可解释性\"] --> D[\"诚实与对齐内化\"]\n  B --> E[\"科学加速 · 生物医学\"]\n  D --> E\n  E --> F[\"负责任治理框架\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Dario_Amodei",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "Co-Intelligence: Living and Working with AI",
+          "titleZh": "共同智能：与 AI 共存与协作",
+          "author": "Ethan Mollick",
+          "year": 2024,
+          "relation": "about",
+          "blurb": "沃顿商学院教授撰写的实用指南，帮助理解 Claude 等前沿大模型如何真实重塑日常工作流。",
+          "searchQuery": "Co-Intelligence Ethan Mollick"
+        },
+        {
+          "title": "The Alignment Problem",
+          "titleZh": "对齐问题：人工智能与人类价值观",
+          "author": "Brian Christian",
+          "year": 2020,
+          "relation": "about",
+          "blurb": "AI 安全与对齐领域最扎实也最好读的非虚构杰作，讲透 Anthropic 诞生的思想背景。",
+          "searchQuery": "The Alignment Problem Brian Christian"
         }
       ]
     },
@@ -506,25 +796,68 @@
       "slug": "elon-musk",
       "name": "埃隆·马斯克",
       "nameEn": "Elon Musk",
-      "aliases": ["Elon Musk", "埃隆·马斯克", "马斯克", "Tesla", "SpaceX", "xAI"],
+      "aliases": [
+        "Elon Musk",
+        "埃隆·马斯克",
+        "马斯克",
+        "Tesla",
+        "SpaceX",
+        "xAI"
+      ],
       "tagline": "SpaceX / Tesla / xAI · 第一性原理与极端工程执行",
       "domain": "ai-tech",
       "status": "active",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Elon_Musk_-_54820081119_%283x4_cropped%2C_Rule_of_thirds%29.jpg/330px-Elon_Musk_-_54820081119_%283x4_cropped%2C_Rule_of_thirds%29.jpg",
       "bio": "横跨航天、电动车、脑机接口、AI 与社交平台的连续创业者。以物理第一性原理拆解成本与工程瓶颈，推动多行星文明与可持续能源转型。",
       "signatureQuote": "把问题拆回最基本的物理真理，再从那里向上推理，而不是按类比做事。",
-      "themes": ["第一性原理", "火箭与制造", "AI 与机器人", "文明尺度"],
+      "themes": [
+        "第一性原理",
+        "火箭与制造",
+        "AI 与机器人",
+        "文明尺度"
+      ],
       "timeline": [
-        { "year": "1999", "event": "出售 Zip2，随后创立 X.com（后合并为 PayPal）" },
-        { "year": "2002", "event": "创立 SpaceX，押注可回收火箭" },
-        { "year": "2004", "event": "领投并加入特斯拉，推动纯电汽车量产" },
-        { "year": "2016", "event": "创立 Neuralink 与 The Boring Company" },
-        { "year": "2022", "event": "收购 Twitter（后更名 X）" },
-        { "year": "2023", "event": "创立 xAI，推进星舰轨道试飞与人形机器人" }
+        {
+          "year": "1999",
+          "event": "出售 Zip2，随后创立 X.com（后合并为 PayPal）"
+        },
+        {
+          "year": "2002",
+          "event": "创立 SpaceX，押注可回收火箭"
+        },
+        {
+          "year": "2004",
+          "event": "领投并加入特斯拉，推动纯电汽车量产"
+        },
+        {
+          "year": "2016",
+          "event": "创立 Neuralink 与 The Boring Company"
+        },
+        {
+          "year": "2022",
+          "event": "收购 Twitter（后更名 X）"
+        },
+        {
+          "year": "2023",
+          "event": "创立 xAI，推进星舰轨道试飞与人形机器人"
+        }
       ],
       "officialSources": [
-        { "label": "马斯克公开档案（乔木整理）", "platform": "web", "url": "https://elon.qiaomu.ai/" },
-        { "label": "@elonmusk", "platform": "x", "url": "https://x.com/elonmusk" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Elon_Musk"
+        },
+        {
+          "label": "马斯克公开档案（乔木整理）",
+          "platform": "web",
+          "url": "https://elon.qiaomu.ai/"
+        },
+        {
+          "label": "@elonmusk",
+          "platform": "x",
+          "url": "https://x.com/elonmusk"
+        }
       ],
       "items": [
         {
@@ -536,7 +869,11 @@
           "titleZh": "TED 得州超级工厂专访：一个值得期待的未来",
           "url": "https://www.youtube.com/watch?v=YRvf00NooN8",
           "altSources": [
-            { "label": "B站中英字幕", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1Lu411k7cv" }
+            {
+              "label": "B站中英字幕",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1Lu411k7cv"
+            }
           ],
           "authorOrHost": "TED · Chris Anderson",
           "publishedYear": 2022,
@@ -547,7 +884,11 @@
             "真正稀缺的是制造机器的机器，而不是单一原型机",
             "让人对未来充满期待本身就能吸引全球顶尖人才"
           ],
-          "themes": ["火箭与制造", "AI 与机器人", "文明尺度"],
+          "themes": [
+            "火箭与制造",
+            "AI 与机器人",
+            "文明尺度"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -568,7 +909,11 @@
             "追求「最大程度求真」是 AI 安全最重要的底层约束",
             "理解现实需要不断检验自己的隐含假设"
           ],
-          "themes": ["第一性原理", "AI 与机器人", "文明尺度"],
+          "themes": [
+            "第一性原理",
+            "AI 与机器人",
+            "文明尺度"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -580,7 +925,11 @@
           "titleZh": "TED2022 现场：谈推特收购、特斯拉与大脑运作方式",
           "url": "https://www.youtube.com/watch?v=cdZZpaB2kDM",
           "altSources": [
-            { "label": "B站中文版", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1iY4y1h7JJ" }
+            {
+              "label": "B站中文版",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1iY4y1h7JJ"
+            }
           ],
           "authorOrHost": "TED · Chris Anderson",
           "publishedYear": 2022,
@@ -591,7 +940,9 @@
             "把公共广场看作数字城镇的底层基础设施",
             "极度聚焦问题本身而非社交礼仪"
           ],
-          "themes": ["第一性原理"],
+          "themes": [
+            "第一性原理"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -612,7 +963,10 @@
             "尽量变得「有用」，并持续为社会创造高于消耗的价值",
             "先质疑需求再删步骤，最后才谈加速与自动化"
           ],
-          "themes": ["火箭与制造", "第一性原理"],
+          "themes": [
+            "火箭与制造",
+            "第一性原理"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -632,7 +986,10 @@
           "takeaways": [
             "从能源、算力与制造业三个维度观察大国竞争"
           ],
-          "themes": ["AI 与机器人", "文明尺度"],
+          "themes": [
+            "AI 与机器人",
+            "文明尺度"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -652,7 +1009,10 @@
           "takeaways": [
             "追踪马斯克在不同年代对 AI、火星和自动驾驶观点的演进"
           ],
-          "themes": ["第一性原理", "文明尺度"],
+          "themes": [
+            "第一性原理",
+            "文明尺度"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -672,7 +1032,9 @@
           "takeaways": [
             "大多数人像照菜谱做饭，第一性原理者像厨师从原料重新发明菜品"
           ],
-          "themes": ["第一性原理"],
+          "themes": [
+            "第一性原理"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -692,8 +1054,77 @@
           "takeaways": [
             "清晰还原从 Zip2 到星舰与 xAI 的跨行业路径"
           ],
-          "themes": ["火箭与制造"],
+          "themes": [
+            "火箭与制造"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "SpaceX · Tesla · xAI"
+          },
+          {
+            "label": "思维核心",
+            "value": "第一性原理"
+          },
+          {
+            "label": "跨度领域",
+            "value": "航天 · 能源 · AI"
+          },
+          {
+            "label": "出生年份",
+            "value": "1971"
+          }
+        ],
+        "summary": [
+          "埃隆·马斯克从南非出发，经加拿大与美国求学，先后通过 Zip2 与 PayPal 完成原始积累后，没有停留在软件世界，而是连续杀入火箭发射、纯电动车、光伏储能、脑机接口与通用人工智能等极高门槛的物理产业。他以高密度节奏亲自介入工程细节，把濒临破产的 SpaceX 和特斯拉一路带成改变行业成本结构的巨头。",
+          "他的方法论高度统一：先拆解到最底层的物理定律与原材料成本，删掉所有因「别人一直这么做」而存在的步骤，再把自动化与制造体系本身作为核心产品打磨。无论外界争议如何，他把多行星文明与最大程度求真视为自己长期工作的终极坐标。"
+        ],
+        "mentalModels": [
+          {
+            "title": "第一性原理",
+            "desc": "拒绝照着行业菜谱做饭，把成本和瓶颈拆回物理真理再重新组合。"
+          },
+          {
+            "title": "五步工程算法",
+            "desc": "质疑需求 → 删除多余步骤 → 简化优化 → 加速周期 → 最后才自动化。"
+          },
+          {
+            "title": "制造机器的机器",
+            "desc": "原型机不难，真正稀缺且不可复制的是高良率、低成本的量产工厂。"
+          },
+          {
+            "title": "文明尺度使命",
+            "desc": "用长期宏大叙事降低短期噪音权重，并持续吸引顶尖工程师聚拢。"
+          }
+        ],
+        "mermaidTitle": "马斯克的五步工程与第一性原理闭环",
+        "mermaidCode": "flowchart LR\n  A[\"质疑所有需求\"] --> B[\"删除多余步骤\"]\n  B --> C[\"简化与优化\"]\n  C --> D[\"加速迭代周期\"]\n  D --> E[\"规模自动化\"]\n  E --> F[\"重塑行业成本\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Elon_Musk",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "埃隆·马斯克传",
+          "titleZh": "埃隆·马斯克传（艾萨克森版）",
+          "author": "Walter Isaacson",
+          "year": 2023,
+          "relation": "about",
+          "blurb": "近距离跟拍两年的权威传记，毫无保留地呈现马斯克的工程偏执、童年创伤与关键决策风暴。",
+          "searchQuery": "埃隆·马斯克传 艾萨克森"
+        },
+        {
+          "title": "硅谷钢铁侠",
+          "titleZh": "硅谷钢铁侠（早期创业经典）",
+          "author": "Ashlee Vance",
+          "year": 2015,
+          "relation": "about",
+          "blurb": "记录马斯克如何押上全部身家挺过 SpaceX 三次发射失败与特斯拉 2008 年至暗时刻。",
+          "searchQuery": "硅谷钢铁侠"
         }
       ]
     },
@@ -702,24 +1133,61 @@
       "slug": "jensen-huang",
       "name": "黄仁勋",
       "nameEn": "Jensen Huang",
-      "aliases": ["Jensen Huang", "黄仁勋", "NVIDIA CEO", "老黄"],
+      "aliases": [
+        "Jensen Huang",
+        "黄仁勋",
+        "NVIDIA CEO",
+        "老黄"
+      ],
       "tagline": "NVIDIA 创始人兼 CEO · 加速计算时代的长期主义者",
       "domain": "ai-tech",
       "status": "active",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Jensen_Huang_Stanford_2026-04-30_010_%28cropped%29.jpg/330px-Jensen_Huang_Stanford_2026-04-30_010_%28cropped%29.jpg",
       "bio": "1993 年在 Denny's 餐厅创立英伟达，掌舵超过三十年。把一次次濒临破产的危机转化为押注 CUDA 与加速计算的护城河，重塑全球 AI 基础设施。",
       "signatureQuote": "伟大从来不是天生的，伟大来自于承受足够的痛苦与挫折并持续进化。",
-      "themes": ["加速计算", "企业文化", "长期押注", "逆境韧性"],
+      "themes": [
+        "加速计算",
+        "企业文化",
+        "长期押注",
+        "逆境韧性"
+      ],
       "timeline": [
-        { "year": "1993", "event": "联合创立英伟达（NVIDIA）" },
-        { "year": "1999", "event": "发布全球首款 GPU GeForce 256 并上市" },
-        { "year": "2006", "event": "力排众议推出 CUDA 通用计算平台" },
-        { "year": "2012", "event": "AlexNet 引爆深度学习，GPU 成为 AI 核心算力" },
-        { "year": "2023", "event": "英伟达市值突破万亿美元" },
-        { "year": "2024", "event": "发布 Blackwell 架构，成为全球最高市值公司之一" }
+        {
+          "year": "1993",
+          "event": "联合创立英伟达（NVIDIA）"
+        },
+        {
+          "year": "1999",
+          "event": "发布全球首款 GPU GeForce 256 并上市"
+        },
+        {
+          "year": "2006",
+          "event": "力排众议推出 CUDA 通用计算平台"
+        },
+        {
+          "year": "2012",
+          "event": "AlexNet 引爆深度学习，GPU 成为 AI 核心算力"
+        },
+        {
+          "year": "2023",
+          "event": "英伟达市值突破万亿美元"
+        },
+        {
+          "year": "2024",
+          "event": "发布 Blackwell 架构，成为全球最高市值公司之一"
+        }
       ],
       "officialSources": [
-        { "label": "NVIDIA Newsroom", "platform": "rss", "url": "https://nvidianews.nvidia.com/releases.xml" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Jensen_Huang"
+        },
+        {
+          "label": "NVIDIA Newsroom",
+          "platform": "rss",
+          "url": "https://nvidianews.nvidia.com/releases.xml"
+        }
       ],
       "items": [
         {
@@ -731,7 +1199,11 @@
           "titleZh": "斯坦福商学院对话：企业韧性、扁平组织与 AI 未来",
           "url": "https://www.youtube.com/watch?v=lXLBTBBil2U",
           "altSources": [
-            { "label": "B站中英精校", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV15S421w7pd" }
+            {
+              "label": "B站中英精校",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV15S421w7pd"
+            }
           ],
           "authorOrHost": "Stanford GSB",
           "publishedYear": 2024,
@@ -743,7 +1215,10 @@
             "高管直汇报人数越扁平，信息失真越小、战略响应越快",
             "从零成本市场开始耕耘，等浪潮来临时你已在场"
           ],
-          "themes": ["企业文化", "逆境韧性"],
+          "themes": [
+            "企业文化",
+            "逆境韧性"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -764,7 +1239,10 @@
             "如果重来一次，他说可能不会选择创业——因为真实痛苦远超想象",
             "一旦看清第一性原理，就要敢于在华尔街反对时坚持十年"
           ],
-          "themes": ["加速计算", "长期押注"],
+          "themes": [
+            "加速计算",
+            "长期押注"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -785,7 +1263,10 @@
             "软件定义硬件、架构与生态的协同远比单颗芯片更难复制",
             "公开透明的 Top-5 邮件文化让整个公司共用同一个信息面板"
           ],
-          "themes": ["企业文化", "加速计算"],
+          "themes": [
+            "企业文化",
+            "加速计算"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -805,7 +1286,10 @@
           "takeaways": [
             "数据中心正从「存储文件」转型为「生产 Token 的 AI 工厂」"
           ],
-          "themes": ["加速计算", "长期押注"],
+          "themes": [
+            "加速计算",
+            "长期押注"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -825,7 +1309,9 @@
           "takeaways": [
             "思考型推理模型让推理侧算力需求呈数量级放大"
           ],
-          "themes": ["加速计算"],
+          "themes": [
+            "加速计算"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -837,7 +1323,11 @@
           "titleZh": "斯坦福 SIEPR 经济峰会演讲：算力成本与 AGI 边界",
           "url": "https://www.youtube.com/watch?v=cEg8cOx7UZk",
           "altSources": [
-            { "label": "B站中英精校", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1Fm411f7n3" }
+            {
+              "label": "B站中英精校",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1Fm411f7n3"
+            }
           ],
           "authorOrHost": "Stanford SIEPR",
           "publishedYear": 2024,
@@ -847,7 +1337,10 @@
           "takeaways": [
             "降低期望值、拉高行动力，是穿越漫长技术周期的心法"
           ],
-          "themes": ["逆境韧性", "加速计算"],
+          "themes": [
+            "逆境韧性",
+            "加速计算"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -867,7 +1360,10 @@
           "takeaways": [
             "英伟达真正的壁垒不是某一代芯片，而是横跨十余年的生态栈"
           ],
-          "themes": ["加速计算", "长期押注"],
+          "themes": [
+            "加速计算",
+            "长期押注"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -887,8 +1383,77 @@
           "takeaways": [
             "承认错误并果断转向的速度，是早期硬件公司的生死线"
           ],
-          "themes": ["逆境韧性"],
+          "themes": [
+            "逆境韧性"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "NVIDIA"
+          },
+          {
+            "label": "掌舵年限",
+            "value": "33+ 年"
+          },
+          {
+            "label": "核心押注",
+            "value": "GPU · CUDA"
+          },
+          {
+            "label": "出生年份",
+            "value": "1963"
+          }
+        ],
+        "summary": [
+          "1993 年，黄仁勋与两位合伙人在 Denny's 餐厅的卡座里创立英伟达。早期他们曾因技术路线误判险些在 30 天内破产，靠着坦率认错与 RIVA 128 背水一战活了下来。2006 年，他力排众议把昂贵的通用计算平台 CUDA 塞进每一块显卡，宁愿忍受多年利润率承压与华尔街质疑，也要为未来计算范式铺好生态底座。",
+          "十年后深度学习浪潮爆发，CUDA 成为几乎所有 AI 研究与大模型训练的默认栈。如今他以极度扁平的组织架构（数十位高管直接汇报、全员 Top-5 邮件透明共享）和「降低期望、承受痛苦、极速迭代」的文化，把英伟达从显卡公司升级为生产智能的「AI 工厂」底座。"
+        ],
+        "mentalModels": [
+          {
+            "title": "全栈生态护城河",
+            "desc": "不卖孤立芯片，而把架构、互联、软件库（CUDA）与开发者生态绑成一个整体。"
+          },
+          {
+            "title": "提前耕耘零成本市场",
+            "desc": "当市场还是零的时候就进去打磨基础设施，浪潮来临时你已在场。"
+          },
+          {
+            "title": "光速扁平组织",
+            "desc": "减少层级失真与闭门一对一汇报，用白板集体推演和公开邮件同步上下文。"
+          },
+          {
+            "title": "逆境韧性",
+            "desc": "伟大源于穿越足够的痛苦与挫折，始终保持「离倒闭只剩 30 天」的清醒。"
+          }
+        ],
+        "mermaidTitle": "英伟达三十年战略跃迁图",
+        "mermaidCode": "flowchart LR\n  A[\"游戏 3D 显卡 (1993)\"] --> B[\"GeForce GPU (1999)\"]\n  B --> C[\"力排众议推 CUDA (2006)\"]\n  C --> D[\"深度学习引爆 (2012)\"]\n  D --> E[\"AI 工厂基础设施 (2023+)\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Jensen_Huang",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "英伟达之道",
+          "titleZh": "英伟达之道（The Nvidia Way）",
+          "author": "Tae Kim",
+          "year": 2024,
+          "relation": "about",
+          "blurb": "基于上百次一手采访写就的英伟达管理与战略史，完整还原 CUDA 押注与光速扁平组织文化。",
+          "searchQuery": "The Nvidia Way"
+        },
+        {
+          "title": "The Thinking Machine",
+          "titleZh": "思考的机器：黄仁勋与英伟达帝国",
+          "author": "Stephen Witt",
+          "year": 2025,
+          "relation": "about",
+          "blurb": "聚焦深度学习崛起与 AI 算力霸权形成过程的高口碑科技商业纪实。",
+          "searchQuery": "The Thinking Machine Stephen Witt"
         }
       ]
     },
@@ -897,25 +1462,66 @@
       "slug": "paul-graham",
       "name": "保罗·格雷厄姆",
       "nameEn": "Paul Graham",
-      "aliases": ["Paul Graham", "保罗·格雷厄姆", "PG", "Y Combinator"],
+      "aliases": [
+        "Paul Graham",
+        "保罗·格雷厄姆",
+        "PG",
+        "Y Combinator"
+      ],
       "tagline": "Y Combinator 联合创始人 · 硅谷最具影响力的思想家与随笔作家",
       "domain": "builders-thinkers",
       "status": "active",
       "avatarUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Paulgraham_240x320.jpg",
       "bio": "程序员、画家与 Y Combinator 联合创始人。二十余年来以极度清澈的英文随笔定义了硅谷创业常识、创作者时间表与「创始人模式」。",
       "signatureQuote": "做点无法规模化的事，然后用一生去做真正伟大的工作。",
-      "themes": ["创业本质", "写作与思考", "创始人模式", "超线性回报"],
+      "themes": [
+        "创业本质",
+        "写作与思考",
+        "创始人模式",
+        "超线性回报"
+      ],
       "timeline": [
-        { "year": "1995", "event": "用 Lisp 创办 Viaweb（首个 Web 电商建站应用）" },
-        { "year": "1998", "event": "将 Viaweb 出售给 Yahoo，开始撰写随笔" },
-        { "year": "2004", "event": "出版黑客文化经典《黑客与画家》" },
-        { "year": "2005", "event": "联合创立 Y Combinator，重塑早期创投范式" },
-        { "year": "2023", "event": "发表万字长文《How to Do Great Work》" },
-        { "year": "2024", "event": "发表《Founder Mode》，引发全球管理学大讨论" }
+        {
+          "year": "1995",
+          "event": "用 Lisp 创办 Viaweb（首个 Web 电商建站应用）"
+        },
+        {
+          "year": "1998",
+          "event": "将 Viaweb 出售给 Yahoo，开始撰写随笔"
+        },
+        {
+          "year": "2004",
+          "event": "出版黑客文化经典《黑客与画家》"
+        },
+        {
+          "year": "2005",
+          "event": "联合创立 Y Combinator，重塑早期创投范式"
+        },
+        {
+          "year": "2023",
+          "event": "发表万字长文《How to Do Great Work》"
+        },
+        {
+          "year": "2024",
+          "event": "发表《Founder Mode》，引发全球管理学大讨论"
+        }
       ],
       "officialSources": [
-        { "label": "Paul Graham Essays", "platform": "rss", "url": "http://www.aaronsw.com/2002/feeds/pgessays.rss" },
-        { "label": "@paulg", "platform": "x", "url": "https://x.com/paulg" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Paul_Graham_(programmer)"
+        },
+        {
+          "label": "Paul Graham Essays",
+          "platform": "rss",
+          "url": "http://www.aaronsw.com/2002/feeds/pgessays.rss"
+        },
+        {
+          "label": "@paulg",
+          "platform": "x",
+          "url": "https://x.com/paulg"
+        }
       ],
       "items": [
         {
@@ -937,7 +1543,10 @@
             "把注意力放在未被正统答案填满的「异常角落」",
             "保持好奇心、愉悦感与长期高产的复合动力"
           ],
-          "themes": ["写作与思考", "超线性回报"],
+          "themes": [
+            "写作与思考",
+            "超线性回报"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -958,7 +1567,9 @@
             "早期必须靠创始人亲手一个个招募用户、打磨极致体验",
             "手工服务是发现真实需求最高效的雷达"
           ],
-          "themes": ["创业本质"],
+          "themes": [
+            "创业本质"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -979,7 +1590,9 @@
             "不要盲目照搬「雇好高管然后彻底放手」的经理人手册",
             "跨层级直接了解一线细节不等于低效微管理"
           ],
-          "themes": ["创始人模式"],
+          "themes": [
+            "创始人模式"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -999,7 +1612,9 @@
           "takeaways": [
             "只有当「做得更好」直接带来「更多机会」，才存在超线性回报"
           ],
-          "themes": ["超线性回报"],
+          "themes": [
+            "超线性回报"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1019,7 +1634,10 @@
           "takeaways": [
             "创作者以半天为单位思考，管理者以一小时为单位切块"
           ],
-          "themes": ["写作与思考", "创业本质"],
+          "themes": [
+            "写作与思考",
+            "创业本质"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1039,7 +1657,10 @@
           "takeaways": [
             "判断早期人才时，真诚的好奇心与自我驱动是最强信号"
           ],
-          "themes": ["创业本质", "写作与思考"],
+          "themes": [
+            "创业本质",
+            "写作与思考"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1059,7 +1680,9 @@
           "takeaways": [
             "保持小规模、重直觉、跟真正做事的人站在一起"
           ],
-          "themes": ["创业本质"],
+          "themes": [
+            "创业本质"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1079,7 +1702,10 @@
           "takeaways": [
             "高密度雄心与相互启发的同伴网络不可替代"
           ],
-          "themes": ["创业本质", "超线性回报"],
+          "themes": [
+            "创业本质",
+            "超线性回报"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1099,7 +1725,9 @@
           "takeaways": [
             "优秀的程序员和画家一样，都是在创造中不断发现问题"
           ],
-          "themes": ["写作与思考"],
+          "themes": [
+            "写作与思考"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1119,7 +1747,9 @@
           "takeaways": [
             "理解 Lisp、Viaweb、YC 与随笔写作之间的内在一致性"
           ],
-          "themes": ["创业本质"],
+          "themes": [
+            "创业本质"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1139,8 +1769,77 @@
           "takeaways": [
             "越早知道自己是否处于「默认存活」，越不容易被融资节奏绑架"
           ],
-          "themes": ["创业本质"],
+          "themes": [
+            "创业本质"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "Y Combinator"
+          },
+          {
+            "label": "代表作品",
+            "value": "黑客与画家"
+          },
+          {
+            "label": "内容形式",
+            "value": "英文随笔"
+          },
+          {
+            "label": "出生年份",
+            "value": "1964"
+          }
+        ],
+        "summary": [
+          "保罗·格雷厄姆拥有哈佛计算机博士学位，还曾在意大利学画。1995 年他用 Lisp 语言创办首个网页建站电商工具 Viaweb 并卖给雅虎，随后把精力转向写随笔与早期投资。2005 年他联合创立 Y Combinator，以极简资助与密集辅导的批量模式彻底改写了硅谷创业生态，孵化出 Airbnb、Stripe、Dropbox、Reddit 等数千家公司。",
+          "他的随笔像极度清澈的蒸馏水：没有营销话术，也不迎合管理学流行词。无论是《做那些无法规模化的事》《创作者日程表》，还是近年引发全球大讨论的《如何做出伟大的工作》和《创始人模式》，几乎每一篇都在用最朴素的句子击穿创业与创造的本质。"
+        ],
+        "mentalModels": [
+          {
+            "title": "做无法规模化的事",
+            "desc": "早期靠创始人亲手服务用户、逐一打磨，比虚幻的自动化增长更有效。"
+          },
+          {
+            "title": "创作者 vs 管理者日程",
+            "desc": "深度创造需要大块连续无打扰的时间，碎片化会议是产出杀手。"
+          },
+          {
+            "title": "创始人模式",
+            "desc": "高速成长的公司不能盲目外包给经理人手册，创始人需直达关键细节。"
+          },
+          {
+            "title": "超线性回报",
+            "desc": "寻找「做得越好直接带来更多机会」的赛道，叠加复利跃迁。"
+          }
+        ],
+        "mermaidTitle": "保罗·格雷厄姆的创造与创业飞轮",
+        "mermaidCode": "flowchart LR\n  A[\"保持好奇与观察异常\"] --> B[\"做出用户真爱的小原型\"]\n  B --> C[\"手工服务打磨体验\"]\n  C --> D[\"清晰写作提炼本质\"]\n  D --> E[\"超线性复利回报\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Paul_Graham_(programmer)",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "黑客与画家",
+          "titleZh": "黑客与画家",
+          "author": "Paul Graham",
+          "year": 2004,
+          "relation": "authored",
+          "blurb": "启发无数工程师、设计师与独立创业者的随笔经典，讨论创造、编程、财富与独立思考。",
+          "searchQuery": "黑客与画家"
+        },
+        {
+          "title": "Founders at Work",
+          "titleZh": "创业维艰：YC 早期创始人访谈录",
+          "author": "Jessica Livingston",
+          "year": 2007,
+          "relation": "about",
+          "blurb": "由 Paul Graham 的搭档兼夫人撰写，收录数十位硅谷传奇创始人真实的起步故事。",
+          "searchQuery": "Founders at Work"
         }
       ]
     },
@@ -1149,22 +1848,53 @@
       "slug": "zhang-yiming",
       "name": "张一鸣",
       "nameEn": "Zhang Yiming",
-      "aliases": ["张一鸣", "Zhang Yiming", "Yiming Zhang", "字节跳动创始人"],
+      "aliases": [
+        "张一鸣",
+        "Zhang Yiming",
+        "Yiming Zhang",
+        "字节跳动创始人"
+      ],
       "tagline": "字节跳动创始人 · 理性、延迟满足感与全球化组织思考者",
       "domain": "builders-thinkers",
       "status": "active",
       "avatarUrl": null,
       "bio": "字节跳动创始人，打造了今日头条、抖音与 TikTok。极少接受高频媒体曝光，但其早期微博思考、周年庆演讲与人才管理原则长期被创业者反复研读。",
       "signatureQuote": "保持平常心，不逃避事实，用延迟满足感与高标准面对长期难题。",
-      "themes": ["延迟满足感", "全球化与本地化", "人才与组织", "AI 与长期主义"],
-      "timeline": [
-        { "year": "2005", "event": "毕业于南开大学软件工程专业" },
-        { "year": "2009", "event": "创立垂直房产搜索网站九九房" },
-        { "year": "2012", "event": "创立字节跳动，上线今日头条" },
-        { "year": "2016", "event": "内部孵化抖音，随后推出海外版 TikTok" },
-        { "year": "2021", "event": "卸任字节跳动 CEO，提出「平常心」并转向长期探索" }
+      "themes": [
+        "延迟满足感",
+        "全球化与本地化",
+        "人才与组织",
+        "AI 与长期主义"
       ],
-      "officialSources": [],
+      "timeline": [
+        {
+          "year": "2005",
+          "event": "毕业于南开大学软件工程专业"
+        },
+        {
+          "year": "2009",
+          "event": "创立垂直房产搜索网站九九房"
+        },
+        {
+          "year": "2012",
+          "event": "创立字节跳动，上线今日头条"
+        },
+        {
+          "year": "2016",
+          "event": "内部孵化抖音，随后推出海外版 TikTok"
+        },
+        {
+          "year": "2021",
+          "event": "卸任字节跳动 CEO，提出「平常心」并转向长期探索"
+        }
+      ],
+      "officialSources": [
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Zhang_Yiming"
+        }
+      ],
       "items": [
         {
           "id": "zym-bili-collection",
@@ -1185,7 +1915,10 @@
             "延迟满足感是最被低估的个人复利能力",
             "招最好的人、给足信息透明度、容忍理性试错"
           ],
-          "themes": ["人才与组织", "延迟满足感"],
+          "themes": [
+            "人才与组织",
+            "延迟满足感"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1206,7 +1939,9 @@
             "追求不设边界的自我进化，警惕过早进入舒适区",
             "对事不对人，把情绪与事实分开处理"
           ],
-          "themes": ["延迟满足感"],
+          "themes": [
+            "延迟满足感"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1226,7 +1961,9 @@
           "takeaways": [
             "伟大组织往往始于朴素务实的工作环境与清晰问题定义"
           ],
-          "themes": ["人才与组织"],
+          "themes": [
+            "人才与组织"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1246,7 +1983,9 @@
           "takeaways": [
             "既要共享全球统一的技术与产品底层，又要彻底尊重本地文化语境"
           ],
-          "themes": ["全球化与本地化"],
+          "themes": [
+            "全球化与本地化"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1266,7 +2005,10 @@
           "takeaways": [
             "真正难抄的是底层组织文化、产品直觉与反馈闭环"
           ],
-          "themes": ["全球化与本地化", "人才与组织"],
+          "themes": [
+            "全球化与本地化",
+            "人才与组织"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1286,7 +2028,9 @@
           "takeaways": [
             "平常心是接纳现实、剥离虚荣与噪音后仍保持高标准"
           ],
-          "themes": ["延迟满足感"],
+          "themes": [
+            "延迟满足感"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1306,7 +2050,9 @@
           "takeaways": [
             "滥用黑话往往掩盖了对真实业务问题的思考懒惰"
           ],
-          "themes": ["人才与组织"],
+          "themes": [
+            "人才与组织"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1326,8 +2072,78 @@
           "takeaways": [
             "从九九房到全球内容平台的十年跃迁路径"
           ],
-          "themes": ["全球化与本地化", "AI 与长期主义"],
+          "themes": [
+            "全球化与本地化",
+            "AI 与长期主义"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "字节跳动"
+          },
+          {
+            "label": "管理哲学",
+            "value": "Context not Control"
+          },
+          {
+            "label": "核心词",
+            "value": "平常心 · 延迟满足"
+          },
+          {
+            "label": "出生年份",
+            "value": "1983"
+          }
+        ],
+        "summary": [
+          "张一鸣毕业于南开大学软件工程专业，早期经历过酷讯、饭否与九九房的多次探索。2012 年他在北京一处民宅创立字节跳动，抓住移动互联网与信息分发效率的拐点，用推荐引擎打造出今日头条，随后在内部孵化抖音并推动 TikTok 成为极少数真正走向全球主流市场的中国消费级产品。",
+          "他很少接受密集的媒体采访，但早年留下的微博笔记、周年庆演讲与管理原则却被广泛研读。从「延迟满足感」「对事不对人」到卸任 CEO 时反复强调的「平常心」，其底层始终是对事实的极度理性、对组织透明度的执着以及对人才密度的长期投资。"
+        ],
+        "mentalModels": [
+          {
+            "title": "上下文而非控制",
+            "desc": "尽量把完整信息与目标上下文透明给团队，而不是靠层层审批指挥。"
+          },
+          {
+            "title": "延迟满足感",
+            "desc": "抗住短期热闹与捷径诱惑，把精力投入需要更长周期才见效的底层难题。"
+          },
+          {
+            "title": "平常心",
+            "desc": "剥离虚荣、焦虑与情绪噪音，如实看待自身优缺点与外部竞争。"
+          },
+          {
+            "title": "Global + Local",
+            "desc": "共享全球统一的技术底座，同时彻底尊重不同市场的本地文化语境。"
+          }
+        ],
+        "mermaidTitle": "字节跳动的组织与产品演进脉络",
+        "mermaidCode": "flowchart LR\n  A[\"九九房探索 (2009)\"] --> B[\"今日头条 · 推荐引擎 (2012)\"]\n  B --> C[\"抖音 · 短视频爆发 (2016)\"]\n  C --> D[\"TikTok 全球化 (2017+)\"]\n  D --> E[\"平常心 · AI 长期探索 (2021+)\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Zhang_Yiming",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "字节跳动：从0到1的秘密",
+          "titleZh": "字节跳动：从 0 到 1 的秘密",
+          "author": "商业研究合集",
+          "year": 2021,
+          "relation": "about",
+          "blurb": "梳理今日头条、抖音、飞书与全球化组织方法论的中文商业分析。",
+          "searchQuery": "字节跳动"
+        },
+        {
+          "title": "TikTok Boom",
+          "titleZh": "TikTok 崛起史：算法与全球化博弈",
+          "author": "Chris Stokel-Walker",
+          "year": 2021,
+          "relation": "about",
+          "blurb": "从海外观察者视角拆解字节跳动如何打造风靡全球的内容分发引擎。",
+          "searchQuery": "TikTok Boom"
         }
       ]
     },
@@ -1336,23 +2152,57 @@
       "slug": "charlie-munger",
       "name": "查理·芒格",
       "nameEn": "Charlie Munger",
-      "aliases": ["Charlie Munger", "查理·芒格", "芒格", "Poor Charlie"],
+      "aliases": [
+        "Charlie Munger",
+        "查理·芒格",
+        "芒格",
+        "Poor Charlie"
+      ],
       "tagline": "伯克希尔·哈撒韦前副主席 · 多元思维模型集大成者",
       "domain": "business-invest",
       "status": "classic",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Charlie_Munger_%28cropped%29.jpg/330px-Charlie_Munger_%28cropped%29.jpg",
       "bio": "巴菲特相伴半世纪的灵魂搭档，以律师、建筑迷与跨学科通才的视角打造出著名的「格栅思维模型」与《人类误判心理学》，终年 99 岁。",
       "signatureQuote": "反过来想，总是反过来想。",
-      "themes": ["多元思维模型", "人类误判心理学", "长期主义", "人生智慧"],
-      "timeline": [
-        { "year": "1948", "event": "以优异成绩毕业于哈佛法学院" },
-        { "year": "1959", "event": "与沃伦·巴菲特初次会面，开启半世纪传奇合作" },
-        { "year": "1978", "event": "出任伯克希尔·哈撒韦副主席" },
-        { "year": "1995", "event": "在哈佛发表经典演讲《人类误判心理学》" },
-        { "year": "2005", "event": "《穷查理宝典》出版，成为投资界案头圣经" },
-        { "year": "2023", "event": "录制 Acquired 唯一专访播客，同年 11 月逝世，享年 99 岁" }
+      "themes": [
+        "多元思维模型",
+        "人类误判心理学",
+        "长期主义",
+        "人生智慧"
       ],
-      "officialSources": [],
+      "timeline": [
+        {
+          "year": "1948",
+          "event": "以优异成绩毕业于哈佛法学院"
+        },
+        {
+          "year": "1959",
+          "event": "与沃伦·巴菲特初次会面，开启半世纪传奇合作"
+        },
+        {
+          "year": "1978",
+          "event": "出任伯克希尔·哈撒韦副主席"
+        },
+        {
+          "year": "1995",
+          "event": "在哈佛发表经典演讲《人类误判心理学》"
+        },
+        {
+          "year": "2005",
+          "event": "《穷查理宝典》出版，成为投资界案头圣经"
+        },
+        {
+          "year": "2023",
+          "event": "录制 Acquired 唯一专访播客，同年 11 月逝世，享年 99 岁"
+        }
+      ],
+      "officialSources": [
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Charlie_Munger"
+        }
+      ],
       "items": [
         {
           "id": "munger-misjudgment",
@@ -1363,7 +2213,11 @@
           "titleZh": "哈佛经典演讲《人类误判心理学》完整版",
           "url": "https://www.youtube.com/watch?v=pqzcCfUglws",
           "altSources": [
-            { "label": "B站中文未删减", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1V4ikBaEHE" }
+            {
+              "label": "B站中文未删减",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1V4ikBaEHE"
+            }
           ],
           "authorOrHost": "Harvard · 1995",
           "publishedYear": 1995,
@@ -1375,7 +2229,10 @@
             "避免嫉妒、怨恨、自怜与意识形态狂热",
             "学会识别多个心理倾向叠加时的非理性失控"
           ],
-          "themes": ["人类误判心理学", "多元思维模型"],
+          "themes": [
+            "人类误判心理学",
+            "多元思维模型"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1396,7 +2253,10 @@
             "极少数真正伟大的公司值得一直持有而不急于卖出",
             "投资本质上是对商业韧性与管理层诚实的长期判断"
           ],
-          "themes": ["长期主义", "人生智慧"],
+          "themes": [
+            "长期主义",
+            "人生智慧"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1417,7 +2277,10 @@
             "要得到你想要的东西，最可靠的办法是让自己配得上它",
             "每天睡前都比早晨醒来时更聪明一点点"
           ],
-          "themes": ["人生智慧", "多元思维模型"],
+          "themes": [
+            "人生智慧",
+            "多元思维模型"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1437,7 +2300,10 @@
           "takeaways": [
             "谈比亚迪、阿里巴巴、特斯拉与对宏观周期的冷静定力"
           ],
-          "themes": ["长期主义", "人生智慧"],
+          "themes": [
+            "长期主义",
+            "人生智慧"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1457,7 +2323,10 @@
           "takeaways": [
             "宏观风暴正是考验资产负债表与情绪纪律的试金石"
           ],
-          "themes": ["多元思维模型", "长期主义"],
+          "themes": [
+            "多元思维模型",
+            "长期主义"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1477,7 +2346,10 @@
           "takeaways": [
             "跨学科掌握数学、物理、生物、心理学与经济学的重要道理"
           ],
-          "themes": ["多元思维模型", "人类误判心理学"],
+          "themes": [
+            "多元思维模型",
+            "人类误判心理学"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1497,7 +2369,10 @@
           "takeaways": [
             "极度专注能力圈、厌恶愚蠢行为是穿越周期的共同底色"
           ],
-          "themes": ["长期主义", "人生智慧"],
+          "themes": [
+            "长期主义",
+            "人生智慧"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1517,8 +2392,77 @@
           "takeaways": [
             "可作为重大决策前的反向检查清单使用"
           ],
-          "themes": ["人类误判心理学"],
+          "themes": [
+            "人类误判心理学"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "伯克希尔·哈撒韦"
+          },
+          {
+            "label": "思维核心",
+            "value": "多元思维模型"
+          },
+          {
+            "label": "传世经典",
+            "value": "穷查理宝典"
+          },
+          {
+            "label": "生卒年份",
+            "value": "1924–2023"
+          }
+        ],
+        "summary": [
+          "查理·芒格早年是哈佛法学院高材生与房地产律师，1959 年遇见沃伦·巴菲特后开启了半个世纪的商业与投资传奇。他最大的历史贡献不仅是帮助巴菲特从「捡烟蒂」转向「以合理价格买入伟大公司」，更在于他提出了一套横跨数学、物理、生物、心理学与经济学的跨学科认知格栅。",
+          "他的演讲《人类误判心理学》和著作《穷查理宝典》至今仍是商业决策与自我修养的最高范本。2023 年他以 99 岁高龄完成一生唯一一次长播客（Acquired）录制，随后安然辞世，留下了一句历久弥新的箴言：「反过来想，总是反过来想。」"
+        ],
+        "mentalModels": [
+          {
+            "title": "反向思考（Inversion）",
+            "desc": "与其空想怎么成功，不如先列清哪些蠢事一定会让你失败并坚决避开。"
+          },
+          {
+            "title": "多元思维格栅",
+            "desc": "掌握各基础学科最核心的少数重要道理，防止手里只有锤子看什么都像钉子。"
+          },
+          {
+            "title": "人类误判心理学",
+            "desc": "警惕激励偏差、嫉妒、确认偏误等多股力量叠加产生的 Lollapalooza 效应。"
+          },
+          {
+            "title": "配得上法则",
+            "desc": "要得到你想要的东西，最可靠的方式是让自己先配得上它。"
+          }
+        ],
+        "mermaidTitle": "芒格决策过滤器：跨学科格栅与反向检验",
+        "mermaidCode": "flowchart LR\n  A[\"面对复杂决策\"] --> B[\"多学科模型交叉验证\"]\n  B --> C[\"反向排查 25 种心理误判\"]\n  C --> D{\"是否落入能力圈?\"}\n  D -->|是| E[\"重注并长期持有\"]\n  D -->|否| F[\"果断放进太难筐\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Charlie_Munger",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "穷查理宝典",
+          "titleZh": "穷查理宝典",
+          "author": "Peter D. Kaufman",
+          "year": 2005,
+          "relation": "authored",
+          "blurb": "完整收录芒格十一讲与定稿版《人类误判心理学》，投资与多元思维模型案头圣经。",
+          "searchQuery": "穷查理宝典"
+        },
+        {
+          "title": "芒格之道",
+          "titleZh": "芒格之道：查理·芒格股东会讲话 1987–2022",
+          "author": "Charlie Munger",
+          "year": 2023,
+          "relation": "authored",
+          "blurb": "按时间顺序完整沉淀芒格 35 年伯克希尔与 Daily Journal 股东会原话精选。",
+          "searchQuery": "芒格之道"
         }
       ]
     },
@@ -1527,24 +2471,63 @@
       "slug": "ray-dalio",
       "name": "瑞·达利欧",
       "nameEn": "Ray Dalio",
-      "aliases": ["Ray Dalio", "瑞·达利欧", "雷·达利欧", "桥水", "Bridgewater"],
+      "aliases": [
+        "Ray Dalio",
+        "瑞·达利欧",
+        "雷·达利欧",
+        "桥水",
+        "Bridgewater"
+      ],
       "tagline": "桥水基金创始人 · 宏观周期与「极度透明」原则体系构建者",
       "domain": "business-invest",
       "status": "active",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Web_Summit_2018_-_Forum_-_Day_2%2C_November_7_HM1_7481_%2844858045925%29.jpg/330px-Web_Summit_2018_-_Forum_-_Day_2%2C_November_7_HM1_7481_%2844858045925%29.jpg",
       "bio": "1975 年创立桥水基金并成长为全球最大对冲基金之一。擅长把复杂宏观经济与人生决策抽象为可复盘、可迭代的「机器与原则」。",
       "signatureQuote": "痛苦 + 反思 = 进步。",
-      "themes": ["债务与大周期", "原则与决策", "极度透明", "帝国兴衰"],
+      "themes": [
+        "债务与大周期",
+        "原则与决策",
+        "极度透明",
+        "帝国兴衰"
+      ],
       "timeline": [
-        { "year": "1975", "event": "在两居室公寓创立桥水基金（Bridgewater）" },
-        { "year": "1982", "event": "误判拉美债务危机几乎破产，由此建立彻底谦逊的原则" },
-        { "year": "2013", "event": "发布动画神作《经济机器是怎样运行的》" },
-        { "year": "2017", "event": "出版全球畅销书《原则》" },
-        { "year": "2021", "event": "出版《原则：应对变化中的世界秩序》" }
+        {
+          "year": "1975",
+          "event": "在两居室公寓创立桥水基金（Bridgewater）"
+        },
+        {
+          "year": "1982",
+          "event": "误判拉美债务危机几乎破产，由此建立彻底谦逊的原则"
+        },
+        {
+          "year": "2013",
+          "event": "发布动画神作《经济机器是怎样运行的》"
+        },
+        {
+          "year": "2017",
+          "event": "出版全球畅销书《原则》"
+        },
+        {
+          "year": "2021",
+          "event": "出版《原则：应对变化中的世界秩序》"
+        }
       ],
       "officialSources": [
-        { "label": "Principles by Ray Dalio", "platform": "web", "url": "https://www.principles.com/" },
-        { "label": "@RayDalio", "platform": "x", "url": "https://x.com/RayDalio" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Ray_Dalio"
+        },
+        {
+          "label": "Principles by Ray Dalio",
+          "platform": "web",
+          "url": "https://www.principles.com/"
+        },
+        {
+          "label": "@RayDalio",
+          "platform": "x",
+          "url": "https://x.com/RayDalio"
+        }
       ],
       "items": [
         {
@@ -1556,7 +2539,11 @@
           "titleZh": "30 分钟看懂《经济机器是怎样运行的》",
           "url": "https://www.youtube.com/watch?v=PHe0bXAIuk0",
           "altSources": [
-            { "label": "B站原声中字", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1TDuCz6EMD" }
+            {
+              "label": "B站原声中字",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1TDuCz6EMD"
+            }
           ],
           "authorOrHost": "Principles by Ray Dalio",
           "publishedYear": 2013,
@@ -1568,7 +2555,9 @@
             "一个人的支出就是另一个人的收入",
             "美丽去杠杆需要紧缩、重组、印钞与财富再分配的平衡"
           ],
-          "themes": ["债务与大周期"],
+          "themes": [
+            "债务与大周期"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1589,7 +2578,10 @@
             "货币贬值、内部撕裂与外部冲突常在大周期末期共振",
             "理解大历史能帮你把当下波动放回更大的坐标系"
           ],
-          "themes": ["帝国兴衰", "债务与大周期"],
+          "themes": [
+            "帝国兴衰",
+            "债务与大周期"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1610,7 +2602,10 @@
             "把每一次失败视作改进个人「决策机器」的珍贵数据",
             "极度求真与极度透明是团队纠错的加速器"
           ],
-          "themes": ["原则与决策", "极度透明"],
+          "themes": [
+            "原则与决策",
+            "极度透明"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1630,7 +2625,10 @@
           "takeaways": [
             "现金在长期维度并非安全资产，而是会缓慢流失购买力"
           ],
-          "themes": ["帝国兴衰", "债务与大周期"],
+          "themes": [
+            "帝国兴衰",
+            "债务与大周期"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1650,7 +2648,10 @@
           "takeaways": [
             "保持头脑极度开放，先怀疑自己而不是急着证明自己正确"
           ],
-          "themes": ["原则与决策", "极度透明"],
+          "themes": [
+            "原则与决策",
+            "极度透明"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1670,7 +2671,9 @@
           "takeaways": [
             "从具体失败提炼出可重复调用的原则库"
           ],
-          "themes": ["原则与决策"],
+          "themes": [
+            "原则与决策"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1690,7 +2693,10 @@
           "takeaways": [
             "任何强文化组织都需要在坦诚效率与人情边界间取得平衡"
           ],
-          "themes": ["极度透明", "债务与大周期"],
+          "themes": [
+            "极度透明",
+            "债务与大周期"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1710,8 +2716,77 @@
           "takeaways": [
             "把杠杆周期概念内化成阅读财经新闻的底层标尺"
           ],
-          "themes": ["债务与大周期"],
+          "themes": [
+            "债务与大周期"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "桥水基金"
+          },
+          {
+            "label": "核心公式",
+            "value": "痛苦+反思=进步"
+          },
+          {
+            "label": "代表作品",
+            "value": "原则 · 大周期"
+          },
+          {
+            "label": "出生年份",
+            "value": "1949"
+          }
+        ],
+        "summary": [
+          "瑞·达利欧 1975 年在纽约两居室公寓创立桥水基金，将其发展为全球规模最大的对冲基金之一。1982 年一次错误的宏观判断让他几乎破产，也彻底改变了他的人生哲学——从确信自己正确转向「我怎么知道自己是对的？」，由此建立起以极度求真、极度透明为核心的决策机器。",
+          "晚年他把几十年研究经济与历史的心血无偿开源为动画长片《经济机器是怎样运行的》与畅销书《原则》《应对变化中的世界秩序》，把宏观债务周期、货币更迭与帝国兴衰拆解成普通人也能看懂并复用的清晰框架。"
+        ],
+        "mentalModels": [
+          {
+            "title": "痛苦 + 反思 = 进步",
+            "desc": "每次犯错和挫败都是改进个人决策算法的珍贵样本，而不是逃避对象。"
+          },
+          {
+            "title": "五步进化循环",
+            "desc": "明确目标 → 发现问题 → 诊断根因 → 设计方案 → 坚定践行。"
+          },
+          {
+            "title": "长短期债务周期",
+            "desc": "用信贷扩张与去杠杆的节拍理解经济起伏与资产定价。"
+          },
+          {
+            "title": "可信度加权决策",
+            "desc": "在极度透明的讨论中，让有长期验证业绩的人拥有更高投票权重。"
+          }
+        ],
+        "mermaidTitle": "达利欧的五步进化闭环",
+        "mermaidCode": "flowchart LR\n  A[\"1. 明确目标\"] --> B[\"2. 遭遇并直面问题\"]\n  B --> C[\"3. 冷静诊断根因\"]\n  C --> D[\"4. 设计改进方案\"]\n  D --> E[\"5. 坚定执行迭代\"]\n  E --> A",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Ray_Dalio",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "原则",
+          "titleZh": "原则（生活与工作）",
+          "author": "Ray Dalio",
+          "year": 2017,
+          "relation": "authored",
+          "blurb": "系统拆解桥水基金四十年沉淀下来的极度求真、极度透明与五步进化法则。",
+          "searchQuery": "原则 瑞·达利欧"
+        },
+        {
+          "title": "原则：应对变化中的世界秩序",
+          "titleZh": "原则：应对变化中的世界秩序",
+          "author": "Ray Dalio",
+          "year": 2021,
+          "relation": "authored",
+          "blurb": "横跨 500 年储备货币兴衰的大历史框架，帮助在宏观风暴中看清大周期位置。",
+          "searchQuery": "应对变化中的世界秩序"
         }
       ]
     },
@@ -1720,23 +2795,58 @@
       "slug": "stephen-schwarzman",
       "name": "苏世民",
       "nameEn": "Stephen Schwarzman",
-      "aliases": ["Stephen Schwarzman", "Stephen A. Schwarzman", "苏世民", "黑石", "Blackstone"],
+      "aliases": [
+        "Stephen Schwarzman",
+        "Stephen A. Schwarzman",
+        "苏世民",
+        "黑石",
+        "Blackstone"
+      ],
       "tagline": "黑石集团联合创始人兼 CEO · 华尔街「私募之王」",
       "domain": "business-invest",
       "status": "active",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/DBT_Magdalen_College%2C_Oxford_%26_Stephen_Schwarzman_19_March_2024-5_-_53600715712_%28cropped%29.jpg/330px-DBT_Magdalen_College%2C_Oxford_%26_Stephen_Schwarzman_19_March_2024-5_-_53600715712_%28cropped%29.jpg",
       "bio": "1985 年以 40 万美元创立黑石集团，发展为全球规模超万亿美元的另类资产管理巨头。以极度严苛的零容错风险控制与宏大愿景著称。",
       "signatureQuote": "做大生意的难度和做小生意一样，既然都要付出全部精力，就去值得倾尽一切的方向。",
-      "themes": ["另类投资", "风险控制", "做大格局", "商业谈判"],
+      "themes": [
+        "另类投资",
+        "风险控制",
+        "做大格局",
+        "商业谈判"
+      ],
       "timeline": [
-        { "year": "1969", "event": "毕业于耶鲁大学，随后获哈佛商学院 MBA" },
-        { "year": "1985", "event": "与彼得·彼得森以 40 万美元创立黑石集团" },
-        { "year": "2007", "event": "黑石在纽交所上市，精准避开次贷核心风险并逢低布局" },
-        { "year": "2013", "event": "捐赠设立清华大学苏世民书院" },
-        { "year": "2019", "event": "出版自传《我的经验与教训（What It Takes）》" }
+        {
+          "year": "1969",
+          "event": "毕业于耶鲁大学，随后获哈佛商学院 MBA"
+        },
+        {
+          "year": "1985",
+          "event": "与彼得·彼得森以 40 万美元创立黑石集团"
+        },
+        {
+          "year": "2007",
+          "event": "黑石在纽交所上市，精准避开次贷核心风险并逢低布局"
+        },
+        {
+          "year": "2013",
+          "event": "捐赠设立清华大学苏世民书院"
+        },
+        {
+          "year": "2019",
+          "event": "出版自传《我的经验与教训（What It Takes）》"
+        }
       ],
       "officialSources": [
-        { "label": "Blackstone Insights", "platform": "web", "url": "https://www.blackstone.com/insights/" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Stephen_A._Schwarzman"
+        },
+        {
+          "label": "Blackstone Insights",
+          "platform": "web",
+          "url": "https://www.blackstone.com/insights/"
+        }
       ],
       "items": [
         {
@@ -1757,7 +2867,10 @@
             "真正的大机会来自解决令所有人头疼的系统性痛点",
             "识别拐点比追逐热闹更关键"
           ],
-          "themes": ["做大格局", "另类投资"],
+          "themes": [
+            "做大格局",
+            "另类投资"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1778,7 +2891,10 @@
             "「永远别亏钱」不是口号，而是每次集体质询的最硬纪律",
             "宁可错过，也不在没有彻底看透风险时勉强出手"
           ],
-          "themes": ["风险控制", "另类投资"],
+          "themes": [
+            "风险控制",
+            "另类投资"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1798,7 +2914,9 @@
           "takeaways": [
             "把一次失误制度化为全组织免疫系统，远比追究个人责任更有价值"
           ],
-          "themes": ["风险控制"],
+          "themes": [
+            "风险控制"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1818,7 +2936,10 @@
           "takeaways": [
             "被拒绝是顶级创业者日常，只要核心逻辑成立就要继续敲下一扇门"
           ],
-          "themes": ["商业谈判", "做大格局"],
+          "themes": [
+            "商业谈判",
+            "做大格局"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1838,7 +2959,10 @@
           "takeaways": [
             "只雇佣「10 分人才」，因为他们会把整个团队的标准拉高"
           ],
-          "themes": ["风险控制", "做大格局"],
+          "themes": [
+            "风险控制",
+            "做大格局"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1858,7 +2982,10 @@
           "takeaways": [
             "文末 25 条人生与商业原则可以直接打印贴在案头"
           ],
-          "themes": ["做大格局", "商业谈判"],
+          "themes": [
+            "做大格局",
+            "商业谈判"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1878,7 +3005,9 @@
           "takeaways": [
             "把重资产行业做出周期对冲是黑石的核心壁垒"
           ],
-          "themes": ["另类投资"],
+          "themes": [
+            "另类投资"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1898,8 +3027,78 @@
           "takeaways": [
             "串联商业版图与教育慈善两条主线"
           ],
-          "themes": ["另类投资", "做大格局"],
+          "themes": [
+            "另类投资",
+            "做大格局"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表机构",
+            "value": "黑石集团 Blackstone"
+          },
+          {
+            "label": "管理规模",
+            "value": "超万亿美元"
+          },
+          {
+            "label": "核心纪律",
+            "value": "零容错风控"
+          },
+          {
+            "label": "出生年份",
+            "value": "1947"
+          }
+        ],
+        "summary": [
+          "1985 年，苏世民与彼得·彼得森以 40 万美元创业资金成立黑石集团。在早年敲遍熟人门却屡吃闭门羹的窘境后，他们凭借精准的交易结构、强悍的周期判断与「绝对不亏钱」的投委会文化，一路拓展私募股权、房地产、信贷与基础设施，把黑石打造成全球首家破万亿美元的另类资管帝国。",
+          "他的自传《我的经验与教训》几乎没有废话，最令人印象深刻的是他对「做大事」的直白阐述：做大生意的难度并不比做小生意大多少，既然都要倾尽全力，就去解决值得你押上一生的系统性难题，并只招募 10 分人才。"
+        ],
+        "mentalModels": [
+          {
+            "title": "做大生意的杠杆",
+            "desc": "投入同样的心力与时间，应选择天花板足够高、痛点足够深的大方向。"
+          },
+          {
+            "title": "不亏钱的投委会",
+            "desc": "集体质询每一处最坏情形，把单次亏损变成全组织永不重犯的免疫机制。"
+          },
+          {
+            "title": "只招 10 分人才",
+            "desc": "8 分人才解决普通问题，只有 10 分人才能不断拉高整家公司的标准。"
+          },
+          {
+            "title": "抓住拐点",
+            "desc": "真正的超额回报来自周期恐慌或产业重构的拐点时刻。"
+          }
+        ],
+        "mermaidTitle": "黑石帝国的扩张与风控飞轮",
+        "mermaidCode": "flowchart LR\n  A[\"40 万美元创立 (1985)\"] --> B[\"惨痛失误催生铁血风控\"]\n  B --> C[\"私募 · 地产 · 信贷扩张\"]\n  C --> D[\"2007 上市穿越周期\"]\n  D --> E[\"万亿另类资管巨头\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Stephen_A._Schwarzman",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "我的经验与教训",
+          "titleZh": "我的经验与教训（What It Takes）",
+          "author": "Stephen A. Schwarzman",
+          "year": 2019,
+          "relation": "authored",
+          "blurb": "黑石创始人亲笔自传，坦诚还原从 40 万美元创业到万亿帝国的实战纪律与 25 条原则。",
+          "searchQuery": "我的经验与教训 苏世民"
+        },
+        {
+          "title": "King of Capital",
+          "titleZh": "资本之王：黑石集团的崛起",
+          "author": "David Carey & John E. Morris",
+          "year": 2010,
+          "relation": "about",
+          "blurb": "以华尔街深度调查视角还原苏世民与彼得森如何在并购浪潮中打造私募之王。",
+          "searchQuery": "资本之王 黑石"
         }
       ]
     },
@@ -1908,24 +3107,62 @@
       "slug": "duan-yongping",
       "name": "段永平",
       "nameEn": "Duan Yongping",
-      "aliases": ["段永平", "Duan Yongping", "大道无形我有型", "阿段", "步步高"],
+      "aliases": [
+        "段永平",
+        "Duan Yongping",
+        "大道无形我有型",
+        "阿段",
+        "步步高"
+      ],
       "tagline": "步步高创始人 · 中文世界最纯粹的实业与价值投资践行者",
       "domain": "business-invest",
       "status": "active",
       "avatarUrl": null,
       "bio": "先后打造小霸王、步步高，并深度启发了 OPPO、vivo 与拼多多创始人；隐居加州后长期重仓苹果、茅台与腾讯，在雪球以「大道无形我有型」分享极简商业常识。",
       "signatureQuote": "做对的事情，把事情做对；敢为天下后，后中争先。",
-      "themes": ["本分与平常心", "不为清单", "买股票就是买公司", "企业文化"],
+      "themes": [
+        "本分与平常心",
+        "不为清单",
+        "买股票就是买公司",
+        "企业文化"
+      ],
       "timeline": [
-        { "year": "1989", "event": "接手亏损小厂，打造家喻户晓的「小霸王」" },
-        { "year": "1995", "event": "创立步步高，奠定「本分」企业文化" },
-        { "year": "2001", "event": "退居幕后赴美生活，转型价值投资" },
-        { "year": "2002", "event": "重仓网易，在互联网寒冬中获得超百倍回报" },
-        { "year": "2006", "event": "拍下巴菲特午餐，带黄峥同行" },
-        { "year": "2011", "event": "重仓苹果并长期持有至今" }
+        {
+          "year": "1989",
+          "event": "接手亏损小厂，打造家喻户晓的「小霸王」"
+        },
+        {
+          "year": "1995",
+          "event": "创立步步高，奠定「本分」企业文化"
+        },
+        {
+          "year": "2001",
+          "event": "退居幕后赴美生活，转型价值投资"
+        },
+        {
+          "year": "2002",
+          "event": "重仓网易，在互联网寒冬中获得超百倍回报"
+        },
+        {
+          "year": "2006",
+          "event": "拍下巴菲特午餐，带黄峥同行"
+        },
+        {
+          "year": "2011",
+          "event": "重仓苹果并长期持有至今"
+        }
       ],
       "officialSources": [
-        { "label": "雪球 · 大道无形我有型", "platform": "web", "url": "https://xueqiu.com/u/1247347556" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Duan_Yongping"
+        },
+        {
+          "label": "雪球 · 大道无形我有型",
+          "platform": "web",
+          "url": "https://xueqiu.com/u/1247347556"
+        }
       ],
       "items": [
         {
@@ -1947,7 +3184,10 @@
             "真正好的企业文化自带筛选机制，不靠创始人天天盯",
             "做自己真心喜欢、且长期正确的事最省力"
           ],
-          "themes": ["买股票就是买公司", "本分与平常心"],
+          "themes": [
+            "买股票就是买公司",
+            "本分与平常心"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1968,7 +3208,10 @@
             "Stop Doing List（不为清单）比 Todo List 更能保护长期竞争力",
             "快即是慢，少即是多，捷径往往是最远的路"
           ],
-          "themes": ["不为清单", "本分与平常心"],
+          "themes": [
+            "不为清单",
+            "本分与平常心"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -1989,7 +3232,10 @@
             "所有复杂商业问题最终都能回归消费者价值与常识",
             "「买股票就是买公司」需要极强的心理定力"
           ],
-          "themes": ["企业文化", "买股票就是买公司"],
+          "themes": [
+            "企业文化",
+            "买股票就是买公司"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2009,7 +3255,10 @@
           "takeaways": [
             "判断年轻公司看创始人是否本分、能否在长周期里持续纠错"
           ],
-          "themes": ["企业文化", "本分与平常心"],
+          "themes": [
+            "企业文化",
+            "本分与平常心"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2029,7 +3278,10 @@
           "takeaways": [
             "十余年来用大白话反复印证「买股票就是买公司」与「本分」"
           ],
-          "themes": ["本分与平常心", "买股票就是买公司"],
+          "themes": [
+            "本分与平常心",
+            "买股票就是买公司"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2049,7 +3301,10 @@
           "takeaways": [
             "守住不做什么的边界，就能避开绝大多数人生大坑"
           ],
-          "themes": ["不为清单", "本分与平常心"],
+          "themes": [
+            "不为清单",
+            "本分与平常心"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2069,8 +3324,78 @@
           "takeaways": [
             "罕见地在实业与投资两个顶级赛道都拿到满分结果"
           ],
-          "themes": ["企业文化", "买股票就是买公司"],
+          "themes": [
+            "企业文化",
+            "买股票就是买公司"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表品牌",
+            "value": "小霸王 · 步步高"
+          },
+          {
+            "label": "雪球 ID",
+            "value": "大道无形我有型"
+          },
+          {
+            "label": "核心法则",
+            "value": "本分 · 不为清单"
+          },
+          {
+            "label": "出生年份",
+            "value": "1961"
+          }
+        ],
+        "summary": [
+          "段永平是中文商业世界极少数在「实业」和「投资」两个顶级赛道都拿到满分结果的人。他先将亏损小厂打造成家喻户晓的小霸王，1995 年创立步步高并沉淀出「本分、平常心、消费者导向」的企业文化，深深影响了 OPPO、vivo 与拼多多创始人黄峥。",
+          "2001 年他退居幕后定居加州，转身成为极度纯粹的价值投资者：从网易百倍回报到长期重仓苹果、茅台与腾讯，他在雪球用最朴素的大白话持续输出「做对的事情，把事情做对」「Stop Doing List（不为清单）」和「买股票就是买公司」。"
+        ],
+        "mentalModels": [
+          {
+            "title": "本分与平常心",
+            "desc": "只赚自己该赚的钱，不被外界攀比与短期波动干扰决策。"
+          },
+          {
+            "title": "不为清单 (Stop Doing)",
+            "desc": "明确列出坚决不碰的事，比列满待办清单更能避免致命错误。"
+          },
+          {
+            "title": "买股票就是买公司",
+            "desc": "把买入决策拉长到十年，看不懂的商业模式宁可错过也绝不沾手。"
+          },
+          {
+            "title": "敢为天下后",
+            "desc": "不盲目抢首发，等需求验证后靠更好的体验与更长耐心后中争先。"
+          }
+        ],
+        "mermaidTitle": "段永平的实业与投资同一性",
+        "mermaidCode": "flowchart LR\n  A[\"本分 · 平常心\"] --> B[\"消费者真实价值\"]\n  A --> C[\"不为清单 Stop Doing\"]\n  B --> D[\"小霸王 · 步步高 · 苹果生态\"]\n  C --> E[\"避开不懂的模式与杠杆\"]\n  D --> F[\"长期复利结果\"]\n  E --> F",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Duan_Yongping",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "段永平投资问答录（商业逻辑篇）",
+          "titleZh": "段永平投资问答录（商业逻辑篇）",
+          "author": "段永平",
+          "year": 2020,
+          "relation": "authored",
+          "blurb": "精选段永平多年博客与雪球一手问答，系统呈现本分、消费者导向与企业文化思考。",
+          "searchQuery": "段永平投资问答录"
+        },
+        {
+          "title": "段永平投资问答录（投资逻辑篇）",
+          "titleZh": "段永平投资问答录（投资逻辑篇）",
+          "author": "段永平",
+          "year": 2020,
+          "relation": "authored",
+          "blurb": "聚焦「买股票就是买公司」、能力圈与长期持有心法的最纯粹中文实录。",
+          "searchQuery": "段永平投资问答录 投资逻辑"
         }
       ]
     },
@@ -2079,23 +3404,57 @@
       "slug": "lee-kuan-yew",
       "name": "李光耀",
       "nameEn": "Lee Kuan Yew",
-      "aliases": ["Lee Kuan Yew", "李光耀", "LKY", "新加坡建国总理"],
+      "aliases": [
+        "Lee Kuan Yew",
+        "李光耀",
+        "LKY",
+        "新加坡建国总理"
+      ],
       "tagline": "新加坡建国总理 · 实用主义国家治理与地缘现实主义大师",
       "domain": "leadership-state",
       "status": "classic",
       "avatarUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Prime_Minister_Lee_Kuan_Yew_of_Singapore_Making_a_Toast_at_a_State_Dinner_Held_in_His_Honor%2C_1975.jpg/330px-Prime_Minister_Lee_Kuan_Yew_of_Singapore_Making_a_Toast_at_a_State_Dinner_Held_in_His_Honor%2C_1975.jpg",
       "bio": "新加坡开国总理，执政三十余年间将一座缺乏自然资源的弹丸小岛建设成全球一流发达国家。以极致的实用主义、法治清廉与地缘清醒著称。",
       "signatureQuote": "我从来不是意识形态的奴隶；关键只有一个：它到底管不管用？",
-      "themes": ["实用主义治理", "地缘战略", "人才与法治", "长期主义"],
-      "timeline": [
-        { "year": "1959", "event": "出任新加坡首任总理" },
-        { "year": "1965", "event": "新加坡脱离马来西亚独立，面对生死存亡考验" },
-        { "year": "1990", "event": "主动交棒卸任总理，转任内阁资政" },
-        { "year": "2000", "event": "出版回忆录《从第三世界到第一世界》" },
-        { "year": "2013", "event": "出版晚年地缘洞察巨著《李光耀观天下》" },
-        { "year": "2015", "event": "逝世，享年 91 岁" }
+      "themes": [
+        "实用主义治理",
+        "地缘战略",
+        "人才与法治",
+        "长期主义"
       ],
-      "officialSources": [],
+      "timeline": [
+        {
+          "year": "1959",
+          "event": "出任新加坡首任总理"
+        },
+        {
+          "year": "1965",
+          "event": "新加坡脱离马来西亚独立，面对生死存亡考验"
+        },
+        {
+          "year": "1990",
+          "event": "主动交棒卸任总理，转任内阁资政"
+        },
+        {
+          "year": "2000",
+          "event": "出版回忆录《从第三世界到第一世界》"
+        },
+        {
+          "year": "2013",
+          "event": "出版晚年地缘洞察巨著《李光耀观天下》"
+        },
+        {
+          "year": "2015",
+          "event": "逝世，享年 91 岁"
+        }
+      ],
+      "officialSources": [
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Lee_Kuan_Yew"
+        }
+      ],
       "items": [
         {
           "id": "lky-harvard",
@@ -2106,7 +3465,11 @@
           "titleZh": "哈佛肯尼迪学院 2 小时绝版访谈：权力、治理与领导力",
           "url": "https://www.youtube.com/watch?v=_KrKdj50mPk",
           "altSources": [
-            { "label": "B站中字珍藏版", "platform": "bilibili", "url": "https://www.bilibili.com/video/BV1HU4y1b7Fm" }
+            {
+              "label": "B站中字珍藏版",
+              "platform": "bilibili",
+              "url": "https://www.bilibili.com/video/BV1HU4y1b7Fm"
+            }
           ],
           "authorOrHost": "Harvard CPL",
           "publishedYear": 2000,
@@ -2118,7 +3481,10 @@
             "高薪养廉与严明法治必须同步运转才能根除系统性腐败",
             "小国生存之道是在大国间保持清醒判断与不可替代的价值"
           ],
-          "themes": ["实用主义治理", "人才与法治"],
+          "themes": [
+            "实用主义治理",
+            "人才与法治"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2138,7 +3504,10 @@
           "takeaways": [
             "让绝大多数家庭拥有房产，是社会长期稳定的最硬锚点"
           ],
-          "themes": ["实用主义治理", "长期主义"],
+          "themes": [
+            "实用主义治理",
+            "长期主义"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2158,7 +3527,10 @@
           "takeaways": [
             "绝境中的冷静担当决定了后续五十年的国家基因"
           ],
-          "themes": ["地缘战略", "长期主义"],
+          "themes": [
+            "地缘战略",
+            "长期主义"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2178,7 +3550,10 @@
           "takeaways": [
             "教育与人才流动性是缺乏资源国家最强的复利资产"
           ],
-          "themes": ["地缘战略", "人才与法治"],
+          "themes": [
+            "地缘战略",
+            "人才与法治"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2198,7 +3573,10 @@
           "takeaways": [
             "主动培养接班梯队是组织跨越创始人周期的关键"
           ],
-          "themes": ["地缘战略", "实用主义治理"],
+          "themes": [
+            "地缘战略",
+            "实用主义治理"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2218,7 +3596,10 @@
           "takeaways": [
             "把一座城市当成一家永续经营的顶级机构来打磨"
           ],
-          "themes": ["实用主义治理", "人才与法治"],
+          "themes": [
+            "实用主义治理",
+            "人才与法治"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2238,7 +3619,9 @@
           "takeaways": [
             "不被对手预设的议题框架牵着走，先回到第一性现实"
           ],
-          "themes": ["地缘战略"],
+          "themes": [
+            "地缘战略"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2258,8 +3641,78 @@
           "takeaways": [
             "用完整历史视角审视实用主义治理的收益与代价"
           ],
-          "themes": ["实用主义治理", "地缘战略"],
+          "themes": [
+            "实用主义治理",
+            "地缘战略"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "历史身份",
+            "value": "新加坡建国总理"
+          },
+          {
+            "label": "执政跨度",
+            "value": "1959–1990"
+          },
+          {
+            "label": "治理核心",
+            "value": "实用主义 · 法治"
+          },
+          {
+            "label": "生卒年份",
+            "value": "1923–2015"
+          }
+        ],
+        "summary": [
+          "1965 年新加坡被迫脱离马来西亚独立时，没有淡水、没有矿产、也没有纵深，几乎所有人都不看好这个弹丸小岛的生存前景。李光耀在极致的危机感下，放弃一切意识形态教条，以冷酷而精准的实用主义确立了清廉法治、精英选拔、多元共居与居者有其屋四大支柱。",
+          "三十余年间，新加坡跃升为全球最富裕、最安全、治理效率最高的现代国家之一。无论在哈佛肯尼迪学院的经典对谈，还是晚年巨著《李光耀观天下》中，他展现出的现实主义眼光、人性洞察与战略定力，都被创业者和政策研究者反复研读。"
+        ],
+        "mentalModels": [
+          {
+            "title": "极致实用主义",
+            "desc": "先问「它到底管不管用」，而非「它是否符合某种口号或教条」。"
+          },
+          {
+            "title": "制度与激励配套",
+            "desc": "清廉不是靠道德说教，而靠高薪养廉、严刑峻法与透明监督三轮咬合。"
+          },
+          {
+            "title": "居者有其屋",
+            "desc": "让大多数公民真正拥有资产与国家未来绑定，筑牢社会长期稳定锚点。"
+          },
+          {
+            "title": "小国地缘清醒",
+            "desc": "在大国博弈中保持不可替代的枢纽价值，并始终培养下一代接班梯队。"
+          }
+        ],
+        "mermaidTitle": "新加坡从第三世界到第一世界的四大支柱",
+        "mermaidCode": "flowchart TD\n  A[\"1965 绝境独立\"] --> B[\"清廉法治与精英制度\"]\n  A --> C[\"组屋计划 · 居者有其屋\"]\n  A --> D[\"双语教育与全球人才\"]\n  A --> E[\"自由港与地缘平衡\"]\n  B --> F[\"全球一流发达经济体\"]\n  C --> F\n  D --> F\n  E --> F",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Lee_Kuan_Yew",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "从第三世界到第一世界",
+          "titleZh": "从第三世界到第一世界：新加坡故事",
+          "author": "李光耀",
+          "year": 2000,
+          "relation": "authored",
+          "blurb": "亲述新加坡 1965 年独立后如何凭借清廉法治、组屋与务实策略实现跨越式崛起。",
+          "searchQuery": "从第三世界到第一世界 李光耀"
+        },
+        {
+          "title": "李光耀观天下",
+          "titleZh": "李光耀观天下（One Man's View of the World）",
+          "author": "李光耀",
+          "year": 2013,
+          "relation": "authored",
+          "blurb": "晚年对中美欧日及全球能源、人口与治理格局的冷静研判。",
+          "searchQuery": "李光耀观天下"
         }
       ]
     },
@@ -2268,25 +3721,68 @@
       "slug": "jocko-willink",
       "name": "约克·威林克",
       "nameEn": "Jocko Willink",
-      "aliases": ["Jocko Willink", "约克·威林克", "乔科·威林克", "Extreme Ownership", "极端所有权"],
+      "aliases": [
+        "Jocko Willink",
+        "约克·威林克",
+        "乔科·威林克",
+        "Extreme Ownership",
+        "极端所有权"
+      ],
       "tagline": "前美国海军海豹突击队指挥官 · 《极端所有权》作者",
       "domain": "leadership-state",
       "status": "active",
       "avatarUrl": "https://upload.wikimedia.org/wikipedia/commons/f/ff/Jocko-Willink-SEAL.jpg",
       "bio": "退役美国海军海豹突击队三队布鲁泽任务部队指挥官（银星与铜星勋章获得者）。退役后创立领导力咨询公司 Echelon Front 与 Jocko Podcast，传播「极端所有权」与「自律等于自由」。",
       "signatureQuote": "自律等于自由；团队发生的每一件事，最终都是领导者的责任。",
-      "themes": ["极端所有权", "自律等于自由", "战斗领导力", "逆境心智"],
+      "themes": [
+        "极端所有权",
+        "自律等于自由",
+        "战斗领导力",
+        "逆境心智"
+      ],
       "timeline": [
-        { "year": "1990", "event": "加入美国海军并入选海豹突击队（SEAL）" },
-        { "year": "2006", "event": "在伊拉克拉马迪指挥海豹突击队三队布鲁泽任务部队" },
-        { "year": "2010", "event": "退役并联合创立领导力咨询公司 Echelon Front" },
-        { "year": "2015", "event": "出版现象级领导力著作《极端所有权》，同年开办 Jocko Podcast" },
-        { "year": "2017", "event": "出版《Discipline Equals Freedom》" }
+        {
+          "year": "1990",
+          "event": "加入美国海军并入选海豹突击队（SEAL）"
+        },
+        {
+          "year": "2006",
+          "event": "在伊拉克拉马迪指挥海豹突击队三队布鲁泽任务部队"
+        },
+        {
+          "year": "2010",
+          "event": "退役并联合创立领导力咨询公司 Echelon Front"
+        },
+        {
+          "year": "2015",
+          "event": "出版现象级领导力著作《极端所有权》，同年开办 Jocko Podcast"
+        },
+        {
+          "year": "2017",
+          "event": "出版《Discipline Equals Freedom》"
+        }
       ],
       "officialSources": [
-        { "label": "Jocko Podcast (RSS)", "platform": "podcast", "url": "https://feeds.redcircle.com/64a89f88-a245-4098-8d8d-496325ec4f74" },
-        { "label": "Jocko Podcast YouTube", "platform": "youtube", "url": "https://www.youtube.com/@JockoPodcastOfficial" },
-        { "label": "@jockowillink", "platform": "x", "url": "https://x.com/jockowillink" }
+        {
+          "label": "维基百科",
+          "platform": "wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Jocko_Willink"
+        },
+        {
+          "label": "Jocko Podcast (RSS)",
+          "platform": "podcast",
+          "url": "https://feeds.redcircle.com/64a89f88-a245-4098-8d8d-496325ec4f74"
+        },
+        {
+          "label": "Jocko Podcast YouTube",
+          "platform": "youtube",
+          "url": "https://www.youtube.com/@JockoPodcastOfficial"
+        },
+        {
+          "label": "@jockowillink",
+          "platform": "x",
+          "url": "https://x.com/jockowillink"
+        }
       ],
       "items": [
         {
@@ -2308,7 +3804,10 @@
             "第一时间揽下全部责任，反而会瞬间消除推诿并赢得信任",
             "放下自负（Ego）是解决一切复杂协作的前提"
           ],
-          "themes": ["极端所有权", "战斗领导力"],
+          "themes": [
+            "极端所有权",
+            "战斗领导力"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2329,7 +3828,10 @@
             "「抽离视角（Detach）」让你在高压混战中看清全局",
             "去中心化指挥必须以团队彻底理解意图为前提"
           ],
-          "themes": ["战斗领导力", "自律等于自由"],
+          "themes": [
+            "战斗领导力",
+            "自律等于自由"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2349,7 +3851,10 @@
           "takeaways": [
             "没被提拔？太好了，有更多时间打磨硬实力；计划泡汤？太好了，立刻重做更好方案"
           ],
-          "themes": ["逆境心智", "自律等于自由"],
+          "themes": [
+            "逆境心智",
+            "自律等于自由"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2369,7 +3874,10 @@
           "takeaways": [
             "用简洁可执行的规则代替冗长口号"
           ],
-          "themes": ["极端所有权", "逆境心智"],
+          "themes": [
+            "极端所有权",
+            "逆境心智"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2389,7 +3897,9 @@
           "takeaways": [
             "建立信任的唯一方式是倾听、尊重与兑现承诺"
           ],
-          "themes": ["战斗领导力"],
+          "themes": [
+            "战斗领导力"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2409,7 +3919,10 @@
           "takeaways": [
             "用稳定作息、体能训练与长期习惯筑牢情绪底盘"
           ],
-          "themes": ["自律等于自由", "逆境心智"],
+          "themes": [
+            "自律等于自由",
+            "逆境心智"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2430,7 +3943,10 @@
             "优先排序并逐一击破（Prioritize and Execute）",
             "简单清晰的指令胜过看似精致的复杂计划"
           ],
-          "themes": ["极端所有权", "战斗领导力"],
+          "themes": [
+            "极端所有权",
+            "战斗领导力"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2450,7 +3966,10 @@
           "takeaways": [
             "亲自走上一线、承担最终结果是跨行业相通的领导力特征"
           ],
-          "themes": ["战斗领导力", "极端所有权"],
+          "themes": [
+            "战斗领导力",
+            "极端所有权"
+          ],
           "curationSource": "editorial"
         },
         {
@@ -2470,8 +3989,77 @@
           "takeaways": [
             "实战经验是他全部领导力原则的底层可信度来源"
           ],
-          "themes": ["极端所有权"],
+          "themes": [
+            "极端所有权"
+          ],
           "curationSource": "editorial"
+        }
+      ],
+      "dossier": {
+        "metrics": [
+          {
+            "label": "代表身份",
+            "value": "海豹突击队指挥官"
+          },
+          {
+            "label": "核心著作",
+            "value": "极端所有权"
+          },
+          {
+            "label": "核心法则",
+            "value": "自律等于自由"
+          },
+          {
+            "label": "出生年份",
+            "value": "1971"
+          }
+        ],
+        "summary": [
+          "约克·威林克曾在美国海军海豹突击队服役二十年，并在伊拉克拉马迪前线指挥著名的三队布鲁泽任务部队，荣获银星与铜星勋章。退役后，他与战友莱夫·巴宾创办领导力咨询公司 Echelon Front，把极端高压战场淬炼出的团队协作法则带进全球企业界。",
+          "他的标志性理念极其直给——没有糟糕的团队，只有糟糕的领导者；团队里的每一次失误，最终都应由领导者首先揽下全部责任。每天凌晨 4:30 起床训练与长期更新的 Jocko Podcast，让他成为「自律等于自由」最硬核的践行样本。"
+        ],
+        "mentalModels": [
+          {
+            "title": "极端所有权",
+            "desc": "出事时先揽责而不是甩锅，放下 Ego 反而最快赢回团队信任。"
+          },
+          {
+            "title": "抽离视角 (Detach)",
+            "desc": "在混乱与高压中向后退一步看清全局，用冷静判断替代情绪反应。"
+          },
+          {
+            "title": "优先排序逐个击破",
+            "desc": "资源永远不够时，抓最致命的一个问题先打穿，再转向下一个。"
+          },
+          {
+            "title": "自律等于自由",
+            "desc": "越严格的作息、训练与财务纪律，反而换来越大的选择自由。"
+          }
+        ],
+        "mermaidTitle": "特种作战四步领导法则",
+        "mermaidCode": "flowchart LR\n  A[\"Cover & Move 协同掩护\"] --> B[\"Simple 指令极简清晰\"]\n  B --> C[\"Prioritize & Execute 逐一击破\"]\n  C --> D[\"Decentralized Command 授权前线\"]\n  D --> E[\"极端所有权闭环\"]",
+        "sourceUrl": "https://en.wikipedia.org/wiki/Jocko_Willink",
+        "aiGenerated": false,
+        "updatedAt": 1767168000000
+      },
+      "books": [
+        {
+          "title": "极端所有权",
+          "titleZh": "极端所有权（Extreme Ownership）",
+          "author": "Jocko Willink & Leif Babin",
+          "year": 2015,
+          "relation": "authored",
+          "blurb": "海豹突击队拉马迪实战提炼的 12 条领导法则，现象级商业与团队管理必读。",
+          "searchQuery": "Extreme Ownership"
+        },
+        {
+          "title": "Discipline Equals Freedom",
+          "titleZh": "自律等于自由（Field Manual）",
+          "author": "Jocko Willink",
+          "year": 2017,
+          "relation": "authored",
+          "blurb": "短促有力的行动手册，覆盖早起、心理抗压、训练纪律与日常执行系统。",
+          "searchQuery": "Discipline Equals Freedom"
         }
       ]
     }

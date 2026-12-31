@@ -5,8 +5,10 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::{
-    everyinfra, http_client, media, social_discover, state::SipState, ted, youtube,
+    book_meta, everyinfra, http_client, media, rss_api, social_discover, state::SipState, ted,
+    x_client, youtube,
 };
+use subcast_core::{llm, ops, settings};
 use anyhow::{anyhow, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -38,6 +40,50 @@ pub struct LuminaryAltSource {
     pub label: String,
     pub platform: String,
     pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LuminaryMetric {
+    pub label: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LuminaryMentalModel {
+    pub title: String,
+    pub desc: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LuminaryDossier {
+    pub metrics: Vec<LuminaryMetric>,
+    pub summary: Vec<String>,
+    pub mental_models: Vec<LuminaryMentalModel>,
+    pub mermaid_title: String,
+    pub mermaid_code: String,
+    pub source_url: Option<String>,
+    pub ai_generated: bool,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LuminaryBook {
+    pub title: String,
+    pub title_zh: Option<String>,
+    pub author: String,
+    pub year: Option<i64>,
+    /// "authored" | "about" | "discovered"
+    pub relation: String,
+    pub blurb: String,
+    pub cover_url: Option<String>,
+    pub rating: Option<f64>,
+    pub search_query: String,
+    pub source: Option<String>,
+    pub detail_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -84,6 +130,8 @@ pub struct LuminarySeedPerson {
     pub themes: Vec<String>,
     pub timeline: Vec<LuminaryTimelineNode>,
     pub official_sources: Vec<LuminaryOfficialSource>,
+    pub dossier: Option<LuminaryDossier>,
+    pub books: Vec<LuminaryBook>,
     pub items: Vec<LuminaryItem>,
 }
 
@@ -136,6 +184,8 @@ pub struct LuminaryDetail {
     pub themes: Vec<String>,
     pub timeline: Vec<LuminaryTimelineNode>,
     pub official_sources: Vec<LuminaryOfficialSource>,
+    pub dossier: Option<LuminaryDossier>,
+    pub books: Vec<LuminaryBook>,
     pub followed: bool,
     pub followed_at: i64,
     pub cloud_version: String,
@@ -348,6 +398,8 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
             "themes": p.themes,
             "timeline": p.timeline,
             "officialSources": p.official_sources,
+            "dossier": p.dossier,
+            "books": p.books,
         });
         let profile_json = profile_extra.to_string();
         let slug = if p.slug.trim().is_empty() {
@@ -574,6 +626,13 @@ fn read_detail(conn: &Connection, person_id: &str) -> Result<LuminaryDetail> {
                         .unwrap_or_default(),
                     official_sources: extra
                         .get("officialSources")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok())
+                        .unwrap_or_default(),
+                    dossier: extra
+                        .get("dossier")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok()),
+                    books: extra
+                        .get("books")
                         .and_then(|v| serde_json::from_value(v.clone()).ok())
                         .unwrap_or_default(),
                     cloud_version: r.get(12)?,
@@ -1355,6 +1414,560 @@ pub async fn sync_cloud(state: &SipState) -> Result<Value> {
     }))
 }
 
+// ── V2: Live Feed (FxEmbed + X Cookie + Blog RSS + Bluesky Top Mentions) ─────
+
+fn extract_x_handle(sources: &[LuminaryOfficialSource]) -> Option<String> {
+    for src in sources {
+        if src.platform.eq_ignore_ascii_case("x")
+            || src.url.contains("x.com/")
+            || src.url.contains("twitter.com/")
+        {
+            let clean = src.url.trim().trim_end_matches('/');
+            if let Some(last) = clean.rsplit('/').next() {
+                let h = last.trim_start_matches('@').split('?').next().unwrap_or("");
+                if !h.is_empty() && !h.eq_ignore_ascii_case("x.com") && !h.eq_ignore_ascii_case("twitter.com") {
+                    return Some(h.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_fxtwitter_profile(v: &Value, handle: &str) -> Option<Value> {
+    let user = v.get("user")?;
+    let screen_name = user.get("screen_name").and_then(Value::as_str).unwrap_or(handle);
+    Some(json!({
+        "handle": screen_name,
+        "name": user.get("name").and_then(Value::as_str).unwrap_or(screen_name),
+        "bio": user.get("description").and_then(Value::as_str).unwrap_or(""),
+        "followers": user.get("followers").and_then(Value::as_i64).unwrap_or(0),
+        "tweets": user.get("tweets").and_then(Value::as_i64).unwrap_or(0),
+        "avatarUrl": user.get("avatar_url").and_then(Value::as_str),
+        "url": user.get("url").and_then(Value::as_str).unwrap_or(&format!("https://x.com/{screen_name}")),
+    }))
+}
+
+fn parse_bsky_posts(v: &Value) -> Vec<Value> {
+    let Some(arr) = v.get("posts").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut items: Vec<(i64, Value)> = Vec::new();
+    for post in arr {
+        let uri = post.get("uri").and_then(Value::as_str).unwrap_or("");
+        let author = post.get("author").unwrap_or(&Value::Null);
+        let handle = author.get("handle").and_then(Value::as_str).unwrap_or("");
+        let display_name = author
+            .get("displayName")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(handle);
+        let avatar = author.get("avatar").and_then(Value::as_str);
+        let record = post.get("record").unwrap_or(&Value::Null);
+        let text = record.get("text").and_then(Value::as_str).unwrap_or("").trim();
+        if text.is_empty() {
+            continue;
+        }
+        let created_at = record.get("createdAt").and_then(Value::as_str).unwrap_or("");
+        let likes = post.get("likeCount").and_then(Value::as_i64).unwrap_or(0);
+        let reposts = post.get("repostCount").and_then(Value::as_i64).unwrap_or(0);
+        let url = uri
+            .rsplit('/')
+            .next()
+            .filter(|r| !r.is_empty() && !handle.is_empty())
+            .map(|rkey| format!("https://bsky.app/profile/{handle}/post/{rkey}"))
+            .unwrap_or_default();
+        items.push((
+            likes,
+            json!({
+                "text": text.chars().take(280).collect::<String>(),
+                "authorName": display_name,
+                "authorHandle": handle,
+                "avatarUrl": avatar,
+                "url": url,
+                "likes": likes,
+                "reposts": reposts,
+                "createdAt": created_at,
+            }),
+        ));
+    }
+    items.sort_by(|a, b| b.0.cmp(&a.0));
+    items.into_iter().take(6).map(|(_, v)| v).collect()
+}
+
+pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少人物 id"))?;
+    let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let cache_key = format!("live:{id}");
+    let now = now_ms();
+
+    let (detail, cached) = {
+        let db = state.rss_db.lock();
+        ensure_seeded(db.conn())?;
+        let d = read_detail(db.conn(), id)?;
+        let c = if !force {
+            get_meta(db.conn(), &cache_key).and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        } else {
+            None
+        };
+        (d, c)
+    };
+    if let Some(val) = cached {
+        let ts = val.get("fetchedAt").and_then(Value::as_i64).unwrap_or(0);
+        if now - ts < 15 * 60 * 1000 {
+            return Ok(val);
+        }
+    }
+
+    let x_handle = extract_x_handle(&detail.official_sources);
+    let rss_source = detail
+        .official_sources
+        .iter()
+        .find(|s| s.platform.eq_ignore_ascii_case("rss") || s.url.ends_with(".rss") || s.url.ends_with(".xml") || s.url.ends_with(".atom"))
+        .cloned();
+    let bsky_query = if !detail.name_en.trim().is_empty() {
+        detail.name_en.trim().to_string()
+    } else {
+        detail.name.trim().to_string()
+    };
+    let x_signed_in = x_client::has_x_cookie_configured(state);
+    let client = http_client::client();
+
+    let fx_fut = async {
+        let Some(ref h) = x_handle else { return None };
+        let url = format!("https://api.fxtwitter.com/{}", urlencoding::encode(h));
+        let resp = client
+            .get(&url)
+            .header("User-Agent", "SipReader/1.0")
+            .timeout(std::time::Duration::from_secs(6))
+            .send()
+            .await
+            .ok()?;
+        let body: Value = resp.json().await.ok()?;
+        parse_fxtwitter_profile(&body, h)
+    };
+
+    let x_posts_fut = async {
+        let Some(ref h) = x_handle else { return Vec::new() };
+        if !x_signed_in {
+            return Vec::new();
+        }
+        let feed_id = format!("luminary-x-{id}");
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(8),
+            x_client::fetch_x_user_via_cookie(state, &feed_id, h, false),
+        )
+        .await
+        {
+            Ok(Ok((_name, _avatar, articles))) => articles
+                .into_iter()
+                .take(5)
+                .map(|a| {
+                    json!({
+                        "id": a.id,
+                        "text": a.summary.chars().take(280).collect::<String>(),
+                        "title": a.title,
+                        "url": a.link,
+                        "publishedAt": a.published_ts,
+                    })
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+
+    let blog_fut = async {
+        let Some(src) = rss_source else { return Vec::new() };
+        let resp = match client
+            .get(&src.url)
+            .header("User-Agent", "SipReader/1.0")
+            .timeout(std::time::Duration::from_secs(7))
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => r,
+            _ => return Vec::new(),
+        };
+        let Ok(xml) = resp.text().await else { return Vec::new() };
+        let feed_id = format!("luminary-rss-{id}");
+        match rss_api::parse_feed_xml(&feed_id, &src.url, &src.label, &xml) {
+            Ok((_title, _site, articles)) => articles
+                .into_iter()
+                .take(5)
+                .map(|a| {
+                    json!({
+                        "title": a.title,
+                        "url": a.link,
+                        "summary": a.summary.chars().take(180).collect::<String>(),
+                        "publishedAt": a.published_ts,
+                        "sourceName": src.label,
+                    })
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        }
+    };
+
+    let bsky_fut = async {
+        let url = format!(
+            "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q={}&sort=top&limit=6",
+            urlencoding::encode(&bsky_query)
+        );
+        let resp = match client
+            .get(&url)
+            .header("User-Agent", "Mozilla/5.0")
+            .header("Accept", "application/json")
+            .timeout(std::time::Duration::from_secs(6))
+            .send()
+            .await
+        {
+            Ok(r) if r.status().is_success() => r,
+            _ => return Vec::new(),
+        };
+        let Ok(body) = resp.json::<Value>().await else { return Vec::new() };
+        parse_bsky_posts(&body)
+    };
+
+    let (x_profile, x_posts, blog_posts, bluesky_posts) =
+        tokio::join!(fx_fut, x_posts_fut, blog_fut, bsky_fut);
+
+    let out = json!({
+        "personId": id,
+        "fetchedAt": now,
+        "xSignedIn": x_signed_in,
+        "xHandle": x_handle,
+        "xProfile": x_profile,
+        "xPosts": x_posts,
+        "blogPosts": blog_posts,
+        "blueskyPosts": bluesky_posts,
+    });
+
+    {
+        let db = state.rss_db.lock();
+        let _ = set_meta(db.conn(), &cache_key, &out.to_string());
+    }
+    Ok(out)
+}
+
+// ── V2: Books Enrichment (Douban + OpenLibrary + Google Books) ───────────────
+
+pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少人物 id"))?;
+    let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let cache_key = format!("books:{id}");
+    let now = now_ms();
+
+    let (detail, cached) = {
+        let db = state.rss_db.lock();
+        ensure_seeded(db.conn())?;
+        let d = read_detail(db.conn(), id)?;
+        let c = if !force {
+            get_meta(db.conn(), &cache_key).and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        } else {
+            None
+        };
+        (d, c)
+    };
+    if let Some(val) = cached {
+        let ts = val.get("fetchedAt").and_then(Value::as_i64).unwrap_or(0);
+        if now - ts < 24 * 60 * 60 * 1000 {
+            return Ok(val);
+        }
+    }
+
+    let proxy_cover = |raw: &str| -> String {
+        if raw.trim().is_empty() {
+            return String::new();
+        }
+        if raw.contains("doubanio.com") {
+            state.book_server.proxy_image_url(raw)
+        } else {
+            raw.to_string()
+        }
+    };
+
+    let mut enriched: Vec<LuminaryBook> = Vec::new();
+    let mut seen_titles: HashSet<String> = HashSet::new();
+
+    for mut b in detail.books.clone() {
+        let q = if !b.search_query.trim().is_empty() {
+            b.search_query.clone()
+        } else {
+            b.title.clone()
+        };
+        if b.cover_url.as_deref().unwrap_or("").is_empty() {
+            if let Ok(res) = tokio::time::timeout(
+                std::time::Duration::from_secs(7),
+                book_meta::search_book_metadata(&q, None),
+            )
+            .await
+            .unwrap_or(Ok(json!({})))
+            {
+                if let Some(cands) = res.get("candidates").and_then(Value::as_array) {
+                    if let Some(best) = cands
+                        .iter()
+                        .find(|c| !c["coverUrl"].as_str().unwrap_or("").is_empty())
+                        .or_else(|| cands.first())
+                    {
+                        let cov = best["coverUrl"].as_str().unwrap_or("");
+                        if !cov.is_empty() {
+                            b.cover_url = Some(proxy_cover(cov));
+                        }
+                        if b.rating.is_none() {
+                            let r = best["rating"].as_f64().unwrap_or(0.0);
+                            if r > 0.0 {
+                                b.rating = Some(r);
+                            }
+                        }
+                        if b.blurb.trim().is_empty() {
+                            let desc = best["description"].as_str().unwrap_or("").trim();
+                            if !desc.is_empty() {
+                                b.blurb = desc.chars().take(160).collect();
+                            }
+                        }
+                        if b.source.is_none() {
+                            b.source = best["sourceLabel"].as_str().map(String::from);
+                        }
+                        if b.detail_url.is_none() {
+                            b.detail_url = best["detailUrl"].as_str().filter(|s| !s.is_empty()).map(String::from);
+                        }
+                    }
+                }
+            }
+        }
+        seen_titles.insert(b.title.trim().to_lowercase());
+        if let Some(tz) = &b.title_zh {
+            seen_titles.insert(tz.trim().to_lowercase());
+        }
+        enriched.push(b);
+    }
+
+    // Discover additional books mentioning this person via Douban + OpenLibrary + Google Books
+    let discover_q = if !detail.name.trim().is_empty() {
+        detail.name.trim().to_string()
+    } else {
+        detail.name_en.trim().to_string()
+    };
+    if let Ok(Ok(res)) = tokio::time::timeout(
+        std::time::Duration::from_secs(8),
+        book_meta::search_book_metadata(&discover_q, None),
+    )
+    .await
+    {
+        if let Some(cands) = res.get("candidates").and_then(Value::as_array) {
+            for c in cands.iter().take(10) {
+                if enriched.len() >= 10 {
+                    break;
+                }
+                let title = c["title"].as_str().unwrap_or("").trim();
+                if title.is_empty() || !seen_titles.insert(title.to_lowercase()) {
+                    continue;
+                }
+                let cov = c["coverUrl"].as_str().unwrap_or("");
+                let desc = c["description"].as_str().unwrap_or("").trim();
+                let year = c["year"].as_str().and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok());
+                let rating = c["rating"].as_f64().filter(|r| *r > 0.0);
+                enriched.push(LuminaryBook {
+                    title: title.to_string(),
+                    title_zh: None,
+                    author: c["author"].as_str().unwrap_or("").to_string(),
+                    year,
+                    relation: "discovered".to_string(),
+                    blurb: desc.chars().take(140).collect(),
+                    cover_url: (!cov.is_empty()).then(|| proxy_cover(cov)),
+                    rating,
+                    search_query: title.to_string(),
+                    source: c["sourceLabel"].as_str().map(String::from),
+                    detail_url: c["detailUrl"].as_str().filter(|s| !s.is_empty()).map(String::from),
+                });
+            }
+        }
+    }
+
+    let out = json!({
+        "personId": id,
+        "fetchedAt": now,
+        "books": enriched,
+    });
+    {
+        let db = state.rss_db.lock();
+        let _ = set_meta(db.conn(), &cache_key, &out.to_string());
+    }
+    Ok(out)
+}
+
+// ── V2: AI-Beautified Wikipedia Dossier Generation ───────────────────────────
+
+async fn fetch_wikipedia_summary(name: &str, name_en: &str) -> (Option<String>, Option<String>) {
+    let client = http_client::client();
+    let mut url_hit = None;
+    let mut extract = None;
+    let candidates = [
+        (!name_en.trim().is_empty()).then(|| ("en", name_en.trim().replace(' ', "_"))),
+        (!name.trim().is_empty()).then(|| ("zh", name.trim().replace(' ', "_"))),
+    ];
+    for item in candidates.into_iter().flatten() {
+        let (lang, title) = item;
+        let api = format!(
+            "https://{lang}.wikipedia.org/api/rest_v1/page/summary/{}",
+            urlencoding::encode(&title)
+        );
+        if let Ok(resp) = client
+            .get(&api)
+            .header("User-Agent", "SipReaderLuminaries/1.0 (https://sip.qiaomu.ai)")
+            .timeout(std::time::Duration::from_secs(6))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(body) = resp.json::<Value>().await {
+                    if let Some(txt) = body.get("extract").and_then(Value::as_str).filter(|s| s.len() > 40) {
+                        extract = Some(txt.to_string());
+                        url_hit = body
+                            .pointer("/content_urls/desktop/page")
+                            .and_then(Value::as_str)
+                            .map(String::from)
+                            .or_else(|| Some(format!("https://{lang}.wikipedia.org/wiki/{title}")));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    (extract, url_hit)
+}
+
+fn strip_json_fence(raw: &str) -> &str {
+    let t = raw.trim();
+    if let Some(rest) = t.strip_prefix("```json").or_else(|| t.strip_prefix("```")) {
+        return rest.trim().strip_suffix("```").unwrap_or(rest).trim();
+    }
+    t
+}
+
+pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少人物 id"))?;
+
+    let detail = {
+        let db = state.rss_db.lock();
+        ensure_seeded(db.conn())?;
+        read_detail(db.conn(), id)?
+    };
+
+    let (wiki_text, wiki_url) = fetch_wikipedia_summary(&detail.name, &detail.name_en).await;
+    let source_text = wiki_text
+        .clone()
+        .unwrap_or_else(|| format!("{}（{}）。{}。{}", detail.name, detail.name_en, detail.tagline, detail.bio));
+    let now = now_ms();
+
+    let mut dossier = detail.dossier.clone().unwrap_or_default();
+    let resolved = settings::resolve_chat_provider(&state.subcast, None, None)
+        .ok()
+        .filter(settings::provider_ready);
+
+    if let Some(prov) = resolved {
+        let system = "你是顶级商业杂志的视觉编辑。请根据真实人物资料（含维基百科摘要）输出严格 JSON，不要包含任何解释文字或 markdown 代码围栏。\nJSON 结构：\n{\n  \"metrics\": [{\"label\":\"4字内\",\"value\":\"10字内\"}], // 恰好4个\n  \"summary\": [\"清晰可读的中文导读段1\", \"导读段2\"], // 2段\n  \"mentalModels\": [{\"title\":\"核心思维标题\",\"desc\":\"一句精炼解释\"}], // 3-4个\n  \"mermaidTitle\": \"图解标题\",\n  \"mermaidCode\": \"flowchart LR\\n  A[\\\"节点1\\\"] --> B[\\\"节点2\\\"]\"\n}\n要求：mermaidCode 必须用 flowchart LR 或 flowchart TD，每个节点标签必须用双引号包裹且不超过 14 个字，总节点 5-7 个，禁止 HTML 标签。";
+        let user_msg = format!("人物：{} ({})\n定位：{}\n资料正文：\n{}", detail.name, detail.name_en, detail.tagline, source_text);
+        let req_id = format!("luminary-wiki-{id}-{now}");
+        let sink = state.stream_sink(None);
+        if let Ok(raw) = tokio::time::timeout(
+            std::time::Duration::from_secs(25),
+            ops::llm_chat(
+                &state.subcast,
+                &req_id,
+                &prov.provider,
+                system,
+                &[llm::Message { role: "user".to_string(), content: user_msg }],
+                Some(1200),
+                None,
+                None,
+                &sink,
+            ),
+        )
+        .await
+        .unwrap_or_else(|_| Err(anyhow!("timeout")))
+        {
+            if let Ok(parsed) = serde_json::from_str::<Value>(strip_json_fence(&raw)) {
+                if let Ok(metrics) = serde_json::from_value::<Vec<LuminaryMetric>>(parsed["metrics"].clone()) {
+                    if !metrics.is_empty() {
+                        dossier.metrics = metrics;
+                    }
+                }
+                if let Ok(summary) = serde_json::from_value::<Vec<String>>(parsed["summary"].clone()) {
+                    if !summary.is_empty() {
+                        dossier.summary = summary;
+                    }
+                }
+                if let Ok(models) = serde_json::from_value::<Vec<LuminaryMentalModel>>(parsed["mentalModels"].clone()) {
+                    if !models.is_empty() {
+                        dossier.mental_models = models;
+                    }
+                }
+                if let Some(mt) = parsed["mermaidTitle"].as_str().filter(|s| !s.trim().is_empty()) {
+                    dossier.mermaid_title = mt.trim().to_string();
+                }
+                if let Some(mc) = parsed["mermaidCode"].as_str().filter(|s| s.contains("flowchart")) {
+                    dossier.mermaid_code = mc.trim().to_string();
+                }
+                dossier.ai_generated = true;
+            }
+        }
+    } else if let Some(txt) = wiki_text {
+        dossier.summary = vec![txt];
+        if dossier.mermaid_code.trim().is_empty() {
+            let safe_name = detail.name.replace('"', "'");
+            dossier.mermaid_title = format!("{safe_name} · 核心脉络");
+            dossier.mermaid_code = format!(
+                "flowchart LR\n  A[\"{safe_name}\"] --> B[\"代表作品与访谈\"]\n  B --> C[\"核心思想沉淀\"]\n  C --> D[\"持续影响与实践\"]"
+            );
+        }
+    }
+
+    if let Some(u) = wiki_url {
+        dossier.source_url = Some(u);
+    }
+    dossier.updated_at = now;
+
+    let db = state.rss_db.lock();
+    let conn = db.conn();
+    let raw_profile: String = conn
+        .query_row(
+            "SELECT profile_json FROM luminary_profiles WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| "{}".into());
+    let mut profile_val: Value = serde_json::from_str(&raw_profile).unwrap_or_else(|_| json!({}));
+    if let Some(obj) = profile_val.as_object_mut() {
+        obj.insert("dossier".to_string(), serde_json::to_value(&dossier).unwrap_or(Value::Null));
+    }
+    conn.execute(
+        "UPDATE luminary_profiles SET profile_json = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, profile_val.to_string(), now],
+    )?;
+    let updated_detail = read_detail(conn, id)?;
+    Ok(json!({
+        "ok": true,
+        "aiGenerated": dossier.ai_generated,
+        "person": updated_detail,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1376,7 +1989,47 @@ mod tests {
             let d = read_detail(&conn, &p.id).unwrap();
             assert!(!d.bio.is_empty(), "{} missing bio", p.id);
             assert!(!d.timeline.is_empty(), "{} missing timeline", p.id);
+            let dos = d.dossier.expect("expected v2 dossier");
+            assert!(dos.mermaid_code.contains("flowchart"), "{} missing mermaid flowchart", p.id);
+            assert!(!d.books.is_empty(), "{} missing curated books", p.id);
+            assert!(
+                d.official_sources.iter().any(|s| s.platform == "wikipedia"),
+                "{} missing wikipedia source",
+                p.id
+            );
         }
+    }
+
+    #[test]
+    fn parses_fxtwitter_and_bluesky_payloads() {
+        let fx = json!({
+            "user": {
+                "screen_name": "sama",
+                "name": "Sam Altman",
+                "description": "OpenAI",
+                "followers": 6626424,
+                "tweets": 8101,
+                "url": "https://x.com/sama"
+            }
+        });
+        let prof = parse_fxtwitter_profile(&fx, "sama").unwrap();
+        assert_eq!(prof["followers"].as_i64(), Some(6626424));
+
+        let bsky = json!({
+            "posts": [
+                {
+                    "uri": "at://did:plc:abc/app.bsky.feed.post/xyz123",
+                    "author": { "handle": "alice.bsky.social", "displayName": "Alice" },
+                    "record": { "text": "Great interview", "createdAt": "2026-12-30T00:00:00Z" },
+                    "likeCount": 42,
+                    "repostCount": 7
+                }
+            ]
+        });
+        let parsed = parse_bsky_posts(&bsky);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0]["url"].as_str(), Some("https://bsky.app/profile/alice.bsky.social/post/xyz123"));
+        assert_eq!(parsed[0]["likes"].as_i64(), Some(42));
     }
 
     #[test]
