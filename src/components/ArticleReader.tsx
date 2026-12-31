@@ -8,7 +8,12 @@ import { SavedBookmark } from "./ActionMotion";
 import { highlightsForSource } from "../store/knowledge";
 import { formatGlobalShortcutLabel, resolveReadingFocusShortcut } from "../utils/globalShortcuts";
 import { resolveAppShortcuts } from "../utils/appShortcuts";
-import { extractDocumentToc, resolveActiveTocIndex, stepTocHeading } from "../utils/articleToc";
+import {
+  createTocJumpController,
+  extractDocumentToc,
+  resolveActiveTocIndex,
+  stepTocHeading,
+} from "../utils/articleToc";
 import { ArticleTocPanel } from "./ArticleTocPanel";
 import { desktopPlatform, isMacPlatform } from "../utils/desktopPlatform";
 import { createReadingPosition, ReadingProgress } from "./ReadingProgress";
@@ -953,11 +958,13 @@ export function ArticleReader(props: {
   function manualScroll() {
     pageTarget = undefined;
     clearScrollRestoreTimer();
+    tocJump.cancel();
     relay.drag();
     if (articleTtsMatchesView()) sipTts.markManualScroll();
   }
   let viewportHeight = 0;
   let articleBox: Bounds | null = null;
+  let articleBodyBounds: { top: number; height: number } | null = null;
   // 同尺寸切篇不再触发 onLayout。保留几何尺寸供翻屏，原文锚点仍按篇清空。
   let measuredHeight = 0;
   let measuredProgressHeight = 0;
@@ -990,6 +997,7 @@ export function ArticleReader(props: {
     lastWidth = next.size.width;
     if (!prev || !changed || !articleScrollRef || !viewportHeight ||
         currentArticleScrollY <= 0 || articleLoading() || pendingArticleScrollRestore()?.articleId === id) return;
+    if (heightChanged && !widthChanged && tocJump.onLayoutHeightChange()) return;
     // 仅在栏宽变化（窗口缩放/开关侧栏）或滚动空闲时按比例回锚。
     // 触控板滑动中禁止因下方图片或卡片增高而抢占 scrollTo()。
     if (!widthChanged && isActivelyScrolling()) return;
@@ -1027,6 +1035,7 @@ export function ArticleReader(props: {
 
   cleanup(() => {
     readerMounted = false;
+    tocJump.cancel();
     cancelDismissTimer();
     const owner = untracked(articleTtsOwner);
     if (owner) sipTts.detachCallbacks(owner);
@@ -1110,6 +1119,7 @@ export function ArticleReader(props: {
     clearAmbientIdleTimer();
     pendingAmbientCommit = null;
     articleBox = null;
+    articleBodyBounds = null;
     measuredProgressHeight = 0;
     progress.reset();
     const pendingScroll = nextId ? pendingArticleScrollRestore() : null;
@@ -1868,6 +1878,7 @@ export function ArticleReader(props: {
       selecting = false;
       pageTarget = undefined;
       articleBox = null;
+      articleBodyBounds = null;
       progress.reset();
       const curId = activeArticle()?.id;
       const pending = pendingArticleScrollRestore();
@@ -2325,19 +2336,44 @@ export function ArticleReader(props: {
   const tocShortcutLabel = computed(() =>
     formatGlobalShortcutLabel(resolveAppShortcuts(sipSettings()).toggleToc)
   );
+  const tocJump = createTocJumpController({
+    getMetrics: () => {
+      const maxScroll = Math.max(0, measuredHeight - viewportHeight);
+      const bodyTop = (articleBox?.origin.y ?? 0) + (articleBodyBounds?.top ?? 0);
+      const bodyHeight = articleBodyBounds?.height ?? Math.max(0, measuredHeight - bodyTop);
+      return {
+        scrollY: currentArticleScrollY,
+        viewportHeight,
+        bodyTop,
+        bodyHeight,
+        maxScroll,
+      };
+    },
+    scrollTo: (y) => {
+      if (!articleScrollRef) return;
+      currentArticleScrollY = y;
+      markProgrammaticScroll(500);
+      articleScrollRef.scrollTo({ y, animated: false });
+    },
+    revealRange: (range) => {
+      const target = dual() ? dualRef : passageRef;
+      target?.revealRange(range);
+    },
+    markProgrammatic: markProgrammaticScroll,
+  });
   function jumpToHeading(index: number) {
     const list = tocHeadings();
     const heading = list[index];
     if (!heading) return;
+    clearScrollRestoreTimer();
     pinnedTocIndex.set(index);
     articleScrollRatio.set(heading.ratio);
-    markProgrammaticScroll(400);
-    const target = dual() ? dualRef : passageRef;
-    target?.revealRange({ start: heading.start, end: heading.end });
+    tocJump.jump(heading);
   }
   function scrollToBottom() {
     if (!articleScrollRef) return;
     clearScrollRestoreTimer();
+    tocJump.cancel();
     const max = Math.max(0, measuredHeight - viewportHeight);
     currentArticleScrollY = max;
     articleScrollRatio.set(max > 0 ? 1 : 0);
@@ -2346,12 +2382,21 @@ export function ArticleReader(props: {
     articleScrollRef.scrollTo({ y: max, animated: false });
   }
   let lastTocArticleId: string | null = null;
+  let lastTocVersion: string | null = null;
+  let lastTocBlockCount = -1;
   effect(() => {
     const id = activeArticle()?.id ?? null;
-    if (id !== lastTocArticleId) {
+    const ver = articleVersion();
+    const blockCount = activeBodyDoc()?.blocks?.length ?? -1;
+    if (id !== lastTocArticleId || ver !== lastTocVersion || blockCount !== lastTocBlockCount) {
+      if (id !== lastTocArticleId || ver !== lastTocVersion) {
+        pinnedTocIndex.set(null);
+        articleScrollRatio.set(0);
+      }
       lastTocArticleId = id;
-      pinnedTocIndex.set(null);
-      articleScrollRatio.set(0);
+      lastTocVersion = ver;
+      lastTocBlockCount = blockCount;
+      tocJump.resetDocument();
     }
   });
 
@@ -4168,7 +4213,8 @@ export function ArticleReader(props: {
       <View class="flex-1 relative overflow-hidden" onLayout={e => progress.height.set(e.bounds.size.height)}>
       <Scroll
         testID="article-scroll"
-        onTouchStartCapture={() => { companionActive = false; pageTarget = undefined; programmaticScrollUntil = 0; lastUserScrollAt = Date.now(); }}
+        onTouchStartCapture={() => { companionActive = false; pageTarget = undefined; programmaticScrollUntil = 0; lastUserScrollAt = Date.now(); tocJump.cancel(); }}
+        onWheel={() => { tocJump.cancel(); }}
         onLayout={e => {
           if (viewportHeight !== e.bounds.size.height) pageTarget = undefined;
           viewportHeight = e.bounds.size.height;
@@ -4193,7 +4239,8 @@ export function ArticleReader(props: {
           // 节流的滚动回调可能晚于新布局。避免用旧尺寸覆盖重排结果。
           const content = articleBox ? laidOutHeight(articleBox) : e.contentSize.height;
           setProgressHeight(content);
-          if (Date.now() >= programmaticScrollUntil && Math.abs(e.offset.y - currentArticleScrollY) > 0.5) {
+          tocJump.onScroll(e.offset.y);
+          if (!tocJump.isProgrammatic() && Date.now() >= programmaticScrollUntil && Math.abs(e.offset.y - currentArticleScrollY) > 0.5) {
             companionActive = false;
             lastUserScrollAt = Date.now();
             manualScroll();
@@ -4211,7 +4258,10 @@ export function ArticleReader(props: {
           }
         }}
         onScrollEnd={e => {
-          programmaticScrollUntil = 0;
+          tocJump.onScroll(e.offset.y);
+          if (!tocJump.isProgrammatic()) {
+            programmaticScrollUntil = 0;
+          }
           userScrolling = false;
           lastUserScrollAt = 0;
           if (pageTarget !== undefined && Math.abs(pageTarget - e.offset.y) < 2) pageTarget = undefined;
@@ -4644,6 +4694,12 @@ export function ArticleReader(props: {
                     visibleArticleTextLength(art().contentHtml) < 120
                   }
                   else={
+                    <View
+                      class="w-full"
+                      onLayout={(e) => {
+                        articleBodyBounds = { top: e.bounds.origin.y, height: e.bounds.size.height };
+                      }}
+                    >
                     <If
                       when={
                         isForeignBody() &&
@@ -4733,6 +4789,7 @@ export function ArticleReader(props: {
                         onContextMenuSelect={handleTextContextMenu}
                       />
                     </If>
+                    </View>
                   }
                 >
                   <SipArticleSkeleton />

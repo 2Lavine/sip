@@ -6,7 +6,11 @@
  */
 import { DeepReader, readSentences, resumeLine } from "./DeepReader";
 import { ArticleTocPanel } from "./ArticleTocPanel";
-import { extractDocumentToc, resolveActiveTocIndex } from "../utils/articleToc";
+import {
+  createTocJumpController,
+  extractDocumentToc,
+  resolveActiveTocIndex,
+} from "../utils/articleToc";
 import { sipTts } from "../utils/ttsController";
 import { Popup, popupAnchor } from "./Popup";
 import { colorScheme,Overlay,type Bounds } from "nsh";
@@ -156,7 +160,11 @@ import { VideoGenSetupDialog } from "./VideoGenSetupDialog";
 import { FontChipStrip } from "./FontPicker";
 import { MediaCardDeckPanel } from "./MediaCardDeckPanel";
 import { MediaReadingHeader } from "./MediaReadingHeader";
-import { MediaReadingScroll, type ReadingPositions } from "./MediaReadingScroll";
+import {
+  MediaReadingScroll,
+  type MediaReadingScrollController,
+  type ReadingPositions,
+} from "./MediaReadingScroll";
 import { type CompanionTab } from "../store/mediaReading";
 import { MediaTranscriptBody } from "./MediaTranscriptBody";
 import { SipAiCraftStage } from "./SipAiCraftStage";
@@ -927,6 +935,49 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
   });
 
   const positions: ReadingPositions = {};
+  let deepScrollCtrl: MediaReadingScrollController | null = null;
+  let deepTextRef: TextViewRef | null = null;
+  let deepBodyBounds: { top: number; height: number } | null = null;
+  const deepScrollRatio = signal(0);
+  const deepPinnedToc = signal<number | null>(null);
+  const deepTocJump = createTocJumpController({
+    getMetrics: () => {
+      const m = deepScrollCtrl?.getMetrics() ?? {
+        scrollY: 0,
+        viewportHeight: 0,
+        contentHeight: 0,
+        maxScroll: 0,
+      };
+      const bodyTop = deepBodyBounds?.top ?? 0;
+      const bodyHeight = deepBodyBounds?.height ?? Math.max(0, m.contentHeight - bodyTop);
+      return {
+        scrollY: m.scrollY,
+        viewportHeight: m.viewportHeight,
+        bodyTop,
+        bodyHeight,
+        maxScroll: m.maxScroll,
+      };
+    },
+    scrollTo: (y) => deepScrollCtrl?.scrollTo(y),
+    revealRange: (range) => deepTextRef?.revealRange(range),
+  });
+  let lastDeepTocEpisodeId = "";
+  let lastDeepTocLen = -1;
+  effect(() => {
+    const epId = props.detail().episode.id;
+    const len = (props.detail().deepArticle ?? "").length;
+    if (epId !== lastDeepTocEpisodeId || len !== lastDeepTocLen) {
+      if (epId !== lastDeepTocEpisodeId) {
+        deepPinnedToc.set(null);
+        deepScrollRatio.set(0);
+        deepBodyBounds = null;
+      }
+      lastDeepTocEpisodeId = epId;
+      lastDeepTocLen = len;
+      deepTocJump.resetDocument();
+    }
+  });
+  cleanup(() => deepTocJump.cancel());
   const reading=signal<{id:string;lines:string[]}|null>(null);
   let dismissedDeepOwner: string | null = null;
 
@@ -1818,7 +1869,13 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
         <If when={!reading()}>
         <MediaReadingScroll id="deep" positions={positions} episode={props.detail().episode.id}
           paper={companionPrefs().readPaper === "paper"}
-          ready={Boolean(props.detail().deepArticle) && !liveDeepStreamText()}>
+          ready={Boolean(props.detail().deepArticle) && !liveDeepStreamText()}
+          onController={(c) => { deepScrollCtrl = c; }}
+          onUserScroll={() => { deepTocJump.cancel(); deepPinnedToc.set(null); }}
+          onScrollPosition={(y, max) => {
+            deepTocJump.onScroll(y);
+            deepScrollRatio.set(max > 0 ? Math.min(1, Math.max(0, y / max)) : 0);
+          }}>
         <If
             when={liveDeepStreamText() || props.detail().deepArticle}
             else={
@@ -1905,11 +1962,9 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
               });
               const deepTocHeadings = computed(() => extractDocumentToc(deepDoc()));
               const deepTocOpen = signal(false);
-              const deepPinnedToc = signal<number | null>(null);
               const deepActiveToc = computed(() =>
-                resolveActiveTocIndex(deepTocHeadings(), 0, deepPinnedToc())
+                resolveActiveTocIndex(deepTocHeadings(), deepScrollRatio(), deepPinnedToc())
               );
-              let deepTextRef: TextViewRef | null = null;
               const lines=computed(()=>isStreamingNow()?[]:readSentences(cleanLeadingTitle(article())));
               const zhTitle = () => {
                 const z = translatedTitles()[ep().id];
@@ -2036,12 +2091,19 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
                       maxHeight={() => 300}
                       onSelect={(heading, index) => {
                         deepPinnedToc.set(index);
-                        deepTextRef?.revealRange({ start: heading.start, end: heading.end });
+                        deepScrollRatio.set(heading.ratio);
+                        deepTocJump.jump(heading);
                       }}
                       onClose={() => deepTocOpen.set(false)}
                     />
                   </If>
 
+                  <View
+                    class="w-full"
+                    onLayout={(e) => {
+                      deepBodyBounds = { top: e.bounds.origin.y, height: e.bounds.size.height };
+                    }}
+                  >
                   <TextView
                     ref={(r: TextViewRef) => { deepTextRef = r; }}
                     onSelectionChange={e=>selectText("AI 精读",article(),e)}
@@ -2060,6 +2122,7 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
                     styles={editorialMarkdownStyles()}
                     class="text-[#23211E] dark:text-[#EAE6DD]"
                   />
+                  </View>
                 </View>
               );
             }}
