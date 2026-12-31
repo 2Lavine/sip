@@ -460,8 +460,14 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
   {
     section: "integrations", target: "doctor",
     title: "Sip Doctor 健康自检",
-    desc: "检查数据库、资源和服务状态，复制诊断报告",
-    keywords: "诊断 检查 健康 报告 diagnostics repair doctor",
+    desc: "检查数据库、资源和服务状态，一键导出诊断包",
+    keywords: "诊断 检查 健康 报告 diagnostics repair doctor 卡顿 CPU 诊断包 反馈 上报 崩溃 日志 hang freeze",
+  },
+  {
+    section: "about",
+    title: "问题排查与诊断",
+    desc: "一键导出脱敏诊断包（含自动捕获的卡顿与高 CPU 快照）",
+    keywords: "卡顿 CPU 诊断包 反馈 上报 崩溃 日志 hang freeze diagnostics bundle watchdog",
   },
   {
     section: "general", target: "bilibili",

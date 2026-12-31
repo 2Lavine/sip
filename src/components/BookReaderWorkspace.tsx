@@ -175,6 +175,7 @@ import { SipButton } from "./SipButton";
 import { SipTooltip } from "./SipTooltip";
 import { Splitter } from "./Splitter";
 import { BOOK_INSPECTOR_MIN, BOOK_WEBVIEW_GUTTER, bookInspectorMax, fitBookInspector } from "../utils/workspaceLayout";
+import { hysteresisBelow } from "../utils/layoutGuards";
 
 interface SelectionPayload {
   text: string;
@@ -240,6 +241,9 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   let dirtyProgress = false;
   let unflushedSeconds = 0;
   let requestedPdfFullForBookId = "";
+  let pendingPdfFullResolver: ((ctx: BookAiContextState | null) => void) | null = null;
+  let pendingPdfFullTimer: ReturnType<typeof setTimeout> | null = null;
+  let aiContextTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingReaderPoint: {
     key: string;
     payload: { stamp: number; fraction: number; page: number; before: string; quote: string; after: string };
@@ -834,6 +838,19 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     dirtyProgress = false;
     unflushedSeconds = 0;
     requestedPdfFullForBookId = "";
+    if (aiContextTimer) {
+      clearTimeout(aiContextTimer);
+      aiContextTimer = null;
+    }
+    if (pendingPdfFullTimer) {
+      clearTimeout(pendingPdfFullTimer);
+      pendingPdfFullTimer = null;
+    }
+    if (pendingPdfFullResolver) {
+      const resolve = pendingPdfFullResolver;
+      pendingPdfFullResolver = null;
+      resolve(null);
+    }
     pendingReaderPoint = null;
     bookmarks.set(d.bookmarks);
     chats.set(d.chats);
@@ -928,24 +945,65 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     postToCanvas({ type: "setBilingualMode", enabled: next });
   }
 
-  // Lazily upgrade PDF AI context to full-book when the AI Inspector tab opens
+  function schedulePageAiContextExtract(delayMs = 260) {
+    if (isPdf() || !webViewReady || !openedBookId) return;
+    if (aiContext()?.kind === "selection") return;
+    if (aiContextTimer) clearTimeout(aiContextTimer);
+    const targetId = openedBookId;
+    aiContextTimer = setTimeout(() => {
+      aiContextTimer = null;
+      if (
+        !isPdf() &&
+        webViewReady &&
+        openedBookId === targetId &&
+        inspectorVisible() &&
+        inspectorTab() === "ai" &&
+        aiContext()?.kind !== "selection"
+      ) {
+        postToCanvas({ type: "extractAiContext", mode: "page" });
+      }
+    }, delayMs);
+  }
+
+  function ensurePdfFullContext(): Promise<BookAiContextState | null> {
+    const current = aiContext();
+    if (
+      !isPdf() ||
+      current?.kind === "selection" ||
+      current?.kind === "pdfFull" ||
+      current?.kind === "pdfFullTrimmed"
+    ) {
+      return Promise.resolve(current);
+    }
+    if (!webViewReady || !openedBookId) return Promise.resolve(current);
+    if (requestedPdfFullForBookId === openedBookId) return Promise.resolve(current);
+    requestedPdfFullForBookId = openedBookId;
+    if (pendingPdfFullTimer) clearTimeout(pendingPdfFullTimer);
+    if (pendingPdfFullResolver) {
+      const prev = pendingPdfFullResolver;
+      pendingPdfFullResolver = null;
+      prev(current);
+    }
+    return new Promise<BookAiContextState | null>((resolve) => {
+      pendingPdfFullResolver = resolve;
+      pendingPdfFullTimer = setTimeout(() => {
+        pendingPdfFullTimer = null;
+        if (pendingPdfFullResolver === resolve) {
+          pendingPdfFullResolver = null;
+          resolve(aiContext());
+        }
+      }, 6000);
+      postToCanvas({ type: "extractAiContext", mode: "pdfFull" });
+    });
+  }
+
+  // Lazily extract lightweight page context only when AI companion tab is opened for a non-PDF book.
+  // Full PDF extraction is deferred until the user actually sends a question via ensurePdfFullContext().
   effect(() => {
     const pdf = isPdf();
     const open = inspectorVisible() && inspectorTab() === "ai";
-    const curKind = aiContext()?.kind;
-    const curBookId = openedBookId;
-    if (
-      pdf &&
-      open &&
-      webViewReady &&
-      curBookId &&
-      requestedPdfFullForBookId !== curBookId &&
-      curKind !== "pdfFull" &&
-      curKind !== "pdfFullTrimmed" &&
-      curKind !== "selection"
-    ) {
-      requestedPdfFullForBookId = curBookId;
-      postToCanvas({ type: "extractAiContext", mode: "pdfFull" });
+    if (!pdf && open && webViewReady && openedBookId && !aiContext()) {
+      schedulePageAiContextExtract(80);
     }
   });
 
@@ -1015,6 +1073,13 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   cleanup(() => {
     pdfTranslationManager.cancel({ all: true });
     if (sessionTickTimer) clearInterval(sessionTickTimer);
+    if (aiContextTimer) clearTimeout(aiContextTimer);
+    if (pendingPdfFullTimer) clearTimeout(pendingPdfFullTimer);
+    if (pendingPdfFullResolver) {
+      const resolve = pendingPdfFullResolver;
+      pendingPdfFullResolver = null;
+      resolve(null);
+    }
     clearTimeout(resizeTimer);
     const flushJob = flushBookReadingSession(true);
     ttsExtracting.set(false);
@@ -1107,13 +1172,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           })
           .catch(() => {});
       }
-      const wantPdfFull = Boolean(msg.isPdf && inspectorVisible() && inspectorTab() === "ai");
-      if (wantPdfFull && openedBookId) {
-        if (requestedPdfFullForBookId !== openedBookId) {
-          requestedPdfFullForBookId = openedBookId;
-          postToCanvas({ type: "extractAiContext", mode: "pdfFull" });
-        }
-      } else {
+      if (inspectorVisible() && inspectorTab() === "ai") {
         postToCanvas({ type: "extractAiContext", mode: "page" });
       }
       return;
@@ -1177,9 +1236,9 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         }
       }
 
-      // Refresh page AI context if no active selection override
-      if (!isPdf() && aiContext()?.kind !== "selection") {
-        postToCanvas({ type: "extractAiContext", mode: "page" });
+      // Refresh page AI context only while AI tab is open and debounced to prevent reflow storms.
+      if (!isPdf() && inspectorVisible() && inspectorTab() === "ai" && aiContext()?.kind !== "selection") {
+        schedulePageAiContextExtract(260);
       }
 
       const b = book();
@@ -1195,22 +1254,24 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
           chapter: ch || activeSessionMeta?.chapter || b.currentChapter,
         };
         dirtyProgress = true;
-        books.update((list) =>
-          list.map((x) =>
-            x.id === b.id
-              ? {
-                  ...x,
-                  lastCfi: cfi,
-                  progressFraction: frac,
-                  lastPage: pg,
-                  totalPages: tp > 0 ? tp : x.totalPages,
-                  currentChapter: ch || x.currentChapter,
-                  status: frac >= 0.985 ? "finished" : "reading",
-                  lastReadAt: Date.now(),
-                }
-              : x
-          )
-        );
+        if (moved && reason !== "resize") {
+          books.update((list) =>
+            list.map((x) =>
+              x.id === b.id
+                ? {
+                    ...x,
+                    lastCfi: cfi,
+                    progressFraction: frac,
+                    lastPage: pg,
+                    totalPages: tp > 0 ? tp : x.totalPages,
+                    currentChapter: ch || x.currentChapter,
+                    status: frac >= 0.985 ? "finished" : "reading",
+                    lastReadAt: Date.now(),
+                  }
+                : x
+            )
+          );
+        }
         if (progressTimer) clearTimeout(progressTimer);
         progressTimer = setTimeout(() => {
           progressTimer = null;
@@ -1627,20 +1688,36 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     }
     if (type === "aiContextReady") {
       const text = String(msg.text || "");
+      const kind = (msg.kind as BookAiContextState["kind"]) || "page";
+      const nextCtx: BookAiContextState | null = text.trim()
+        ? {
+            kind,
+            label: String(msg.label || "当前页"),
+            text,
+            sourceChars: Number(msg.sourceChars || text.length),
+            cfi: String(msg.cfi || currentCfi()),
+            page: Number(msg.page || currentPage()),
+          }
+        : null;
       if (pendingChapterResolver) {
         const res = pendingChapterResolver;
         pendingChapterResolver = null;
         res(text);
       }
-      if (aiContext()?.kind !== "selection" && text.trim()) {
-        aiContext.set({
-          kind: (msg.kind as BookAiContextState["kind"]) || "page",
-          label: String(msg.label || "当前页"),
-          text,
-          sourceChars: Number(msg.sourceChars || text.length),
-          cfi: String(msg.cfi || currentCfi()),
-          page: Number(msg.page || currentPage()),
-        });
+      if (aiContext()?.kind !== "selection" && nextCtx) {
+        aiContext.set(nextCtx);
+      }
+      if (
+        (kind === "pdfFull" || kind === "pdfFullTrimmed") &&
+        pendingPdfFullResolver
+      ) {
+        if (pendingPdfFullTimer) {
+          clearTimeout(pendingPdfFullTimer);
+          pendingPdfFullTimer = null;
+        }
+        const res = pendingPdfFullResolver;
+        pendingPdfFullResolver = null;
+        res(aiContext()?.kind === "selection" ? aiContext() : nextCtx);
       }
       return;
     }
@@ -3480,7 +3557,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         {/* Bottom Quiet Navigation Bar */}
         <If when={hudVisible()}>
           <View
-            onLayout={e => compactFooter.set(e.bounds.size.width < 500)}
+            onLayout={e => compactFooter.update((prev) => hysteresisBelow(prev, e.bounds.size.width, 492, 512))}
             class={`flex-row items-center justify-between border-t ${compactFooter() ? "px-2" : "px-5"}`}
             style={{
               height: 44,
@@ -3645,6 +3722,7 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
               }, 2500);
             })
           }
+          onEnsurePdfFullContext={ensurePdfFullContext}
         />
         <Splitter
           testID="splitter-book-inspector"

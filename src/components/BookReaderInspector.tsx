@@ -218,6 +218,7 @@ export interface BookReaderInspectorProps {
   onChatsChanged: (list: BookChatSession[]) => void;
   onRequestVideoChapter: () => Promise<string>;
   onRequestChapterText: () => Promise<string>;
+  onEnsurePdfFullContext?: () => Promise<BookAiContextState | null>;
   smartCandidates?: () => SmartAnnotationCandidate[];
   smartAnnotBusy?: () => boolean;
   smartAnnotIntensity?: () => "concise" | "standard" | "detailed";
@@ -983,7 +984,18 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
     activeStopPoll = stopPoll;
 
     try {
-      const ctx = props.aiContext();
+      let ctx = props.aiContext();
+      if (
+        props.book().format.toLowerCase() === "pdf" &&
+        props.onEnsurePdfFullContext &&
+        ctx?.kind !== "selection" &&
+        ctx?.kind !== "pdfFull" &&
+        ctx?.kind !== "pdfFullTrimmed"
+      ) {
+        const upgraded = await props.onEnsurePdfFullContext();
+        if (cancelledBookStreamKeys.has(streamKey)) return;
+        if (upgraded) ctx = upgraded;
+      }
       const res = await sipApi.askBook({
         bookId: reqBookId,
         sessionId: reqSessionId,
@@ -1478,17 +1490,18 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
 
   const bookTabDefs = () =>
     [
-      { key: "ai" as const, label: "AI 伴读", icon: Feather, badge: 0 },
-      { key: "toc" as const, label: t("bookNav.contents"), icon: BookOpen, badge: 0 },
-      { key: "notes" as const, label: "笔记", icon: Highlighter, badge: bookHighlights().length },
-      { key: "cards" as const, label: "卡片", icon: Layers, badge: 0 },
+      { key: "ai" as const, label: "AI 伴读", icon: Feather, badge: () => 0 },
+      { key: "toc" as const, label: t("bookNav.contents"), icon: BookOpen, badge: () => 0 },
+      { key: "notes" as const, label: "笔记", icon: Highlighter, badge: () => bookHighlights().length },
+      { key: "cards" as const, label: "卡片", icon: Layers, badge: () => 0 },
     ];
   const bookTabMode = computed<"text" | "compact" | "icons">(() => {
     const defs = bookTabDefs();
     const space = props.width() - 16;
     const estWidth = (padX: number, gap: number) =>
       defs.reduce((sum, item) => {
-        const full = item.badge > 0 ? `${item.label} ${item.badge}` : item.label;
+        const count = item.badge();
+        const full = count > 0 ? `${item.label} ${count}` : item.label;
         return (
           sum +
           padX * 2 +
@@ -1519,7 +1532,11 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
       >
         {bookTabDefs().map((item) => {
           const active = () => props.tab() === item.key;
-          const fullLabel = () => (item.badge > 0 ? `${item.label} ${item.badge}` : item.label);
+          const badgeCount = () => item.badge();
+          const fullLabel = () => {
+            const count = badgeCount();
+            return count > 0 ? `${item.label} ${count}` : item.label;
+          };
           const isIcons = () => bookTabMode() === "icons";
           return (
             <View
@@ -1560,8 +1577,8 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                   size={14}
                   class={active() ? "text-foreground" : "text-muted-foreground"}
                 />
-                <If when={item.badge > 0}>
-                  <Text class="text-[10px] tabular-nums text-muted-foreground">{item.badge}</Text>
+                <If when={badgeCount() > 0}>
+                  <Text class="text-[10px] tabular-nums text-muted-foreground">{badgeCount()}</Text>
                 </If>
               </If>
             </View>

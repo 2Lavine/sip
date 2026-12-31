@@ -311,9 +311,30 @@ export class SipContinuousScroller {
       Math.ceil(Math.max(body.scrollHeight || 0, docEl.scrollHeight || 0, body.getBoundingClientRect().height || 0))
     );
     const prevH = entry.frameH || meta.estimatedH;
-    if (Math.abs(measured - prevH) < 1) {
+    if (Math.abs(measured - prevH) < 2) {
       entry.overlayer?.redraw?.();
       return;
+    }
+
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (!entry.resizeBurstWindowStart || now - entry.resizeBurstWindowStart > 250) {
+      entry.resizeBurstWindowStart = now;
+      entry.resizeBurstCount = 1;
+    } else {
+      entry.resizeBurstCount = (entry.resizeBurstCount || 0) + 1;
+      if (entry.resizeBurstCount > 6) {
+        entry.ro?.disconnect?.();
+        if (entry.roPauseTimer) clearTimeout(entry.roPauseTimer);
+        entry.roPauseTimer = setTimeout(() => {
+          entry.roPauseTimer = null;
+          if (!this.destroyed && !entry.disposed && entry.ro && entry.doc?.body) {
+            entry.resizeBurstCount = 0;
+            entry.resizeBurstWindowStart = 0;
+            try { entry.ro.observe(entry.doc.body); } catch {}
+          }
+        }, 500);
+        return;
+      }
     }
 
     const hostRect = this.element.getBoundingClientRect();
@@ -338,6 +359,10 @@ export class SipContinuousScroller {
     const entry = this.mounted.get(secIdx);
     if (!entry) return;
     entry.disposed = true;
+    if (entry.roPauseTimer) {
+      clearTimeout(entry.roPauseTimer);
+      entry.roPauseTimer = null;
+    }
     entry.ro?.disconnect?.();
     if (entry.doc && entry.fontHandler) {
       try { entry.doc.fonts?.removeEventListener?.("loadingdone", entry.fontHandler); } catch {}

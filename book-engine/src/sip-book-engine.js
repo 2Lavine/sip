@@ -1037,6 +1037,7 @@ class SipBookController {
     this.waterfallActive = false;
     this.waterfallHighlightKeys = new WeakMap();
     this.lastFoliateCfi = "";
+    this.lastEmittedAiContextKey = "";
     this.dragSelectionState = null;
     this.pdfDragState = null;
     this.wheelAccumX = 0;
@@ -1069,6 +1070,7 @@ class SipBookController {
     this.pdfRelocateTimer = null;
     this.pdfAiExtractPromise = null;
     this.pdfAiExtractKey = "";
+    this.lastEmittedAiContextKey = "";
     this.pdfRenderEpoch = 0;
     this.pdfLayoutMode = "";
     this.pdfReturnStack = [];
@@ -1129,6 +1131,7 @@ class SipBookController {
     this.waterfallActive = false;
     this.waterfallHighlightKeys = new WeakMap();
     this.lastFoliateCfi = "";
+    this.lastEmittedAiContextKey = "";
     this.dragSelectionState = null;
     this.pdfDragState = null;
     if (this.overlayerRedrawRaf) {
@@ -4436,7 +4439,7 @@ class SipBookController {
         });
         return;
       }
-      // Full PDF extraction (deduped + chunked with render-priority yields + page.cleanup())
+      // Full PDF extraction (deduped + bounded page/time budget + render-priority yields + page.cleanup())
       const extractKey = `${targetBookId}:pdfFull`;
       if (this.pdfAiExtractPromise && this.pdfAiExtractKey === extractKey) {
         await this.pdfAiExtractPromise;
@@ -4445,9 +4448,16 @@ class SipBookController {
       this.pdfAiExtractKey = extractKey;
       const job = (async () => {
         const pages = [];
-        const limit = Math.min(this.pdfTotalPages, 1200);
+        const limit = Math.min(this.pdfTotalPages, 400);
+        const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+        let hitTimeBudget = false;
         for (let p = 1; p <= limit; p++) {
           if (this.bookId !== targetBookId || !this.pdfDoc) return;
+          const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+          if (pages.length > 0 && now - startedAt > 4500) {
+            hitTimeBudget = true;
+            break;
+          }
           let text = this.pdfTextCache.get(p);
           if (text === undefined) {
             try {
@@ -4466,20 +4476,21 @@ class SipBookController {
           if (this.pdfRenderingCount > 0 || this.pdfRenderQueue.size > 0) {
             await new Promise((r) => setTimeout(r, 32));
           } else if (p % 4 === 0) {
-            await new Promise((r) => setTimeout(r, 0));
+            await new Promise((r) => setTimeout(r, 8));
           }
         }
         if (this.bookId !== targetBookId) return;
         const packed = packPdfDocumentContext(pages);
+        const truncated = Boolean(packed.truncated || hitTimeBudget || this.pdfTotalPages > limit);
         postToHost("aiContextReady", {
-          kind: packed.truncated ? "pdfFullTrimmed" : "pdfFull",
-          label: packed.truncated
+          kind: truncated ? "pdfFullTrimmed" : "pdfFull",
+          label: truncated
             ? `PDF 全文（已精简 · ${packed.pageCount} 页）`
             : `PDF 全文（${packed.pageCount} 页）`,
           text: packed.text,
           pageCount: packed.pageCount,
           sourceChars: packed.sourceChars,
-          truncated: packed.truncated,
+          truncated,
           cfi: `pdf-page:${this.pdfPage}`,
           page: this.pdfPage,
         });
@@ -4497,9 +4508,15 @@ class SipBookController {
     }
 
     if (this.mode === "foliate" && this.foliateView) {
-      const contents = this.getActiveFoliateContents();
+      let contents;
+      if (this.waterfallActive && this.continuousScroller && mode !== "videoChapter") {
+        const activeEntry = this.continuousScroller.mounted?.get?.(this.continuousScroller.activeIndex);
+        contents = activeEntry?.doc ? [{ doc: activeEntry.doc }] : this.getActiveFoliateContents().slice(0, 1);
+      } else {
+        contents = this.getActiveFoliateContents();
+      }
       const currentText = contents
-        .map((c) => (c.doc?.body?.innerText || c.doc?.body?.textContent || "").replace(/\s+/g, " ").trim())
+        .map((c) => (c.doc?.body?.textContent || "").replace(/\s+/g, " ").trim())
         .filter(Boolean)
         .join("\n\n");
       if (mode === "videoChapter") {
@@ -4513,6 +4530,13 @@ class SipBookController {
       }
       const pageText = currentText.slice(0, 24000);
       const loc = this.foliateView.lastLocation || {};
+      const contextKey = `${this.bookId}|${loc.cfi || ""}|${pageText.length}|${pageText.slice(0, 128)}`;
+      if (mode === "page" && !requestId && contextKey === this.lastEmittedAiContextKey) {
+        return;
+      }
+      if (mode === "page") {
+        this.lastEmittedAiContextKey = contextKey;
+      }
       postToHost("aiContextReady", {
         kind: "page",
         label: loc.tocItem?.label ? `当前章 · ${loc.tocItem.label}` : "当前页",

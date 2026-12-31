@@ -93,6 +93,7 @@ import {
   type QueuedChatPrompt,
 } from "../utils/chatInteractions";
 import { markComposerTyping } from "../utils/streamingReveal";
+import { hysteresisBelow, stabilizeHeight } from "../utils/layoutGuards";
 import { AnswerSpeechButton } from "./AnswerSpeechButton";
 import { summarizeBuiltInPrompt } from "./AiUserMessageBubble";
 import type { AiNoteSaveMode } from "../utils/aiChatNotes";
@@ -3782,7 +3783,8 @@ export function AiUnifiedComposer(props: {
             }}
             onContentSizeChange={(e) => {
               const nextH = Math.max(28, Math.min(132, Math.ceil(e.size.height) + 6));
-              if (nextH !== inputHeight()) inputHeight.set(nextH);
+              const stabilized = stabilizeHeight(inputHeight(), nextH, 2);
+              if (stabilized !== inputHeight()) inputHeight.set(stabilized);
             }}
             onSubmit={() => {
               if (voice.onSubmit()) return;
@@ -3819,7 +3821,7 @@ export function AiUnifiedComposer(props: {
         <View class="flex-row items-center justify-between gap-2 pt-0.5">
           <If when={!voice.active()} else={<VoiceStatus voice={voice} id="ai-voice" />}>
           <View class="flex-row items-center gap-1 flex-1 min-w-0"
-            onLayout={e => compactModel.set(e.bounds.size.width < 218)}>
+            onLayout={e => compactModel.update((prev) => hysteresisBelow(prev, e.bounds.size.width, 212, 226))}>
             {/* Qiaomu-agent / ChatGPT Style `+` Action Menu */}
             <View class="relative" style={{ flexShrink: 0 }}>
               <View

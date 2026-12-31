@@ -8,7 +8,7 @@ import { t } from "../utils/i18n";
 import { desktopFiles } from "../utils/desktopFiles";
 import { settingAnchor } from "./SettingsJump";
 import { SIP_ACCENT } from "../utils/tokens";
-import { effect, Image, openUrl, signal, Text, View } from "nsh";
+import { Clipboard, effect, Image, openUrl, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import rewardQr from "../../assets/about-reward-qr.png";
 import wechatQr from "../../assets/about-wechat-qr.jpg";
@@ -46,7 +46,7 @@ import { formatLastChecked, formatUpdateBytes } from "../utils/updater";
 import { SettingsSwitchRow } from "./SettingsPrimitives";
 import { SettingsBackupCard } from "./SettingsBackupCard";
 import { SettingsMediaToolchainCard } from "./SettingsMediaToolchainCard";
-import type { NetworkCheckItem } from "../types";
+import type { DiagnosticBundlePayload, NetworkCheckItem, WatchdogStatusPayload } from "../types";
 import {
   BookOpen,
   Check,
@@ -504,7 +504,36 @@ export function SettingsAboutSection() {
   const netPasscodeOpen = signal(false);
   const netPasscodeInput = signal("");
   const netPasscodeError = signal("");
+  const watchdogStatus = signal<WatchdogStatusPayload | null>(null);
+  const exportingBundle = signal(false);
+  const bundleDone = signal(false);
+  const bundleResult = signal<DiagnosticBundlePayload | null>(null);
+  const bundleError = signal("");
   const shell = updaterShellInfo();
+
+  void sipApi.getWatchdogStatus().then((st) => watchdogStatus.set(st)).catch(() => {});
+
+  async function handleExportDiagnosticBundle() {
+    if (exportingBundle()) return;
+    exportingBundle.set(true);
+    bundleError.set("");
+    try {
+      const res = await sipApi.exportDiagnosticBundle();
+      bundleResult.set(res);
+      bundleDone.set(true);
+      setTimeout(() => bundleDone.set(false), 2600);
+      void Clipboard.write({ text: res.summaryText }).catch(() => {});
+      void sipApi.revealPath(res.path).catch(() => {});
+      notify(`已导出诊断包并复制摘要：${res.fileName}`);
+      void sipApi.getWatchdogStatus().then((st) => watchdogStatus.set(st)).catch(() => {});
+    } catch (e) {
+      const msg = String(e).replace(/^Error:\s*/i, "");
+      bundleError.set(`导出失败：${msg}`);
+      notify(`导出诊断包失败：${msg}`, "error");
+    } finally {
+      exportingBundle.set(false);
+    }
+  }
 
   function submitNetPasscode() {
     if (enableNetBookSourcesWithPasscode(netPasscodeInput())) {
@@ -887,6 +916,65 @@ export function SettingsAboutSection() {
                 </View>
               )}
             </Each>
+          </View>
+        </If>
+      </View>
+
+      {/* One-Click Diagnostic Bundle Card */}
+      <View
+        testID="about-diagnostics-card"
+        class="rounded-2xl border border-border bg-card p-5 gap-3"
+      >
+        <View class="flex-row items-center justify-between gap-3">
+          <View class="flex-1 min-w-0 gap-1">
+            <Text class="text-[14px] font-semibold text-foreground">问题排查与诊断</Text>
+            <Text class="text-[12px] text-muted-foreground leading-[18px]">
+              遇到卡顿、CPU 占用高或异常时，一键打包脱敏诊断信息（不含书名、正文、提问记录和密钥）。
+            </Text>
+          </View>
+          <View class="flex-row items-center gap-2 shrink-0">
+            <SipButton
+              size="sm"
+              variant="secondary"
+              label="健康自检"
+              onPress={() => navigateSettings("integrations")}
+            />
+            <SipButton
+              testID="about-export-diagnostic-bundle"
+              size="sm"
+              variant="primary"
+              label="导出诊断包"
+              loadingLabel="打包中…"
+              doneLabel="已导出"
+              loading={exportingBundle}
+              done={bundleDone}
+              onPress={() => void handleExportDiagnosticBundle()}
+            />
+          </View>
+        </View>
+        <If when={(watchdogStatus()?.stalls.length ?? 0) > 0}>
+          <View class="rounded-xl bg-amber-500/10 px-3 py-2">
+            <Text class="text-[11.5px] text-amber-800 dark:text-amber-300">
+              {() => `自动记录到最近 ${watchdogStatus()?.stalls.length ?? 0} 次卡顿或高占用快照，导出时会自动附带。`}
+            </Text>
+          </View>
+        </If>
+        <If when={Boolean(bundleError())}>
+          <Text class="text-[11.5px] text-red-600 dark:text-red-400">{bundleError()}</Text>
+        </If>
+        <If when={Boolean(bundleResult())}>
+          <View class="rounded-xl bg-muted/60 px-3 py-2 gap-1">
+            <Text class="text-[11.5px] text-foreground">
+              {() => {
+                const r = bundleResult();
+                if (!r) return "";
+                const kb = Math.max(1, Math.round(r.sizeBytes / 1024));
+                return `已生成 ${r.fileName}（${kb} KB · ${r.stallCount} 份快照），摘要已复制到剪贴板。`;
+              }}
+            </Text>
+            <Text class="font-mono text-[10.5px] text-muted-foreground">
+              {() => bundleResult()?.path ?? ""}
+            </Text>
           </View>
         </If>
       </View>

@@ -800,6 +800,16 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .clamp(1, 2000) as usize;
             serde_json::to_value(state.rearview.freeze_snapshot(limit)?)?
         }
+        "/diagnostics/heartbeat" => {
+            crate::watchdog::record_heartbeat(&payload);
+            json!({ "ok": true })
+        }
+        "/diagnostics/watchdog-status" => {
+            serde_json::to_value(crate::watchdog::watchdog_status(&state.data_dir))?
+        }
+        "/diagnostics/export-bundle" => {
+            serde_json::to_value(crate::watchdog::export_diagnostic_bundle(&state)?)?
+        }
         "/capabilities/list" => crate::capabilities::capabilities_catalog_json(),
         "/rss/mark-all-read" => {
             let origin = payload.get("origin").and_then(Value::as_str);

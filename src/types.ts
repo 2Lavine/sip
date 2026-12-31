@@ -938,6 +938,32 @@ export interface DiagnosticsReport {
   rearviewRecent?: RearviewEntry[];
 }
 
+export interface WatchdogStallEntry {
+  fileName: string;
+  timestamp: string;
+  kind: string;
+  summary: string;
+  hasSample: boolean;
+}
+
+export interface WatchdogStatusPayload {
+  openFds: number;
+  inflightRpcs: Array<{ id: number; route: string; elapsedMs: number }>;
+  lastCpuPct: number;
+  lastRssMb: number;
+  stalls: WatchdogStallEntry[];
+}
+
+export interface DiagnosticBundlePayload {
+  ok: boolean;
+  path: string;
+  fileName: string;
+  sizeBytes: number;
+  stallCount: number;
+  crashReportCount: number;
+  summaryText: string;
+}
+
 export interface PosterDraft {
   quoteOrig: string;
   quoteZh: string;

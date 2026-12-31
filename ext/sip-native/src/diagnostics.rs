@@ -571,6 +571,27 @@ pub fn run_diagnostics(state: &SipState) -> DiagnosticsReport {
         ),
         detail: "仅记录封闭词表路点与分钟级 UTC 时间，无隐私正文，无自动上传通道。".into(),
     });
+    let wd = crate::watchdog::watchdog_status(&state.data_dir);
+    checks.push(DiagnosticCheck {
+        id: "watchdog".into(),
+        label: "卡顿与高 CPU 守护".into(),
+        status: if wd.stalls.is_empty() { "ok" } else { "warn" }.into(),
+        code: None,
+        summary: format!(
+            "句柄 {} · 在途请求 {} · 已记录快照 {} 份",
+            wd.open_fds,
+            wd.inflight_rpcs.len(),
+            wd.stalls.len()
+        ),
+        detail: if wd.stalls.is_empty() {
+            "前台卡顿超过 8 秒或持续高 CPU 时自动落盘脱敏现场与调用栈。".into()
+        } else {
+            format!(
+                "最近快照：{}（可一键导出诊断包附带排查）",
+                wd.stalls[0].summary
+            )
+        },
+    });
     let mut report = DiagnosticsReport {
         ok,
         generated_at: Utc::now().to_rfc3339(),

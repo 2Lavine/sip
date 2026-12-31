@@ -156,6 +156,7 @@ mod desktop_process;
 mod desktop_release;
 mod system_fonts;
 pub mod walk_translation;
+pub mod watchdog;
 pub mod web_archive;
 pub mod web_clipper;
 mod webdav_client;
@@ -201,6 +202,7 @@ impl SipEngine {
     /// Dispatches a JSON-RPC request off the UI thread and returns the JSON response string.
     pub async fn request(route: String, body: String) -> Result<String, String> {
         blocking(move || {
+            let _rpc_guard = watchdog::RpcGuard::enter(&route);
             // 麦克风不接入 CLI、MCP 和回环 HTTP 使用的通用路由。
             if route == "/social/pinterest-boards" {
                 state::SipState::global()

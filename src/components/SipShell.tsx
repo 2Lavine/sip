@@ -17,7 +17,7 @@ import { finding,pane } from "../store/study";
 import { hasMediaPlayer, isMediaPlaying, playerAction, type PlayerAction } from "../store/playback";
 import { showGlobalFeedback } from "../store/globalHud";
 import type { BrowseDirection } from "../store/navigation";
-import { openBookReader, openBookshelf, triggerBookReaderNav } from "../store/bookStore";
+import { activeBookDetail, openBookReader, openBookshelf, triggerBookReaderNav } from "../store/bookStore";
 import {
   activeArticle,
   activeChannel,
@@ -522,6 +522,36 @@ export function SipShell(props: PosterOptions = {}) {
   void loadAssistantState();
   const stopAssistantHb = startAssistantHeartbeatLoop();
   cleanup(stopAssistantHb);
+
+  // Lightweight zero-PII UI heartbeat for the independent OS watchdog thread.
+  // Stops repeating while backgrounded (sends one foreground=false notice on transition).
+  let prevDiagForeground = lifecycle() === "active";
+  let lastDiagBeatAt = Date.now();
+  const sendDiagHeartbeat = (foreground: boolean, jsLagMs: number) => {
+    const ch = activeChannel();
+    const bookFmt = ch.mode === "book-reader" ? (activeBookDetail()?.book?.format ?? "") : "";
+    void sipApi
+      .sendDiagnosticHeartbeat({
+        route: ch.mode,
+        inspectorOpen: inspectorVisible(),
+        inspectorTab: ch.mode === "book-reader" ? "book" : inspectorTab(),
+        bookFormat: bookFmt,
+        jsLagMs: Math.max(0, Math.round(jsLagMs)),
+        foreground,
+      })
+      .catch(() => {});
+  };
+  sendDiagHeartbeat(prevDiagForeground, 0);
+  const diagTimer = setInterval(() => {
+    const now = Date.now();
+    const lag = Math.max(0, now - lastDiagBeatAt - 2000);
+    lastDiagBeatAt = now;
+    const fg = lifecycle() === "active";
+    if (!fg && !prevDiagForeground) return;
+    prevDiagForeground = fg;
+    sendDiagHeartbeat(fg, lag);
+  }, 2000);
+  cleanup(() => clearInterval(diagTimer));
   effect(() => {
     const channel = activeChannel();
     const mode = channel.mode;

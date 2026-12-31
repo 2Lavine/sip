@@ -157,11 +157,22 @@ pub fn start_mcp_server(state: Arc<SipState>) {
         let port = listener.local_addr()?.port();
         endpoint.port.store(port, std::sync::atomic::Ordering::Relaxed);
         tokio::spawn(async move {
+            let mut accept_err_streak = 0u32;
             loop {
-                let Ok((stream, _)) = listener.accept().await else {
-                    continue;
-                };
-                tokio::spawn(Arc::clone(&endpoint).serve(stream));
+                match listener.accept().await {
+                    Ok((stream, _)) => {
+                        accept_err_streak = 0;
+                        tokio::spawn(Arc::clone(&endpoint).serve(stream));
+                    }
+                    Err(err) => {
+                        accept_err_streak = accept_err_streak.saturating_add(1);
+                        let delay = crate::book_server::next_accept_backoff_ms(accept_err_streak);
+                        if accept_err_streak == 1 || accept_err_streak % 20 == 0 {
+                            crate::watchdog::record_breadcrumb("net:mcp_accept_err", Some(&err.to_string()));
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                    }
+                }
             }
         });
         Ok::<u16, anyhow::Error>(port)

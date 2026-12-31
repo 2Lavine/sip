@@ -49,10 +49,12 @@ import type {
   CalibreBookItem,
   ChatTurn,
   CustomFontEntry,
+  DiagnosticBundlePayload,
   DiagnosticsReport,
   RearviewEntry,
   RearviewSnapshot,
   RearviewStats,
+  WatchdogStatusPayload,
   DiscoveryItem,
   DiscoveredVault,
   EpisodeDetail,
@@ -2659,6 +2661,21 @@ export const sipApi = {
     rpc<{ stats: RearviewStats; recent: RearviewEntry[] }>("/diagnostics/rearview", { limit }),
   freezeRearview: (limit = 100) =>
     rpc<RearviewSnapshot>("/diagnostics/rearview/freeze", { limit }),
+
+  sendDiagnosticHeartbeat: (payload: {
+    route: string;
+    inspectorOpen: boolean;
+    inspectorTab: string;
+    bookFormat: string;
+    jsLagMs: number;
+    foreground: boolean;
+  }) => rpc<{ ok: boolean }>("/diagnostics/heartbeat", payload),
+
+  getWatchdogStatus: () =>
+    rpc<WatchdogStatusPayload>("/diagnostics/watchdog-status"),
+
+  exportDiagnosticBundle: () =>
+    rpc<DiagnosticBundlePayload>("/diagnostics/export-bundle"),
 
   listCapabilities: () =>
     rpc<{

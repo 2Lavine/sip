@@ -488,6 +488,7 @@ impl SipState {
                 if !cfg!(test) && !headless {
                     crate::obsidian_source::start_or_refresh_watcher(Arc::clone(&arc));
                     crate::mcp_server::start_mcp_server(Arc::clone(&arc));
+                    crate::watchdog::ensure_started(arc.data_dir.clone());
                 }
                 Ok(arc)
             })

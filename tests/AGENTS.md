@@ -197,3 +197,5 @@ ReadingLocator.test.ts - 验证重复段、表情和长文定位。
 BookReadModeAndAnchor.test.ts: 验证电子书默认翻页、按书 `bookReadModes` 覆盖不污染默认以及 `bookPassage` 生成的 PDF 归一化矩形 / EPUB CFI 结构化 `anchorJson`。
 ThoughtDrafts.test.ts: 验证已有划线与新选文草稿的保存、读取、基线自动清除、显式清除、同源重叠选文找回及 40 条 LRU 上限。
 WorkspaceLayout.test.ts: 验证电子书、文章与音视频伴读栏在宽窗、窄窗与未测量前的动态上限与自适应宽度计算。
+BookCompanionCpuGuards.test.ts: 验证边界宽度滞回防抖与高度稳定抑制 1px 震荡。
+BookCompanionCpuGuards.test.mjs: 验证 PDF 全文延迟按需提取、`relocate` 上下文门控与 `book-engine` 防重排契约。

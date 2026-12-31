@@ -22,6 +22,11 @@ pub(crate) const SIP_LOGO_PNG: &[u8] = include_bytes!("../../../assets/sip-logo.
 
 const MAC_SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
 
+pub(crate) fn next_accept_backoff_ms(consecutive_errors: u32) -> u64 {
+    let shift = consecutive_errors.saturating_sub(1).min(4);
+    (100u64 << shift).min(1000)
+}
+
 pub struct BookAssetServer {
     pub port: u16,
     pub token: String,
@@ -52,17 +57,28 @@ impl BookAssetServer {
                 let roots = Arc::clone(&roots_clone);
                 let dir = data_dir.clone();
                 tokio::spawn(async move {
+                    let mut accept_err_streak = 0u32;
                     loop {
-                        let Ok((stream, _)) = l.accept().await else {
-                            continue;
-                        };
-                        let db = Arc::clone(&db);
-                        let tok = tok.clone();
-                        let roots = Arc::clone(&roots);
-                        let dir = dir.clone();
-                        tokio::spawn(async move {
-                            let _ = handle_conn(stream, port, db, &tok, roots, dir).await;
-                        });
+                        match l.accept().await {
+                            Ok((stream, _)) => {
+                                accept_err_streak = 0;
+                                let db = Arc::clone(&db);
+                                let tok = tok.clone();
+                                let roots = Arc::clone(&roots);
+                                let dir = dir.clone();
+                                tokio::spawn(async move {
+                                    let _ = handle_conn(stream, port, db, &tok, roots, dir).await;
+                                });
+                            }
+                            Err(err) => {
+                                accept_err_streak = accept_err_streak.saturating_add(1);
+                                let delay = next_accept_backoff_ms(accept_err_streak);
+                                if accept_err_streak == 1 || accept_err_streak % 20 == 0 {
+                                    crate::watchdog::record_breadcrumb("net:accept_err", Some(&err.to_string()));
+                                }
+                                tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                            }
+                        }
                     }
                 });
             };
@@ -2010,5 +2026,16 @@ mod tests {
         assert!(evil.starts_with("HTTP/1.1 403 Forbidden\r\n"));
         assert!(rebind.starts_with("HTTP/1.1 403 Forbidden\r\n"));
         assert!(cross_site.starts_with("HTTP/1.1 403 Forbidden\r\n"));
+    }
+
+    #[test]
+    fn accept_backoff_is_bounded_exponential() {
+        assert_eq!(next_accept_backoff_ms(0), 100);
+        assert_eq!(next_accept_backoff_ms(1), 100);
+        assert_eq!(next_accept_backoff_ms(2), 200);
+        assert_eq!(next_accept_backoff_ms(3), 400);
+        assert_eq!(next_accept_backoff_ms(4), 800);
+        assert_eq!(next_accept_backoff_ms(5), 1000);
+        assert_eq!(next_accept_backoff_ms(100), 1000);
     }
 }
