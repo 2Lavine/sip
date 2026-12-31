@@ -8,7 +8,7 @@ import { asrKeyUrl, modelKeyUrl } from "../src/utils/providerKeys";
 import { compileSpeech, engineSupportsScripts, speechPlan, speechCut } from "../src/utils/speechPlan"
 import { expect, open, test } from "nsh/test";
 import {
-  cleanTtsChoice, ttsRecommendation, ttsVoiceId,
+  cleanTtsChoice, ttsRecommendation, ttsVoiceId, localVoices,
   formatTtsVoiceLabel,
   normalizeRecentChoices,
   prependRecentChoice,
@@ -521,6 +521,29 @@ test("云端推荐顺序、配置入口和 DeepSeek 音色", async () => {
     await app.waitFor("text:preview:deepseek/" + id);
     await app.waitFor("text:saved:deepseek/" + id);
   }
+});
+
+test("桌面与移动端共享 TTS 音色目录与名称保持完整一致", () => {
+  expect(TTS_VOICE_CATALOG.mimo.voices.map((v) => v.id)).toEqual([
+    "mimo_default", "冰糖", "茉莉", "苏打", "白桦", "Mia", "Chloe", "Milo", "Dean",
+  ]);
+  expect(TTS_VOICE_CATALOG.doubao.voices.length).toBe(11);
+  expect(TTS_VOICE_CATALOG.doubao.voices.find((v) => v.id === "zh_male_liufei_uranus_bigtts")?.label)
+    .toBe("刘飞 2.0（资讯男声）");
+  expect(TTS_VOICE_CATALOG.openai.voices.length).toBe(11);
+  expect(TTS_VOICE_CATALOG.deepseek.voices.map((v) => [v.id, v.label])).toEqual([
+    ["stella", "Stella（温柔自然女声）"],
+    ["tide", "Tide（清晰沉稳男声）"],
+  ]);
+  expect(localVoices("mili").map((v) => [v.id, v.label])).toEqual([
+    ["suqing", "苏晴（温润女声）"],
+    ["linxi", "林溪（清亮女声）"],
+    ["luchuan", "陆川（沉稳男声）"],
+  ]);
+  expect(localVoices("pokka").length).toBe(5);
+  expect(formatTtsVoiceLabel("local", "suqing")).toBe("MiliTTS · 苏晴");
+  expect(formatTtsVoiceLabel("mimo", "冰糖")).toBe("小米 MiMo · 冰糖");
+  expect(formatTtsVoiceLabel("doubao", "zh_male_liufei_uranus_bigtts")).toBe("豆包 · 刘飞 2.0");
 });
 
 test("自定义协议切换驱动模型目录、连接测试与保存回读", async () => {

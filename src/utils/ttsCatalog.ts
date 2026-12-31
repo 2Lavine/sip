@@ -96,7 +96,7 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
       { id: "zh_male_taocheng_uranus_bigtts", label: "小天 2.0（阳光青年）" },
       { id: "zh_male_m191_uranus_bigtts", label: "云舟 2.0（磁性男声）" },
       { id: "zh_male_ruyayichen_uranus_bigtts", label: "儒雅逸辰（温润男声）" },
-      { id: "zh_male_liufei_uranus_bigtts", label: "刘飞（资讯男声）" },
+      { id: "zh_male_liufei_uranus_bigtts", label: "刘飞 2.0（资讯男声）" },
       { id: "zh_male_shenyeboke_uranus_bigtts", label: "深夜播客 2.0（播客男声）" },
       { id: "zh_female_cancan_uranus_bigtts", label: "知性灿灿 2.0（知性女声）" },
       { id: "zh_male_sophie_uranus_bigtts", label: "魅力苏菲（多语情感）" },
@@ -110,7 +110,7 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
     docsUrl: "https://api-docs.deepseek.com/guides/tts",
     docsLabel: "DeepSeek TTS 官方文档",
     voices: [
-      { id: "stella", label: "Stella（温柔自然女声 · 默认）" },
+      { id: "stella", label: "Stella（温柔自然女声）" },
       { id: "tide", label: "Tide（清晰沉稳男声）" },
     ],
   },
@@ -512,7 +512,11 @@ export function formatTtsVoiceLabel(
   }
   if (engine === "local") {
     const model = TTS_VOICE_CATALOG.local.models?.find(m => localVoices(m.id).some(v => v.id === voice));
-    if (model) return model.label + (model.id === "melo" ? "" : " · " + localVoices(model.id).find(v => v.id === voice)?.label);
+    if (model) {
+      const rawLabel = localVoices(model.id).find(v => v.id === voice)?.label ?? "";
+      const short = rawLabel.split("（")[0].split("(")[0].trim();
+      return model.label + (model.id === "melo" || !short ? "" : " · " + short);
+    }
   }
   const cat = TTS_VOICE_CATALOG[engine];
   const found = cat?.voices.find((v) => v.id === voice);
