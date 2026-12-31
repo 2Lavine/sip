@@ -219,11 +219,40 @@ function notifyBeforeTtsStart(ownerId: string): void {
   }
 }
 
+const FIXED_RATE_TTS_ENGINES = new Set(["neutts", "m5", "deepseek"]);
+
+export function ttsSupportsSpeedAbove2(engine: string): boolean {
+  return !FIXED_RATE_TTS_ENGINES.has(engine);
+}
+
+export function splitTtsPlaybackRate(
+  targetRate: number,
+  engine: string
+): { synthRate: number; playRate: number } {
+  const safe = Number.isFinite(targetRate)
+    ? Number((Math.round(Math.max(0.5, Math.min(3.0, targetRate)) * 20) / 20).toFixed(2))
+    : 1.0;
+  if (FIXED_RATE_TTS_ENGINES.has(engine) || safe <= 2.0) {
+    return {
+      synthRate: 1.0,
+      playRate: Math.max(0.5, Math.min(2.0, safe)),
+    };
+  }
+  return {
+    synthRate: 1.5,
+    playRate: Math.min(2.0, Number((safe / 1.5).toFixed(4))),
+  };
+}
+
 function initialRate(): number {
   const fromSip = Number(sipSettings().readRate);
-  if (Number.isFinite(fromSip) && fromSip >= 0.5 && fromSip <= 2) return fromSip;
+  if (Number.isFinite(fromSip) && fromSip >= 0.5 && fromSip <= 3) {
+    return Number((Math.round(fromSip * 20) / 20).toFixed(2));
+  }
   const fromSub = Number((unifiedSettings()?.subcast as Record<string, unknown> | undefined)?.ttsRate);
-  if (Number.isFinite(fromSub) && fromSub >= 0.5 && fromSub <= 2) return fromSub;
+  if (Number.isFinite(fromSub) && fromSub >= 0.5 && fromSub <= 3) {
+    return Number((Math.round(fromSub * 20) / 20).toFixed(2));
+  }
   return 1.0;
 }
 
@@ -268,6 +297,11 @@ export class SipTtsController {
   private onSleepStopped: (() => void) | undefined;
   private consecutiveOfflineErrors = 0;
   private sessionSystemFallback = false;
+  private activeSynthRate = 1.0;
+
+  private playbackRatesFor(prof: TtsProfile = this.profile()): { synthRate: number; playRate: number } {
+    return splitTtsPlaybackRate(this.rate(), prof.engine);
+  }
 
   private systemFallbackProfile(): TtsProfile {
     return {
@@ -292,7 +326,8 @@ export class SipTtsController {
       try {
         const single = await this.synthesizeWindow(prof, [item.text]);
         if (gen !== this.generation) return;
-        const audio = new AudioPlayer(single.url, { rate: this.rate() });
+        const { playRate } = this.playbackRatesFor(prof);
+        const audio = new AudioPlayer(single.url, { rate: playRate });
         await this.activateWindowPlayer(gen, audio, prof, startIdx, startIdx, single.spans);
         return;
       } catch {
@@ -307,7 +342,8 @@ export class SipTtsController {
     try {
       const sysEntry = await this.synthesizeWindow(sysProf, [item.text]);
       if (gen !== this.generation) return;
-      const audio = new AudioPlayer(sysEntry.url, { rate: this.rate() });
+      const { playRate } = this.playbackRatesFor(sysProf);
+      const audio = new AudioPlayer(sysEntry.url, { rate: playRate });
       await this.activateWindowPlayer(gen, audio, sysProf, startIdx, startIdx, sysEntry.spans);
     } catch {
       if (gen !== this.generation) return;
@@ -331,7 +367,7 @@ export class SipTtsController {
     ]);
   }
 
-  private cacheKey(profile: TtsProfile, text: string): string {
+  private cacheKey(profile: TtsProfile, text: string, synthRate = 1.0): string {
     return JSON.stringify([
       profile.engine,
       profile.voice,
@@ -339,11 +375,16 @@ export class SipTtsController {
       profile.resource || "",
       profile.baseUrl || "",
       text,
+      ...(synthRate === 1.0 ? [] : [synthRate]),
     ]);
   }
 
-  private windowCacheKey(profile: TtsProfile, texts: string[]): string {
-    return JSON.stringify([this.profileKey(profile), ...texts]);
+  private windowCacheKey(profile: TtsProfile, texts: string[], synthRate = 1.0): string {
+    return JSON.stringify([
+      this.profileKey(profile),
+      ...texts,
+      ...(synthRate === 1.0 ? [] : [`r:${synthRate}`]),
+    ]);
   }
 
   private setCache(key: string, fileUrl: string): void {
@@ -488,7 +529,7 @@ export class SipTtsController {
       isEnglishDocument: this.documentIsEnglish,
     });
     const spokenText = speechPlan(normalized, profile.engine).spoken;
-    return this.cache.has(this.cacheKey(profile, spokenText));
+    return this.cache.has(this.cacheKey(profile, spokenText, this.playbackRatesFor(profile).synthRate));
   }
 
   private disposePreloaded(): void {
@@ -546,7 +587,8 @@ export class SipTtsController {
       isEnglishDocument: this.documentIsEnglish,
     });
     const spokenText = speechPlan(normalized, profile.engine).spoken;
-    const key = this.cacheKey(profile, spokenText);
+    const { synthRate } = this.playbackRatesFor(profile);
+    const key = this.cacheKey(profile, spokenText, synthRate);
     const cached = this.cache.get(key);
     if (cached) return cached;
     const inflight = this.pending.get(key);
@@ -561,8 +603,8 @@ export class SipTtsController {
         text: spokenText,
         engine: system ? SYSTEM_TTS_ENGINE : profile.engine,
         voice: resolvedVoice,
-        // Always synthesize at 1.0x so live AudioPlayer.rate changes are instant and share cache
-        rate: 1.0,
+        // Synthesize at 1.0x for <=2.0x (instant cache hit & live scaling), 1.5x for >2.0x (reaches 3.0x within AudioPlayer [0.5, 2.0]).
+        rate: synthRate,
         protocol: profile.protocol,
         // 仅 M5 更换语种控制序列，旧 WAV 不能与新读法共用缓存。
         model: profile.engine === "m5" ? "0718f4d8-tn2" : profile.model,
@@ -571,7 +613,7 @@ export class SipTtsController {
       })
       .catch((err) => {
         if (!system || !resolvedVoice) throw err;
-        return sipApi.synthesizeBookTts({ engine: SYSTEM_TTS_ENGINE, text: spokenText, rate: 1.0 });
+        return sipApi.synthesizeBookTts({ engine: SYSTEM_TTS_ENGINE, text: spokenText, rate: synthRate });
       })
       .then((res) => {
         if (profile.engine === "m5" && res.seconds && res.seconds > 0) {
@@ -606,7 +648,8 @@ export class SipTtsController {
       });
       return speechPlan(normalized, profile.engine).spoken;
     });
-    const key = this.windowCacheKey(profile, spokenTexts);
+    const { synthRate } = this.playbackRatesFor(profile);
+    const key = this.windowCacheKey(profile, spokenTexts, synthRate);
     const cached = this.windowCache.get(key);
     if (cached) return cached;
     const inflight = this.windowPending.get(key);
@@ -621,8 +664,8 @@ export class SipTtsController {
         texts: spokenTexts,
         engine: system ? SYSTEM_TTS_ENGINE : profile.engine,
         voice: resolvedVoice,
-        // Always synthesize at 1.0x so live AudioPlayer.rate changes scale pauses proportionally and share cache
-        rate: 1.0,
+        // Synthesize at 1.0x for <=2.0x (instant live scaling), 1.5x for >2.0x (reaches 3.0x cleanly).
+        rate: synthRate,
         protocol: profile.protocol,
         model: profile.engine === "m5" ? "0718f4d8-tn2" : profile.model,
         baseUrl: profile.baseUrl,
@@ -718,7 +761,8 @@ export class SipTtsController {
           return;
         }
         this.disposePreloaded();
-        const nextPlayer = new AudioPlayer(entry.url, { rate: this.rate() });
+        const { playRate } = this.playbackRatesFor(prof);
+        const nextPlayer = new AudioPlayer(entry.url, { rate: playRate });
         this.preloaded = {
           gen,
           startIdx: range.startIdx,
@@ -829,8 +873,8 @@ export class SipTtsController {
     const prof = opts.profile ?? resolveActiveTtsProfile();
     const clampedIdx = Math.max(0, Math.min(opts.index ?? 0, Math.max(0, opts.items.length - 1)));
     const nextRate =
-      typeof opts.rate === "number" && opts.rate >= 0.5 && opts.rate <= 2
-        ? opts.rate
+      typeof opts.rate === "number" && opts.rate >= 0.5 && opts.rate <= 3
+        ? Number((Math.round(opts.rate * 20) / 20).toFixed(2))
         : this.rate();
 
     this.ownerId.set(opts.ownerId);
@@ -892,7 +936,9 @@ export class SipTtsController {
     const startItem = this.items()[startIdx];
     if (startItem) void this.callbacks?.onSegment?.(startItem, startIdx);
 
-    audio.rate = this.rate();
+    const { synthRate, playRate } = this.playbackRatesFor(prof);
+    this.activeSynthRate = synthRate;
+    audio.rate = playRate;
     audio.on("end", () => {
       if (gen !== this.generation || this.player !== audio) return;
       const nextIdx = endIdx + 1;
@@ -1063,7 +1109,8 @@ export class SipTtsController {
                   normalizeSpeechPronunciation(t, { isEnglishDocument: this.documentIsEnglish }),
                   effectiveProf.engine
                 ).spoken
-              )
+              ),
+              this.playbackRatesFor(effectiveProf).synthRate
             )
           );
 
@@ -1087,7 +1134,8 @@ export class SipTtsController {
       this.clearContinuationLoadTimer();
       if (gen !== this.generation) return;
 
-      const audio = new AudioPlayer(winEntry.url, { rate: this.rate() });
+      const { playRate } = this.playbackRatesFor(effectiveProf);
+      const audio = new AudioPlayer(winEntry.url, { rate: playRate });
       await this.activateWindowPlayer(
         gen,
         audio,
@@ -1245,13 +1293,31 @@ export class SipTtsController {
   }
 
   setRate(next: number): void {
-    const clamped = Math.max(0.5, Math.min(2.0, Number(next) || 1.0));
+    const raw = Number.isFinite(Number(next)) ? Number(next) : 1.0;
+    const clamped = Number((Math.round(Math.max(0.5, Math.min(3.0, raw)) * 20) / 20).toFixed(2));
     this.rate.set(clamped);
+    const { synthRate, playRate } = this.playbackRatesFor(this.profile());
+    if (this.ownerId() && synthRate !== this.activeSynthRate) {
+      this.activeSynthRate = synthRate;
+      this.disposePreloaded();
+      const st = this.state();
+      if (st === "playing" || st === "loading") {
+        this.generation++;
+        this.releaseActivePlayer();
+        void this.playCurrent(this.generation, { isFirstWindow: true });
+        return;
+      }
+      if (st === "paused") {
+        this.deferred = true;
+        this.releaseActivePlayer();
+        return;
+      }
+    }
     if (this.player) {
-      this.player.rate = clamped;
+      this.player.rate = playRate;
     }
     if (this.preloaded) {
-      this.preloaded.player.rate = clamped;
+      this.preloaded.player.rate = playRate;
     }
   }
 

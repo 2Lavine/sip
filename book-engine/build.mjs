@@ -222,7 +222,7 @@ const foliateLayout = {
         `const defaultSipCfiFilter = node => {
     if (node?.nodeType === 1) {
         if (node.classList?.contains('sip-bilingual-zh')) return NodeFilter.FILTER_REJECT
-        if (node.classList?.contains('sip-vocab-mark')) return NodeFilter.FILTER_SKIP
+        if (node.classList?.contains('sip-vocab-mark') || node.classList?.contains('sip-tts-inline')) return NodeFilter.FILTER_SKIP
     }
     return NodeFilter.FILTER_ACCEPT
 }

@@ -540,7 +540,7 @@ export async function persistTtsProfile(profile: TtsProfile, opts?: { rate?: num
       },
     },
   };
-  if (typeof opts?.rate === "number" && opts.rate >= 0.5 && opts.rate <= 2) {
+  if (typeof opts?.rate === "number" && opts.rate >= 0.5 && opts.rate <= 3) {
     nextSubcast.ttsRate = opts.rate;
   }
   const saved = await sipApi.saveSettings({ subcast: nextSubcast });

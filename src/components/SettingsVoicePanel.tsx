@@ -28,6 +28,7 @@ import {
   type TtsVoiceOption,
 } from "../utils/ttsCatalog";
 import { Check, Cloud, Cpu, Download, ExternalLink, Ico, Mic, PenLine, Square, Volume2 } from "./Icons";
+import { normalizeRate, RateMenu } from "./PlaybackControls";
 import { SettingsSwitchRow, SettingsSecretField, SettingsSegmentedTabs } from "./SettingsPrimitives";
 import { SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
@@ -702,8 +703,10 @@ export function SettingsTtsSection() {
     const engine = selectedEngine();
     const p = activePreset();
     const targetVoice = voiceId.trim() || p?.voice || "";
-    const rate = rateOverride ?? ttsRate();
+    const rate = normalizeRate(rateOverride ?? ttsRate());
     const localRate = (engine === "local" && localModel() === "pokka") || engine === "neutts" || engine === "m5" || engine === "deepseek";
+    const synthRate = localRate ? 1 : rate > 2 ? 1.5 : 1;
+    const playRate = localRate ? Math.min(2, rate) : rate > 2 ? Math.min(2, rate / 1.5) : rate;
     previewTargetVoice.set(targetVoice);
     previewBusy.set(true);
     try {
@@ -714,12 +717,12 @@ export function SettingsTtsSection() {
         model: engine === "local" ? localModel() : p?.model,
         baseUrl: p?.baseUrl,
         resource: p?.resource ?? undefined,
-        rate: localRate ? 1 : rate,
+        rate: synthRate,
         text: ttsPreviewTextForVoice(engine, targetVoice),
       });
       if (mySeq !== previewSeq) return;
       const fileUrl = toFileUrl(res.path);
-      const audio = new AudioPlayer(fileUrl, { rate: localRate ? rate : 1 });
+      const audio = new AudioPlayer(fileUrl, { rate: Math.max(0.5, Math.min(2.0, playRate)) });
       previewAudio = audio;
       audio.on("end", () => {
         if (mySeq !== previewSeq) return;
@@ -769,12 +772,13 @@ export function SettingsTtsSection() {
   }
 
   function onPickRate(rate: number) {
+    const normalized = normalizeRate(rate);
     const wasPlaying = playingPreview();
-    ttsRate.set(rate);
+    ttsRate.set(normalized);
     if (engineReady()) {
-      void autoSaveTts(selectedEngine(), selectedVoice().trim(), rate);
+      void autoSaveTts(selectedEngine(), selectedVoice().trim(), normalized);
       if (wasPlaying) {
-        void playVoicePreview(selectedVoice().trim() || activePreset()?.voice || "", rate);
+        void playVoicePreview(selectedVoice().trim() || activePreset()?.voice || "", normalized);
       }
     }
   }
@@ -975,32 +979,14 @@ export function SettingsTtsSection() {
             </If>
             <View class="gap-1">
               <Text class="text-[11px] text-muted-foreground">默认语速</Text>
-              <View class="flex-row items-center gap-1">
-                <Each of={[0.85, 1.0, 1.15, 1.3, 1.5]}>
-                  {(r) => (
-                    <View
-                      onPress={() => onPickRate(r())}
-                      role="button"
-                      style={{ cursor: "pointer" }}
-                      class={
-                        ttsRate() === r()
-                          ? "rounded-md border border-transparent bg-primary px-2 py-1 items-center justify-center active:opacity-75"
-                          : "rounded-md border border-border bg-card hover:bg-accent px-2 py-1 items-center justify-center active:opacity-75"
-                      }
-                    >
-                      <Text
-                        class={
-                          ttsRate() === r()
-                            ? "text-[11px] font-mono text-primary-foreground"
-                            : "text-[11px] font-mono text-muted-foreground"
-                        }
-                      >
-                        {r()}x
-                      </Text>
-                    </View>
-                  )}
-                </Each>
-              </View>
+              <RateMenu
+                testID="settings-tts-rate"
+                reading
+                above={false}
+                align="start"
+                rate={ttsRate}
+                change={onPickRate}
+              />
             </View>
           </View>
 

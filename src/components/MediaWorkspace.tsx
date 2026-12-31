@@ -70,7 +70,7 @@ import {
   isGlobalEpisodeActive,
   stopGlobalEpisode,
 } from "../store/globalAudio";
-import { MEDIA_RATES, RateMenu, SeekBar, VolumeMenu } from "./PlaybackControls";
+import { clampAudioPlayerRate, MEDIA_RATES, normalizeRate, RateMenu, SeekBar, VolumeMenu } from "./PlaybackControls";
 import { sipApi } from "../api/client";
 import {
   activeEpisodeDetail as sourceDetail,
@@ -317,6 +317,20 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
   const audioBuffering = signal(false);
   const videoBuffering = signal(false);
   const embedStartSec = signal(0);
+  const embedInitialRate = signal(1);
+  const embedVideoId = computed(() => activeEpisodeDetail()?.episode.videoId ?? null);
+  const embedServerBase = computed(() => bookServer()?.baseUrl ?? "");
+  const embedUrl = computed(() => {
+    const base = embedServerBase();
+    const vid = embedVideoId();
+    if (!base || !vid) return "";
+    return `${buildYoutubeEmbedUrl(base, vid, embedStartSec(), true, embedInitialRate())}&r=${embedReloadNonce()}`;
+  });
+  const embedHtml = computed(() => {
+    const vid = embedVideoId();
+    if (!vid) return "";
+    return buildYoutubeEmbedHtml(vid, embedStartSec(), true, embedInitialRate());
+  });
   const embedReady = signal(false);
   const embedError = signal<string | null>(null);
   const embedReloadNonce = signal(0);
@@ -585,6 +599,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
     embedReady.set(false);
     embedStarted=false;
     embedStartSec.set(Math.floor(currentTime()));
+    embedInitialRate.set(Math.min(2, untracked(() => rate())));
     videoBuffering.set(true);
     paused.set(false);
     videoMode.set("embed");
@@ -842,7 +857,8 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
         if(mediaFullscreen()&&!det?.episode.videoId)setFullscreen(false);
         const pref=unifiedSettings()?.subcast;
         const stored=sipSettings().showRates?.[rateKey()] ?? (pref?.showRates as Record<string,number>)?.[rateKey()] ?? pref?.playbackRate;
-        rate.set(MEDIA_RATES.includes(Number(stored))?Number(stored):1);
+        const num=Number(stored);
+        rate.set(Number.isFinite(num) && num>=0.5 && num<=3 ? normalizeRate(num) : 1);
       });
       playRequestId++;
       clearAllMediaTimers();
@@ -883,6 +899,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
       currentTime.set(savedPosition);playhead.set(savedPosition);
       duration.set(det?.episode.duration ?? 0);
       embedStartSec.set(Math.floor(savedPosition));
+      embedInitialRate.set(Math.min(2, untracked(() => rate())));
       if (handoffAutoPlay && id && det) {
         const targetId = id;
         const targetSec = savedPosition;
@@ -1238,7 +1255,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
 
   function ensureAudioPlayer(audioUrl: string): AudioPlayer {
     if (!audioPlayer) {
-      audioPlayer = new AudioPlayer(audioUrl, { rate: rate(),volume:level() });
+      audioPlayer = new AudioPlayer(audioUrl, { rate: clampAudioPlayerRate(rate()),volume:level() });
       if(currentTime()>0)audioPlayer.seek(currentTime());
       const owner=audioPlayer;
       audioPlayer.on("load", (l) => {
@@ -1314,6 +1331,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
         embedReady.set(false);
         embedStarted = false;
         embedStartSec.set(Math.floor(currentTime()));
+        embedInitialRate.set(Math.min(2, untracked(() => rate())));
         videoBuffering.set(true);
         paused.set(false);
         registerActiveMediaVideo();
@@ -1503,11 +1521,11 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
   }
 
   function changeSpeed(next:number){
-    const effective = videoMode()==="embed" ? Math.min(2, next) : next;
-    rate.set(effective);
-    if(audioPlayer)audioPlayer.rate=effective;
-    if(videoMode()==="embed")sendEmbedCmd({type:"setRate",rate:effective});
-    void updateSipTypography({showRates:{...sipSettings().showRates,[rateKey()]:effective}});
+    const normalized = normalizeRate(next);
+    rate.set(normalized);
+    if(audioPlayer)audioPlayer.rate=clampAudioPlayerRate(normalized);
+    if(videoMode()==="embed")sendEmbedCmd({type:"setRate",rate:Math.min(2, normalized)});
+    void updateSipTypography({showRates:{...sipSettings().showRates,[rateKey()]:normalized}});
   }
 
   function copyFullTranscript() {
@@ -1941,7 +1959,18 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
               <If when={scrubWidth()>360 || !isVideo()}>
                 <VolumeMenu level={level} toggle={toggleMute} cinema={tProps.cinema}/>
               </If>
-              <RateMenu rate={rate} change={changeSpeed} cinema={tProps.cinema} onOpen={v=>surface.interacting.set(v)}/>
+              <RateMenu
+                rate={rate}
+                change={changeSpeed}
+                cinema={tProps.cinema}
+                onOpen={v=>surface.interacting.set(v)}
+                capHint={() => {
+                  if (rate() <= 2) return null;
+                  if (isVideo() && videoMode() === "embed") return "YouTube 内嵌最高 2.0×";
+                  if (!isVideo()) return "当前音频内核最高 2.0×";
+                  return null;
+                }}
+              />
             </If>
 
             <If when={hasAudioCaptions()}>
@@ -2069,9 +2098,10 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
   function MediaStageBox() {
     const det = activeEpisodeDetail;
     const isVideo = () => Boolean(det()?.episode.videoId);
-    const posterUrl = () =>
-      det()?.episode.cover ||
-      (det()?.episode.videoId ? `https://i.ytimg.com/vi/${det()!.episode.videoId}/hqdefault.jpg` : "");
+    const posterUrl = computed(() => {
+      const ep = det()?.episode;
+      return ep?.cover || (ep?.videoId ? `https://i.ytimg.com/vi/${ep.videoId}/hqdefault.jpg` : "");
+    });
 
     return (
       <If
@@ -2182,12 +2212,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                       ref={(r) => {
                         embedWebViewRef = r;
                       }}
-                      html={buildYoutubeEmbedHtml(
-                        det()!.episode.videoId!,
-                        embedStartSec(),
-                        true,
-                        untracked(() => rate())
-                      )}
+                      html={embedHtml()}
                       baseUrl={YOUTUBE_EMBED_FALLBACK_ORIGIN}
                       onMessage={(e) => handleEmbedMessage(e.data)}
                       onError={() => {
@@ -2202,13 +2227,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                     ref={(r) => {
                       embedWebViewRef = r;
                     }}
-                    src={`${buildYoutubeEmbedUrl(
-                      bookServer()!.baseUrl,
-                      det()!.episode.videoId!,
-                      embedStartSec(),
-                      true,
-                      untracked(() => rate())
-                    )}&r=${embedReloadNonce()}`}
+                    src={embedUrl()}
                     onMessage={(e) => handleEmbedMessage(e.data)}
                     onError={() => {
                       markEmbedUnreachable(true);
@@ -2261,6 +2280,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                             embedStarted = false;
                             embedFallbackAttempted = false;
                             embedStartSec.set(Math.floor(currentTime()));
+                            embedInitialRate.set(Math.min(2, untracked(() => rate())));
                             videoBuffering.set(true);
                             paused.set(false);
                             const vid = det()?.episode.videoId;

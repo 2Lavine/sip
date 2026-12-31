@@ -22,8 +22,8 @@ import { isDarkHex, normalizeSubColor, SUB_COLOR_SWATCHES } from "../utils/subti
 import { isLiveGap } from "../utils/subtitlePieces";
 import { isCjk } from "../utils/subtitleText";
 import { activeThemePalette } from "../utils/tokens";
-import { Bookmark, Check, ChevronLeft, Ico, Layers, Monitor, Palette, RotateCcw, X } from "./Icons";
-import { MEDIA_RATES } from "./PlaybackControls";
+import { Bookmark, Check, ChevronLeft, Ico, Layers, Minus, Monitor, Palette, Plus, RotateCcw, X } from "./Icons";
+import { formatRate, MAX_PLAYBACK_RATE, MEDIA_RATES, MIN_PLAYBACK_RATE, stepRate } from "./PlaybackControls";
 import { SipSpinner } from "./SipArt";
 import { SipIconButton } from "./SipChrome";
 import { SipTooltip } from "./SipTooltip";
@@ -550,7 +550,7 @@ export function DesktopSubtitleWindow(props: DesktopSubtitleWindowProps) {
   const rateList = () => props.rates ?? MEDIA_RATES;
   const rates = computed(() => {
     const list = rateList();
-    if (!compact() || list.length <= 4) return [list];
+    if (list.length <= 4) return [list];
     const half = Math.ceil(list.length / 2);
     return [list.slice(0, half), list.slice(half)];
   });
@@ -672,7 +672,7 @@ export function DesktopSubtitleWindow(props: DesktopSubtitleWindowProps) {
         tooltip={<SipTooltip label={t("media.playbackRate")} placement="top" />}
         onPress={() => menu.set("rate")} style={{ cursor: "pointer" }}
         class="h-[26px] min-w-[36px] px-2 items-center justify-center rounded-md border border-border bg-card hover:bg-accent active:opacity-75">
-        <Text class="text-[11px] font-mono text-muted-foreground">{props.rate()}×</Text>
+        <Text class="text-[11px] font-mono text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{formatRate(props.rate())}</Text>
       </View>
       <FontStepButton testID="desktop-font-dec" label="A-"
         accessibilityLabel={t("media.smallerSubFont")}
@@ -703,7 +703,7 @@ export function DesktopSubtitleWindow(props: DesktopSubtitleWindowProps) {
       onMouseEnter={() => { hover.cancel(); if (!menu() && !desktopWord()) showPlayback(); }}
       onLayout={event => panelWidth.set(event.bounds.size.width)}
       onMouseLeave={hover.schedule}>
-      <View class={(desktopWord() ? "pb-1.5" : compact() ? "h-[88px]" : "h-[54px]") + " items-center justify-center"}>
+      <View class={(desktopWord() ? "pb-1.5" : toolbar() === "rate" ? "min-h-[54px] pb-1.5" : compact() ? "h-[88px]" : "h-[54px]") + " items-center justify-center"}>
         <If when={desktopWord()} else={
           <If when={toolbar()}>
             <View testID="desktop-controls" desktop={{ windowDrag: false }}
@@ -715,18 +715,43 @@ export function DesktopSubtitleWindow(props: DesktopSubtitleWindowProps) {
                   <SipIconButton testID="desktop-return" icon={ChevronLeft}
                     accessibilityLabel={t("media.playbackControls")} onPress={showPlayback} />
                   <If when={toolbar() === "rate"}>
-                    <View class="items-center gap-1">
+                    <View class="flex-col items-center gap-1">
+                      <View class="flex-row items-center gap-1.5">
+                        <View
+                          testID="desktop-rate-dec"
+                          role="button"
+                          accessibilityLabel="减慢 0.05 倍"
+                          style={{ cursor: props.rate() <= MIN_PLAYBACK_RATE ? "default" : "pointer", opacity: props.rate() <= MIN_PLAYBACK_RATE ? 0.35 : 1 }}
+                          onPress={() => { if (props.rate() > MIN_PLAYBACK_RATE) props.changeRate(stepRate(props.rate(), -1)); }}
+                          class="w-6 h-6 rounded-md border border-border bg-card items-center justify-center hover:bg-accent active:opacity-75"
+                        >
+                          <Ico icon={Minus} size={11} class="text-foreground" />
+                        </View>
+                        <Text class="text-xs font-semibold text-foreground min-w-[44px] text-center" style={{ fontVariant: ["tabular-nums"] }}>
+                          {formatRate(props.rate())}
+                        </Text>
+                        <View
+                          testID="desktop-rate-inc"
+                          role="button"
+                          accessibilityLabel="加快 0.05 倍"
+                          style={{ cursor: props.rate() >= MAX_PLAYBACK_RATE ? "default" : "pointer", opacity: props.rate() >= MAX_PLAYBACK_RATE ? 0.35 : 1 }}
+                          onPress={() => { if (props.rate() < MAX_PLAYBACK_RATE) props.changeRate(stepRate(props.rate(), 1)); }}
+                          class="w-6 h-6 rounded-md border border-border bg-card items-center justify-center hover:bg-accent active:opacity-75"
+                        >
+                          <Ico icon={Plus} size={11} class="text-foreground" />
+                        </View>
+                      </View>
                       <Each of={rates()}>{row =>
-                        <View class="flex-row items-center">
+                        <View class="flex-row items-center gap-0.5">
                           <Each of={row()}>{rate =>
-                            <View testID={"desktop-rate-" + rate()} role="button" accessibilityLabel={rate() + "×"}
-                              accessibilityState={{ selected: rate() === props.rate() }} style={{ cursor: "pointer" }}
+                            <View testID={"desktop-rate-" + rate()} role="button" accessibilityLabel={formatRate(rate())}
+                              accessibilityState={{ selected: Math.abs(rate() - props.rate()) < 0.001 }} style={{ cursor: "pointer" }}
                               onPress={() => { props.changeRate(rate()); showPlayback(); }}
-                              class={rate() === props.rate()
-                                ? "h-7 px-2 rounded-lg justify-center bg-sip-dot/15 active:opacity-75"
-                                : "h-7 px-2 rounded-lg justify-center hover:bg-accent active:opacity-75"}>
-                              <Text class={rate() === props.rate() ? "text-xs text-sip-accent font-semibold" : "text-xs text-foreground"}>
-                                {rate()}×
+                              class={Math.abs(rate() - props.rate()) < 0.001
+                                ? "h-6 px-2 rounded-md justify-center bg-sip-dot/15 active:opacity-75"
+                                : "h-6 px-2 rounded-md justify-center hover:bg-accent active:opacity-75"}>
+                              <Text class={Math.abs(rate() - props.rate()) < 0.001 ? "text-[11px] text-sip-accent font-semibold" : "text-[11px] text-foreground"} style={{ fontVariant: ["tabular-nums"] }}>
+                                {formatRate(rate())}
                               </Text>
                             </View>
                           }</Each>

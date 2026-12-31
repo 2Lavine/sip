@@ -34,10 +34,14 @@ test("播客时间戳原地起播、同集跳转不重开、主动关闭隐藏",
   expect(app.audio().filter((a) => a.command === "open").length).toBe(1);
   expect(app.audio().filter((a) => a.command === "seek").at(-1)?.position).toBe(41);
 
-  // 倍速按钮循环
-  await app.waitFor("text:1x");
+  // 倍速按钮弹出菜单（支持 0.05× 步进与 0.5×–3.0× 预设，不再轮切）
+  await app.waitFor("text:1.0×");
   await app.press("id:global-mini-rate");
-  await app.waitFor("text:1.25x");
+  await app.waitFor("id:global-mini-rate-inc");
+  await app.press("id:global-mini-rate-inc");
+  await app.waitFor("text:1.05×");
+  await app.press("id:global-mini-rate-1.5");
+  await app.waitFor("text:1.5×");
 
   // 收起为悬浮球再展开
   await app.press("id:global-mini-collapse");

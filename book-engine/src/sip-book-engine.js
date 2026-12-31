@@ -635,16 +635,29 @@ a[href] {
 ::selection {
   background: rgba(233, 111, 26, 0.22);
 }
-::highlight(sip-tts) {
-  background-color: ${theme.dark ? "#DBDBDF" : "#38383D"};
-  color: ${theme.bg};
+.sip-tts-inline {
+  background-color: ${theme.dark ? "#DBDBDF" : "#38383D"} !important;
+  color: ${theme.bg} !important;
+  border-radius: 4px !important;
+  padding: 2px 3px !important;
+  margin: 0 -3px !important;
+  -webkit-box-decoration-break: clone !important;
+  box-decoration-break: clone !important;
+}
+.sip-tts-inline,
+.sip-tts-inline * {
+  color: ${theme.bg} !important;
 }
 .-epub-media-overlay-active,
 .media-overlay-active,
 .sip-smil-active {
   background: ${theme.dark ? "#DBDBDF" : "#38383D"} !important;
   color: ${theme.bg} !important;
-  border-radius: 3px !important;
+  border-radius: 4px !important;
+  padding: 2px 3px !important;
+  margin: 0 -3px !important;
+  -webkit-box-decoration-break: clone !important;
+  box-decoration-break: clone !important;
 }
 img {
   max-width: 100%;
@@ -1297,8 +1310,9 @@ class SipBookController {
     if (view.mediaOverlay) {
       const activeCls = view.book?.media?.activeClass || "-epub-media-overlay-active";
       if (activeCls && activeCls !== "-epub-media-overlay-active") {
+        const activeTheme = resolveTheme(this.appearance.theme);
         view.renderer?.setStyles?.(
-          `${buildSectionCss(this.appearance)}\n.${activeCls.replace(/[^a-zA-Z0-9_-]/g, "")}{background:rgba(233,111,26,0.20)!important;border-radius:4px!important;}`
+          `${buildSectionCss(this.appearance)}\n.${activeCls.replace(/[^a-zA-Z0-9_-]/g, "")}{background:${activeTheme.dark ? "#DBDBDF" : "#38383D"}!important;color:${activeTheme.bg}!important;border-radius:4px!important;padding:2px 3px!important;margin:0 -3px!important;-webkit-box-decoration-break:clone!important;box-decoration-break:clone!important;}`
         );
       }
       view.mediaOverlay.addEventListener("highlight", (ev) => {
@@ -4717,9 +4731,107 @@ class SipBookController {
     return firstBox;
   }
 
+  unwrapTtsSpans(doc) {
+    if (!doc?.querySelectorAll) return;
+    const spans = doc.querySelectorAll('span[data-sip-tts-wrap="1"]');
+    if (!spans.length) return;
+    const parents = new Set();
+    spans.forEach((el) => {
+      const parent = el.parentNode;
+      if (!parent) return;
+      while (el.firstChild) {
+        parent.insertBefore(el.firstChild, el);
+      }
+      parent.removeChild(el);
+      parents.add(parent);
+    });
+    parents.forEach((parent) => {
+      try { parent.normalize(); } catch {}
+    });
+  }
+
+  wrapTtsRange(doc, range) {
+    if (!doc || !range || range.collapsed) return null;
+    const slices = [];
+    if (range.startContainer === range.endContainer && range.startContainer?.nodeType === 3) {
+      const val = range.startContainer.nodeValue || "";
+      const start = Math.max(0, Math.min(val.length, range.startOffset));
+      const end = Math.max(start, Math.min(val.length, range.endOffset));
+      if (end > start) {
+        slices.push({ node: range.startContainer, start, end });
+      }
+    } else {
+      const ancestor = range.commonAncestorContainer;
+      const root = ancestor?.nodeType === 3 ? ancestor.parentNode : ancestor;
+      if (!root) return null;
+      const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue || !node.nodeValue.length) return NodeFilter.FILTER_REJECT;
+          const p = node.parentElement;
+          if (!p) return NodeFilter.FILTER_REJECT;
+          const tag = p.tagName;
+          if (tag === "SCRIPT" || tag === "STYLE" || p.closest?.('.sip-bilingual-zh,span[data-sip-tts-wrap="1"]')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+      let tn;
+      while ((tn = walker.nextNode())) {
+        try {
+          if (!range.intersectsNode(tn)) continue;
+          const len = tn.nodeValue.length;
+          const start = tn === range.startContainer ? Math.max(0, Math.min(len, range.startOffset)) : 0;
+          const end = tn === range.endContainer ? Math.max(start, Math.min(len, range.endOffset)) : len;
+          if (end <= start) continue;
+          const slice = tn.nodeValue.slice(start, end);
+          // Skip pure newline/indentation text nodes between block elements
+          if (slice.includes("\n") && !/[^\n\r\t ]/.test(slice)) continue;
+          slices.push({ node: tn, start, end });
+        } catch {}
+      }
+    }
+    if (!slices.length) return null;
+    const wrapped = [];
+    for (let i = slices.length - 1; i >= 0; i--) {
+      const { node, start, end } = slices[i];
+      if (!node.parentNode) continue;
+      let target = node;
+      const len = target.nodeValue ? target.nodeValue.length : 0;
+      if (end < len) {
+        try { target.splitText(end); } catch {}
+      }
+      if (start > 0 && target.nodeValue && start < target.nodeValue.length) {
+        try { target = target.splitText(start); } catch {}
+      }
+      if (!target.nodeValue || !target.nodeValue.length || !target.parentNode) continue;
+      const span = doc.createElement("span");
+      span.className = "sip-tts-inline";
+      span.setAttribute("data-sip-tts-wrap", "1");
+      target.parentNode.insertBefore(span, target);
+      span.appendChild(target);
+      wrapped.push(span);
+    }
+    if (!wrapped.length) return null;
+    wrapped.reverse();
+    const outRange = doc.createRange();
+    try {
+      outRange.setStartBefore(wrapped[0]);
+      outRange.setEndAfter(wrapped[wrapped.length - 1]);
+      return outRange;
+    } catch {
+      return range;
+    }
+  }
+
   clearTtsHighlight() {
+    if (this.activeTtsDoc) {
+      try { this.unwrapTtsSpans(this.activeTtsDoc); } catch {}
+      try { this.activeTtsDoc.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
+    }
     if (this.mode === "foliate" && this.foliateView) {
       for (const c of this.getActiveFoliateContents()) {
+        try { this.unwrapTtsSpans(c.doc); } catch {}
         try { c.doc?.defaultView?.CSS?.highlights?.delete?.("sip-tts"); } catch {}
       }
       if (this.activeTtsCfi) {
@@ -4752,12 +4864,12 @@ class SipBookController {
     }
     try {
       if (action === "rate") {
-        const r = Math.max(0.5, Math.min(2.5, Number(msg.rate) || 1.0));
+        const r = Math.max(0.5, Math.min(3.0, Number(msg.rate) || 1.0));
         this.mediaOverlayRate = r;
         mo.setRate?.(r);
       } else if (action === "start") {
         if (msg.rate) {
-          this.mediaOverlayRate = Math.max(0.5, Math.min(2.5, Number(msg.rate) || 1.0));
+          this.mediaOverlayRate = Math.max(0.5, Math.min(3.0, Number(msg.rate) || 1.0));
           mo.setRate?.(this.mediaOverlayRate);
         }
         await this.foliateView.startMediaOverlay();
@@ -4825,11 +4937,10 @@ class SipBookController {
         const nav = await this.foliateView.resolveNavigation?.(cfi);
         const hit = nav ? this.getActiveFoliateContents().find((c) => c.index === nav.index) : null;
         const range = hit?.doc ? (typeof nav.anchor === "function" ? nav.anchor(hit.doc) : nav.anchor) : null;
-        const win = hit?.doc?.defaultView;
-        if (hit?.doc && range && win?.CSS?.highlights && typeof win.Highlight === "function") {
-          win.CSS.highlights.set("sip-tts", new win.Highlight(range));
+        const wrappedRange = hit?.doc && range ? this.wrapTtsRange(hit.doc, range) : null;
+        if (wrappedRange) {
           this.activeTtsDoc = hit.doc;
-          this.activeTtsRange = range;
+          this.activeTtsRange = wrappedRange;
         } else if (this.waterfallActive && this.continuousScroller) {
           if (hit?.doc && hit?.overlayer && range) {
             hit.overlayer.add(

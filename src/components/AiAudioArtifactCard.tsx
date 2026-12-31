@@ -24,10 +24,9 @@ import {
   Pause,
   Play,
 } from "./Icons";
+import { clampAudioPlayerRate, normalizeRate, RateMenu } from "./PlaybackControls";
 import { SipSpinner } from "./SipArt";
 import { SipTooltip } from "./SipTooltip";
-
-const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5] as const;
 
 let activeAudioCardStop: (() => void) | null = null;
 
@@ -126,7 +125,7 @@ export function AiAudioArtifactCard(props: AiAudioArtifactCardProps) {
     if (!src) return null;
     if (player && loadedTrackSrc === src) return player;
     disposePlayer();
-    const owner = new AudioPlayer(src, { rate: rate(), volume: 1 });
+    const owner = new AudioPlayer(src, { rate: clampAudioPlayerRate(rate()), volume: 1 });
     player = owner;
     loadedTrackSrc = src;
     duration.set(track.durationSec && track.durationSec > 0 ? track.durationSec : 0);
@@ -212,14 +211,12 @@ export function AiAudioArtifactCard(props: AiAudioArtifactCardProps) {
     }
   }
 
-  function cycleRate() {
-    const cur = rate();
-    const idx = PLAYBACK_RATES.findIndex((r) => Math.abs(r - cur) < 0.01);
-    const next = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length] ?? 1;
-    rate.set(next);
+  function setPlaybackRate(next: number) {
+    const normalized = normalizeRate(next);
+    rate.set(normalized);
     if (player) {
       try {
-        player.rate = next;
+        player.rate = clampAudioPlayerRate(normalized);
       } catch {
         // ignore
       }
@@ -434,18 +431,14 @@ export function AiAudioArtifactCard(props: AiAudioArtifactCardProps) {
       {/* Footer actions */}
       <View class="flex-row items-center justify-between gap-2 px-2.5 py-2 border-t border-border/50 bg-card">
         <View class="flex-row items-center gap-1">
-          <View
-            role="button"
+          <RateMenu
             testID="ai-audio-rate-btn"
-            style={{ cursor: "pointer" }}
-            onPress={cycleRate}
-            class="px-2 py-1 rounded-md bg-secondary/60 hover:bg-accent active:opacity-75"
-          >
-            <SipTooltip label="切换播放倍速" />
-            <Text class="text-[10.5px] font-medium tabular-nums text-foreground">
-              {`${rate()}x`}
-            </Text>
-          </View>
+            above
+            align="start"
+            rate={rate}
+            change={setPlaybackRate}
+            capHint={() => (rate() > 2 ? "当前音频内核最高 2.0×" : null)}
+          />
           <If when={Boolean(activeTrack()?.lyrics)}>
             <View
               role="button"

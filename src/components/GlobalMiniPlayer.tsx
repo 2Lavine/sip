@@ -49,7 +49,6 @@ import {
   globalEpisode,
   globalEpisodeDetail,
   isGlobalEpisodeActive,
-  MINI_PLAYER_RATES,
   openGlobalEpisodeDetail,
   seekGlobalEpisode,
   setGlobalAudioRate,
@@ -88,7 +87,7 @@ import {
 import { formatClock } from "../utils/format";
 import { resolvedUiLocale, t } from "../utils/i18n";
 import { loadSystemVoices, saveSpeechOption, speechHighlight } from "../utils/ttsCatalog";
-import { sipTts } from "../utils/ttsController";
+import { sipTts, ttsSupportsSpeedAbove2 } from "../utils/ttsController";
 import {
   activeThemePalette,
   currentThemeId,
@@ -125,7 +124,7 @@ import {
   X,
 } from "./Icons";
 import { sipButtonTransition, sipIconPressStyle } from "../utils/motion";
-import { RateMenu } from "./PlaybackControls";
+import { PLAYBACK_RATES, RateMenu } from "./PlaybackControls";
 import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import { DesktopSubtitleWindow, desktopSubtitleOwner, podcastDesktopCaption } from "./AudioSubtitles";
 import { SipSpinner } from "./SipArt";
@@ -372,7 +371,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
       end: 0,
     };
   });
-  const DESKTOP_SUB_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+  const DESKTOP_SUB_RATES = PLAYBACK_RATES;
 
   const readAloudStatusText = () => {
     if (isPreviewing()) return "试听中";
@@ -709,16 +708,6 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
     }
     return currentBriefingSegment()?.articleId ? "暂停并阅读原文" : "打开今日细品";
   };
-
-  const cycleEpisodeRate = () => {
-    if (Date.now() < suppressPressUntil) return;
-    const cur = globalAudioRate();
-    const curIdx = MINI_PLAYER_RATES.findIndex((r) => Math.abs(r - cur) < 0.05);
-    const next = MINI_PLAYER_RATES[(curIdx + 1) % MINI_PLAYER_RATES.length] ?? 1;
-    setGlobalAudioRate(next);
-  };
-
-  const rateLabel = () => `${globalAudioRate()}x`;
 
   const orbOverlayBg = () => {
     if (!hasCover()) return "transparent";
@@ -1386,32 +1375,17 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
             <If when={isEpisode()}>
               <View class="flex-row items-center">
                 <View class="flex-1 flex-row items-center">
-                  <View
+                  <RateMenu
                     testID="global-mini-rate"
-                    onPress={cycleEpisodeRate}
-                    role="button"
-                    accessibilityLabel={t("player.playbackSpeed")}
-                    tooltip={
-                      <SipTooltip
-                        label={() => `${t("player.playbackSpeed")} · ${rateLabel()}`}
-                        placement="top"
-                        disabled={controlsTooltipDisabled}
-                      />
-                    }
-                    activeStyle={sipIconPressStyle(false)}
-                    style={{
-                      minWidth: 44,
-                      height: 24,
-                      paddingHorizontal: 8,
-                      cursor: "pointer",
-                      ...sipButtonTransition(),
-                    }}
-                    class="rounded-full border border-border bg-secondary/75 items-center justify-center hover:bg-accent active:opacity-75"
-                  >
-                    <Text class="text-[11px] font-semibold text-foreground tabular-nums">
-                      {rateLabel()}
-                    </Text>
-                  </View>
+                    pill
+                    align="start"
+                    above={openAbove()}
+                    rate={globalAudioRate}
+                    change={setGlobalAudioRate}
+                    onOpen={(v) => rateOpen.set(v)}
+                    tooltipDisabled={controlsTooltipDisabled}
+                    capHint={() => (globalAudioRate() > 2 ? "当前音频内核最高 2.0×" : null)}
+                  />
                 </View>
 
                 <View class="flex-row items-center gap-2.5">
@@ -1529,8 +1503,15 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                   <RateMenu
                     rate={sipTts.rate}
                     reading
+                    align="start"
                     above={openAbove()}
                     onOpen={(v) => rateOpen.set(v)}
+                    tooltipDisabled={controlsTooltipDisabled}
+                    capHint={() =>
+                      sipTts.rate() > 2 && !ttsSupportsSpeedAbove2(sipTts.profile().engine)
+                        ? "当前音色内核最高 2.0×"
+                        : null
+                    }
                     change={(r) => {
                       sipTts.setRate(r);
                       void updateSipTypography({ readRate: r });

@@ -9,7 +9,7 @@ import { Input } from "nsh/base";
 import { notify, openSettingsPage, updateSipTypography } from "../store/appStore";
 import { speechHighlight, loadSystemVoices, systemVoices, formatTtsVoiceLabel, type TtsProfile } from "../utils/ttsCatalog";
 import { resolvedUiLocale, t } from "../utils/i18n";
-import { sipTts } from "../utils/ttsController";
+import { sipTts, ttsSupportsSpeedAbove2 } from "../utils/ttsController";
 import { sipButtonTransition, sipIconPressStyle, sipPressStyle } from "../utils/motion";
 import { SIP_ACCENT, SIP_BACKDROP } from "../utils/tokens";
 import {
@@ -325,6 +325,11 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
           <RateMenu
             rate={sipTts.rate}
             reading
+            capHint={() =>
+              sipTts.rate() > 2 && !ttsSupportsSpeedAbove2(sipTts.profile().engine)
+                ? "当前音色内核最高 2.0×"
+                : null
+            }
             change={(r) => {
               sipTts.setRate(r);
               void updateSipTypography({ readRate: r });

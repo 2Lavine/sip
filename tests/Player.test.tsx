@@ -105,7 +105,11 @@ test("视频双击与 F 全屏，精读逐句跳转，语速和节目倍速分�
   await app.press("id:read-toggle");
   await app.waitFor("text:已暂停 · 2 / 3");
   await app.press("id:read-rate");
-  await app.press("id:read-rate-1.1");
+  await app.waitFor("id:read-rate-inc");
+  await app.press("id:read-rate-inc");
+  await app.waitFor("text:1.05×");
+  await app.press("id:read-rate-3");
+  await app.waitFor("text:3.0×");
   expect(app.shows("text:1.5×")).toBe(true);
   await app.press("id:read-line-2");
   await app.waitFor("text:准备中 · 3 / 3");
@@ -389,4 +393,23 @@ test("字幕跟随目标、NSH 滚轮解析与校准词级进度", () => {
   );
   expect(prog).toBeGreaterThan(0.2);
   expect(prog).toBeLessThan(0.3);
+});
+
+test("倍速规范化、0.05× 步进、AudioPlayer 上限夹紧与 TTS 分频合成", async () => {
+  const { normalizeRate, stepRate, clampAudioPlayerRate, formatRate, PLAYBACK_RATES } = await import("../src/components/PlaybackControls");
+  const { splitTtsPlaybackRate } = await import("../src/utils/ttsController");
+  expect([...PLAYBACK_RATES]).toEqual([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3]);
+  expect(formatRate(0.5)).toBe("0.5×");
+  expect(formatRate(1)).toBe("1.0×");
+  expect(formatRate(2)).toBe("2.0×");
+  expect(formatRate(3)).toBe("3.0×");
+  expect(stepRate(1, 1)).toBe(1.05);
+  expect(stepRate(1.05, -1)).toBe(1);
+  expect(stepRate(0.5, -1)).toBe(0.5);
+  expect(stepRate(3, 1)).toBe(3);
+  expect(normalizeRate(1.23)).toBe(1.25);
+  expect(clampAudioPlayerRate(3)).toBe(2);
+  expect(splitTtsPlaybackRate(3, "edge")).toEqual({ synthRate: 1.5, playRate: 2 });
+  expect(splitTtsPlaybackRate(1.5, "edge")).toEqual({ synthRate: 1, playRate: 1.5 });
+  expect(splitTtsPlaybackRate(3, "neutts")).toEqual({ synthRate: 1, playRate: 2 });
 });
