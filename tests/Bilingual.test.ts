@@ -393,25 +393,25 @@ test("AI 改写朗读在 TextView 中真实渲染当前句背景高亮，并可�
   const fullSelector = `id:article-body-textview >> text:${fullParagraph}`;
   const chunkSelector = `id:article-body-textview >> text:${spokenChunk}`;
   await app.waitFor(fullSelector);
-  expect(app.spanStyle(fullSelector).backgroundColor).toBeFalsy();
+  expect(app.spanStyle(fullSelector).underline).toBe(false);
 
   await app.press("id:article-read-aloud");
   await app.waitFor("id:read-mini-player");
   await app.press("id:read-next");
   await app.waitFor(`text:待播 ${spokenChunk}`);
-  await app.waitUntil(() => Boolean(app.spanStyle(chunkSelector).backgroundColor));
+  await app.waitUntil(() => app.spanStyle(chunkSelector).underline);
 
-  // 通过悬浮条更多菜单关闭高亮，正文背景色立刻消失
+  // 通过悬浮条更多菜单关闭高亮，正文下划线立刻消失
   await app.press("id:read-more");
   await app.waitFor("id:read-speech-highlight");
   await app.press("id:read-speech-highlight");
-  await app.waitUntil(() => !app.spanStyle(fullSelector).backgroundColor);
+  await app.waitUntil(() => !app.spanStyle(fullSelector).underline);
 
-  // 再从悬浮条更多菜单重新开启高亮，背景色立刻恢复
+  // 再从悬浮条更多菜单重新开启高亮，下划线立刻恢复
   await app.press("id:read-more");
   await app.waitFor("id:read-speech-highlight");
   await app.press("id:read-speech-highlight");
-  await app.waitUntil(() => Boolean(app.spanStyle(chunkSelector).backgroundColor));
+  await app.waitUntil(() => app.spanStyle(chunkSelector).underline);
 
   await app.press("id:read-stop");
   await app.waitUntil(() => !app.shows("id:read-mini-player"));

@@ -838,7 +838,7 @@ export function createChatAutoScroll(options?: {
   function revealEnd(animated: boolean) {
     const targetEnd = effectiveRealEndY();
     if (scrollEl && viewportH > 0 && targetEnd > 0) {
-      scrollToY(Math.max(0, targetEnd - viewportH), animated);
+      scrollToY(targetEnd <= viewportH ? 0 : targetEnd - viewportH, animated);
       return;
     }
     if (!bottomEl) return;
@@ -940,6 +940,7 @@ export function createChatAutoScroll(options?: {
         return;
       }
     }
+    scrollToY(0, false);
     resetToBottom();
   }
 

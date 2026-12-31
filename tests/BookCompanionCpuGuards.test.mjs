@@ -25,7 +25,8 @@ test("BookReaderWorkspace defers pdfFull extraction and gates relocate context r
 
 test("BookReaderInspector triggers onEnsurePdfFullContext on PDF send and keeps notes badge reactive", () => {
   assert.ok(insp.includes("props.onEnsurePdfFullContext"));
-  assert.ok(insp.includes("badge: () => bookHighlights().length"));
+  assert.ok(insp.includes("BOOK_INSPECTOR_TABS.map"));
+  assert.ok(insp.includes("bookTabBadge(item.key)"));
 });
 
 test("book-engine bounds PDF full extraction and avoids waterfall innerText reflow storms", () => {

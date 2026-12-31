@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 多书对照复用本机书名别名。knowledge 按当前来源提供划线。输入框用当前会话标识隔离听写。工作区指定目录或搜索。i18n 提供导航文案。desktopFiles 提供本机路径或文件操作文案。videoSource 提供原文。useChatVideoGen 隔离单次联网与视频编辑。SIP_ACCENT 提供品牌橙。MarkdownNoteView 负责多行 Markdown 批注渲染。depends on nsh primitives, Input/TextView from "nsh/base", sipApi, appStore, bookStore.bookNotes, fonts, ChatModelPicker, AiChatEmptyIntro, textHighlights, Icons, SipButton
- * [OUTPUT]: 编辑本书术语，切换问答风格与多书对照。会话栏放置回底与问题跳转。首答沿用请求时的会话编号。手动翻阅后保存不触发回底。目录保留分组。带链接的章节回传跳转目标。保存前冻结书籍、会话及逐条回跳位置。迟到回执不改当前会话。区分尚未搜索与搜索无结果。本书笔记支持多行 Markdown 编辑、回车换行、自适应高度、WeRead 与本地批注富排版渲染。移除 AI 伴读顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置（发送瞬间乐观展示提问气泡）+ 屏外静默生成 + 会话栏回底」，问答选区浮条复用 `createAiAnswerSelectionState` 并补齐「存笔记」动作，升级为零弹窗瞬存笔记 + 微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼并保留页码/CFI 原文回跳。exports BookReaderInspector 4-tab right reading companion (AI 伴读 with full Markdown TextView rendering + 20 custom prompts + slash menu + drafts + multi-select save-as-note | 目录与书签与书内搜索 | 本书笔记 | 遵循 `cardsProvider`/`defaultProvider` 场景路由与张数设置的知识卡片)
+ * [OUTPUT]: 修复标签栏 `bookTabDefs().map()` 引发的持续重建循环（改为静态 `BOOK_INSPECTOR_TABS` 映射 + 响应式属性），会话栏保持水平滚动并将标题切换与 `×` 删除拆分为平级按钮、新增 `selectSession` 统一清理临时浮层/选区状态，删除确认弹窗补齐遮罩/Esc/防重复锁与错误提示，聊天轮次 `onLayout`/`ref` 挂在 Scroll 直接子容器上以保证右侧导览刻度定位准确。编辑本书术语，切换问答风格与多书对照。会话栏放置回底与问题跳转。首答沿用请求时的会话编号。手动翻阅后保存不触发回底。目录保留分组。带链接的章节回传跳转目标。保存前冻结书籍、会话及逐条回跳位置。迟到回执不改当前会话。区分尚未搜索与搜索无结果。本书笔记支持多行 Markdown 编辑、回车换行、自适应高度、WeRead 与本地批注富排版渲染。移除 AI 伴读顶部 Q1/Q2/Q3 导航条，采用方案 A「提问顶置（发送瞬间乐观展示提问气泡）+ 屏外静默生成 + 会话栏回底」，问答选区浮条复用 `createAiAnswerSelectionState` 并补齐「存笔记」动作，升级为零弹窗瞬存笔记 + 微信式多选消息（提问/回答独立 checkbox、Shift 连选、右键菜单、`/笔记`、`Cmd+Shift+S`）合并/逐条/AI 提炼并保留页码/CFI 原文回跳。exports BookReaderInspector 4-tab right reading companion (AI 伴读 with full Markdown TextView rendering + 20 custom prompts + slash menu + drafts + multi-select save-as-note | 目录与书签与书内搜索 | 本书笔记 | 遵循 `cardsProvider`/`defaultProvider` 场景路由与张数设置的知识卡片)
  * [POS]: Right resizable inspector column paired with BookReaderWorkspace
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -279,6 +279,17 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
   let activeBookStreamKey: string | null = null;
   const cancelledBookStreamKeys = new Set<string>();
   const confirmDeleteChatId = signal<string | null>(null);
+  const deletingChat = signal(false);
+  function selectSession(nextId: string) {
+    selectedSessionId.set(nextId);
+    bookNoteSelection.exit();
+    bookAnswerSelection.dismiss();
+    bookFindOpen.set(false);
+    bookFindQuery.set("");
+    confirmDeleteChatId.set(null);
+    morePromptsOpen.set(false);
+    scopePickerOpen.set(false);
+  }
   const aiChatMode = signal<AiComposerMode>("ask");
   const aiDrawingTurnIdx = signal<number | null>(null);
   const pendingUserQuestion = signal<{ content: string; sourceQuote?: string } | null>(null);
@@ -1396,7 +1407,9 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
     const t = escapeDismissTick();
     if (t !== lastEscBookMs) {
       lastEscBookMs = t;
-      if (bookFindOpen()) {
+      if (confirmDeleteChatId() && !deletingChat()) {
+        confirmDeleteChatId.set(null);
+      } else if (bookFindOpen()) {
         bookFindOpen.set(false);
       } else if (bookAnswerSelection.selection()) {
         bookAnswerSelection.dismiss();
@@ -1488,20 +1501,29 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
     );
   }
 
-  const bookTabDefs = () =>
-    [
-      { key: "ai" as const, label: "AI 伴读", icon: Feather, badge: () => 0 },
-      { key: "toc" as const, label: t("bookNav.contents"), icon: BookOpen, badge: () => 0 },
-      { key: "notes" as const, label: "笔记", icon: Highlighter, badge: () => bookHighlights().length },
-      { key: "cards" as const, label: "卡片", icon: Layers, badge: () => 0 },
-    ];
+  const BOOK_INSPECTOR_TABS = [
+    { key: "ai" as const, icon: Feather },
+    { key: "toc" as const, icon: BookOpen },
+    { key: "notes" as const, icon: Highlighter },
+    { key: "cards" as const, icon: Layers },
+  ] as const;
+  const bookTabLabel = (key: (typeof BOOK_INSPECTOR_TABS)[number]["key"]) =>
+    key === "ai"
+      ? "AI 伴读"
+      : key === "toc"
+        ? t("bookNav.contents")
+        : key === "notes"
+          ? "笔记"
+          : "卡片";
+  const bookTabBadge = (key: (typeof BOOK_INSPECTOR_TABS)[number]["key"]) =>
+    key === "notes" ? bookHighlights().length : 0;
   const bookTabMode = computed<"text" | "compact" | "icons">(() => {
-    const defs = bookTabDefs();
     const space = props.width() - 16;
     const estWidth = (padX: number, gap: number) =>
-      defs.reduce((sum, item) => {
-        const count = item.badge();
-        const full = count > 0 ? `${item.label} ${count}` : item.label;
+      BOOK_INSPECTOR_TABS.reduce((sum, item) => {
+        const label = bookTabLabel(item.key);
+        const badge = bookTabBadge(item.key);
+        const full = badge > 0 ? `${label} ${badge}` : label;
         return (
           sum +
           padX * 2 +
@@ -1509,7 +1531,7 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
           Array.from(full).reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 12.5 : 7), 0)
         );
       }, 0) +
-      Math.max(0, defs.length - 1) * gap;
+      Math.max(0, BOOK_INSPECTOR_TABS.length - 1) * gap;
     if (space >= estWidth(8, 4)) return "text";
     if (space >= estWidth(4, 2)) return "compact";
     return "icons";
@@ -1530,12 +1552,13 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
         }
         style={{ height: 44 }}
       >
-        {bookTabDefs().map((item) => {
+        {BOOK_INSPECTOR_TABS.map((item) => {
           const active = () => props.tab() === item.key;
-          const badgeCount = () => item.badge();
+          const badgeCount = () => bookTabBadge(item.key);
           const fullLabel = () => {
+            const label = bookTabLabel(item.key);
             const count = badgeCount();
-            return count > 0 ? `${item.label} ${count}` : item.label;
+            return count > 0 ? `${label} ${count}` : label;
           };
           const isIcons = () => bookTabMode() === "icons";
           return (
@@ -1674,7 +1697,8 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
             >
               <View class="flex-row items-center" style={{ gap: 6 }} onLayout={sessionMenu.onContentLayout}>
               <View
-                onPress={() => selectedSessionId.set("")}
+                testID="book-chat-new"
+                onPress={() => selectSession("")}
                 onLayout={sessionMenu.onItemLayout("__new__")}
                 role="button"
                 style={{ cursor: "pointer", flexShrink: 0 }}
@@ -1697,27 +1721,32 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
               <Each of={props.chats()}>
                 {(s) => (
                   <View
-                    onPress={() => selectedSessionId.set(s().id)}
                     onLayout={(e) => sessionMenu.onItemLayout(s().id)(e)}
-                    role="button"
-                    style={{ cursor: "pointer", flexShrink: 0 }}
+                    style={{ flexShrink: 0 }}
                     class={
                       activeSession()?.id === s().id
-                        ? "rounded-md bg-card border border-[#D8D3C8] dark:border-[#3A3834] px-2 py-1 flex-row items-center gap-1"
-                        : "rounded-md border border-transparent hover:bg-accent px-2 py-1 flex-row items-center gap-1"
+                        ? "rounded-md bg-card border border-[#D8D3C8] dark:border-[#3A3834] pl-2 pr-1 py-0.5 flex-row items-center gap-0.5"
+                        : "rounded-md border border-transparent hover:bg-accent pl-2 pr-1 py-0.5 flex-row items-center gap-0.5"
                     }
                   >
-                    <Text class="line-clamp-1 text-[11px] text-foreground" style={{ maxWidth: 100 }}>
-                      {s().title}
-                    </Text>
                     <View
-                      onPress={() => {
-                        confirmDeleteChatId.set(s().id);
-                      }}
+                      testID={`book-chat-session-${s().id}`}
+                      onPress={() => selectSession(s().id)}
+                      role="button"
+                      style={{ cursor: "pointer" }}
+                      class="py-0.5 active:opacity-75"
+                    >
+                      <Text class="line-clamp-1 text-[11px] text-foreground" style={{ maxWidth: 100 }}>
+                        {s().title}
+                      </Text>
+                    </View>
+                    <View
+                      testID={`book-chat-delete-${s().id}`}
+                      onPress={() => confirmDeleteChatId.set(s().id)}
                       role="button"
                       accessibilityLabel="删除对话"
                       style={{ cursor: "pointer" }}
-                      class="p-0.5 rounded opacity-55 hover:opacity-100 hover:bg-accent active:opacity-75"
+                      class="w-5 h-5 items-center justify-center rounded opacity-65 hover:opacity-100 hover:bg-accent active:opacity-75"
                     >
                       <Ico icon={X} size={10} class="text-muted-foreground" />
                     </View>
@@ -1772,12 +1801,8 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
               {(turn, idx) => {
                 const isUser = () => turn().role === "user";
                 return (
-                  <View class="gap-2">
-                    <If when={chatScroll.unreadStartIndex() === idx()}>
-                      <AiNewRowsMarker />
-                    </If>
-                  <AiSelectableMessageRow
-                    rowRef={(r) => {
+                  <View
+                    ref={(r) => {
                       if (!pendingUserQuestion() && latestLocalBookUserIdx() === -1 && idx() === latestPersistedBookUserIdx()) {
                         chatScroll.anchorRef(r);
                       }
@@ -1788,6 +1813,12 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                         chatScroll.onAnchorLayout(e);
                       }
                     }}
+                    class="gap-2"
+                  >
+                    <If when={chatScroll.unreadStartIndex() === idx()}>
+                      <AiNewRowsMarker />
+                    </If>
+                  <AiSelectableMessageRow
                     selecting={() => bookNoteSelection.active()}
                     selected={() => bookNoteSelection.isSelected(idx())}
                     highlighted={() => highlightedBookTurnIdx() === idx()}
@@ -3552,25 +3583,49 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
 
       {/* Custom Modal: Confirm Delete Chat */}
       <If when={Boolean(confirmDeleteChatId())}>
-        <View class="absolute inset-0 bg-black/35 items-center justify-center p-4">
-          <View class="w-full rounded-2xl border border-border bg-card p-4 gap-3 shadow-xl">
+        <View class="absolute inset-0 items-center justify-center p-4">
+          <View
+            class="absolute inset-0 bg-black/35"
+            onPress={() => {
+              if (!deletingChat()) confirmDeleteChatId.set(null);
+            }}
+          />
+          <View
+            testID="book-chat-delete-modal"
+            class="w-full rounded-2xl border border-border bg-card p-4 gap-3 shadow-xl"
+          >
             <Text class="text-[14px] font-semibold text-foreground">
               删除这条阅读对话？
             </Text>
             <Text class="text-[12px] text-muted-foreground">删除后无法恢复。</Text>
             <View class="flex-row justify-end gap-2">
-              <SipButton label="取消" variant="secondary" onPress={() => confirmDeleteChatId.set(null)} />
               <SipButton
-                label="确认删除"
+                testID="book-chat-delete-cancel"
+                label="取消"
+                variant="secondary"
+                disabled={() => deletingChat()}
+                onPress={() => confirmDeleteChatId.set(null)}
+              />
+              <SipButton
+                testID="book-chat-delete-confirm"
+                label={() => (deletingChat() ? "删除中…" : "确认删除")}
                 variant="accent"
+                disabled={() => deletingChat()}
                 onPress={async () => {
                   const id = confirmDeleteChatId();
-                  confirmDeleteChatId.set(null);
-                  if (!id) return;
-                  await sipApi.deleteBookChat(id);
-                  const remaining = props.chats().filter((c) => c.id !== id);
-                  props.onChatsChanged(remaining);
-                  if (activeSessionId() === id) selectedSessionId.set(remaining[0]?.id ?? "");
+                  if (!id || deletingChat()) return;
+                  deletingChat.set(true);
+                  try {
+                    await sipApi.deleteBookChat(id);
+                    const remaining = props.chats().filter((c) => c.id !== id);
+                    props.onChatsChanged(remaining);
+                    if (activeSessionId() === id) selectedSessionId.set(remaining[0]?.id ?? "");
+                    confirmDeleteChatId.set(null);
+                  } catch (e) {
+                    notify(`删除对话失败：${String(e)}`, "error");
+                  } finally {
+                    deletingChat.set(false);
+                  }
                 }}
               />
             </View>

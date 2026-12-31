@@ -40,6 +40,8 @@ selectionStorageHook.ts: 在 selection.ts 加载前拦截划线记忆色读写�
 Selection.tsx: 提供带想法的窄栏摘录。合成文章、书籍和字幕，挂载真实 MediaTranscriptBody 与可控延迟写入。隔离翻译和收藏写入。
 BookChatScroll.test.tsx: 核对回底按钮在正文外。用滚动布局核对手动上翻、恢复跟随和首答保存。
 BookChatScroll.tsx: 用合成书和流式首答驱动真实电子书伴读栏。
+BookChatSessions.test.tsx: 回归验证电子书伴读标签页切换、新对话/历史会话往返切换与删除弹窗取消/确认闭环（含深色模式渲染）。
+BookChatSessions.tsx: 提供 4 轮长对话历史、当前页上下文及可拦截删除的隔离电子书伴读夹具。
 HighlightOverlap.test.ts: 验证文章锚点区间交集（50% 阈值/包含/择优/同文异位不误判）、双语回退、播客字幕、伴读与电子书重叠识别及 docnote/weread 只读过滤。
 BookSelection.tsx: 核对选文期间的空格翻页保护。记录画布跳转和 PDF 重排命令。模拟书页事件、受控翻译、生词写入及书内划线改色/改想法/删除。
 BookSelection.test.tsx: 核对选文期间的空格翻页保护。核对四语 PDF 菜单和电子书菜单排版。从窄窗设置切换双击动作。重启后核对浮卡与设置。用手动时钟验证翻页提示淡出后仍能打开目录。验证四语目录、跳章与返回、窄窗布局和切书清空。验证标签与引擎回读、快捷键、故障和迟到请求。验证单击已有划线原地浮条、120ms tapZone 防抖、5 色改色、无/有想法删除确认、weread 只读保护及 onSaved 透传恢复 undoHighlight 撤销。
