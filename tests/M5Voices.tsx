@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 以 DeepSeek 转写密钥模拟云端就绪。合成的 Mac 设置数据和五音色测试包目录。
- * [OUTPUT]: 暴露当前朗读模型。模拟导入与逐项删除。模拟 NeuTTS 下载前后的预设变化。 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
+ * [OUTPUT]: 暴露当前朗读模型。模拟完整版导入、目录切换与逐项删除。模拟 NeuTTS 下载前后的预设变化。 显示已保存的高亮偏好。记录点击后传给试听与保存接口的实际音色。
  * [POS]: TtsUnified 直接挂载真实设置面板。不读用户偏好，不产生声音。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,9 +19,10 @@ applySipUiLanguage("zh-CN");
 const data: UnifiedSettings = {
   sip: sipSettings(), providers: [], asrPresets: [], localModels: [],
   subcast: { ttsEngine: "edge", ttsVoice: "zh-CN-YunxiNeural" },
-  neuttsSupported: true, neuttsInstalled: true,
+  neuttsSupported: true, neuttsInstalled: true, neuttsCachedBytes: 78536544,
   localTts: { supported:true, runtime:true, models:[
     { id:"pokka", installed:true, bytes:142299969 },
+    { id:"pokka-full", installed:false, bytes:496834407 },
     { id:"melo", installed:false, bytes:191135262 },
     { id:"kokoro", installed:true, bytes:420129355 },
   ] },
@@ -57,7 +58,18 @@ sipApi.deleteLocalVoice = async id => {
       m.id === id ? { ...m, installed: false } : m) },
   };
 };
-sipApi.localVoiceSources = async () => ({ folder: true, cached: [{ id: "pokka", key: "pokka-q8", label: "Pokka Mini Q8" }] });
+sipApi.localVoiceSources = async () => ({ folder: true, cached: [
+  { id: "pokka", key: "pokka-q8", label: "Pokka Mini Q8" },
+  { id: "pokka-full", key: "pokka-full", label: "Pokka Q8" },
+] });
+sipApi.selectVoiceStorage = async reset => {
+  action.set(reset ? "default" : "custom");
+  return reset ? data : {
+    ...data, ttsStorage: "D:/Example/Sip-TTS", neuttsInstalled: false,
+    ttsPresets: data.ttsPresets.filter(p => p.id !== "neutts"),
+    localTts: { ...data.localTts!, models: data.localTts!.models.map(m => ({ ...m, installed: false })) },
+  };
+};
 sipApi.importLocalVoice = async cache => {
   action.set("import/" + cache);
   if (!cache) return null;
@@ -65,7 +77,8 @@ sipApi.importLocalVoice = async cache => {
   return {
     ...current,
     localTts: { ...current.localTts!, models: current.localTts!.models.map(m =>
-      m.id === "pokka" ? { ...m, installed: true, bytes: 161731976 } : m) },
+      m.id === (cache === "pokka-full" ? cache : "pokka")
+        ? { ...m, installed: true, bytes: cache === "pokka-q8" ? 161731976 : m.bytes } : m) },
   };
 };
 sipApi.downloadLocalVoice = async id => {

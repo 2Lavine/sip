@@ -191,9 +191,9 @@ ReadingProgress.tsx: 返回原段短暂标记视口锚点。连续滚动共用�
 ReadingProgressSettings.tsx: 选择进度样式。Mac 与 Windows 试读区共用正文滚轮偏好。独立样文支持手动滚动与演示。可选 `borderedTop` 控制外部分割线。
 BookLookupSettings.tsx: 读写电子书浮卡偏好。分开设置双击动作、选文翻译与目标语言。
 SettingsReadingPanel.tsx: 嵌入 BookLookupSettings。Settings › 阅读与输出 panel，使用顶部四子标签（正文与布局 / 双语与翻译 / 音视频字幕 / 选文与导出）收敛阅读设置：双栏并排 `article-tabs` / `media-tabs`、独立 `阅读体验`（进度+计时器+后台预加载）、统一分段控件的双语与查词、集中管理的音视频字幕开关与 `SubtitleStyleEditor`、双列紧凑选文工具栏与拆分的金句海报/知识卡片（目录失焦/选中即存），注册锚点 reading-progress、article-tabs、media-tabs、prefetch、bilingual、subtitles、selection、poster；全局剪藏快捷键统一收归「快捷键」页。
-LocalVoiceModels.tsx: 识别本机缓存，支持从文件夹导入。首屏展示轻量模型与已下载项。展示下载进度和取消入口。管理列表显示大小，确认后逐项删除本机副本。
-NeuDownload.tsx: 设置与朗读弹窗共用下载进度。核验后保存声音，保留期间的新选择。
-SettingsVoicePanel.tsx: 切换本机模型时保存匹配的音色。下载或导入 NeuTTS 后启用。倍速交给播放器。 提供语音密钥入口。支持 DeepSeek 双音色、密钥切换与试听。允许关闭短句高亮。M5 试听由播放器应用倍速。系统音色优先显示当前选择与前十二项。Standalone Settings › 语音与朗读 panel with segmented sub-tabs for ASR (mutually exclusive local/cloud mode tabs + saved-key masking) and TTS (hydrated engine/voice/rate read-aloud settings with click-to-preview voice chips, sequence-token cancellation, and auto-save on ready engines).
+LocalVoiceModels.tsx: 可切换模型目录，识别本机缓存，支持从文件夹导入。首屏展示轻量模型与已下载项。展示下载进度和取消入口。管理列表显示大小，确认后逐项删除本机副本。
+NeuDownload.tsx: 根据本机缓存估算待下载量。设置与朗读弹窗共用下载进度。核验后保存声音，保留期间的新选择。
+SettingsVoicePanel.tsx: Pokka 完整版沿用 Mini 的倍速处理。切换本机模型时保存匹配的音色。下载或导入 NeuTTS 后启用。倍速交给播放器。 提供语音密钥入口。支持 DeepSeek 双音色、密钥切换与试听。允许关闭短句高亮。M5 试听由播放器应用倍速。系统音色优先显示当前选择与前十二项。Standalone Settings › 语音与朗读 panel with segmented sub-tabs for ASR (mutually exclusive local/cloud mode tabs + saved-key masking) and TTS (hydrated engine/voice/rate read-aloud settings with click-to-preview voice chips, sequence-token cancellation, and auto-save on ready engines).
 SettingsSocialPanel.tsx: Pinterest 提供登录、退出和公开订阅。公众号设置打开时每秒读取本机冷却状态，关闭即停。 Standalone Settings › 社交平台 workspace ([X] [微博] [即刻] [知乎] [公众号] [YouTube] [B 站] [更多平台], with feature-flagged [小红书] via `SHOW_XHS_UI_ENTRY`) uniting account connection, inline per-platform subscriptions, X Bookmarks, WeChat MP dual-track setup, and collapsed advanced options.
 SocialWechatTab.tsx: 公众号设置显示会话检测和直连冷却。到期恢复检测。保留极致了与自定义桥接设置。
 WechatCatalogPanel.tsx: Discover › 微信公众号 panel offering instant 0-cost local filtering over 375+ BestBlogs & curated free WeChat feeds, with explicit on-demand Dajiala direct-subscribe (~¥0.14) and account search (~¥4, 10m cache) shown only when configured.

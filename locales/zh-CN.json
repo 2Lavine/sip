@@ -170,7 +170,7 @@
   "release0516": {
     "toc": "文章与播客精读新增可收起标题目录、滚动定位与小标题跳转，应用内阅读与选文快捷键支持自定义及冲突互换。",
     "traditional": "双语与翻译新增全局「译文语言」（跟随界面 / 简体中文 / 繁體中文），统一作用于文章双语、字幕、标题与每日简报。",
-    "ttsImport": "自动识别本机 Pokka Mini / MiliTTS 缓存，支持从文件夹校验导入并显示导入进度。",
+    "ttsImport": "离线朗读可导入本机 Pokka Mini、Pokka Q8 完整版和 MiliTTS，显示校验与导入进度。NeuTTS 可复用缓存、按需补齐文件。Windows 和 macOS 可更改模型目录。",
     "extension": "浏览器扩展支持免密钥浏览器朗读、Azure Speech、Chrome 直连微软在线语音以及原网页逐句/词级高亮跟读。"
   },
   "release0515": {
@@ -439,6 +439,10 @@
     "story_blocks": "七块拼齐，夜色里的 S 亮了。"
   },
   "offlineVoice": {
+    "defaultFolder": "模型保存在默认目录",
+    "changeFolder": "更改模型目录",
+    "resetFolder": "恢复默认",
+    "folderHint": "只显示所选目录中的模型。切换目录会保留原文件。",
     "importCached": "导入本机 %{label}",
     "importFolder": "从文件夹导入",
     "importing": "导入中…",
@@ -461,6 +465,7 @@
     "ukF": "英式女声"
   },
   "neu": {
+    "complete": "补齐并启用 NeuTTS Mini 1 · 预计 %{mb} MB",
     "label": "NeuTTS Mini 1 · 离线首选",
     "import": "导入 .sipvoice 文件",
     "failed": "请检查 .sipvoice 离线包",

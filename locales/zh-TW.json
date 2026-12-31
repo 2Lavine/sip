@@ -170,7 +170,7 @@
   "release0516": {
     "toc": "文章與播客精讀新增可收合標題目錄、捲動定位與小標題跳轉，應用內閱讀與選文快捷鍵支援自訂與衝突互換。",
     "traditional": "雙語與翻譯新增全域「譯文語言」（跟隨介面 / 簡體中文 / 繁體中文），統一套用於文章雙語、字幕、標題與每日簡報。",
-    "ttsImport": "自動識別本機 Pokka Mini / MiliTTS 快取，支援從資料夾校驗匯入並顯示匯入進度。",
+    "ttsImport": "離線朗讀可匯入本機 Pokka Mini、Pokka Q8 完整版和 MiliTTS，顯示驗證與匯入進度。NeuTTS 可沿用快取，按需補齊檔案。Windows 和 macOS 可變更模型目錄。",
     "extension": "瀏覽器擴充功能支援免金鑰瀏覽器朗讀、Azure Speech、Chrome 直連微軟線上語音以及原網頁逐句/詞級高亮跟讀。"
   },
   "release0515": {
@@ -439,6 +439,10 @@
     "story_blocks": "七塊拼齊，夜色裡的 S 亮了。"
   },
   "offlineVoice": {
+    "defaultFolder": "模型儲存在預設目錄",
+    "changeFolder": "變更模型目錄",
+    "resetFolder": "恢復預設",
+    "folderHint": "只顯示所選目錄中的模型。切換目錄會保留原始檔案。",
     "importCached": "匯入本機 %{label}",
     "importFolder": "從資料夾匯入",
     "importing": "匯入中…",
@@ -461,6 +465,7 @@
     "ukF": "英式女聲"
   },
   "neu": {
+    "complete": "補齊並啟用 NeuTTS Mini 1 · 預計 %{mb} MB",
     "label": "NeuTTS Mini 1 · 離線首選",
     "import": "匯入 .sipvoice 檔案",
     "failed": "請檢查 .sipvoice 離線套件",

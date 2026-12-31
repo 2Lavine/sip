@@ -170,7 +170,7 @@
   "release0516": {
     "toc": "記事とポッドキャスト精読に見出し目次・スクロール追従・見出し移動を追加し、アプリ内の読書・選択ショートカットをカスタマイズ可能にしました。",
     "traditional": "対訳と翻訳にグローバル「翻訳言語」（UI に合わせる / 簡体字 / 繁体字）を追加し、記事・字幕・タイトル・ブリーフィングに統一適用しました。",
-    "ttsImport": "ローカルの Pokka Mini / MiliTTS キャッシュを自動検出し、検証付きフォルダインポートと進捗表示に対応しました。",
+    "ttsImport": "オフライン読み上げで Pokka Mini、Pokka Q8 完全版、MiliTTS を検証して取り込み、進捗を表示します。NeuTTS はキャッシュを再利用し、不足分をダウンロードします。Windows と macOS ではモデルの保存先も変更できます。",
     "extension": "ブラウザ拡張機能でキー不要のブラウザ読み上げ、Azure Speech、Chrome での Microsoft オンライン音声、および原ページの文・語ハイライト追従に対応しました。"
   },
   "release0515": {
@@ -439,6 +439,10 @@
     "story_blocks": "7 ピースが揃い、夜の S が光りました。"
   },
   "offlineVoice": {
+    "defaultFolder": "既定のモデルフォルダ",
+    "changeFolder": "保存先を変更",
+    "resetFolder": "既定に戻す",
+    "folderHint": "選択したフォルダのモデルのみ表示します。元のファイルは移動しません。",
     "importCached": "端末の %{label} を取り込む",
     "importFolder": "フォルダから取り込む",
     "importing": "インポート中…",
@@ -461,6 +465,7 @@
     "ukF": "英国英語・女性"
   },
   "neu": {
+    "complete": "NeuTTS Mini 1 の不足分を取得して有効化 · 約 %{mb} MB",
     "label": "NeuTTS Mini 1 · オフライン推奨",
     "import": ".sipvoice ファイルを読み込む",
     "failed": " .sipvoice ファイルを確認してください",

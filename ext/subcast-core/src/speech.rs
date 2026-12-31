@@ -1,5 +1,5 @@
 //! [INPUT]: Mac M5 专用子进程、系统音色、本机语音模型和远程语音引擎。
-//! [OUTPUT]: Pokka Mini Q8 与 NeuTTS 使用独立缓存版本，在阻塞线程生成 WAV。 key_source 只返回朗读密钥用途。list_system_voices 返回系统音色。synthesize 返回音频路径和时长。
+//! [OUTPUT]: Pokka 各版本与 NeuTTS 使用独立缓存版本，在阻塞线程生成 WAV。 key_source 只返回朗读密钥用途。list_system_voices 返回系统音色。synthesize 返回音频路径和时长。
 //! [POS]: 朗读、试听和旁白共用缓存。Windows 通过 SAPI 按文本语言选音色。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 //! Multi-engine text-to-speech synthesis with on-disk caching (`<data>/tts-cache/`).
@@ -396,7 +396,7 @@ async fn edge_with_silent_fallback(
                 let is_male = voice.to_ascii_lowercase().contains("yun");
                 let fallback_voice = if model.id == "mili" {
                     if is_male { "luchuan" } else { "suqing" }
-                } else if model.id == "pokka" {
+                } else if matches!(model.id.as_str(), "pokka" | "pokka-full") {
                     "auto"
                 } else if is_male {
                     "zm_009"
@@ -441,7 +441,7 @@ fn reset_offline_engine(protocol: &str, model: Option<&str>) {
         "neutts" => crate::neutts::reset_engine(),
         "local" => match model.unwrap_or("") {
             "mili" => crate::mili_tts::clear_cache(),
-            "pokka" => crate::local_tts::reset_pokka_engine(),
+            "pokka" | "pokka-full" => crate::local_tts::reset_pokka_engine(),
             _ => {}
         },
         _ => {}

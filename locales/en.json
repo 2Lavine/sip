@@ -170,7 +170,7 @@
   "release0516": {
     "toc": "Added collapsible article and podcast deep-read outlines with scroll tracking, heading jumps, and customizable in-app reading and selection shortcuts.",
     "traditional": "Added a global translation language setting (Follow app / Simplified / Traditional Chinese) across bilingual articles, subtitles, titles, and briefings.",
-    "ttsImport": "Detected local Pokka Mini and MiliTTS caches with verified folder import and inline progress feedback.",
+    "ttsImport": "Import cached Pokka Mini, full Pokka Q8 and MiliTTS with verification and progress feedback. NeuTTS reuses cached weights and downloads missing files. Choose a model folder on Windows and macOS.",
     "extension": "Browser extension now supports keyless browser speech, Azure Speech, direct Microsoft Edge online voices on Chrome, and live sentence/word highlight following."
   },
   "release0515": {
@@ -439,6 +439,10 @@
     "story_blocks": "Seven pieces light up the S at night."
   },
   "offlineVoice": {
+    "defaultFolder": "Default model folder",
+    "changeFolder": "Change model folder",
+    "resetFolder": "Use default",
+    "folderHint": "Only models in the selected folder appear. Existing files stay where they are.",
     "importCached": "Import local %{label}",
     "importFolder": "Import from folder",
     "importing": "Importing…",
@@ -461,6 +465,7 @@
     "ukF": "UK · Female"
   },
   "neu": {
+    "complete": "Complete and enable NeuTTS Mini 1 · about %{mb} MB",
     "label": "NeuTTS Mini 1 · Recommended offline",
     "import": "Import a .sipvoice file",
     "failed": "Check the .sipvoice file",
