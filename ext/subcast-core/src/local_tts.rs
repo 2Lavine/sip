@@ -1,7 +1,9 @@
 //! [INPUT]: 固定清单、共享下载器、内置 Pokka/Mili 和外部 sherpa-onnx C-API/CLI 运行时。
-//! [OUTPUT]: 按模型报告就绪状态，支持安装、移除、melo/kokoro 常驻 C-API 进程内推理（120s 空闲卸载）、synthesize_raw_pcm 及统一韵律处理的 WAV 合成。
+//! [OUTPUT]: 按模型报告就绪状态，支持从缓存或本机目录导入、下载、移除、melo/kokoro 常驻 C-API 进程内推理（120s 空闲卸载）、synthesize_raw_pcm 及统一韵律处理的 WAV 合成。
 //! [POS]: 统一桌面和浏览器的本机朗读。只有旧模型下载运行程序。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+#[path = "local_tts_import.rs"]
+pub mod local_import;
 #[path = "pokka.rs"]
 mod pokka;
 pub(crate) fn reset_pokka_engine() { pokka::reset_engine(); }
@@ -105,12 +107,22 @@ fn onnxruntime_lib(data: &Path) -> PathBuf {
 }
 
 fn runtime_ready(data: &Path) -> bool { runtime_bin(data).is_file() || c_api_lib(data).is_file() }
+fn installed_manifest(data: &Path, id: &str) -> Option<ModelFiles> {
+    if !is_in_process(id) { return None; }
+    let revision = std::fs::read_to_string(done_marker(data, id)).ok()?;
+    let mut m = manifest(id).ok()?;
+    if id == POKKA && m.revision != revision {
+        m = local_import::mini_q8().ok()?;
+    }
+    (m.revision == revision && m.files.iter().all(|f|
+        file_ok_by_size(&model_dir(data, id).join(&f.path), f.size)
+    )).then_some(m)
+}
+
 fn model_ready(data: &Path, id: &str) -> bool {
     if !supported_model(id) { return false; }
     if !is_in_process(id) { return runtime_ready(data) && done_marker(data, id).is_file(); }
-    let Ok(revision) = std::fs::read_to_string(done_marker(data, id)) else { return false };
-    manifest(id).is_ok_and(|m| m.revision == revision &&
-        m.files.iter().all(|f| file_ok_by_size(&model_dir(data, id).join(&f.path), f.size)))
+    installed_manifest(data, id).is_some()
 }
 
 #[derive(Serialize)]
@@ -131,10 +143,14 @@ pub struct Status {
 }
 
 pub fn status(data: &Path) -> Status {
-    let models = [POKKA, MILI, "melo", "kokoro"].iter().filter(|id| supported_model(id)).map(|id| ModelState {
-        id: id.to_string(),
-        installed: model_ready(data, id),
-        bytes: manifest(id).map(|m| m.files.iter().map(|f| f.size).sum()).unwrap_or(0),
+    let models = [POKKA, MILI, "melo", "kokoro"].iter().filter(|id| supported_model(id)).map(|id| {
+        let installed = installed_manifest(data, id);
+        ModelState {
+            id: id.to_string(),
+            installed: if is_in_process(id) { installed.is_some() } else { model_ready(data, id) },
+            bytes: installed.or_else(|| manifest(id).ok())
+                .map(|m| m.files.iter().map(|f| f.size).sum()).unwrap_or(0),
+        }
     }).collect();
     Status { supported: supported(), runtime: runtime_ready(data), models }
 }
@@ -158,7 +174,11 @@ pub fn delete(data: &Path, id: &str) -> Result<()> {
 pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_first: bool, mut progress: impl FnMut(u64, Option<u64>)) -> Result<()> {
     anyhow::ensure!(supported_model(id), "这个系统暂不支持该语音模型");
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
-    let m = manifest(id)?;
+    // Recheck the installed variant instead of replacing a local Q8 import with Web.
+    let m = match installed_manifest(data, id) {
+        Some(m) => m,
+        None => manifest(id)?,
+    };
     let dir = model_dir(data, id);
     let mut missing = Vec::new();
     for f in &m.files {

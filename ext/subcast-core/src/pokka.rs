@@ -1,4 +1,4 @@
-//! [INPUT]: local_tts 核验固定版本的数据包。pokka-core 提供分词和 CPU 推理。
+//! [INPUT]: local_tts 核验Mini Web 或 Mini Q8 数据包。pokka-core 提供分词和 CPU 推理。
 //! [OUTPUT]: synthesize 合并同语种短句并抑制尾音重复，返回 24 kHz 单声道 WAV。卸载时清除缓存。
 //! [POS]: 桌面与已配对扩展共享一份模型。播放器负责变速。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -75,7 +75,11 @@ fn silence_limit(chunk: &str, lang: &str, tokens: usize, sample_rate: usize) -> 
 
 impl Engine {
     fn load(dir: PathBuf) -> Result<Self> {
-        let root = dir.join("pokka-mini-web");
+        let root = dir.join(if super::local_import::is_q8_dir(&dir) {
+            "pokka-mini-q8"
+        } else {
+            "pokka-mini-web"
+        });
         let frontend = PokkaFrontend::from_bundle_dir(&root).map_err(Error::msg)?;
         let model = PokkaModel::from_dir(&root, true).map_err(Error::msg)?;
         Ok(Self {

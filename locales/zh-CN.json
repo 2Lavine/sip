@@ -433,6 +433,8 @@
     "story_blocks": "七块拼齐，夜色里的 S 亮了。"
   },
   "offlineVoice": {
+    "importCached": "导入本机 %{label}",
+    "importFolder": "从文件夹导入",
     "installed": "已下载的模型",
     "manage": "管理",
     "done": "完成",

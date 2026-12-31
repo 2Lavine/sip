@@ -351,6 +351,8 @@ bash scripts/dev.sh
 
 看到阅读窗口后，打开「电子书架」检查示例书。开发运行默认使用日常数据目录，需要隔离时先设置 `SIP_DATA_DIR` 和 `SUBCAST_DATA_DIR`。部分集成测试需要联网。
 
+在「设置 → 语音与朗读 → 朗读与音色」中，Sip 会检查 Hugging Face 缓存中与内置清单版本一致的 Pokka Mini（Web、Q8）和 MiliTTS。支持 `HF_HUB_CACHE` 和 `HF_HOME`。Windows 和 macOS 也可点「从文件夹导入」，选择模型快照目录或其中的 `pokka-mini-web`、`pokka-mini-q8` 文件夹。MiliTTS 需同时包含 `mili-yomi-zh` 和 `mili-tts-zh`。导入会校验文件并在 Sip 中保存独立副本，之后点模型名启用。删除副本不会清空外部缓存。NeuTTS 仍使用完整的 `.sipvoice` 包。
+
 Apple Silicon 本机安装可启用 [M5 五音色](assets/m5/README.md)。首次安装会另行下载并校验模型。之后可在「朗读」中切换音色，离线听书。
 
 ### Linux x64 预览版（Ubuntu 24.04）

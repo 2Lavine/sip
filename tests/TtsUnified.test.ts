@@ -1,6 +1,6 @@
 /**
  * [INPUT]: depends on expect, test from "nsh/test", ttsText, and ttsCatalog
- * [OUTPUT]: 验证管理列表、删除确认、重试与重新下载。校验推荐、已安装、折叠与跨模型试听。核对 NeuTTS 下载后启用、显式选择和首次切换。 核对 DeepSeek 复用、音色、开通链接和推荐顺序。验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
+ * [OUTPUT]: 验证本机导入、管理列表、删除确认、重试与重新下载。校验推荐、已安装、折叠与跨模型试听。核对 NeuTTS 下载后启用、显式选择和首次切换。 核对 DeepSeek 复用、音色、开通链接和推荐顺序。验证短句原文与语音分离、双语选择与高亮开关。 核对手机端同款 M5 预设顺序与分段。verifies Markdown/HTML speech cleaning, adaptive engine chunking, fingerprint progress resume, recent-8 deduplication, word-timing estimation, and voice label formatting
  * [POS]: Automated regression suite guarding Sip's unified read-aloud TTS architecture
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -217,6 +217,24 @@ test("ttsPreviewTextForVoice picks concise Chinese or English sample text by voi
   expect(ttsPreviewTextForVoice("edge", "zh-CN-YunxiNeural")).toBe(TTS_PREVIEW_ZH);
   expect(ttsPreviewTextForVoice("edge", "en-US-AriaNeural")).toBe(TTS_PREVIEW_EN);
   expect(ttsPreviewTextForVoice("elevenlabs", "6WwXjDDEMyNmFG95zycZ")).toBe(TTS_PREVIEW_EN);
+});
+
+test("导入本机缓存前可取消选目录，导入后保留当前引擎", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  await app.waitFor("id:tts-local-manage");
+  expect(app.shows("id:tts-cache-pokka-q8")).toBe(false);
+  await app.press("id:tts-local-manage");
+  await app.press("id:tts-remove-pokka");
+  await app.press("id:tts-remove-confirm");
+  await app.waitFor("text:task:delete/pokka/0");
+  await app.press("id:tts-local-manage");
+  await app.waitFor("id:tts-import-folder");
+  await app.press("id:tts-import-folder");
+  await app.waitFor("text:task:import//0");
+  await app.press("id:tts-cache-pokka-q8");
+  await app.waitFor("text:task:import/pokka-q8/0");
+  expect(app.shows("id:tts-cache-pokka-q8")).toBe(false);
+  expect(app.shows("text:saved:edge/zh-CN-YunxiNeural")).toBe(true);
 });
 
 test("取消后保留模型，确认后只删除目标并允许重新下载", async () => {

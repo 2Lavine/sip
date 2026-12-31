@@ -433,6 +433,8 @@
     "story_blocks": "Seven pieces light up the S at night."
   },
   "offlineVoice": {
+    "importCached": "Import local %{label}",
+    "importFolder": "Import from folder",
     "installed": "Downloaded models",
     "manage": "Manage",
     "done": "Done",
