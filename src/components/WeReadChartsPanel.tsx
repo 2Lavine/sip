@@ -10,6 +10,7 @@ import type { WeReadCatalogBook, WeReadCatalogCategory } from "../types";
 import { BookOpen, ExternalLink, Ico, Search, X } from "./Icons";
 import { SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
+import { createHorizontalMenuScroll } from "../utils/horizontalMenuScroll";
 
 const WEREAD_CATEGORIES: readonly { id: WeReadCatalogCategory; name: string }[] = [
   { id: "all", name: "总榜" },
@@ -42,6 +43,7 @@ export function WeReadChartsPanel(props: {
   onOpenSourceManager: () => void;
 }) {
   const category = signal<WeReadCatalogCategory>("all");
+  const categoryMenu = createHorizontalMenuScroll(() => category());
   const wrSearchTerm = signal("");
   const items = signal<WeReadCatalogBook[]>([]);
   const hasMore = signal(false);
@@ -233,34 +235,44 @@ export function WeReadChartsPanel(props: {
       <If
         when={Boolean(wrSearchTerm())}
         else={
-          <Scroll horizontal contentStyle={{ gap: 8, flexDirection: "row" }}>
-            {WEREAD_CATEGORIES.map((cat) => {
-              const active = () => category() === cat.id;
-              return (
-                <View
-                  testID={`wr-cat-${cat.id}`}
-                  accessibilityState={{ selected: active() }}
-                  onPress={() => category.set(cat.id)}
-                  role="button"
-                  style={{ cursor: "pointer" }}
-                  class={
-                    active()
-                      ? "rounded-md border border-sip-dot/30 bg-sip-dot/[0.08] px-2.5 py-1"
-                      : "rounded-md border border-border hover:bg-accent px-2.5 py-1 active:opacity-75"
-                  }
-                >
-                  <Text
+          <Scroll
+            horizontal
+            fadingEdgeLength={18}
+            ref={categoryMenu.scrollRef}
+            onLayout={categoryMenu.onViewportLayout}
+            onScroll={categoryMenu.onScroll}
+            onScrollEnd={categoryMenu.onScrollEnd}
+          >
+            <View class="flex-row items-center" style={{ gap: 8 }} onLayout={categoryMenu.onContentLayout}>
+              {WEREAD_CATEGORIES.map((cat) => {
+                const active = () => category() === cat.id;
+                return (
+                  <View
+                    testID={`wr-cat-${cat.id}`}
+                    accessibilityState={{ selected: active() }}
+                    onLayout={categoryMenu.onItemLayout(cat.id)}
+                    onPress={() => category.set(cat.id)}
+                    role="button"
+                    style={{ cursor: "pointer", flexShrink: 0 }}
                     class={
                       active()
-                        ? "text-[11.5px] font-semibold text-sip-accent"
-                        : "text-[11.5px] text-muted-foreground"
+                        ? "rounded-md border border-sip-dot/30 bg-sip-dot/[0.08] px-2.5 py-1"
+                        : "rounded-md border border-border hover:bg-accent px-2.5 py-1 active:opacity-75"
                     }
                   >
-                    {cat.name}
-                  </Text>
-                </View>
-              );
-            })}
+                    <Text
+                      class={
+                        active()
+                          ? "text-[11.5px] font-semibold text-sip-accent"
+                          : "text-[11.5px] text-muted-foreground"
+                      }
+                    >
+                      {cat.name}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
           </Scroll>
         }
       >

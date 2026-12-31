@@ -5,6 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { bookKey, bookMatcher } from "../utils/bookSearch";
+import { createHorizontalMenuScroll } from "../utils/horizontalMenuScroll";
 import { highlightsForSource } from "../store/knowledge";
 import { t } from "../utils/i18n";
 import { isNetBookSourcesEnabled } from "../utils/labs";
@@ -233,6 +234,7 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
   // 初次打开跟随载入的首个会话。点「新对话」后保持空白。
   const selectedSessionId = signal<string | null>(null);
   const activeSessionId = computed(() => selectedSessionId() ?? props.chats()[0]?.id ?? "");
+  const sessionMenu = createHorizontalMenuScroll(() => activeSessionId() || "__new__");
   effect(() => {
     const bookId = props.book().id;
     const sessId = activeSessionId() || "default";
@@ -1644,11 +1646,21 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
           </If>
           {/* Session Bar */}
           <View class="px-3 pt-2.5 pb-1 flex-row items-center justify-between gap-1.5" style={{ minHeight: 40 }}>
-            <Scroll horizontal class="flex-1" contentStyle={{ gap: 6, flexDirection: "row", alignItems: "center" }}>
+            <Scroll
+              horizontal
+              class="flex-1"
+              fadingEdgeLength={16}
+              ref={sessionMenu.scrollRef}
+              onLayout={sessionMenu.onViewportLayout}
+              onScroll={sessionMenu.onScroll}
+              onScrollEnd={sessionMenu.onScrollEnd}
+            >
+              <View class="flex-row items-center" style={{ gap: 6 }} onLayout={sessionMenu.onContentLayout}>
               <View
                 onPress={() => selectedSessionId.set("")}
+                onLayout={sessionMenu.onItemLayout("__new__")}
                 role="button"
-                style={{ cursor: "pointer" }}
+                style={{ cursor: "pointer", flexShrink: 0 }}
                 class={
                   !activeSessionId()
                     ? "rounded-md border border-border bg-card px-2 py-1 active:opacity-75"
@@ -1669,8 +1681,9 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                 {(s) => (
                   <View
                     onPress={() => selectedSessionId.set(s().id)}
+                    onLayout={(e) => sessionMenu.onItemLayout(s().id)(e)}
                     role="button"
-                    style={{ cursor: "pointer" }}
+                    style={{ cursor: "pointer", flexShrink: 0 }}
                     class={
                       activeSession()?.id === s().id
                         ? "rounded-md bg-card border border-[#D8D3C8] dark:border-[#3A3834] px-2 py-1 flex-row items-center gap-1"
@@ -1694,6 +1707,7 @@ export function BookReaderInspector(props: BookReaderInspectorProps) {
                   </View>
                 )}
               </Each>
+              </View>
             </Scroll>
             <AiPrevQuestionChip inline
               target={() =>
