@@ -62,6 +62,12 @@ export function MacosInstallDialog() {
                 </View>
               </If>
 
+              <If when={() => status().canAutoMove && Boolean(status().targetDir) && status().targetDir !== "/Applications"}>
+                <Text class="text-[11.5px] leading-[17px] text-muted-foreground">
+                  {() => status().targetPath ?? status().targetDir ?? ""}
+                </Text>
+              </If>
+
               <If when={() => !status().canAutoMove}>
                 <Text class="text-[12px] leading-[18px] text-muted-foreground">
                   {() => t("macInstall.manualHint")}
@@ -112,6 +118,7 @@ export function MacosInstallDialog() {
                       variant="primary"
                       loading={macosInstallMoving}
                       loadingLabel={t("macInstall.moving")}
+                      safetyTimeoutMs={0}
                       label={() => t("macInstall.moveBtn")}
                       onPress={() => void moveMacosAppToApplications()}
                     />

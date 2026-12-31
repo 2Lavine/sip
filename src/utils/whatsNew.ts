@@ -19,7 +19,7 @@ const BUNDLED_CHANGELOG: readonly ChangelogEntry[] = [
     ver: "v0.5.17",
     date: "",
     get notes() {
-      return [t("release0517.markAboveRead")];
+      return [t("release0517.markAboveRead"), t("release0517.macosInstall")];
     },
   },
   {

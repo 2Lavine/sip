@@ -42,6 +42,7 @@ import {
   updaterState,
 } from "../store/updater";
 import {
+  macosInstallError,
   macosInstallMoving,
   macosInstallStatus,
   moveMacosAppToApplications,
@@ -54,6 +55,7 @@ import { SettingsBackupCard } from "./SettingsBackupCard";
 import { SettingsMediaToolchainCard } from "./SettingsMediaToolchainCard";
 import type { DiagnosticBundlePayload, NetworkCheckItem, WatchdogStatusPayload } from "../types";
 import {
+  AlertCircle,
   BookOpen,
   Check,
   ExternalLink,
@@ -708,38 +710,53 @@ export function SettingsAboutSection() {
             return (
               <View
                 testID="about-macos-install-banner"
-                class="flex-row items-center justify-between gap-3 rounded-xl bg-sip-dot/10 border border-[#E5D6C0] dark:border-[#3D3124] px-4 py-3"
+                class="rounded-xl bg-sip-dot/10 border border-[#E5D6C0] dark:border-[#3D3124] px-4 py-3 gap-2"
               >
-                <View class="flex-1 min-w-0 gap-0.5">
-                  <Text class="text-[12.5px] font-semibold text-foreground">
-                    {() => t("macInstall.aboutTitle")}
-                  </Text>
-                  <Text class="text-[11.5px] text-muted-foreground">
-                    {() => t("macInstall.aboutDesc")}
-                  </Text>
-                </View>
-                <If
-                  when={() => status().canAutoMove}
-                  else={
+                <View class="flex-row items-center justify-between gap-3">
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="text-[12.5px] font-semibold text-foreground">
+                      {() => t("macInstall.aboutTitle")}
+                    </Text>
+                    <Text class="text-[11.5px] text-muted-foreground">
+                      {() => t("macInstall.aboutDesc")}
+                    </Text>
+                  </View>
+                  <If
+                    when={() => status().canAutoMove}
+                    else={
+                      <SipButton
+                        testID="about-macos-open-apps-btn"
+                        size="sm"
+                        variant="primary"
+                        icon={FolderOpen}
+                        label={() => t("macInstall.openBtn")}
+                        onPress={() => void openMacosApplicationsFolder()}
+                      />
+                    }
+                  >
                     <SipButton
-                      testID="about-macos-open-apps-btn"
+                      testID="about-macos-move-btn"
                       size="sm"
                       variant="primary"
-                      icon={FolderOpen}
-                      label={() => t("macInstall.openBtn")}
-                      onPress={() => void openMacosApplicationsFolder()}
+                      loading={macosInstallMoving}
+                      loadingLabel={t("macInstall.moving")}
+                      safetyTimeoutMs={0}
+                      label={() => t("macInstall.moveBtn")}
+                      onPress={() => void moveMacosAppToApplications()}
                     />
-                  }
-                >
-                  <SipButton
-                    testID="about-macos-move-btn"
-                    size="sm"
-                    variant="primary"
-                    loading={macosInstallMoving}
-                    loadingLabel={t("macInstall.moving")}
-                    label={() => t("macInstall.moveBtn")}
-                    onPress={() => void moveMacosAppToApplications()}
-                  />
+                  </If>
+                </View>
+                <If when={() => Boolean(macosInstallError())}>
+                  <View class="flex-row items-start gap-2 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/70 px-3 py-2">
+                    <Ico
+                      icon={AlertCircle}
+                      size={13}
+                      class="text-red-600 dark:text-red-400 shrink-0 mt-0.5"
+                    />
+                    <Text class="text-[11.5px] leading-[17px] text-red-800 dark:text-red-200 flex-1">
+                      {() => macosInstallError() ?? ""}
+                    </Text>
+                  </View>
                 </If>
               </View>
             );

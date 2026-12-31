@@ -13,7 +13,7 @@ import {
   shouldPromptMacosInstall,
   type MacosInstallStatus,
 } from "../utils/macosInstall";
-import { notify } from "./appStore";
+import { flushActiveReadTracker, notify } from "./appStore";
 
 export const macosInstallStatus = signal<MacosInstallStatus | null>(null);
 export const macosInstallPromptOpen = signal(false);
@@ -57,6 +57,7 @@ export async function moveMacosAppToApplications(): Promise<void> {
   macosInstallMoving.set(true);
   macosInstallError.set(null);
   try {
+    flushActiveReadTracker();
     await sipApi.shutdownAgentPool().catch(() => {});
     await sipApi.macosMoveToApplications();
     Application.quit();

@@ -168,7 +168,8 @@
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
   "release0517": {
-    "markAboveRead": "Right-click an article or social post to mark unread items above it as read in the current list."
+    "markAboveRead": "Right-click an article or social post to mark unread items above it as read in the current list.",
+    "macosInstall": "On macOS, launching from a disk image or read-only location prompts a one-click move to Applications with automatic relaunch and disk eject."
   },
   "macInstall": {
     "title": "Move Sip to Applications?",

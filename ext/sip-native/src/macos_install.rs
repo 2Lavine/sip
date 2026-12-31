@@ -1,6 +1,6 @@
 /**
  * [INPUT]: SipEngine 的桌面请求、当前可执行文件路径、macos_install.m 的卷与进程查询，以及 Info.plist 版本信息。
- * [OUTPUT]: inspect_current_install 与 dispatch 提供 macOS 磁盘镜像 / AppTranslocation 运行检测、原子复制到应用程序目录、重启接管与 DMG 自动推出。
+ * [OUTPUT]: inspect_current_install 与 dispatch 提供 macOS 磁盘镜像 / AppTranslocation 运行检测、清除隔离属性后原子复制到应用程序目录、刷新 LaunchServices 重启接管与 DMG 自动推出。
  * [POS]: 仅由 SipEngine 桌面端直接分发，不接入 CLI、MCP 或回环 HTTP；diagnostics 复用只读检测。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -454,6 +454,14 @@ where
 }
 
 #[cfg(target_os = "macos")]
+fn clear_quarantine(bundle: &Path) {
+    let _ = crate::desktop_process::command("/usr/bin/xattr")
+        .args(["-dr", "com.apple.quarantine"])
+        .arg(bundle)
+        .output();
+}
+
+#[cfg(target_os = "macos")]
 fn ditto_copy_bundle(source: &Path, dest: &Path) -> Result<()> {
     let out = crate::desktop_process::command("/usr/bin/ditto")
         .arg(source)
@@ -467,39 +475,47 @@ fn ditto_copy_bundle(source: &Path, dest: &Path) -> Result<()> {
         }
         bail!("复制应用到应用程序文件夹失败：{stderr}");
     }
+    clear_quarantine(dest);
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
 fn spawn_relaunch_and_detach(pid: u32, target_bundle: &Path, detach_volume: Option<&Path>) -> Result<()> {
     use std::process::Stdio;
-    // Wait until the current process exits cleanly, launch the installed copy, then
-    // detach the source disk image without -force so unrelated open files remain safe.
+    // Wait until the current process exits cleanly, refresh LaunchServices, launch the
+    // installed copy, then detach the source disk image without -force so unrelated open
+    // files remain safe.
     const HELPER: &str = r#"
+trap '' HUP
+cd / || exit 0
 pid="$1"
 app="$2"
 vol="$3"
 i=0
-while [ "$i" -lt 100 ] && kill -0 "$pid" 2>/dev/null; do
+while [ "$i" -lt 150 ] && kill -0 "$pid" 2>/dev/null; do
   sleep 0.1
   i=$((i + 1))
 done
 if kill -0 "$pid" 2>/dev/null; then
   exit 0
 fi
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" >/dev/null 2>&1 || true
 /usr/bin/open "$app" >/dev/null 2>&1 || true
 if [ -n "$vol" ] && [ -d "$vol" ]; then
-  sleep 0.5
-  /usr/bin/hdiutil detach "$vol" >/dev/null 2>&1 || {
-    sleep 1
-    /usr/bin/hdiutil detach "$vol" >/dev/null 2>&1 || true
-  }
+  for delay in 0.5 1 1.5; do
+    sleep "$delay"
+    if /usr/bin/hdiutil detach "$vol" >/dev/null 2>&1; then
+      break
+    fi
+    [ -d "$vol" ] || break
+  done
 fi
 "#;
     let vol_arg = detach_volume
         .map(|p| p.as_os_str().to_os_string())
         .unwrap_or_default();
     crate::desktop_process::command("/bin/sh")
+        .current_dir("/")
         .arg("-c")
         .arg(HELPER)
         .arg("_")
@@ -936,5 +952,18 @@ mod tests {
         let raw = dispatch("/macos-install/status").unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(parsed["needsMove"], false);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_native_probes_and_quarantine_cleanup_behave_safely() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        assert!(is_dir_writable(temp.path()));
+        let fake_bundle = make_fake_bundle(temp.path(), "Sip.app", "0.5.16")?;
+        assert!(!is_bundle_running(&fake_bundle));
+        // Best-effort no-op on a clean directory without com.apple.quarantine.
+        clear_quarantine(&fake_bundle);
+        assert!(fake_bundle.is_dir());
+        Ok(())
     }
 }
