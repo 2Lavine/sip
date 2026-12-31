@@ -1503,7 +1503,7 @@ export function effectiveTranslationTargetLang(): "zh-CN" | "zh-TW" {
 }
 
 function invalidateTranslationCaches() {
-  translatedTitles.set({});
+  invalidateTranslatedTitles();
   clearPrefetchCache();
   translationTargetVersion.update((n) => n + 1);
 }
@@ -3716,6 +3716,7 @@ async function restoreListDepth(point: BrowsePoint, request: number) {
 const pendingTitleIds = new Set<string>();
 const titleQueue = new Map<string, string>();
 let titleFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let titleTranslateGeneration = 0;
 
 function flushTitleQueue() {
   titleFlushTimer = null;
@@ -3736,18 +3737,22 @@ function flushTitleQueue() {
   }
   if (batch.length === 0) return;
 
+  const generation = titleTranslateGeneration;
   void sipApi
     .translateTitles(batch)
     .then((res) => {
+      if (generation !== titleTranslateGeneration) return;
       auxiliaryModelHealth.reportSuccess("titleTranslate");
       if (res.titles && Object.keys(res.titles).length > 0) {
         translatedTitles.update((prev) => ({ ...prev, ...res.titles }));
       }
     })
     .catch((err) => {
+      if (generation !== titleTranslateGeneration) return;
       auxiliaryModelHealth.reportFailure("titleTranslate", err);
     })
     .finally(() => {
+      if (generation !== titleTranslateGeneration) return;
       for (const b of batch) pendingTitleIds.delete(b.id);
     });
 }
@@ -3787,8 +3792,10 @@ export async function retranslateTitles(items: { id: string; text: string }[]) {
   if (valid.length === 0) return;
   notify(valid.length === 1 ? "正在重新翻译标题…" : `正在重新翻译 ${valid.length} 条标题…`);
   for (const it of valid) pendingTitleIds.add(it.id);
+  const generation = titleTranslateGeneration;
   try {
     const res = await sipApi.translateTitles(valid, true);
+    if (generation !== titleTranslateGeneration) return;
     auxiliaryModelHealth.reportSuccess("titleTranslate");
     if (res.titles && Object.keys(res.titles).length > 0) {
       translatedTitles.update((prev) => ({ ...prev, ...res.titles }));
@@ -3797,10 +3804,13 @@ export async function retranslateTitles(items: { id: string; text: string }[]) {
       notify("未获取到新的标题译文，请检查翻译模型配置", "error");
     }
   } catch (err) {
+    if (generation !== titleTranslateGeneration) return;
     auxiliaryModelHealth.reportFailure("titleTranslate", err);
     notify(`重新翻译失败：${String(err)}`, "error");
   } finally {
-    for (const it of valid) pendingTitleIds.delete(it.id);
+    if (generation === titleTranslateGeneration) {
+      for (const it of valid) pendingTitleIds.delete(it.id);
+    }
   }
 }
 
@@ -3808,6 +3818,7 @@ export async function retranslateTitles(items: { id: string; text: string }[]) {
  * 切换标题翻译模型或免费翻译引擎后，清空前端标题译文缓存并立即按新配置重译当前可见列表。
  */
 export function invalidateTranslatedTitles() {
+  titleTranslateGeneration += 1;
   if (titleFlushTimer) {
     clearTimeout(titleFlushTimer);
     titleFlushTimer = null;

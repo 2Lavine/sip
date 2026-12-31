@@ -1,6 +1,6 @@
 /**
  * [INPUT]: KeyEvent from NSH, SipSettings, and global shortcut normalization/formatting helpers.
- * [OUTPUT]: exports AppShortcutActionId, APP_SHORTCUT_DEFS, resolveAppShortcuts, areAppShortcutsAtDefault, findAppShortcutConflict, buildAppShortcutsPatch, keyEventToAppShortcut, and isSelectionScopedShortcut.
+ * [OUTPUT]: exports AppShortcutActionId, APP_SHORTCUT_DEFS, resolveAppShortcuts, areAppShortcutsAtDefault, findAppShortcutConflict, isSelectionShortcutCombo, isReadingShortcutCombo, buildAppShortcutsPatch, keyEventToAppShortcut, and isSelectionScopedShortcut.
  * [POS]: Customizable in-app reading, TOC, and selection shortcut registry shared by SipShell, ArticleReader, SettingsShortcutsPanel, and unit tests.
  * [PROTOCOL]: Update this header on change, then check ../GEMINI.md
  */
@@ -238,6 +238,28 @@ export function findAppShortcutConflict(
   return null;
 }
 
+export function isSelectionShortcutCombo(
+  resolved: Record<AppShortcutActionId, string>,
+  combo: string | null | undefined
+): boolean {
+  const norm = normalizeShortcut(combo);
+  if (!norm) return false;
+  return APP_SHORTCUT_DEFS.some(
+    (def) => def.selectionScoped && resolved[def.id] === norm
+  );
+}
+
+export function isReadingShortcutCombo(
+  resolved: Record<AppShortcutActionId, string>,
+  combo: string | null | undefined
+): boolean {
+  const norm = normalizeShortcut(combo);
+  if (!norm) return false;
+  return APP_SHORTCUT_DEFS.some(
+    (def) => !def.selectionScoped && resolved[def.id] === norm
+  );
+}
+
 export function buildAppShortcutsPatch(
   settings: Pick<SipSettings, "appShortcuts"> | null | undefined,
   overrides: Partial<Record<AppShortcutActionId, string>>
@@ -259,8 +281,9 @@ export function buildAppShortcutsPatch(
 }
 
 export function keyEventToAppShortcut(e: KeyEvent): KeyCaptureResult {
-  const rawKey = (e.key || "").trim();
-  const lower = rawKey.toLowerCase();
+  const rawKey = e.key || "";
+  // Keep the literal Space key distinct from blank/invalid keys before trimming.
+  const lower = (rawKey === " " ? " " : rawKey.trim()).toLowerCase();
   const modsObj = e.modifiers ?? { control: false, alt: false, shift: false, platform: false };
   const hasMod = Boolean(modsObj.control || modsObj.alt || modsObj.shift || modsObj.platform);
   if (!lower) return { kind: "ignore" };

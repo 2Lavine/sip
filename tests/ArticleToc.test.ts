@@ -1,6 +1,6 @@
 /**
  * [INPUT]: extractDocumentToc, resolveActiveTocIndex, stepTocHeading, buildTocJumpProbeOffsets, createTocJumpController, and appShortcuts helpers.
- * [OUTPUT]: verifies article TOC extraction (duplicates, depth normalization, visual-height weights), probe offset planning, culling-aware jump convergence/image-settle locking, and customizable in-app shortcut resolution/conflict/patch logic.
+ * [OUTPUT]: verifies article TOC extraction (duplicates, depth normalization, visual-height weights), probe offset planning, culling-aware jump convergence/image-settle locking, customizable in-app shortcut resolution/conflict/patch logic, Space key capture, and selection-scoped combo precedence.
  * [POS]: Unit test suite for #127 and TOC anchor jump reliability.
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -19,6 +19,8 @@ import {
   areAppShortcutsAtDefault,
   buildAppShortcutsPatch,
   findAppShortcutConflict,
+  isReadingShortcutCombo,
+  isSelectionShortcutCombo,
   keyEventToAppShortcut,
   resolveAppShortcuts,
 } from "../src/utils/appShortcuts";
@@ -459,9 +461,22 @@ describe("appShortcuts", () => {
     expect(findAppShortcutConflict(resolved, "toggleToc", "s")).toBe("toggleBookmark");
     expect(findAppShortcutConflict(resolved, "selectionNote", "s")).toBe(null);
     expect(findAppShortcutConflict(resolved, "selectionNote", "h")).toBe("selectionHighlight");
+    expect(isSelectionShortcutCombo(resolved, "h")).toBe(true);
+    expect(isSelectionShortcutCombo(resolved, "n")).toBe(true);
+    expect(isSelectionShortcutCombo(resolved, "s")).toBe(false);
+    expect(isReadingShortcutCombo(resolved, "s")).toBe(true);
+    expect(isReadingShortcutCombo(resolved, "h")).toBe(false);
   });
 
   test("captures single keys and modifier combos", () => {
+    expect(keyEventToAppShortcut({
+      key: " ",
+      code: "Space",
+      modifiers: { control: false, alt: false, shift: false, platform: false },
+    } as any)).toEqual({
+      kind: "shortcut",
+      shortcut: "space",
+    });
     expect(keyEventToAppShortcut({
       key: "g",
       modifiers: { control: false, alt: false, shift: false, platform: false },
