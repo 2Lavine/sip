@@ -167,6 +167,22 @@
     "detail": "Checks at startup and every 6 hours. Downloads a patch when available, or the full app if needed. Keep personal files outside the app folder.",
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
+  "macInstall": {
+    "title": "Move Sip to Applications?",
+    "diskImageBody": "Sip is running from the installer disk image. The disk cannot be ejected and in-app updates are unavailable until Sip is moved.",
+    "translocatedBody": "Sip is running from a temporary system path. In-app updates are unavailable until Sip is moved.",
+    "readOnlyBody": "Sip is running from a read-only location. In-app updates are unavailable until Sip is moved.",
+    "replaceVersion": "v%{existing} is already in Applications. Moving will replace it with v%{current}.",
+    "replaceSame": "v%{existing} is already in Applications. Moving will overwrite the existing copy.",
+    "manualHint": "This account cannot write to Applications directly. Drag Sip into the Applications folder in Finder.",
+    "moveBtn": "Move & Relaunch",
+    "moving": "Moving…",
+    "openBtn": "Open Applications",
+    "later": "Later",
+    "aboutTitle": "Sip is running from a disk image or read-only location",
+    "aboutDesc": "Move Sip to Applications so you can eject the installer disk and receive in-app updates.",
+    "moveFailed": "Could not move Sip to Applications: %{reason}"
+  },
   "release0516": {
     "toc": "Added collapsible article and podcast deep-read outlines with scroll tracking, heading jumps, and customizable in-app reading and selection shortcuts.",
     "traditional": "Added a global translation language setting (Follow app / Simplified / Traditional Chinese) across bilingual articles, subtitles, titles, and briefings.",
