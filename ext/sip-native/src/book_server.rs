@@ -299,6 +299,12 @@ pub(crate) fn allowed_proxy_referer(url: &str) -> Option<&'static str> {
     {
         return Some("https://www.v2ex.com/");
     }
+    if ["doubanio.com", "douban.com"]
+        .iter()
+        .any(|d| host_matches(&host, d))
+    {
+        return Some("https://book.douban.com/");
+    }
     if host_matches(&host, "pximg.net") {
         return Some("https://www.pixiv.net/");
     }
@@ -1730,6 +1736,10 @@ mod tests {
         assert_eq!(
             allowed_proxy_referer("https://avatars.githubusercontent.com/u/1?v=4"),
             Some("https://github.com/")
+        );
+        assert_eq!(
+            allowed_proxy_referer("https://img1.doubanio.com/view/subject/l/public/s34000000.jpg"),
+            Some("https://book.douban.com/")
         );
         assert_eq!(
             allowed_proxy_referer("https://cdn.v2ex.co/avatar/1.png"),

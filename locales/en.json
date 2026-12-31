@@ -3013,6 +3013,14 @@
     "bookDiscovered": "Related",
     "bookSearchInSip": "Find in Sip",
     "booksEmpty": "No related books found yet",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "bilingualMode": "Bilingual",
+    "originalOnlyMode": "Original",
+    "engineAi": "AI Translate",
+    "engineGoogle": "Google Translate",
+    "starterGuideHint": "Follow this sequence to build a complete mental model fast",
+    "starterStep": "Step %{n}",
+    "viewAllMedia": "Browse all talks & video",
+    "viewAllBooks": "Browse related books"
   }
 }

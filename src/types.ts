@@ -3615,6 +3615,7 @@ export interface LuminaryXProfile {
   handle: string;
   name: string;
   bio: string;
+  bioZh?: string | null;
   followers: number;
   tweets: number;
   avatarUrl?: string | null;
@@ -3624,6 +3625,7 @@ export interface LuminaryXProfile {
 export interface LuminaryXPost {
   id: string;
   text: string;
+  textZh?: string | null;
   title: string;
   url: string;
   publishedAt: number;
@@ -3631,14 +3633,17 @@ export interface LuminaryXPost {
 
 export interface LuminaryBlogPost {
   title: string;
+  titleZh?: string | null;
   url: string;
   summary: string;
+  summaryZh?: string | null;
   publishedAt: number;
   sourceName: string;
 }
 
 export interface LuminaryBlueskyPost {
   text: string;
+  textZh?: string | null;
   authorName: string;
   authorHandle: string;
   avatarUrl?: string | null;
@@ -3657,6 +3662,7 @@ export interface LuminaryLiveFeed {
   xPosts: LuminaryXPost[];
   blogPosts: LuminaryBlogPost[];
   blueskyPosts: LuminaryBlueskyPost[];
+  translationEngine?: string | null;
 }
 
 export interface LuminaryAltSource {
@@ -3674,6 +3680,7 @@ export interface LuminaryItem {
   title: string;
   titleZh?: string | null;
   url: string;
+  thumbnailUrl?: string | null;
   altSources: LuminaryAltSource[];
   authorOrHost?: string | null;
   publishedYear?: number | null;

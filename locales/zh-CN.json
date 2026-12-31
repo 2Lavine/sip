@@ -3013,6 +3013,14 @@
     "bookDiscovered": "更多相关",
     "bookSearchInSip": "站内找书",
     "booksEmpty": "暂未检索到相关书籍",
-    "moreActions": "更多操作"
+    "moreActions": "更多操作",
+    "bilingualMode": "双语对照",
+    "originalOnlyMode": "仅原文",
+    "engineAi": "模型翻译",
+    "engineGoogle": "Google 翻译",
+    "starterGuideHint": "按顺序读完这几篇，快速建立完整认知",
+    "starterStep": "第 %{n} 站",
+    "viewAllMedia": "查看全部访谈与视频",
+    "viewAllBooks": "查看相关书籍"
   }
 }

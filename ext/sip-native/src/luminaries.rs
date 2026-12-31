@@ -99,6 +99,7 @@ pub struct LuminaryItem {
     pub title: String,
     pub title_zh: Option<String>,
     pub url: String,
+    pub thumbnail_url: Option<String>,
     pub alt_sources: Vec<LuminaryAltSource>,
     pub author_or_host: Option<String>,
     pub published_year: Option<i64>,
@@ -268,6 +269,411 @@ fn infer_platform(url: &str, media_type: &str) -> String {
     }
 }
 
+fn extract_youtube_video_id(url: &str) -> Option<String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let parsed = reqwest::Url::parse(trimmed).ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let cand = if host == "youtu.be" || host.ends_with(".youtu.be") {
+        parsed
+            .path_segments()
+            .and_then(|mut s| s.next())
+            .map(String::from)
+    } else if host == "youtube.com" || host.ends_with(".youtube.com") {
+        if let Some(v) = parsed
+            .query_pairs()
+            .find(|(k, _)| k == "v")
+            .map(|(_, v)| v.to_string())
+        {
+            Some(v)
+        } else {
+            let segs: Vec<&str> = parsed
+                .path_segments()
+                .map(|s| s.collect())
+                .unwrap_or_default();
+            if segs.len() >= 2 && matches!(segs[0], "live" | "shorts" | "embed") {
+                Some(segs[1].to_string())
+            } else {
+                None
+            }
+        }
+    } else {
+        None
+    }?;
+    let id = cand.split('&').next().unwrap_or("").trim();
+    if id.len() >= 6 && id.len() <= 20 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        Some(id.to_string())
+    } else {
+        None
+    }
+}
+
+fn needs_proxy_host(raw_url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(raw_url) else {
+        return false;
+    };
+    let Some(host) = parsed.host_str().map(|h| h.to_ascii_lowercase()) else {
+        return false;
+    };
+    [
+        "hdslb.com",
+        "doubanio.com",
+        "douban.com",
+        "tedcdn.com",
+        "xyzcdn.net",
+        "xiaoyuzhoufm.com",
+    ]
+    .iter()
+    .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+}
+
+fn resolve_item_thumbnail(
+    item: &LuminaryItem,
+    book_server: &crate::book_server::BookAssetServer,
+) -> Option<String> {
+    let mut raw = item
+        .thumbnail_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .map(String::from);
+    if raw.is_none() {
+        if let Some(vid) = extract_youtube_video_id(&item.url) {
+            raw = Some(format!("https://i.ytimg.com/vi/{vid}/hqdefault.jpg"));
+        } else {
+            for alt in &item.alt_sources {
+                if let Some(vid) = extract_youtube_video_id(&alt.url) {
+                    raw = Some(format!("https://i.ytimg.com/vi/{vid}/hqdefault.jpg"));
+                    break;
+                }
+            }
+        }
+    }
+    raw.map(|u| {
+        if needs_proxy_host(&u) {
+            book_server.proxy_image_url(&u)
+        } else {
+            u
+        }
+    })
+}
+
+fn hydrate_detail_thumbnails(
+    detail: &mut LuminaryDetail,
+    book_server: &crate::book_server::BookAssetServer,
+) {
+    for item in &mut detail.items {
+        item.thumbnail_url = resolve_item_thumbnail(item, book_server);
+    }
+}
+
+fn needs_zh_translation(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() {
+        return false;
+    }
+    let mut has_ascii_alpha = false;
+    let mut non_ws = 0usize;
+    let mut cjk = 0usize;
+    for ch in t.chars() {
+        if ch.is_whitespace() {
+            continue;
+        }
+        non_ws += 1;
+        if ch.is_ascii_alphabetic() {
+            has_ascii_alpha = true;
+        }
+        if ('\u{4e00}'..='\u{9fff}').contains(&ch) || ('\u{3400}'..='\u{4dbf}').contains(&ch) {
+            cjk += 1;
+        }
+    }
+    if !has_ascii_alpha || non_ws == 0 {
+        return false;
+    }
+    (cjk as f64) / (non_ws as f64) < 0.25
+}
+
+fn trad_to_simp_char(ch: char) -> char {
+    match ch {
+        '與' => '与', '誕' => '诞', '傳' => '传', '億' => '亿', '萬' => '万',
+        '國' => '国', '學' => '学', '書' => '书', '語' => '语', '錄' => '录',
+        '經' => '经', '濟' => '济', '網' => '网', '機' => '机', '電' => '电',
+        '達' => '达', '歐' => '欧', '亞' => '亚', '馬' => '马', '黃' => '黄',
+        '張' => '张', '鳴' => '鸣', '點' => '点', '說' => '说', '讀' => '读',
+        '談' => '谈', '開' => '开', '發' => '发', '變' => '变', '義' => '义',
+        '實' => '实', '業' => '业', '問' => '问', '題' => '题', '觀' => '观',
+        '則' => '则', '資' => '资', '創' => '创', '領' => '领', '導' => '导',
+        '權' => '权', '極' => '极', '紀' => '纪', '記' => '记', '財' => '财',
+        '富' => '富', '智' => '智', '慧' => '慧', '憶' => '忆', '難' => '难',
+        '個' => '个', '時' => '时', '代' => '代', '這' => '这', '為' => '为',
+        '進' => '进', '對' => '对', '應' => '应', '無' => '无', '長' => '长',
+        '論' => '论', '東' => '东', '華' => '华', '寶' => '宝', '典' => '典',
+        '貝' => '贝', '爾' => '尔', '埃' => '埃', '隆' => '隆', '斯' => '斯',
+        _ => ch,
+    }
+}
+
+fn normalize_book_title_key(raw: &str) -> String {
+    let head = raw
+        .split([':', '：', '（', '(', '—', '–'])
+        .next()
+        .unwrap_or(raw);
+    head.trim()
+        .chars()
+        .map(trad_to_simp_char)
+        .flat_map(|c| c.to_lowercase())
+        .filter(|c| c.is_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(c))
+        .collect()
+}
+
+fn normalize_book_full_text(raw: &str) -> String {
+    raw.trim()
+        .chars()
+        .map(trad_to_simp_char)
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+fn person_book_tokens(detail: &LuminaryDetail) -> (Vec<String>, Vec<String>) {
+    let mut name_tokens: Vec<String> = Vec::new();
+    let mut org_tokens: Vec<String> = Vec::new();
+    let push_tok = |target: &mut Vec<String>, s: &str| {
+        let norm = normalize_book_full_text(s);
+        let trimmed = norm.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        let is_cjk = trimmed
+            .chars()
+            .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+        let len = trimmed.chars().count();
+        if (is_cjk && len < 2) || (!is_cjk && len < 4) {
+            return;
+        }
+        if matches!(trimmed, "ai" | "ceo" | "cto" | "llm" | "gpt" | "open" | "tech") {
+            return;
+        }
+        if !target.iter().any(|x| x == trimmed) {
+            target.push(trimmed.to_string());
+        }
+    };
+
+    push_tok(&mut name_tokens, &detail.name);
+    push_tok(&mut name_tokens, &detail.name_en);
+    for a in &detail.aliases {
+        push_tok(&mut name_tokens, a);
+    }
+    // Also add concise Chinese surname/last-part variants when applicable
+    match detail.id.as_str() {
+        "sam-altman" => {
+            for t in ["奥特曼", "阿尔特曼", "sam altman"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["openai"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "dario-amodei" => {
+            for t in ["达里奥", "阿莫代伊", "dario amodei"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["anthropic"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "elon-musk" => {
+            for t in ["马斯克", "elon musk"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["tesla", "spacex", "特斯拉"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "jensen-huang" => {
+            for t in ["黄仁勋", "jensen huang"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["nvidia", "英伟达", "輝達"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "paul-graham" => {
+            for t in ["保罗·格雷厄姆", "格雷厄姆", "paul graham"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["y combinator"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "zhang-yiming" => {
+            for t in ["张一鸣", "zhang yiming"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["字节跳动", "bytedance", "tiktok"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "charlie-munger" => {
+            for t in ["芒格", "munger", "charlie munger"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["berkshire", "伯克希尔"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "ray-dalio" => {
+            for t in ["达利欧", "瑞·达利欧", "dalio", "ray dalio"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["bridgewater", "桥水"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "stephen-schwarzman" => {
+            for t in ["苏世民", "schwarzman"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["blackstone", "黑石"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "duan-yongping" => {
+            for t in ["段永平", "duan yongping"] {
+                push_tok(&mut name_tokens, t);
+            }
+            for t in ["步步高", "大道段永平"] {
+                push_tok(&mut org_tokens, t);
+            }
+        }
+        "lee-kuan-yew" => {
+            for t in ["李光耀", "lee kuan yew"] {
+                push_tok(&mut name_tokens, t);
+            }
+        }
+        "jocko-willink" => {
+            for t in ["jocko", "威林克", "willink", "jocko willink"] {
+                push_tok(&mut name_tokens, t);
+            }
+        }
+        _ => {}
+    }
+    (name_tokens, org_tokens)
+}
+
+fn book_matches_person(detail: &LuminaryDetail, title: &str, author: &str) -> bool {
+    let title_norm = normalize_book_full_text(title);
+    let author_norm = normalize_book_full_text(author);
+    let junk = ["summary of", "workbook", "study guide", "key takeaways", "analysis of", "trivia", "coloring book"];
+    if junk.iter().any(|j| title_norm.contains(j)) {
+        return false;
+    }
+    let (name_tokens, org_tokens) = person_book_tokens(detail);
+    if name_tokens.iter().any(|t| author_norm.contains(t)) {
+        return true;
+    }
+    if name_tokens.iter().any(|t| title_norm.contains(t)) {
+        return true;
+    }
+    if org_tokens.iter().any(|t| title_norm.contains(t)) {
+        return true;
+    }
+    false
+}
+
+fn title_overlap_tokens(raw: &str) -> HashSet<String> {
+    let norm = normalize_book_full_text(raw);
+    let mut set = HashSet::new();
+    for kw in [
+        "奥特曼", "altman", "openai", "anthropic", "amodei", "达里奥", "马斯克", "musk",
+        "spacex", "tesla", "特斯拉", "黄仁勋", "nvidia", "英伟达", "格雷厄姆", "graham",
+        "张一鸣", "字节", "bytedance", "tiktok", "芒格", "munger", "达利欧", "dalio",
+        "苏世民", "schwarzman", "黑石", "blackstone", "段永平", "李光耀", "willink", "威林克",
+        "诞生", "optimist", "乐观主义者", "empire", "帝国", "原则", "principles",
+    ] {
+        if norm.contains(kw) {
+            let canon = match kw {
+                "altman" => "奥特曼",
+                "optimist" => "乐观主义者",
+                "empire" => "帝国",
+                "principles" => "原则",
+                "amodei" => "达里奥",
+                "musk" => "马斯克",
+                "tesla" => "特斯拉",
+                "nvidia" => "英伟达",
+                "graham" => "格雷厄姆",
+                "bytedance" => "字节",
+                "munger" => "芒格",
+                "dalio" => "达利欧",
+                "schwarzman" => "苏世民",
+                "blackstone" => "黑石",
+                "willink" => "威林克",
+                other => other,
+            };
+            set.insert(canon.to_string());
+        }
+    }
+    set
+}
+
+fn is_duplicate_book(
+    existing: &[LuminaryBook],
+    title: &str,
+    author: &str,
+    year: Option<i64>,
+) -> bool {
+    let new_key = normalize_book_title_key(title);
+    let new_full_norm = normalize_book_full_text(title).replace([' ', '.', '·', '・', '-', '_', '、', '，', ','], "");
+    let new_author_norm = normalize_book_full_text(author);
+    let new_kws = title_overlap_tokens(title);
+
+    for b in existing {
+        let ex_title_key = normalize_book_title_key(&b.title);
+        if !new_key.is_empty() && new_key == ex_title_key {
+            return true;
+        }
+        if let Some(tz) = &b.title_zh {
+            let ex_zh_key = normalize_book_title_key(tz);
+            if !new_key.is_empty() && new_key == ex_zh_key {
+                return true;
+            }
+            if !ex_zh_key.is_empty() && new_full_norm.contains(&ex_zh_key) && ex_zh_key.chars().count() >= 4 {
+                return true;
+            }
+        }
+        if !ex_title_key.is_empty() && new_full_norm.contains(&ex_title_key) && ex_title_key.chars().count() >= 4 {
+            return true;
+        }
+        let ex_author_norm = normalize_book_full_text(&b.author);
+        if year.is_some() && year == b.year {
+            let author_last = ex_author_norm.split_whitespace().last().unwrap_or("");
+            if author_last.len() >= 4 && new_author_norm.contains(author_last) {
+                return true;
+            }
+            let combined_ex = format!("{} {}", b.title, b.title_zh.as_deref().unwrap_or(""));
+            let ex_kws = title_overlap_tokens(&combined_ex);
+            let common = new_kws.intersection(&ex_kws).count();
+            if common >= 2 {
+                // Distinguish genuinely distinct books on the same person/company in the same year
+                // (e.g. "Empire of AI" vs "The Optimist" both mention OpenAI in 2025).
+                let both_optimist_or_altman = (new_kws.contains("乐观主义者") || new_kws.contains("诞生") || new_kws.contains("奥特曼"))
+                    && (ex_kws.contains("乐观主义者") || ex_kws.contains("奥特曼"))
+                    && new_kws.contains("openai")
+                    && ex_kws.contains("openai");
+                let same_sub_brand = new_kws.contains("帝国") && ex_kws.contains("帝国");
+                if both_optimist_or_altman && !new_kws.contains("帝国") && !ex_kws.contains("帝国") {
+                    return true;
+                }
+                if same_sub_brand {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 fn format_duration_secs(secs: i64) -> Option<String> {
     if secs <= 0 {
         return None;
@@ -338,6 +744,7 @@ pub fn ensure_tables(conn: &Connection) -> Result<()> {
             title TEXT NOT NULL,
             title_zh TEXT,
             url TEXT NOT NULL,
+            thumbnail_url TEXT,
             alt_sources_json TEXT NOT NULL DEFAULT '[]',
             author_or_host TEXT,
             published_year INTEGER,
@@ -359,6 +766,7 @@ pub fn ensure_tables(conn: &Connection) -> Result<()> {
         );
         ",
     )?;
+    let _ = conn.execute("ALTER TABLE luminary_items ADD COLUMN thumbnail_url TEXT", []);
     Ok(())
 }
 
@@ -465,10 +873,10 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
             tx.execute(
                 "INSERT INTO luminary_items (
                     id, person_id, tab, media_type, platform, title, title_zh, url,
-                    alt_sources_json, author_or_host, published_year, published_at,
+                    thumbnail_url, alt_sources_json, author_or_host, published_year, published_at,
                     duration, featured, why_watch, takeaways_json, themes_json,
                     curation_source, hidden, created_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, 'editorial', 0, ?18)
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 'editorial', 0, ?19)
                  ON CONFLICT(id) DO UPDATE SET
                     tab = excluded.tab,
                     media_type = excluded.media_type,
@@ -476,6 +884,7 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
                     title = excluded.title,
                     title_zh = excluded.title_zh,
                     url = excluded.url,
+                    thumbnail_url = excluded.thumbnail_url,
                     alt_sources_json = excluded.alt_sources_json,
                     author_or_host = excluded.author_or_host,
                     published_year = excluded.published_year,
@@ -495,6 +904,7 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
                     item.title,
                     item.title_zh,
                     item.url,
+                    item.thumbnail_url,
                     alt_json,
                     item.author_or_host,
                     item.published_year,
@@ -646,7 +1056,7 @@ fn read_detail(conn: &Connection, person_id: &str) -> Result<LuminaryDetail> {
 
     let mut stmt = conn.prepare(
         "SELECT id, person_id, tab, media_type, platform, title, title_zh, url,
-                alt_sources_json, author_or_host, published_year, published_at,
+                thumbnail_url, alt_sources_json, author_or_host, published_year, published_at,
                 duration, featured, why_watch, takeaways_json, themes_json,
                 curation_source, created_at
          FROM luminary_items
@@ -654,9 +1064,9 @@ fn read_detail(conn: &Connection, person_id: &str) -> Result<LuminaryDetail> {
          ORDER BY featured DESC, COALESCE(published_year, 0) DESC, published_at DESC, created_at DESC",
     )?;
     let rows = stmt.query_map(params![person_id], |r| {
-        let alt_json: String = r.get(8)?;
-        let takeaways_json: String = r.get(15)?;
-        let themes_json: String = r.get(16)?;
+        let alt_json: String = r.get(9)?;
+        let takeaways_json: String = r.get(16)?;
+        let themes_json: String = r.get(17)?;
         Ok(LuminaryItem {
             id: r.get(0)?,
             person_id: r.get(1)?,
@@ -666,17 +1076,18 @@ fn read_detail(conn: &Connection, person_id: &str) -> Result<LuminaryDetail> {
             title: r.get(5)?,
             title_zh: r.get(6)?,
             url: r.get(7)?,
+            thumbnail_url: r.get(8)?,
             alt_sources: serde_json::from_str(&alt_json).unwrap_or_default(),
-            author_or_host: r.get(9)?,
-            published_year: r.get(10)?,
-            published_at: r.get(11)?,
-            duration: r.get(12)?,
-            featured: r.get::<_, i64>(13)? != 0,
-            why_watch: r.get(14)?,
+            author_or_host: r.get(10)?,
+            published_year: r.get(11)?,
+            published_at: r.get(12)?,
+            duration: r.get(13)?,
+            featured: r.get::<_, i64>(14)? != 0,
+            why_watch: r.get(15)?,
             takeaways: serde_json::from_str(&takeaways_json).unwrap_or_default(),
             themes: serde_json::from_str(&themes_json).unwrap_or_default(),
-            curation_source: r.get(17)?,
-            created_at: r.get(18)?,
+            curation_source: r.get(18)?,
+            created_at: r.get(19)?,
         })
     })?;
     for row in rows {
@@ -814,6 +1225,12 @@ pub async fn discover_items_for_person(
                 }
                 let author = row["author"].as_str().unwrap_or("YouTube").to_string();
                 let dur = row["duration"].as_i64().and_then(format_duration_secs);
+                let thumb = row["thumbnailUrl"]
+                    .as_str()
+                    .or_else(|| row["thumbnail"].as_str())
+                    .filter(|s| s.starts_with("http"))
+                    .map(String::from)
+                    .or_else(|| (!vid.is_empty()).then(|| format!("https://i.ytimg.com/vi/{vid}/hqdefault.jpg")));
                 let tab = classify_discovered_tab(title, &author, &names_for_match);
                 candidates.push(LuminaryItem {
                     id: format!("auto-{person_id}-yt-{}", fnv1a_hex(&url)),
@@ -824,6 +1241,7 @@ pub async fn discover_items_for_person(
                     title: title.to_string(),
                     title_zh: None,
                     url,
+                    thumbnail_url: thumb,
                     author_or_host: Some(author),
                     duration: dur,
                     curation_source: "auto".to_string(),
@@ -844,6 +1262,13 @@ pub async fn discover_items_for_person(
                 }
                 let author = row["author"].as_str().unwrap_or("B站").to_string();
                 let dur = row["duration"].as_i64().and_then(format_duration_secs);
+                let thumb = row["thumbnailUrl"]
+                    .as_str()
+                    .or_else(|| row["thumbnail"].as_str())
+                    .or_else(|| row["pic"].as_str())
+                    .or_else(|| row["coverUrl"].as_str())
+                    .filter(|s| s.starts_with("http"))
+                    .map(String::from);
                 let tab = classify_discovered_tab(title, &author, &names_for_match);
                 candidates.push(LuminaryItem {
                     id: format!("auto-{person_id}-bili-{}", fnv1a_hex(&url)),
@@ -854,6 +1279,7 @@ pub async fn discover_items_for_person(
                     title: title.to_string(),
                     title_zh: Some(title.to_string()),
                     url,
+                    thumbnail_url: thumb,
                     author_or_host: Some(author),
                     duration: dur,
                     curation_source: "auto".to_string(),
@@ -874,6 +1300,12 @@ pub async fn discover_items_for_person(
                 }
                 let author = row["author"].as_str().unwrap_or("TED").to_string();
                 let dur = row["duration"].as_i64().and_then(format_duration_secs);
+                let thumb = row["thumbnailUrl"]
+                    .as_str()
+                    .or_else(|| row["thumbnail"].as_str())
+                    .or_else(|| row["coverUrl"].as_str())
+                    .filter(|s| s.starts_with("http"))
+                    .map(String::from);
                 candidates.push(LuminaryItem {
                     id: format!("auto-{person_id}-ted-{}", fnv1a_hex(&url)),
                     person_id: person_id.to_string(),
@@ -883,6 +1315,7 @@ pub async fn discover_items_for_person(
                     title: title.to_string(),
                     title_zh: None,
                     url,
+                    thumbnail_url: thumb,
                     author_or_host: Some(author),
                     duration: dur,
                     curation_source: "auto".to_string(),
@@ -904,6 +1337,13 @@ pub async fn discover_items_for_person(
                     continue;
                 }
                 let author = row["author"].as_str().unwrap_or("播客").to_string();
+                let thumb = row["artwork"]
+                    .as_str()
+                    .or_else(|| row["thumbnailUrl"].as_str())
+                    .or_else(|| row["thumbnail"].as_str())
+                    .or_else(|| row["coverUrl"].as_str())
+                    .filter(|s| s.starts_with("http"))
+                    .map(String::from);
                 let tab = classify_discovered_tab(title, &author, &names_for_match);
                 candidates.push(LuminaryItem {
                     id: format!("auto-{person_id}-pod-{}", fnv1a_hex(&url)),
@@ -914,6 +1354,7 @@ pub async fn discover_items_for_person(
                     title: title.to_string(),
                     title_zh: None,
                     url,
+                    thumbnail_url: thumb,
                     author_or_host: Some(author),
                     curation_source: "auto".to_string(),
                     created_at: now,
@@ -974,6 +1415,38 @@ pub async fn discover_items_for_person(
         }
     }
 
+    // Batch-translate English titles on newly discovered candidates before persisting
+    let to_translate_idx: Vec<usize> = candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.title_zh.is_none() && needs_zh_translation(&c.title))
+        .map(|(i, _)| i)
+        .collect();
+    if !to_translate_idx.is_empty() {
+        let texts: Vec<String> = to_translate_idx
+            .iter()
+            .map(|&i| candidates[i].title.clone())
+            .collect();
+        if let Ok((translated, _engine)) = tokio::time::timeout(
+            std::time::Duration::from_secs(12),
+            crate::walk_translation::translate_lines_batch(
+                state,
+                &detail.name,
+                &detail.name_en,
+                &texts,
+                false,
+            ),
+        )
+        .await
+        {
+            for (slot, maybe_zh) in to_translate_idx.into_iter().zip(translated.into_iter()) {
+                if let Some(zh) = maybe_zh.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+                    candidates[slot].title_zh = Some(zh);
+                }
+            }
+        }
+    }
+
     let db = state.rss_db.lock();
     let conn = db.conn();
     let mut seen = existing_url_keys(conn, person_id);
@@ -987,10 +1460,10 @@ pub async fn discover_items_for_person(
         tx.execute(
             "INSERT OR IGNORE INTO luminary_items (
                 id, person_id, tab, media_type, platform, title, title_zh, url,
-                alt_sources_json, author_or_host, published_year, published_at,
+                thumbnail_url, alt_sources_json, author_or_host, published_year, published_at,
                 duration, featured, why_watch, takeaways_json, themes_json,
                 curation_source, hidden, created_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '[]', ?9, NULL, 0, ?10, 0, NULL, '[]', '[]', 'auto', 0, ?11)",
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '[]', ?10, NULL, 0, ?11, 0, NULL, '[]', '[]', 'auto', 0, ?12)",
             params![
                 item.id,
                 item.person_id,
@@ -1000,6 +1473,7 @@ pub async fn discover_items_for_person(
                 item.title,
                 item.title_zh,
                 item.url,
+                item.thumbnail_url,
                 item.author_or_host,
                 item.duration,
                 item.created_at,
@@ -1050,7 +1524,8 @@ pub fn detail(state: &SipState, payload: &Value) -> Result<Value> {
         .ok_or_else(|| anyhow!("缺少人物 id"))?;
     let db = state.rss_db.lock();
     ensure_seeded(db.conn())?;
-    let detail = read_detail(db.conn(), id)?;
+    let mut detail = read_detail(db.conn(), id)?;
+    hydrate_detail_thumbnails(&mut detail, &state.book_server);
     Ok(json!({ "person": detail }))
 }
 
@@ -1174,7 +1649,8 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
     };
 
     let db = state.rss_db.lock();
-    let detail = read_detail(db.conn(), &id)?;
+    let mut detail = read_detail(db.conn(), &id)?;
+    hydrate_detail_thumbnails(&mut detail, &state.book_server);
     let people = read_summaries(db.conn())?;
     Ok(json!({
         "person": detail,
@@ -1222,7 +1698,8 @@ pub async fn refresh(state: &SipState, payload: &Value) -> Result<Value> {
         .ok_or_else(|| anyhow!("缺少人物 id"))?;
     let (added_count, sources_ok) = discover_items_for_person(state, id).await?;
     let db = state.rss_db.lock();
-    let detail = read_detail(db.conn(), id)?;
+    let mut detail = read_detail(db.conn(), id)?;
+    hydrate_detail_thumbnails(&mut detail, &state.book_server);
     let people = read_summaries(db.conn())?;
     Ok(json!({
         "addedCount": added_count,
@@ -1278,10 +1755,10 @@ pub fn add_item(state: &SipState, payload: &Value) -> Result<Value> {
     conn.execute(
         "INSERT INTO luminary_items (
             id, person_id, tab, media_type, platform, title, title_zh, url,
-            alt_sources_json, author_or_host, published_year, published_at,
+            thumbnail_url, alt_sources_json, author_or_host, published_year, published_at,
             duration, featured, why_watch, takeaways_json, themes_json,
             curation_source, hidden, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, '[]', ?8, ?9, ?10, NULL, 0, ?11, '[]', '[]', 'user', 0, ?10)",
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, NULL, '[]', ?8, ?9, ?10, NULL, 0, ?11, '[]', '[]', 'user', 0, ?10)",
         params![
             id,
             person_id,
@@ -1296,7 +1773,8 @@ pub fn add_item(state: &SipState, payload: &Value) -> Result<Value> {
             why_watch,
         ],
     )?;
-    let detail = read_detail(conn, person_id)?;
+    let mut detail = read_detail(conn, person_id)?;
+    hydrate_detail_thumbnails(&mut detail, &state.book_server);
     let people = read_summaries(conn)?;
     Ok(json!({ "ok": true, "id": id, "person": detail, "people": people }))
 }
@@ -1329,7 +1807,8 @@ pub fn remove_item(state: &SipState, payload: &Value) -> Result<Value> {
     } else {
         conn.execute("DELETE FROM luminary_items WHERE id = ?1", params![id])?;
     }
-    let detail = read_detail(conn, &person_id)?;
+    let mut detail = read_detail(conn, &person_id)?;
+    hydrate_detail_thumbnails(&mut detail, &state.book_server);
     let people = read_summaries(conn)?;
     Ok(json!({ "ok": true, "person": detail, "people": people }))
 }
@@ -1492,7 +1971,7 @@ fn parse_bsky_posts(v: &Value) -> Vec<Value> {
         ));
     }
     items.sort_by(|a, b| b.0.cmp(&a.0));
-    items.into_iter().take(6).map(|(_, v)| v).collect()
+    items.into_iter().take(8).map(|(_, v)| v).collect()
 }
 
 pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
@@ -1503,7 +1982,7 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("缺少人物 id"))?;
     let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
-    let cache_key = format!("live:{id}");
+    let cache_key = format!("live:v3:{id}");
     let now = now_ms();
 
     let (detail, cached) = {
@@ -1566,11 +2045,11 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
         {
             Ok(Ok((_name, _avatar, articles))) => articles
                 .into_iter()
-                .take(5)
+                .take(10)
                 .map(|a| {
                     json!({
                         "id": a.id,
-                        "text": a.summary.chars().take(280).collect::<String>(),
+                        "text": a.summary.chars().take(420).collect::<String>(),
                         "title": a.title,
                         "url": a.link,
                         "publishedAt": a.published_ts,
@@ -1598,12 +2077,12 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
         match rss_api::parse_feed_xml(&feed_id, &src.url, &src.label, &xml) {
             Ok((_title, _site, articles)) => articles
                 .into_iter()
-                .take(5)
+                .take(8)
                 .map(|a| {
                     json!({
                         "title": a.title,
                         "url": a.link,
-                        "summary": a.summary.chars().take(180).collect::<String>(),
+                        "summary": a.summary.chars().take(240).collect::<String>(),
                         "publishedAt": a.published_ts,
                         "sourceName": src.label,
                     })
@@ -1615,7 +2094,7 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
 
     let bsky_fut = async {
         let url = format!(
-            "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q={}&sort=top&limit=6",
+            "https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q={}&sort=top&limit=10",
             urlencoding::encode(&bsky_query)
         );
         let resp = match client
@@ -1633,8 +2112,107 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
         parse_bsky_posts(&body)
     };
 
-    let (x_profile, x_posts, blog_posts, bluesky_posts) =
+    let (mut x_profile, mut x_posts, mut blog_posts, mut bluesky_posts) =
         tokio::join!(fx_fut, x_posts_fut, blog_fut, bsky_fut);
+
+    // Full bilingual batch translation (configured AI model first, Google Translate fallback)
+    #[derive(Clone, Copy)]
+    enum FeedSlot {
+        XBio,
+        XPost(usize),
+        BlogTitle(usize),
+        BlogSummary(usize),
+        Bsky(usize),
+    }
+    let mut slots: Vec<FeedSlot> = Vec::new();
+    let mut batch: Vec<String> = Vec::new();
+
+    if let Some(ref xp) = x_profile {
+        if let Some(bio) = xp.get("bio").and_then(Value::as_str).filter(|s| needs_zh_translation(s)) {
+            slots.push(FeedSlot::XBio);
+            batch.push(bio.to_string());
+        }
+    }
+    for (i, p) in x_posts.iter().enumerate() {
+        let txt = p.get("text").and_then(Value::as_str).unwrap_or("");
+        if needs_zh_translation(txt) {
+            slots.push(FeedSlot::XPost(i));
+            batch.push(txt.to_string());
+        }
+    }
+    for (i, b) in blog_posts.iter().enumerate() {
+        let title = b.get("title").and_then(Value::as_str).unwrap_or("");
+        if needs_zh_translation(title) {
+            slots.push(FeedSlot::BlogTitle(i));
+            batch.push(title.to_string());
+        }
+        let summary = b.get("summary").and_then(Value::as_str).unwrap_or("");
+        if needs_zh_translation(summary) {
+            slots.push(FeedSlot::BlogSummary(i));
+            batch.push(summary.to_string());
+        }
+    }
+    for (i, b) in bluesky_posts.iter().enumerate() {
+        let txt = b.get("text").and_then(Value::as_str).unwrap_or("");
+        if needs_zh_translation(txt) {
+            slots.push(FeedSlot::Bsky(i));
+            batch.push(txt.to_string());
+        }
+    }
+
+    let mut translation_engine = String::new();
+    if !batch.is_empty() {
+        if let Ok((translated, raw_engine)) = tokio::time::timeout(
+            std::time::Duration::from_secs(25),
+            crate::walk_translation::translate_lines_batch(
+                state,
+                &detail.name,
+                &detail.name_en,
+                &batch,
+                force,
+            ),
+        )
+        .await
+        {
+            translation_engine = match raw_engine.as_str() {
+                "model" => "ai".to_string(),
+                "free" => "google".to_string(),
+                other => other.to_string(),
+            };
+            for (slot, maybe_zh) in slots.into_iter().zip(translated.into_iter()) {
+                let Some(zh) = maybe_zh.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
+                    continue;
+                };
+                match slot {
+                    FeedSlot::XBio => {
+                        if let Some(obj) = x_profile.as_mut().and_then(Value::as_object_mut) {
+                            obj.insert("bioZh".to_string(), json!(zh));
+                        }
+                    }
+                    FeedSlot::XPost(i) => {
+                        if let Some(obj) = x_posts.get_mut(i).and_then(Value::as_object_mut) {
+                            obj.insert("textZh".to_string(), json!(zh));
+                        }
+                    }
+                    FeedSlot::BlogTitle(i) => {
+                        if let Some(obj) = blog_posts.get_mut(i).and_then(Value::as_object_mut) {
+                            obj.insert("titleZh".to_string(), json!(zh));
+                        }
+                    }
+                    FeedSlot::BlogSummary(i) => {
+                        if let Some(obj) = blog_posts.get_mut(i).and_then(Value::as_object_mut) {
+                            obj.insert("summaryZh".to_string(), json!(zh));
+                        }
+                    }
+                    FeedSlot::Bsky(i) => {
+                        if let Some(obj) = bluesky_posts.get_mut(i).and_then(Value::as_object_mut) {
+                            obj.insert("textZh".to_string(), json!(zh));
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     let out = json!({
         "personId": id,
@@ -1645,6 +2223,7 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
         "xPosts": x_posts,
         "blogPosts": blog_posts,
         "blueskyPosts": bluesky_posts,
+        "translationEngine": (!translation_engine.is_empty()).then_some(translation_engine),
     });
 
     {
@@ -1664,7 +2243,7 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("缺少人物 id"))?;
     let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
-    let cache_key = format!("books:{id}");
+    let cache_key = format!("books:v3:{id}");
     let now = now_ms();
 
     let (detail, cached) = {
@@ -1689,7 +2268,7 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         if raw.trim().is_empty() {
             return String::new();
         }
-        if raw.contains("doubanio.com") {
+        if raw.contains("doubanio.com") || raw.contains("douban.com") {
             state.book_server.proxy_image_url(raw)
         } else {
             raw.to_string()
@@ -1697,15 +2276,20 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
     };
 
     let mut enriched: Vec<LuminaryBook> = Vec::new();
-    let mut seen_titles: HashSet<String> = HashSet::new();
 
     for mut b in detail.books.clone() {
+        // Always proxy pre-populated Douban covers so WebView/Image never hits 403
+        if let Some(existing_cov) = b.cover_url.clone() {
+            if !existing_cov.trim().is_empty() {
+                b.cover_url = Some(proxy_cover(&existing_cov));
+            }
+        }
         let q = if !b.search_query.trim().is_empty() {
             b.search_query.clone()
         } else {
             b.title.clone()
         };
-        if b.cover_url.as_deref().unwrap_or("").is_empty() {
+        if b.cover_url.as_deref().unwrap_or("").is_empty() || b.rating.is_none() {
             if let Ok(res) = tokio::time::timeout(
                 std::time::Duration::from_secs(7),
                 book_meta::search_book_metadata(&q, None),
@@ -1716,12 +2300,26 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
                 if let Some(cands) = res.get("candidates").and_then(Value::as_array) {
                     if let Some(best) = cands
                         .iter()
-                        .find(|c| !c["coverUrl"].as_str().unwrap_or("").is_empty())
-                        .or_else(|| cands.first())
+                        .find(|c| {
+                            let cov = c["coverUrl"].as_str().unwrap_or("");
+                            let t = c["title"].as_str().unwrap_or("");
+                            !cov.is_empty()
+                                && (book_matches_person(&detail, t, c["author"].as_str().unwrap_or(""))
+                                    || normalize_book_title_key(t) == normalize_book_title_key(&b.title)
+                                    || b.title_zh
+                                        .as_deref()
+                                        .is_some_and(|tz| normalize_book_title_key(t) == normalize_book_title_key(tz)))
+                        })
+                        .or_else(|| cands.iter().find(|c| {
+                            let t = c["title"].as_str().unwrap_or("");
+                            normalize_book_title_key(t) == normalize_book_title_key(&b.title)
+                        }))
                     {
-                        let cov = best["coverUrl"].as_str().unwrap_or("");
-                        if !cov.is_empty() {
-                            b.cover_url = Some(proxy_cover(cov));
+                        if b.cover_url.as_deref().unwrap_or("").is_empty() {
+                            let cov = best["coverUrl"].as_str().unwrap_or("");
+                            if !cov.is_empty() {
+                                b.cover_url = Some(proxy_cover(cov));
+                            }
                         }
                         if b.rating.is_none() {
                             let r = best["rating"].as_f64().unwrap_or(0.0);
@@ -1745,54 +2343,97 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
                 }
             }
         }
-        seen_titles.insert(b.title.trim().to_lowercase());
-        if let Some(tz) = &b.title_zh {
-            seen_titles.insert(tz.trim().to_lowercase());
-        }
         enriched.push(b);
     }
 
-    // Discover additional books mentioning this person via Douban + OpenLibrary + Google Books
-    let discover_q = if !detail.name.trim().is_empty() {
-        detail.name.trim().to_string()
-    } else {
-        detail.name_en.trim().to_string()
-    };
-    if let Ok(Ok(res)) = tokio::time::timeout(
-        std::time::Duration::from_secs(8),
-        book_meta::search_book_metadata(&discover_q, None),
-    )
-    .await
-    {
-        if let Some(cands) = res.get("candidates").and_then(Value::as_array) {
-            for c in cands.iter().take(10) {
-                if enriched.len() >= 10 {
-                    break;
-                }
-                let title = c["title"].as_str().unwrap_or("").trim();
-                if title.is_empty() || !seen_titles.insert(title.to_lowercase()) {
-                    continue;
-                }
-                let cov = c["coverUrl"].as_str().unwrap_or("");
-                let desc = c["description"].as_str().unwrap_or("").trim();
-                let year = c["year"].as_str().and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok());
-                let rating = c["rating"].as_f64().filter(|r| *r > 0.0);
-                enriched.push(LuminaryBook {
-                    title: title.to_string(),
-                    title_zh: None,
-                    author: c["author"].as_str().unwrap_or("").to_string(),
-                    year,
-                    relation: "discovered".to_string(),
-                    blurb: desc.chars().take(140).collect(),
-                    cover_url: (!cov.is_empty()).then(|| proxy_cover(cov)),
-                    rating,
-                    search_query: title.to_string(),
-                    source: c["sourceLabel"].as_str().map(String::from),
-                    detail_url: c["detailUrl"].as_str().filter(|s| !s.is_empty()).map(String::from),
-                });
+    // Discover strictly relevant books via Douban + OpenLibrary + Google Books
+    let zh_q = detail.name.trim().to_string();
+    let en_q = detail.name_en.trim().to_string();
+    let (res_zh, res_en) = tokio::join!(
+        async {
+            if zh_q.is_empty() {
+                return None;
             }
+            tokio::time::timeout(
+                std::time::Duration::from_secs(8),
+                book_meta::search_book_metadata(&zh_q, None),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+        },
+        async {
+            if en_q.is_empty() || en_q.eq_ignore_ascii_case(&zh_q) {
+                return None;
+            }
+            tokio::time::timeout(
+                std::time::Duration::from_secs(8),
+                book_meta::search_book_metadata(&en_q, None),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+        }
+    );
+
+    let mut discovered_cands: Vec<Value> = Vec::new();
+    for res in [res_zh, res_en].into_iter().flatten() {
+        if let Some(arr) = res.get("candidates").and_then(Value::as_array) {
+            discovered_cands.extend(arr.iter().cloned());
         }
     }
+
+    for c in discovered_cands {
+        if enriched.len() >= 12 {
+            break;
+        }
+        let title = c["title"].as_str().unwrap_or("").trim();
+        let author = c["author"].as_str().unwrap_or("").trim();
+        if title.is_empty() {
+            continue;
+        }
+        if !book_matches_person(&detail, title, author) {
+            continue;
+        }
+        let year = c["year"]
+            .as_str()
+            .and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok());
+        if is_duplicate_book(&enriched, title, author, year) {
+            continue;
+        }
+        let cov = c["coverUrl"].as_str().unwrap_or("");
+        let desc = c["description"].as_str().unwrap_or("").trim();
+        let rating = c["rating"].as_f64().filter(|r| *r > 0.0);
+        enriched.push(LuminaryBook {
+            title: title.to_string(),
+            title_zh: None,
+            author: author.to_string(),
+            year,
+            relation: "discovered".to_string(),
+            blurb: desc.chars().take(140).collect(),
+            cover_url: (!cov.is_empty()).then(|| proxy_cover(cov)),
+            rating,
+            search_query: title.to_string(),
+            source: c["sourceLabel"].as_str().map(String::from),
+            detail_url: c["detailUrl"].as_str().filter(|s| !s.is_empty()).map(String::from),
+        });
+    }
+
+    enriched.sort_by(|a, b| {
+        let rank = |r: &str| match r {
+            "authored" => 0u8,
+            "about" => 1u8,
+            _ => 2u8,
+        };
+        rank(&a.relation)
+            .cmp(&rank(&b.relation))
+            .then_with(|| {
+                let a_cov = !a.cover_url.as_deref().unwrap_or("").is_empty();
+                let b_cov = !b.cover_url.as_deref().unwrap_or("").is_empty();
+                b_cov.cmp(&a_cov)
+            })
+            .then_with(|| b.rating.unwrap_or(0.0).total_cmp(&a.rating.unwrap_or(0.0)))
+    });
 
     let out = json!({
         "personId": id,
@@ -1960,7 +2601,8 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
         "UPDATE luminary_profiles SET profile_json = ?2, updated_at = ?3 WHERE id = ?1",
         params![id, profile_val.to_string(), now],
     )?;
-    let updated_detail = read_detail(conn, id)?;
+    let mut updated_detail = read_detail(conn, id)?;
+    hydrate_detail_thumbnails(&mut updated_detail, &state.book_server);
     Ok(json!({
         "ok": true,
         "aiGenerated": dossier.ai_generated,
@@ -1988,16 +2630,79 @@ mod tests {
             assert!(p.observer_count >= 2, "{} observer count too low: {}", p.id, p.observer_count);
             let d = read_detail(&conn, &p.id).unwrap();
             assert!(!d.bio.is_empty(), "{} missing bio", p.id);
-            assert!(!d.timeline.is_empty(), "{} missing timeline", p.id);
-            let dos = d.dossier.expect("expected v2 dossier");
+            assert!(d.timeline.len() >= 6, "{} timeline too short: {}", p.id, d.timeline.len());
+            let dos = d.dossier.expect("expected v3 dossier");
             assert!(dos.mermaid_code.contains("flowchart"), "{} missing mermaid flowchart", p.id);
-            assert!(!d.books.is_empty(), "{} missing curated books", p.id);
+            assert!(dos.summary.len() >= 2, "{} summary too short", p.id);
+            assert!(dos.mental_models.len() >= 4, "{} mental models too few", p.id);
+            assert!(d.items.len() >= 15, "{} total items too low: {}", p.id, d.items.len());
+            let media_items: Vec<_> = d.items.iter().filter(|i| i.media_type == "video" || i.media_type == "podcast").collect();
+            let article_items: Vec<_> = d.items.iter().filter(|i| i.media_type == "article" || i.media_type == "social").collect();
+            let featured_items: Vec<_> = d.items.iter().filter(|i| i.featured).collect();
+            assert!(media_items.len() >= 8, "{} media count too low: {}", p.id, media_items.len());
+            assert!(article_items.len() >= 5, "{} article count too low: {}", p.id, article_items.len());
+            assert!(featured_items.len() >= 5, "{} featured count too low: {}", p.id, featured_items.len());
+            for mi in &media_items {
+                let has_thumb = mi.thumbnail_url.as_deref().is_some_and(|s| s.starts_with("http"))
+                    || extract_youtube_video_id(&mi.url).is_some()
+                    || mi.alt_sources.iter().any(|a| extract_youtube_video_id(&a.url).is_some());
+                assert!(has_thumb, "{} media item {} missing thumbnail_url and youtube id", p.id, mi.id);
+            }
+            if p.id == "sam-altman" {
+                for b in &d.books {
+                    assert!(!b.title.contains("The Worlds I See"), "unrelated book leaked into sam-altman");
+                }
+            }
+            if p.id == "dario-amodei" {
+                for b in &d.books {
+                    assert!(!b.title.contains("Co-Intelligence"), "unrelated book leaked into dario-amodei");
+                    assert!(!b.title.contains("Alignment Problem"), "unrelated book leaked into dario-amodei");
+                }
+            }
             assert!(
                 d.official_sources.iter().any(|s| s.platform == "wikipedia"),
                 "{} missing wikipedia source",
                 p.id
             );
         }
+    }
+
+    #[test]
+    fn book_filter_and_cross_edition_dedup() {
+        let conn = mem_conn();
+        let d = read_detail(&conn, "sam-altman").unwrap();
+        assert!(book_matches_person(&d, "The Optimist: Sam Altman, OpenAI, and the Race to Invent the Future", "Keach Hagey"));
+        assert!(book_matches_person(&d, "Empire of AI: Dreams and Nightmares in Sam Altman's OpenAI", "Karen Hao"));
+        assert!(!book_matches_person(&d, "我看见的世界", "Fei-Fei Li"));
+        assert!(!book_matches_person(&d, "The Worlds I See", "Fei-Fei Li"));
+        assert!(!book_matches_person(&d, "Summary of Sam Altman Biography", "QuickRead"));
+
+        let existing = vec![
+            LuminaryBook {
+                title: "The Optimist: Sam Altman, OpenAI, and the Race to Invent the Future".into(),
+                title_zh: Some("乐观主义者：山姆·奥特曼与 OpenAI".into()),
+                author: "Keach Hagey".into(),
+                year: Some(2025),
+                relation: "about".into(),
+                ..Default::default()
+            },
+        ];
+        assert!(is_duplicate_book(&existing, "山姆.奥特曼與OpenAI的誕生", "基琪.哈吉", Some(2025)));
+        assert!(!is_duplicate_book(&existing, "Empire of AI: Dreams and Nightmares in Sam Altman's OpenAI", "Karen Hao", Some(2025)));
+    }
+
+    #[test]
+    fn youtube_id_and_translation_detection() {
+        assert_eq!(extract_youtube_video_id("https://www.youtube.com/watch?v=jvqFAi7vkBc&t=10s").as_deref(), Some("jvqFAi7vkBc"));
+        assert_eq!(extract_youtube_video_id("https://youtu.be/5MWT_doo68k").as_deref(), Some("5MWT_doo68k"));
+        assert_eq!(extract_youtube_video_id("https://www.youtube.com/live/dQw4w9WgXcQ").as_deref(), Some("dQw4w9WgXcQ"));
+        assert_eq!(extract_youtube_video_id("https://www.bilibili.com/video/BV1xx"), None);
+
+        assert!(needs_zh_translation("This is an urgent moment for AI."));
+        assert!(needs_zh_translation("The Gentle Singularity"));
+        assert!(!needs_zh_translation("人工智能时代的思考与展望"));
+        assert!(!needs_zh_translation("2026-12-24"));
+        assert!(!needs_zh_translation("   "));
     }
 
     #[test]

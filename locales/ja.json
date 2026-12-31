@@ -3013,6 +3013,14 @@
     "bookDiscovered": "関連書",
     "bookSearchInSip": "Sip で探す",
     "booksEmpty": "関連書籍が見つかりません",
-    "moreActions": "その他の操作"
+    "moreActions": "その他の操作",
+    "bilingualMode": "二言語表示",
+    "originalOnlyMode": "原文のみ",
+    "engineAi": "AI翻訳",
+    "engineGoogle": "Google翻訳",
+    "starterGuideHint": "この順に辿ると人物像の全体像が素早く掴めます",
+    "starterStep": "ステップ %{n}",
+    "viewAllMedia": "すべての対談・動画を見る",
+    "viewAllBooks": "関連書籍を見る"
   }
 }
