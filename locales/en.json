@@ -168,9 +168,11 @@
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
   "release0517": {
-    "markAboveRead": "Right-click an article or social post to mark unread items above it as read in the current list.",
-    "macosInstall": "On macOS, launching from a disk image or read-only location prompts a one-click move to Applications with automatic relaunch and disk eject.",
-    "ttsStorage": "Offline read-aloud adds full Pokka Q8 (alongside Mini), NeuTTS cached-weight partial download, and custom model folder selection on Windows and macOS."
+    "luminaries": "Added the Luminaries role-model tracker with 15 curated illustrated dossiers, live feeds, curated books, podcasts/videos, and 7-day offline caching.",
+    "sync": "Upgraded cross-device sync to v2.1 with safer merging and zero-friction iCloud auto-merge.",
+    "ttsStorage": "Upgraded bundled MiliTTS to v0.3.1 bilingual, added full Pokka Q8, NeuTTS cached-weight partial download, custom model folders on Windows/macOS, and one-click voice preview.",
+    "markAboveRead": "Right-click an article or post to mark unread items above as read; added paper download/Save As and grounded companion image generation.",
+    "macosInstall": "On macOS, launching from a disk image or read-only location prompts a one-click move to Applications with automatic relaunch and disk eject."
   },
   "macInstall": {
     "title": "Move Sip to Applications?",
