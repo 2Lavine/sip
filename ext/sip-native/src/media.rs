@@ -2806,10 +2806,51 @@ pub fn schedule_media_toolchain_background_tick(state: &Arc<SipState>) -> Value 
 }
 
 pub fn toggle_episode_favorite(state: &SipState, episode_id: &str, fav: bool) -> Result<Value> {
+    let ep_keys = {
+        let conn = state.subcast.db.lock();
+        db::get_episode_resolved(&conn, episode_id)?.map(|ep| {
+            let guid = if ep.guid.trim().is_empty() {
+                None
+            } else {
+                Some(ep.guid.as_str())
+            };
+            let primary = sip_sync_core::episode_key_from_parts(
+                ep.audio_url.as_deref(),
+                ep.link.as_deref(),
+                guid,
+                ep.video_id.as_deref(),
+                ep.content_hash.as_deref(),
+            );
+            let aliases = sip_sync_core::episode_key_aliases(
+                ep.audio_url.as_deref(),
+                ep.link.as_deref(),
+                guid,
+                ep.video_id.as_deref(),
+                ep.content_hash.as_deref(),
+            );
+            (primary, aliases)
+        })
+    };
     if fav {
         ops::favorites_add(&state.subcast, episode_id)?;
+        if let Some((primary, aliases)) = ep_keys {
+            let rss = state.rss_db.lock();
+            if let Some(ep_key) = primary {
+                let _ = rss.clear_sync_tombstone("episode_favorite", &ep_key);
+            }
+            for alias in aliases {
+                let _ = rss.clear_sync_tombstone("episode_favorite", &alias);
+            }
+        }
     } else {
         ops::favorites_remove(&state.subcast, episode_id)?;
+        if let Some((Some(ep_key), _)) = ep_keys {
+            let now_ms = chrono::Utc::now().timestamp_millis();
+            let _ = state
+                .rss_db
+                .lock()
+                .record_sync_tombstone("episode_favorite", &ep_key, now_ms);
+        }
     }
     Ok(json!({ "ok": true, "isFavorite": fav }))
 }
