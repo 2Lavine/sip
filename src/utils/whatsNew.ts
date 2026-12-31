@@ -24,6 +24,7 @@ const BUNDLED_CHANGELOG: readonly ChangelogEntry[] = [
         t("release0516.traditional"),
         t("release0516.ttsImport"),
         t("release0516.extension"),
+        t("release0516.ttsSmooth"),
       ];
     },
   },
