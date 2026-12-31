@@ -1275,8 +1275,13 @@ pub(crate) async fn load_briefing(
 
     // Past-issue archive fast path: read directly from SQLite KV (supports v5/v4/v3 caches)
     if let Some(req_date) = target_date.filter(|d| !d.is_empty() && *d != today) {
+        let target = crate::walk_translation::effective_translation_target(state);
         for prefix in ["daily_briefing_v5:", "daily_briefing_v4:", "daily_briefing_v3:"] {
-            let key = format!("{prefix}{req_date}");
+            let key = if prefix == "daily_briefing_v5:" && target == "zh-TW" {
+                format!("{prefix}{req_date}:zh-TW")
+            } else {
+                format!("{prefix}{req_date}")
+            };
             // 解锁后再读取日期和已读记录。单连接模式不能重入同一把锁。
             let raw = state.rss_read().get_kv(&key);
             if let Some(raw) = raw {
@@ -1284,11 +1289,24 @@ pub(crate) async fn load_briefing(
                     return translation::cached(state, &key, &raw, cached, translate).await;
                 }
             }
+            if prefix == "daily_briefing_v5:" && target == "zh-TW" {
+                let fallback_key = format!("{prefix}{req_date}");
+                if let Some(raw) = state.rss_read().get_kv(&fallback_key) {
+                    if let Ok(cached) = serde_json::from_str::<DailyBriefingPayload>(&raw) {
+                        return translation::cached(state, &key, &raw, cached, translate).await;
+                    }
+                }
+            }
         }
         return Err(anyhow::anyhow!("未找到 {req_date} 的往期简报"));
     }
 
-    let cache_key = format!("daily_briefing_v5:{today}");
+    let target = crate::walk_translation::effective_translation_target(state);
+    let cache_key = if target == "zh-TW" {
+        format!("daily_briefing_v5:{today}:zh-TW")
+    } else {
+        format!("daily_briefing_v5:{today}")
+    };
 
     let initial_issue = state.rss_read().get_kv(&cache_key);
 
@@ -2058,7 +2076,12 @@ async fn replace_briefing_deep_item_with_polish(
 ) -> Result<Value> {
     let today = Local::now().format("%Y-%m-%d").to_string();
     anyhow::ensure!(issue_date.is_none_or(|date| date == today), "往期简报保留原文，请先回到今天");
-    let cache_key = format!("daily_briefing_v5:{today}");
+    let target = crate::walk_translation::effective_translation_target(state);
+    let cache_key = if target == "zh-TW" {
+        format!("daily_briefing_v5:{today}:zh-TW")
+    } else {
+        format!("daily_briefing_v5:{today}")
+    };
     let cached_raw = state.rss_read().get_kv(&cache_key)
         .ok_or_else(|| anyhow::anyhow!("本期简报已更新，请重新打开"))?;
     let mut payload: DailyBriefingPayload = serde_json::from_str(&cached_raw)?;

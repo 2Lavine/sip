@@ -9,6 +9,7 @@ import { Input } from "nsh/base";
 import { isAvailable as hasDesktopWindows } from "nsh/desktop";
 import { sipApi } from "../api/client";
 import {
+  effectiveTranslationTargetLang,
   notify,
   settingsSubTab,
   sipSettings,
@@ -444,6 +445,33 @@ export function SettingsReadingSection() {
             </View>
 
             <View class="flex-row flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+              <View class="gap-0.5">
+                <Text class="text-[12.5px] text-muted-foreground">{t("bilingual.targetLangTitle")}</Text>
+                <Text class="text-[11px] text-muted-foreground/80">
+                  {() => (s().translationTargetLang ?? "auto") === "auto"
+                    ? t("bilingual.targetLangAutoHint", {
+                        lang: effectiveTranslationTargetLang() === "zh-TW"
+                          ? t("bilingual.targetLangZhTw")
+                          : t("bilingual.targetLangZhCn"),
+                      })
+                    : t("bilingual.targetLangDesc")}
+                </Text>
+              </View>
+              <SipSegmentedControl<"auto" | "zh-CN" | "zh-TW">
+                size="xs"
+                options={[
+                  { id: "auto", label: t("bilingual.targetLangAuto"), testID: "bilingual-target-auto" },
+                  { id: "zh-CN", label: t("bilingual.targetLangZhCn"), testID: "bilingual-target-zh-cn" },
+                  { id: "zh-TW", label: t("bilingual.targetLangZhTw"), testID: "bilingual-target-zh-tw" },
+                ]}
+                value={() => s().translationTargetLang ?? "auto"}
+                onChange={(translationTargetLang) =>
+                  void updateSipTypography({ translationTargetLang })
+                }
+              />
+            </View>
+
+            <View class="flex-row flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
               <Text class="text-[12.5px] text-muted-foreground">双语顺序</Text>
               <SipSegmentedControl<"orig-first" | "zh-first">
                 size="xs"
@@ -527,7 +555,9 @@ export function SettingsReadingSection() {
                           : "text-muted-foreground"
                     }
                   >
-                    好的工具会隐入背景之中，让你的注意力始终停留在思想本身。
+                    {() => effectiveTranslationTargetLang() === "zh-TW"
+                      ? "好的工具會隱入背景之中，讓你的注意力始終停留在思想本身。"
+                      : "好的工具会隐入背景之中，让你的注意力始终停留在思想本身。"}
                   </Text>
                 );
                 if (mode() === "bilingual" && bStyle() === "paper") {

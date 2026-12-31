@@ -404,6 +404,10 @@ pub struct SipSettings {
     pub bilingual_style: String,
     #[serde(default = "default_bilingual_translate_style")]
     pub bilingual_translate_style: String,
+    #[serde(default = "default_auto")]
+    pub translation_target_lang: String,
+    #[serde(default)]
+    pub resolved_ui_language: String,
     #[serde(default = "default_english_level")]
     pub english_level: String,
     #[serde(default = "default_true")]
@@ -488,6 +492,8 @@ pub struct SipSettings {
     pub global_shortcuts: std::collections::BTreeMap<String, GlobalShortcutConfig>,
     #[serde(default)]
     pub reading_focus_shortcut: Option<String>,
+    #[serde(default)]
+    pub app_shortcuts: std::collections::BTreeMap<String, String>,
 }
 
 fn default_global_clip_shortcut() -> String {
@@ -561,6 +567,8 @@ impl Default for SipSettings {
             bilingual_order: default_bilingual_order(),
             bilingual_style: default_bilingual_style(),
             bilingual_translate_style: default_bilingual_translate_style(),
+            translation_target_lang: default_auto(),
+            resolved_ui_language: String::new(),
             english_level: default_english_level(),
             auto_fetch_subtitles: true,
             poster_auto_save: false,
@@ -603,6 +611,7 @@ impl Default for SipSettings {
             global_shortcuts_enabled: true,
             global_shortcuts: std::collections::BTreeMap::new(),
             reading_focus_shortcut: None,
+            app_shortcuts: std::collections::BTreeMap::new(),
         }
     }
 }

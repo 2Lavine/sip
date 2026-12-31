@@ -2134,6 +2134,7 @@ pub(crate) const SYNCED_SETTINGS_ALLOWLIST: &[&str] = &[
     "bilingualOrder",
     "bilingualStyle",
     "bilingualTranslateStyle",
+    "translationTargetLang",
     "englishLevel",
     "autoFetchSubtitles",
     "posterAutoSave",
@@ -2154,6 +2155,7 @@ pub(crate) const SYNCED_SETTINGS_ALLOWLIST: &[&str] = &[
     "cardBrandMode",
     "cardBrandText",
     "dismissedTips",
+    "appShortcuts",
 ];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

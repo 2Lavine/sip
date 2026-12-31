@@ -1177,8 +1177,9 @@ async fn try_existing_transcript(
     }
 
     // Stage 2: SubCast community shared transcript fallback (also covers TED/Bilibili when native captions are absent).
+    let target_lang = crate::walk_translation::effective_translation_target(state);
     report("正在查找社区共享字幕…");
-    if let Ok(Some(t)) = ops::shared_transcript(&state.subcast, &ep.id, Some("zh-CN")).await {
+    if let Ok(Some(t)) = ops::shared_transcript(&state.subcast, &ep.id, Some(target_lang)).await {
         if !t.segments.is_empty() {
             return Ok(Some((t, "shared")));
         }
@@ -1202,10 +1203,11 @@ pub async fn fetch_official_or_shared_transcript(
         .map(|(t, _)| t.episode_id.clone())
         .unwrap_or_else(|| resolve_episode_id(state, &eid).unwrap_or(eid.clone()));
 
+    let target_lang = crate::walk_translation::effective_translation_target(state);
     let (shared_g, shared_art, _shared_ch, (has_qiaomu_deep, has_qiaomu_guide)) = tokio::join!(
-        ops::shared_guide(&state.subcast, &final_eid, Some("zh-CN")),
-        ops::shared_article(&state.subcast, &final_eid, Some("zh-CN")),
-        ops::shared_chapters(&state.subcast, &final_eid, Some("zh-CN")),
+        ops::shared_guide(&state.subcast, &final_eid, Some(target_lang)),
+        ops::shared_article(&state.subcast, &final_eid, Some(target_lang)),
+        ops::shared_chapters(&state.subcast, &final_eid, Some(target_lang)),
         hydrate_qiaomu_deep_and_guide(state, &final_eid)
     );
     let has_shared_guide = matches!(shared_g, Ok(Some(_))) || has_qiaomu_guide;
@@ -1267,18 +1269,32 @@ fn should_use_ai_for_titles(cfg: &Value) -> bool {
 fn title_translate_signature(
     cfg: &Value,
     resolved_llm: Option<&settings::ResolvedProvider>,
+    target: &str,
 ) -> String {
-    if should_use_ai_for_titles(cfg) {
+    let base = if should_use_ai_for_titles(cfg) {
         if let Some(prov) = resolved_llm {
-            return format!("llm:{}:{}", prov.provider.id, prov.provider.model);
+            format!("llm:{}:{}", prov.provider.id, prov.provider.model)
+        } else {
+            let free_engine = cfg["freeTranslateEngine"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("auto");
+            format!("free:v2:{free_engine}")
         }
+    } else {
+        let free_engine = cfg["freeTranslateEngine"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("auto");
+        format!("free:v2:{free_engine}")
+    };
+    if target == "zh-TW" {
+        format!("{base}:zh-TW")
+    } else {
+        base
     }
-    let free_engine = cfg["freeTranslateEngine"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("auto");
-    format!("free:v2:{free_engine}")
 }
 
 /// Translates a batch of English episode/article titles to Chinese with engine-aware SQLite blob caching.
@@ -1288,6 +1304,7 @@ pub async fn translate_titles(
     force: bool,
 ) -> Result<Value> {
     let cfg = settings::load_effective(&state.subcast).unwrap_or_default();
+    let target = crate::walk_translation::effective_translation_target(state);
     let ready_llm = if should_use_ai_for_titles(&cfg) {
         resolve_scenario_provider(
             &state.subcast,
@@ -1301,7 +1318,7 @@ pub async fn translate_titles(
     } else {
         None
     };
-    let active_sig = title_translate_signature(&cfg, ready_llm.as_ref());
+    let active_sig = title_translate_signature(&cfg, ready_llm.as_ref(), target);
 
     let mut out = serde_json::Map::new();
     let mut stale_fallback: std::collections::HashMap<String, String> =
@@ -1345,6 +1362,7 @@ pub async fn translate_titles(
                     &state.subcast,
                     prov,
                     &texts,
+                    target,
                 ),
             )
             .await
@@ -1357,7 +1375,7 @@ pub async fn translate_titles(
 
         if translated_opt.is_none() {
             // 绕过旧 tr_cache，直接走当前多引擎免费翻译（默认优先 B 站 Index-Translate-35B-A3B，失败降级微软/谷歌）
-            translated_opt = subcast_core::translate::translate_lines(&texts, "zh-CN")
+            translated_opt = subcast_core::translate::translate_lines(&texts, target)
                 .await
                 .ok();
             if ready_llm.is_some() {
@@ -1366,7 +1384,11 @@ pub async fn translate_titles(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .unwrap_or("auto");
-                used_sig = format!("free:v2:{free_engine}");
+                used_sig = if target == "zh-TW" {
+                    format!("free:v2:{free_engine}:zh-TW")
+                } else {
+                    format!("free:v2:{free_engine}")
+                };
             }
         }
 
@@ -1419,10 +1441,14 @@ fn title_translation_mode_defaults_to_google() {
     assert!(should_use_ai_for_titles(&json!({"titleTranslateMode": "llm"})));
     assert!(should_use_ai_for_titles(&json!({"titleProvider": "deepseek"})));
     assert!(should_use_ai_for_titles(&json!({"titleModel": "deepseek-chat"})));
-    assert_eq!(title_translate_signature(&json!({}), None), "free:v2:auto");
+    assert_eq!(title_translate_signature(&json!({}), None, "zh-CN"), "free:v2:auto");
     assert_eq!(
-        title_translate_signature(&json!({"freeTranslateEngine": "bilibili"}), None),
+        title_translate_signature(&json!({"freeTranslateEngine": "bilibili"}), None, "zh-CN"),
         "free:v2:bilibili"
+    );
+    assert_eq!(
+        title_translate_signature(&json!({"freeTranslateEngine": "bilibili"}), None, "zh-TW"),
+        "free:v2:bilibili:zh-TW"
     );
 }
 
@@ -1792,6 +1818,7 @@ pub fn start_translate_job(
             live_transcripts: None,
         };
         let m = if mode.trim().is_empty() { "auto" } else { mode.trim() };
+        let target_lang = crate::walk_translation::effective_translation_target(&state_bg);
         let res = ai::translate_episode(
             &state_bg.subcast,
             &episode_id,
@@ -1799,7 +1826,7 @@ pub fn start_translate_job(
             quality.as_deref(),
             None,
             None,
-            "zh-CN",
+            target_lang,
             force,
             true,
             &sink,
@@ -1907,7 +1934,8 @@ pub async fn generate_episode_article(
         if let Some(art) = existing.filter(|s| !s.trim().is_empty()) {
             return Ok(json!({ "article": art, "model": "本地缓存" }));
         }
-        if let Ok(Some(shared)) = ops::shared_article(&state.subcast, episode_id, Some("zh-CN")).await {
+        let target_lang = crate::walk_translation::effective_translation_target(state);
+        if let Ok(Some(shared)) = ops::shared_article(&state.subcast, episode_id, Some(target_lang)).await {
             if !shared.trim().is_empty() {
                 return Ok(json!({ "article": shared, "model": "SubCast 社区共享" }));
             }
@@ -2001,7 +2029,8 @@ pub async fn generate_episode_guide(
         if let Some(g) = local_guide.filter(|s| !s.trim().is_empty()) {
             return Ok(json!({ "guide": g, "model": "本地缓存" }));
         }
-        if let Ok(Some(shared)) = ops::shared_guide(&state.subcast, episode_id, Some("zh-CN")).await {
+        let target_lang = crate::walk_translation::effective_translation_target(state);
+        if let Ok(Some(shared)) = ops::shared_guide(&state.subcast, episode_id, Some(target_lang)).await {
             if !shared.trim().is_empty() {
                 return Ok(json!({ "guide": shared, "model": "SubCast 社区共享" }));
             }

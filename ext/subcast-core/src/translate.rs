@@ -829,7 +829,12 @@ pub async fn translate_lines_with_source(
         return Ok((vec![], engine));
     }
     let mut last_err = None;
+    let is_tw = crate::shared::normalize_zh_lang(tl) == Some("zh-TW");
     for (candidate, explicit) in candidates(engine) {
+        if !explicit && is_tw && candidate == FreeEngine::Yandex {
+            // Yandex maps all zh* targets to Simplified Chinese.
+            continue;
+        }
         if !explicit {
             if let Some(key) = cooldown_key(candidate) {
                 if is_endpoint_cooled_down(key) {
@@ -870,7 +875,12 @@ pub async fn translate_single_with_source(
     engine: FreeEngine,
 ) -> Result<(String, String, FreeEngine)> {
     let mut last_err = None;
+    let is_tw = crate::shared::normalize_zh_lang(tl) == Some("zh-TW");
     for (candidate, explicit) in candidates(engine) {
+        if !explicit && is_tw && candidate == FreeEngine::Yandex {
+            // Yandex maps all zh* targets to Simplified Chinese.
+            continue;
+        }
         if !explicit {
             if let Some(key) = cooldown_key(candidate) {
                 if is_endpoint_cooled_down(key) {
@@ -914,6 +924,22 @@ pub async fn translate_single_with_source(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skips_yandex_for_traditional_chinese_when_not_explicit() {
+        let filtered: Vec<FreeEngine> = candidates(FreeEngine::Auto)
+            .into_iter()
+            .filter(|(c, explicit)| *explicit || *c != FreeEngine::Yandex)
+            .map(|(c, _)| c)
+            .collect();
+        assert!(!filtered.contains(&FreeEngine::Yandex));
+        assert!(filtered.contains(&FreeEngine::Bilibili));
+        assert!(filtered.contains(&FreeEngine::Microsoft));
+        assert!(filtered.contains(&FreeEngine::Google));
+        assert_eq!(map_microsoft_lang("zh-TW"), "zh-Hant");
+        assert_eq!(map_microsoft_lang("zh-CN"), "zh-Hans");
+    }
+
     #[test]
     fn preferred_engine_moves_last_only_right_after_a_failure() {
         // 只用 Yandex 的状态，避免与其他测试共享冷却记录。

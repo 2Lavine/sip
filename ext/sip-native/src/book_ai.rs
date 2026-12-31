@@ -720,11 +720,12 @@ pub async fn lookup_or_translate(state: &SipState, payload: &Value) -> Result<Va
         String::new()
     };
     let book_title = payload.get("bookTitle").and_then(Value::as_str).unwrap_or("");
+    let default_target = crate::walk_translation::effective_translation_target(state);
     let requested_target = payload
         .get("target")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
-        .unwrap_or("zh-CN");
+        .unwrap_or(default_target);
     let engine = payload
         .get("engine")
         .and_then(Value::as_str)

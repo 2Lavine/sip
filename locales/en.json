@@ -2777,5 +2777,13 @@
     "diagJsRuntime": "JS runtime",
     "diagPotProvider": "YouTube token helper",
     "searchDesc": "Manage yt-dlp, JS runtime, and helper versions, auto-updates, and repair"
+  },
+  "bilingual": {
+    "targetLangTitle": "Translation language",
+    "targetLangDesc": "Applies to bilingual articles, subtitles, titles, and briefings",
+    "targetLangAuto": "Follow app",
+    "targetLangAutoHint": "Active: %{lang} · Articles, subtitles, and briefings",
+    "targetLangZhCn": "Simplified",
+    "targetLangZhTw": "Traditional"
   }
 }

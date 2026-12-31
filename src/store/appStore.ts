@@ -127,6 +127,7 @@ import {
 } from "../utils/articleFulltext";
 import {
   cancelScheduledPrefetch,
+  clearPrefetchCache,
   getPrefetchedArticle,
   scheduleNextArticlesPrefetch,
   setPrefetchedArticle,
@@ -1491,6 +1492,21 @@ export async function loadOlderEpisodes() {
   }
 }
 export const translatedTitles = signal<Record<string, string>>({});
+export const translationTargetVersion = signal(0);
+
+export function effectiveTranslationTargetLang(): "zh-CN" | "zh-TW" {
+  const s = sipSettings();
+  const explicit = s.translationTargetLang ?? "auto";
+  if (explicit === "zh-TW") return "zh-TW";
+  if (explicit === "zh-CN") return "zh-CN";
+  return resolvedUiLocale() === "zh-TW" ? "zh-TW" : "zh-CN";
+}
+
+function invalidateTranslationCaches() {
+  translatedTitles.set({});
+  clearPrefetchCache();
+  translationTargetVersion.update((n) => n + 1);
+}
 export const streamLoading = signal(false);
 export const streamError = signal<string | null>(null);
 export const streamErrorRetryRemote = signal<boolean>(false);
@@ -3226,10 +3242,18 @@ export async function bootstrapApp() {
     if (!uiLanguageTouchedByUser) {
       const normalizedLang = applySipUiLanguage(data.settings?.sip?.uiLanguage);
       void Storage.setItem("sip_ui_language", normalizedLang).catch(() => {});
+      const resolved = resolvedUiLocale();
+      if (data.settings?.sip && data.settings.sip.resolvedUiLanguage !== resolved) {
+        void updateSipTypography({ resolvedUiLanguage: resolved });
+      }
     } else {
       const wantLang = currentUiLanguage();
-      if (data.settings?.sip?.uiLanguage !== wantLang) {
-        void updateSipTypography({ uiLanguage: wantLang });
+      const resolved = resolvedUiLocale();
+      if (
+        data.settings?.sip?.uiLanguage !== wantLang ||
+        data.settings?.sip?.resolvedUiLanguage !== resolved
+      ) {
+        void updateSipTypography({ uiLanguage: wantLang, resolvedUiLanguage: resolved });
       }
     }
     if (!appearanceTouchedByUser) {
@@ -8097,11 +8121,16 @@ export async function initSavedUiLanguage() {
 
 export async function setAppUiLanguage(lang: SipUiLanguage) {
   uiLanguageTouchedByUser = true;
+  const prevTarget = effectiveTranslationTargetLang();
   const nextLang = normalizeSipUiLanguage(lang);
   applySipUiLanguage(nextLang);
+  const resolved = resolvedUiLocale();
   void Storage.setItem("sip_ui_language", nextLang).catch(() => {});
   if (unifiedSettings()) {
-    await updateSipTypography({ uiLanguage: nextLang });
+    await updateSipTypography({ uiLanguage: nextLang, resolvedUiLanguage: resolved });
+  }
+  if ((sipSettings().translationTargetLang ?? "auto") === "auto" && prevTarget !== effectiveTranslationTargetLang()) {
+    invalidateTranslationCaches();
   }
 }
 
@@ -8222,11 +8251,16 @@ export async function toggleAppColorMode() {
 }
 
 export async function updateSipTypography(patch: Partial<SipSettings>) {
+  const prevTarget =
+    patch.translationTargetLang !== undefined ? effectiveTranslationTargetLang() : null;
   const u = unifiedSettings();
   const next = { ...sipSettings(), ...patch };
   if (u) {
     bumpSettingsWriteEpoch();
     unifiedSettings.set({ ...u, sip: next });
+  }
+  if (prevTarget !== null && prevTarget !== effectiveTranslationTargetLang()) {
+    invalidateTranslationCaches();
   }
   const writeEpoch = getSettingsWriteEpoch();
   try {

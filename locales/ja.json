@@ -2777,5 +2777,13 @@
     "diagJsRuntime": "JS ランタイム",
     "diagPotProvider": "YouTube 認証ヘルパー",
     "searchDesc": "yt-dlp・JS ランタイム・ヘルパーのバージョン管理、自動更新、修復"
+  },
+  "bilingual": {
+    "targetLangTitle": "翻訳言語",
+    "targetLangDesc": "記事の対訳・字幕・タイトル・ブリーフィングに適用",
+    "targetLangAuto": "UI に合わせる",
+    "targetLangAutoHint": "適用中：%{lang} · 記事・字幕・ブリーフィング",
+    "targetLangZhCn": "簡体字",
+    "targetLangZhTw": "繁体字"
   }
 }

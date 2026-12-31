@@ -9,6 +9,7 @@ export type BilingualDisplayMode = "bilingual" | "zh" | "orig";
 export type BilingualOrder = "orig-first" | "zh-first";
 export type BilingualStyle = "subtle" | "tint" | "paper" | "blur";
 export type BilingualTranslateStyle = "standard" | "precision";
+export type TranslationTargetLang = "auto" | "zh-CN" | "zh-TW";
 export type EnglishLevel =
   | "off"
   | "vocab_only"
@@ -1282,6 +1283,8 @@ export interface SipSettings {
   bilingualOrder?: BilingualOrder;
   bilingualStyle?: BilingualStyle;
   bilingualTranslateStyle?: BilingualTranslateStyle;
+  translationTargetLang?: TranslationTargetLang;
+  resolvedUiLanguage?: string;
   englishLevel?: EnglishLevel;
   posterAutoSave?: boolean;
   posterShowLogo?: boolean;
@@ -1322,6 +1325,7 @@ export interface SipSettings {
   globalShortcutsEnabled?: boolean;
   globalShortcuts?: Partial<Record<GlobalShortcutActionId, GlobalShortcutBinding>>;
   readingFocusShortcut?: string | null;
+  appShortcuts?: Partial<Record<string, string>>;
 }
 
 export type GlobalShortcutActionId =

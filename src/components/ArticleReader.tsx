@@ -152,6 +152,7 @@ import {
   toggleArticleBookmark,
   toggleArticleRead,
   translatedTitles,
+  translationTargetVersion,
   unifiedSettings,
   updateCompanionPrefs,
   updateSipTypography,
@@ -1875,11 +1876,20 @@ export function ArticleReader(props: {
     }
   });
 
+  let lastTranslationVersion = translationTargetVersion();
   effect(() => {
     const art = activeArticle();
     if (!art) return;
     const mode = bilingualMode();
+    const trVersion = translationTargetVersion();
     void rawOriginalHtml();
+    if (trVersion !== lastTranslationVersion) {
+      lastTranslationVersion = trVersion;
+      bilingualJob = null;
+      bilingualMap.set({});
+      quotedZhMap.set({});
+      bilingualError.set(null);
+    }
     // 正文还在加载时只有摘要，等正文到达后再翻译，避免重复请求。
     if (articleLoading() && !art.contentHtml) return;
     if (mode === "orig" || !isForeignBody()) {

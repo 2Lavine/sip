@@ -2777,5 +2777,13 @@
     "diagJsRuntime": "JS 运行时",
     "diagPotProvider": "YouTube 验证组件",
     "searchDesc": "管理 yt-dlp、JS 运行时与验证组件的版本、自动更新与修复重装"
+  },
+  "bilingual": {
+    "targetLangTitle": "译文语言",
+    "targetLangDesc": "适用于文章双语、字幕、标题与每日简报",
+    "targetLangAuto": "跟随界面",
+    "targetLangAutoHint": "当前生效：%{lang} · 适用于文章、字幕与简报",
+    "targetLangZhCn": "简体中文",
+    "targetLangZhTw": "繁體中文"
   }
 }

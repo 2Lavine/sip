@@ -2777,5 +2777,13 @@
     "diagJsRuntime": "JS 執行環境",
     "diagPotProvider": "YouTube 驗證元件",
     "searchDesc": "管理 yt-dlp、JS 執行環境與驗證元件的版本、自動更新與修復重裝"
+  },
+  "bilingual": {
+    "targetLangTitle": "譯文語言",
+    "targetLangDesc": "適用於文章雙語、字幕、標題與每日簡報",
+    "targetLangAuto": "跟隨介面",
+    "targetLangAutoHint": "目前生效：%{lang} · 適用於文章、字幕與簡報",
+    "targetLangZhCn": "簡體中文",
+    "targetLangZhTw": "繁體中文"
   }
 }
