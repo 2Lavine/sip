@@ -1,6 +1,11 @@
 # Sip (细品) - Native AI Information Learning Client (RSS + Video/Podcast + Ebooks + Transcription)
 Native Shell (nsh 0.11.1) + TSX (Solid Signals) + Embedded WKWebView Book Engine (`foliate-js` + `pdfjs-dist` + `marked`) + Rust (`ext/sip-native` + `subcast-core`) + SQLite + Lucide (`nsh-icon-lucide`)
 
+## 跨端协同规范（桌面端与移动端）
+
+- **做任何功能都必须同时考虑桌面端与移动端**：收到新功能、交互优化、配置项、数据结构、同步协议、AI/模型能力、阅读器或音视频等相关需求时，默认同时评估桌面端（本仓）与移动端（iOS / Android）的联动影响与对应改造需求，避免只改桌面端而遗漏移动端。
+- **用户未提及时主动思考并询问确认**：如果用户在需求中没有明确说明是否要做移动端，**严禁默认跳过**；应先结合功能性质判断是否需要移动端对应改造（如体验对齐、设置项一致、同步数据/协议兼容、共享内核变更等），并在方案阶段主动询问用户是否需要同步进行移动端对应改造（若经评估确属纯桌面端专属能力，如窗口快捷键或浏览器扩展，也应简短说明判断依据，方便用户确认）。
+
 ## Codex 与 Claude 多会话开发规范
 
 1. 启动和交接时先查 Git、工作树、在跑的任务和最新主干规则。旧分支同步检查主干的 AGENTS.md。新开功能分支优先使用 `./scripts/new-worktree.sh <分支名> <目标目录> [种子目录]`（内部执行 `git fetch origin main` 并用 APFS `cp -cR` 克隆独立的 `.nsh/`、`target/` 与 `hackerbooks.bin`，避免冷编译）。脏目录或他人工作树原样保留。本地 main 只快进。
