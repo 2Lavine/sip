@@ -190,6 +190,7 @@ jobs:
           nsh package "${package_args[@]}"
           mkdir dist
           python3 -B scripts/neutts.py --inject .nsh/out/Sip-*-linux-*.tar.gz
+          python3 -B scripts/mili_tts.py --inject .nsh/out/Sip-*-linux-*.tar.gz
           cp .nsh/out/Sip-*-linux-*.tar.gz "dist/Sip-${TAG#v}-linux-x86_64.tar.gz"
           cd dist && sha256sum "Sip-${TAG#v}-linux-x86_64.tar.gz" > "Sip-${TAG#v}-linux-x86_64.tar.gz.sha256"
       - name: Measure Rust libraries after build

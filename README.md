@@ -353,7 +353,7 @@ bash scripts/dev.sh
 
 在「设置 → 语音与朗读 → 朗读与音色」中，Sip 会检查 Hugging Face 缓存中与内置清单版本一致的模型，支持 `HF_HUB_CACHE` 和 `HF_HOME`。只有点击导入或下载后才会安装。
 
-- **Pokka 和 MiliTTS**：Pokka Q8 完整版可以和 Pokka Mini（Web 或 Q8）同时安装、分别选择。Windows 和 macOS 也可点「从文件夹导入」，选择模型快照或 `pokka-q8`、`pokka-mini-web`、`pokka-mini-q8` 子目录。MiliTTS 需要同时包含 `mili-yomi-zh` 和 `mili-tts-zh`。如果一个快照含多个版本，选择对应子目录可指定版本。导入后点模型名启用。
+- **Pokka 和 MiliTTS**：MiliTTS（v0.3.1 中英双语，`mili-tts-zh-en` 共享主干 + 三音色 `.film.gguf` 适配器 + `mili-yomi-zh` `Q8_0`，约 8.1 MiB）随安装包内置，开箱即可离线朗读。Pokka Q8 完整版可以和 Pokka Mini（Web 或 Q8）同时安装、分别选择。Windows 和 macOS 也可点「从文件夹导入」，选择模型快照或 `pokka-q8`、`pokka-mini-web`、`pokka-mini-q8` 子目录。如果手动覆盖 MiliTTS，需同时包含 `mili-yomi-zh` 和 `mili-tts-zh-en`。导入后点模型名启用。
 - **NeuTTS Mini 1**：如果本机已有匹配的 GGUF 权重，按钮会显示预计还需下载的大小。点击后校验权重，从官方包补齐缺失部分，校验整包后安装。损坏的权重会重新下载。服务器忽略分段请求时会下载整包。也可以直接导入完整的 `.sipvoice` 文件。
 - **存储位置**：Windows 和 macOS 可点「更改模型目录」。Sip 在所选位置使用专属的 `Sip-TTS` 子目录。切换目录或恢复默认目录只更改当前使用的位置，原模型保留在原处，切换回去即可继续使用。
 - **磁盘占用**：从同一文件系统的 Hugging Face 缓存导入 Pokka 或 MiliTTS 时，Sip 优先通过硬链接共享大权重，安装前校验文件。请勿原地修改共享权重。删除 Sip 中的模型会保留外部缓存。跨盘、不支持硬链接或从文件夹手动导入时会复制文件。

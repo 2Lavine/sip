@@ -349,6 +349,9 @@ const ENGLISH_VOICE_IDS = new Set([
 export function ttsPreviewTextForVoice(engine: string, voice: string): string {
   if (engine === "local" && voice.startsWith("en-")) return "I opened the book and began to read.";
   if (engine === "local" && voice === "auto") return "打开书，听一段故事。Let’s read together.";
+  if (engine === "local" && (voice === "suqing" || voice === "linxi" || voice === "luchuan")) {
+    return "你好，这是细品朗读试听。Welcome to Sip.";
+  }
   if (engine === "neutts") return "在 iPad 上打开 PDF。Please read the first page.";
   if (engine === "m5") return "傍晚，雨停了。我沿着河边的小路，走进一家旧书店。";
   const v = voice.trim();
@@ -424,10 +427,23 @@ export function resolveActiveTtsProfile(): TtsProfile {
   // Upgrade legacy mismatched default (system + doubao voice) seamlessly to free Edge Neural TTS
   const isLegacyUnconfiguredDefault =
     savedEngine === "system" && savedVoice === "zh_female_vv_uranus_bigtts";
-  const initial = findTtsPreset("neutts") ? "neutts" : u?.neuttsSupported ? SYSTEM_TTS_ENGINE : "edge";
+  const hasMili = installedModel("mili") === "mili";
+  const initial = findTtsPreset("neutts")
+    ? "neutts"
+    : hasMili
+      ? "local"
+      : u?.neuttsSupported
+        ? SYSTEM_TTS_ENGINE
+        : "edge";
   const rawEngine = !savedEngine || isLegacyUnconfiguredDefault ? initial : savedEngine;
-  // 迁移设置后若目标电脑缺少离线模型，只用系统音色。
+  if ((!savedEngine || isLegacyUnconfiguredDefault) && !findTtsPreset("neutts") && hasMili) {
+    return { engine: "local", protocol: "local", model: "mili", voice: "suqing" };
+  }
+  // 迁移设置后若目标电脑缺少离线模型，优先回落到内置 MiliTTS，其次系统音色。
   if ((rawEngine === "m5" || rawEngine === "neutts") && !findTtsPreset(rawEngine)) {
+    if (hasMili) {
+      return { engine: "local", protocol: "local", model: "mili", voice: "suqing" };
+    }
     return { engine: SYSTEM_TTS_ENGINE, protocol: "system", voice: "" };
   }
   const system = rawEngine === "system" || rawEngine === "macos";

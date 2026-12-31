@@ -406,6 +406,8 @@ jobs:
           }
           python -B scripts/neutts.py --inject $zip.FullName
           if ($LASTEXITCODE -ne 0) { throw "NeuTTS staging failed" }
+          python -B scripts/mili_tts.py --inject $zip.FullName
+          if ($LASTEXITCODE -ne 0) { throw "MiliTTS staging failed" }
           $hash = (Get-FileHash -Path $zip.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $shaFile = "$($zip.FullName).sha256"
           "$hash  $($zip.Name)" | Out-File -FilePath $shaFile -Encoding ascii -NoNewline

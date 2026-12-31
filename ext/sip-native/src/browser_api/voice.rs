@@ -50,7 +50,7 @@ fn catalog(state: &SipState) -> Value {
     if subcast_core::neutts::supported() {
         tts.supported = true;
         tts.models.insert(0, local_tts::ModelState {
-            id: "neutts".into(), installed: subcast_core::neutts::available(data), bytes: subcast_core::neutts::BYTES,
+            id: "neutts".into(), installed: subcast_core::neutts::available(data), bundled: false, bytes: subcast_core::neutts::BYTES,
         });
     }
     let mut downloads: Vec<_> = state

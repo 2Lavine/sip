@@ -258,6 +258,15 @@ pub fn load_effective(ctx: &CoreCtx) -> Result<Value> {
         if crate::neutts::available(&ctx.data) {
             base["ttsEngine"] = json!("neutts");
             base["ttsVoice"] = json!(voice);
+        } else if crate::local_tts::model_ready(&ctx.data, "mili") {
+            base["ttsEngine"] = json!("local");
+            base["ttsVoice"] = json!("suqing");
+            if !base["ttsServices"]["local"].is_object() {
+                base["ttsServices"]["local"] = json!({});
+            }
+            base["ttsServices"]["local"]["protocol"] = json!("local");
+            base["ttsServices"]["local"]["model"] = json!("mili");
+            base["ttsServices"]["local"]["voice"] = json!("suqing");
         } else if engine == "neutts" || crate::neutts::supported() {
             // 运行库已安装但尚未导入数据时，保留本机朗读路径。
             base["ttsEngine"] = json!("system");

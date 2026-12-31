@@ -100,10 +100,6 @@ export function engineSupportsScripts(engine: string, scripts: SpeechScripts, _s
     return !(scripts.hangul || scripts.other)
   }
   if (scripts.kana || scripts.hangul || scripts.other) return false
-  if (engine === "mili") {
-    if (scripts.latin && !scripts.han) return false
-    return true
-  }
   return true
 }
 

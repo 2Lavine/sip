@@ -28,7 +28,7 @@ export function LocalVoiceModels(props: {
   const neu = computed(() => !!unifiedSettings()?.ttsPresets?.some(p => p.id === "neutts"));
   const task = computed(() => activeTasks().find(task => task.id.startsWith("local-tts:") && !task.done));
   const installed = computed(() => {
-    const list = models().filter(m => m.installed && task()?.id !== "local-tts:" + m.id);
+    const list = models().filter(m => m.installed && !m.bundled && task()?.id !== "local-tts:" + m.id);
     if (unifiedSettings()?.neuttsInstalled) {
       list.unshift({ id: "neutts", label: "NeuTTS Mini 1", bytes: 94_998_216, installed: true });
     }

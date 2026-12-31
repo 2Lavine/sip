@@ -7,11 +7,13 @@
 import { asrKeyUrl, modelKeyUrl } from "../src/utils/providerKeys";
 import { compileSpeech, engineSupportsScripts, speechPlan, speechCut } from "../src/utils/speechPlan"
 import { expect, open, test } from "nsh/test";
+import { unifiedSettings } from "../src/store/appStore";
 import {
   cleanTtsChoice, ttsRecommendation, ttsVoiceId, localVoices,
   formatTtsVoiceLabel,
   normalizeRecentChoices,
   prependRecentChoice,
+  resolveActiveTtsProfile,
   TTS_VOICE_CATALOG,
   getTtsModelOptions,
   TTS_PREVIEW_EN,
@@ -480,7 +482,7 @@ test("Speech Compiler 严格白名单净化怪异字符、折叠圈号并正确�
   const en = compileSpeech("Hello world from English.", "mili");
   expect(en.kind).toBe("speak");
   if (en.kind === "speak") {
-    expect(engineSupportsScripts("mili", en.scripts, en.spoken)).toBe(false);
+    expect(engineSupportsScripts("mili", en.scripts, en.spoken)).toBe(true);
     expect(engineSupportsScripts("pokka", en.scripts, en.spoken)).toBe(true);
     expect(engineSupportsScripts("neutts", en.scripts, en.spoken)).toBe(true);
     expect(engineSupportsScripts("system", en.scripts, en.spoken)).toBe(true);
@@ -497,7 +499,7 @@ test("Speech Compiler 严格白名单净化怪异字符、折叠圈号并正确�
   const win = buildWindowRange(
     [
       { text: "第一句中文。" },
-      { text: "Hello world from English." },
+      { text: "これは日本語です。" },
       { text: "第三句中文。" },
     ],
     0,
@@ -507,6 +509,48 @@ test("Speech Compiler 严格白名单净化怪异字符、折叠圈号并正确�
   );
   expect(win.texts).toEqual(["第一句中文。"]);
   expect(win.endIdx).toBe(0);
+})
+
+test("内置 MiliTTS v0.3.1 在无 NeuTTS 时作为默认开箱朗读，且支持双语试听文案", () => {
+  expect(ttsPreviewTextForVoice("local", "suqing")).toContain("Welcome to Sip");
+  const prev = unifiedSettings();
+  try {
+    unifiedSettings.set({
+      sip: {} as never,
+      providers: [],
+      asrPresets: [],
+      localModels: [],
+      subcast: { ttsEngine: "", ttsVoice: "" },
+      neuttsSupported: true,
+      neuttsInstalled: false,
+      localTts: {
+        supported: true,
+        runtime: false,
+        models: [
+          { id: "mili", installed: true, bundled: true, bytes: 8_458_272 },
+          { id: "pokka", installed: false, bytes: 142_299_969 },
+        ],
+      },
+      ttsPresets: [
+        { id: "edge", name: "Edge", group: "cloud", protocol: "edge", voice: "zh-CN-YunxiNeural", baseUrl: "", model: "", needsKey: false, hasKey: false },
+      ],
+    });
+    expect(resolveActiveTtsProfile()).toEqual({
+      engine: "local",
+      protocol: "local",
+      model: "mili",
+      voice: "suqing",
+    });
+
+    // 若既无 NeuTTS 也无 MiliTTS，则回退系统音色
+    unifiedSettings.set({
+      ...unifiedSettings()!,
+      localTts: { supported: true, runtime: false, models: [{ id: "mili", installed: false, bytes: 8_458_272 }] },
+    });
+    expect(resolveActiveTtsProfile().protocol).toBe("system");
+  } finally {
+    unifiedSettings.set(prev);
+  }
 })
 
 test("双语按段号匹配重复原文，缺译文不向语音服务发送原文", () => {

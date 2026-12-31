@@ -1571,7 +1571,7 @@ export interface UnifiedSettings {
   neuttsInstalled?: boolean;
   neuttsCachedBytes?: number;
   ttsStorage?: string | null;
-  localTts?: { supported: boolean; runtime: boolean; models: { id: string; bytes: number; installed: boolean }[] };
+  localTts?: { supported: boolean; runtime: boolean; models: { id: string; bytes: number; installed: boolean; bundled?: boolean }[] };
   crispasrInstalled?: boolean;
   hasImageCustomKey?: boolean;
   dataDir?: string;

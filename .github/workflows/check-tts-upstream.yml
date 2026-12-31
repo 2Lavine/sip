@@ -1,0 +1,70 @@
+# [INPUT]: GitHub 定时触发或手动派发，读取 kevinzhow/mili-tts Releases、HF refs 与 chibi_tts_flutter main HEAD。
+# [OUTPUT]: 检测到上游有新版本时，创建或更新一条去重的 GitHub Issue，附带变更摘要与一键同步命令。
+# [POS]: 零自动改代码，仅提醒维护者按需同步 MiliTTS 权重与前端。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
+name: Check TTS Upstream
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-mili-tts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check MiliTTS upstream release
+        id: check
+        run: |
+          python3 -B scripts/mili_tts.py --check-upstream > /tmp/mili-upstream.json
+          cat /tmp/mili-upstream.json
+          UP_TO_DATE="$(python3 -c 'import json; print("true" if json.load(open("/tmp/mili-upstream.json"))["up_to_date"] else "false")')"
+          echo "up_to_date=$UP_TO_DATE" >> "$GITHUB_OUTPUT"
+      - name: Create or update deduplicated issue
+        if: steps.check.outputs.up_to_date == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+
+          report = json.loads(open("/tmp/mili-upstream.json", encoding="utf-8").read())
+          tag = report["latest_tag"]
+          title = f"[Upstream] MiliTTS {tag} 可升级"
+          body = "\n".join([
+              f"检测到上游 `kevinzhow/mili-tts` 发布新版本 **`{tag}`**。",
+              "",
+              f"- 当前固定 HF revision：`{report['pinned_hf_revision']}` ({report['pinned_tag'] or 'untagged'})",
+              f"- 上游最新 HF commit：`{report['latest_hf_commit']}`",
+              f"- 当前 `zh_frontend` rev：`{report['pinned_zh_frontend_rev']}`",
+              f"- 当前 `chibi-tts` rev：`{report['pinned_chibi_rev']}`（上游 HEAD：`{report['latest_chibi_head']}`）",
+              f"- Release 页面：{report['release_url']}",
+              "",
+              "### 快速同步清单",
+              "```bash",
+              report["sync_command"],
+              "```",
+              "",
+              "### 上游变更摘要",
+              report["release_body"],
+          ])
+
+          existing = json.loads(subprocess.check_output([
+              "gh", "issue", "list", "--state", "open",
+              "--search", f'in:title "[Upstream] MiliTTS {tag}"',
+              "--json", "number,title",
+          ], text=True))
+          if existing:
+              num = str(existing[0]["number"])
+              subprocess.run(["gh", "issue", "edit", num, "--body", body], check=True)
+          else:
+              subprocess.run(["gh", "issue", "create", "--title", title, "--body", body], check=True)
+          PY

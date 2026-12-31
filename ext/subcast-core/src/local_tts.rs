@@ -126,8 +126,62 @@ fn installed_manifest(data: &Path, id: &str) -> Option<ModelFiles> {
     )).then_some(m)
 }
 
-fn model_ready(data: &Path, id: &str) -> bool {
+fn bundled_mili_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(override_dir) = std::env::var_os("SIP_MILI_BUNDLE_DIR").filter(|s| !s.is_empty()) {
+        candidates.push(PathBuf::from(override_dir));
+    }
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_owned))
+    {
+        if cfg!(target_os = "macos") {
+            candidates.push(exe_dir.join("../Resources/mili-tts"));
+        } else {
+            candidates.push(exe_dir.join("mili-tts"));
+            candidates.push(exe_dir.join("../share/sip/mili-tts"));
+        }
+    }
+    candidates
+}
+
+fn dir_matches_manifest(dir: &Path, m: &ModelFiles) -> bool {
+    if !dir.is_dir() {
+        return false;
+    }
+    if let Ok(rev) = std::fs::read_to_string(dir.join(".complete")) {
+        if rev.trim() != m.revision {
+            return false;
+        }
+    }
+    m.files.iter().all(|f| file_ok_by_size(&dir.join(&f.path), f.size))
+}
+
+pub fn bundled_mili_dir() -> Option<PathBuf> {
+    let m = manifest(MILI).ok()?;
+    bundled_mili_candidates()
+        .into_iter()
+        .find(|dir| dir_matches_manifest(dir, &m))
+}
+
+fn resolve_mili_dir_with_bundle(data: &Path, bundle: Option<PathBuf>) -> Option<PathBuf> {
+    if installed_manifest(data, MILI).is_some() {
+        return Some(storage::root(data).ok()?.join("tts-models").join(MILI));
+    }
+    bundle
+}
+
+pub fn resolve_mili_dir(data: &Path) -> Option<PathBuf> {
+    resolve_mili_dir_with_bundle(data, bundled_mili_dir())
+}
+
+pub fn manifest_revision(id: &str) -> Option<String> {
+    manifest(id).ok().map(|m| m.revision)
+}
+
+pub fn model_ready(data: &Path, id: &str) -> bool {
     if !supported_model(id) { return false; }
+    if id == MILI { return resolve_mili_dir(data).is_some(); }
     if !is_in_process(id) { return runtime_ready(data) && storage::root(data).is_ok() && done_marker(data, id).is_file(); }
     installed_manifest(data, id).is_some()
 }
@@ -137,6 +191,9 @@ fn model_ready(data: &Path, id: &str) -> bool {
 pub struct ModelState {
     pub id: String,
     pub installed: bool,
+    /// True when the model is served from the read-only app bundle with no user override copy.
+    #[serde(default)]
+    pub bundled: bool,
     /// Download size of the model's files (not counting the ~20 MB runtime).
     pub bytes: u64,
 }
@@ -150,12 +207,22 @@ pub struct Status {
 }
 
 pub fn status(data: &Path) -> Status {
+    let bundled_mili = bundled_mili_dir();
     let models = [POKKA, MILI, "melo", "kokoro", FULL].iter().filter(|id| supported_model(id)).map(|id| {
-        let installed = installed_manifest(data, id);
+        let user_installed = installed_manifest(data, id);
+        let is_bundled = *id == MILI && user_installed.is_none() && bundled_mili.is_some();
+        let installed = if *id == MILI {
+            user_installed.is_some() || is_bundled
+        } else if is_in_process(id) {
+            user_installed.is_some()
+        } else {
+            model_ready(data, id)
+        };
         ModelState {
             id: id.to_string(),
-            installed: if is_in_process(id) { installed.is_some() } else { model_ready(data, id) },
-            bytes: installed.or_else(|| manifest(id).ok())
+            installed,
+            bundled: is_bundled,
+            bytes: user_installed.or_else(|| manifest(id).ok())
                 .map(|m| m.files.iter().map(|f| f.size).sum()).unwrap_or(0),
         }
     }).collect();
@@ -246,6 +313,12 @@ pub async fn install(data: &Path, id: &str, cancel: Arc<AtomicBool>, mirror_firs
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "已取消");
     let version = if is_in_process(id) { m.revision.as_str() } else { SHERPA_VERSION };
     std::fs::write(dir.join(".complete"), version)?;
+    if id == MILI {
+        let legacy = dir.join("mili-tts-zh");
+        if legacy.exists() {
+            let _ = std::fs::remove_dir_all(legacy);
+        }
+    }
     progress(total, Some(total));
     Ok(())
 }
@@ -729,7 +802,8 @@ pub async fn synthesize_raw_pcm(data: &Path, model: &str, voice: &str, text: &st
         return tts_prosody::decode_wav_mono_f32(&wav);
     }
     if model == MILI {
-        let dir = model_dir(data, model);
+        let dir = resolve_mili_dir(data)
+            .ok_or_else(|| anyhow!("本地语音模型还没下载，请先在 设置 › 朗读 里下载"))?;
         let voice = voice.to_string();
         let text = text.to_string();
         let wav = tokio::task::spawn_blocking(move || crate::mili_tts::synthesize_wav(&dir, &voice, &text, rate))
@@ -823,16 +897,40 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path();
         let m = manifest(MILI).unwrap();
-        assert_eq!(m.files.len(), 4);
+        assert_eq!(m.files.len(), 5);
         assert!(m.files.iter().all(|f| f.path.ends_with(".gguf") && f.sha256.as_ref().is_some_and(|h| h.len() == 64)));
         assert!(supported_model(MILI));
-        assert!(status(data).models.iter().any(|item| item.id == MILI && !item.installed));
-        assert!(synthesize(data, MILI, "suqing", "测试", 1.).await.is_err());
+        assert!(status(data).models.iter().any(|item| item.id == MILI && (!item.installed || item.bundled)));
         std::fs::create_dir_all(model_dir(data, MILI)).unwrap();
-        std::fs::write(done_marker(data, MILI), m.revision).unwrap();
-        assert!(!model_ready(data, MILI));
+        std::fs::write(done_marker(data, MILI), &m.revision).unwrap();
+        assert!(installed_manifest(data, MILI).is_none());
+
+        // Bundled fallback & user override precedence without mutating process env vars.
+        let bundle = tmp.path().join("bundled-mili");
+        for f in &m.files {
+            let p = bundle.join(&f.path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, vec![0u8; f.size as usize]).unwrap();
+        }
+        std::fs::write(bundle.join(".complete"), &m.revision).unwrap();
+        assert!(dir_matches_manifest(&bundle, &m));
+        assert_eq!(
+            resolve_mili_dir_with_bundle(data, Some(bundle.clone())),
+            Some(bundle.clone())
+        );
+
+        let user_dir = model_dir(data, MILI);
+        for f in &m.files {
+            let p = user_dir.join(&f.path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, vec![1u8; f.size as usize]).unwrap();
+        }
+        assert_eq!(
+            resolve_mili_dir_with_bundle(data, Some(bundle)),
+            Some(user_dir.clone())
+        );
         delete(data, MILI).unwrap();
-        assert!(!model_dir(data, MILI).exists());
+        assert!(!user_dir.exists());
     }
 
     #[tokio::test]

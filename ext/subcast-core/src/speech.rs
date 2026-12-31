@@ -119,6 +119,8 @@ fn cache_key(req: &TtsRequest, text: &str, rate: f64) -> String {
     let voice = req.voice.trim();
     let ver = if req.protocol == "local" && matches!(req.model.as_deref(), Some("pokka" | "pokka-full")) {
         "v4"
+    } else if req.protocol == "local" && req.model.as_deref() == Some("mili") {
+        "mili-v0.3.1"
     } else {
         "v3"
     };
@@ -135,6 +137,8 @@ fn window_cache_key(req: &TtsWindowRequest, texts: &[String], rate: f64) -> Stri
     let voice = req.voice.trim();
     let win_ver = if req.protocol == "local" && matches!(req.model.as_deref(), Some("pokka" | "pokka-full")) {
         "win-v4"
+    } else if req.protocol == "local" && req.model.as_deref() == Some("mili") {
+        "win-mili-v0.3.1"
     } else {
         "win-v3"
     };
