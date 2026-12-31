@@ -435,6 +435,8 @@
   "offlineVoice": {
     "importCached": "端末の %{label} を取り込む",
     "importFolder": "フォルダから取り込む",
+    "importing": "インポート中…",
+    "imported": "ローカル音声モデルをインポートしました",
     "installed": "ダウンロード済みのモデル",
     "manage": "管理",
     "done": "完了",

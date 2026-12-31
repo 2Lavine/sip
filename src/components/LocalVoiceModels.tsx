@@ -16,6 +16,7 @@ export function LocalVoiceModels(props: {
 }) {
   const expanded = signal(false);
   const busy = signal(false);
+  const importingKey = signal<string | null>(null);
   const managing = signal(false);
   const pending = signal("");
   const models = computed(localModels);
@@ -42,13 +43,21 @@ export function LocalVoiceModels(props: {
   async function importVoice(cache = "") {
     if (busy() || task()) return;
     busy.set(true);
+    importingKey.set(cache || "folder");
     try {
       const settings = await sipApi.importLocalVoice(cache);
       const current = unifiedSettings();
-      if (settings && current) unifiedSettings.set({ ...current, localTts: settings.localTts });
+      if (settings && current) {
+        unifiedSettings.set({ ...current, localTts: settings.localTts });
+        void sipApi.localVoiceSources().then(result => sources.set(result)).catch(() => {});
+        notify(t("offlineVoice.imported"), "success");
+      }
     } catch (error) {
       notify(String(error), "error");
-    } finally { busy.set(false); }
+    } finally {
+      importingKey.set(null);
+      busy.set(false);
+    }
   }
 
   async function remove() {
@@ -104,6 +113,9 @@ export function LocalVoiceModels(props: {
             {item => (
               <SipButton testID={`tts-cache-${item().key}`} size="sm" variant="secondary"
                 disabled={() => busy() || !!task()}
+                loading={() => importingKey() === item().key}
+                loadingLabel={t("offlineVoice.importing")}
+                safetyTimeoutMs={0}
                 label={() => t("offlineVoice.importCached", { label: item().label })}
                 onPress={() => void importVoice(item().key)} />
             )}
@@ -131,7 +143,11 @@ export function LocalVoiceModels(props: {
           </Each>
           <If when={canPick()}>
             <SipButton testID="tts-import-folder" size="sm" variant="secondary"
-              disabled={() => busy() || !!task()} label={t("offlineVoice.importFolder")}
+              disabled={() => busy() || !!task()}
+              loading={() => importingKey() === "folder"}
+              loadingLabel={t("offlineVoice.importing")}
+              safetyTimeoutMs={0}
+              label={t("offlineVoice.importFolder")}
               onPress={() => void importVoice()} />
           </If>
         </View>
