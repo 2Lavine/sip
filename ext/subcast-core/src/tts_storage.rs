@@ -55,6 +55,7 @@ pub fn select(data: &Path, parent: Option<&Path>) -> Result<()> {
         } else {
             parent.join(FOLDER)
         };
+        fs::create_dir_all(data)?;
         let base = fs::canonicalize(data)?;
         let selected = fs::canonicalize(parent)?;
         ensure!(
@@ -68,14 +69,28 @@ pub fn select(data: &Path, parent: Option<&Path>) -> Result<()> {
                 "请选择当前模型目录以外的位置"
             );
         }
-        if !dir.exists() {
+        let created = !dir.exists();
+        if created {
             fs::create_dir(&dir)?;
-            fs::write(dir.join(MARKER), b"1")?;
+            if let Err(err) = fs::write(dir.join(MARKER), b"1") {
+                let _ = fs::remove_dir_all(&dir);
+                return Err(err.into());
+            }
         }
-        check(&dir)?;
+        if let Err(err) = check(&dir) {
+            if created {
+                let _ = fs::remove_dir_all(&dir);
+            }
+            return Err(err);
+        }
         let probe = dir.join(format!(".write-{}", uuid::Uuid::new_v4()));
-        fs::File::create_new(&probe)?;
-        fs::remove_file(probe)?;
+        if let Err(err) = fs::File::create_new(&probe).and_then(|_| fs::remove_file(&probe)) {
+            let _ = fs::remove_file(&probe);
+            if created {
+                let _ = fs::remove_dir_all(&dir);
+            }
+            return Err(err.into());
+        }
         let tmp = data.join(format!(".tts-storage-{}", uuid::Uuid::new_v4()));
         fs::write(&tmp, serde_json::to_vec(&dir)?)?;
         if let Err(error) = fs::rename(&tmp, config) {

@@ -22,6 +22,8 @@ import {
   buildWindowRange,
   isOfflineTtsEngine,
   sipTts,
+  splitTtsPlaybackRate,
+  ttsSupportsSpeedAbove2,
 } from "../src/utils/ttsController";
 import {
   articleSpeechBlocks, chunkingForEngine,
@@ -245,6 +247,8 @@ test("完整版与 Mini 可独立选择，换目录保留原存储并更新 NeuT
   await app.waitFor("id:tts-engine-neutts");
   expect(app.shows("id:tts-storage-reset")).toBe(false);
   expect(app.shows("id:tts-cache-pokka-q8")).toBe(false);
+  expect(ttsSupportsSpeedAbove2("local", "pokka-full")).toBe(false);
+  expect(splitTtsPlaybackRate(2.5, "local", "pokka-full")).toEqual({ synthRate: 1, playRate: 2 });
 });
 
 test("导入本机缓存前可取消选目录，导入后保留当前引擎", async () => {

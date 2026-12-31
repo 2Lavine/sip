@@ -250,6 +250,57 @@ mod tests {
         assert!(!models_dir(tmp.path()).exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn cached_hf_symlink_hardlinks_and_manual_import_copies() {
+        use std::os::unix::fs::{MetadataExt, symlink};
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let blobs = tmp.path().join("blobs");
+        let snap = tmp.path().join("snapshot");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&blobs).unwrap();
+        fs::create_dir_all(snap.join("bundle")).unwrap();
+
+        let payload = vec![42u8; 1_000_000];
+        let blob = blobs.join("model.safetensors");
+        fs::write(&blob, &payload).unwrap();
+        let link = snap.join("bundle/model.safetensors");
+        symlink(&blob, &link).unwrap();
+
+        let m = ModelFiles {
+            repo: "owner/model".into(),
+            revision: "rev1".into(),
+            files: vec![FileSpec {
+                path: "bundle/model.safetensors".into(),
+                size: payload.len() as u64,
+                sha1: None,
+                sha256: Some(hex::encode(Sha256::digest(&payload))),
+            }],
+        };
+
+        // Cached import hard-links the resolved HF blob target.
+        copy_verified(&data, FULL, &snap, &m, false, true).unwrap();
+        let installed = model_dir(&data, FULL).join("bundle/model.safetensors");
+        let blob_meta = fs::metadata(&blob).unwrap();
+        let inst_meta = fs::metadata(&installed).unwrap();
+        assert_eq!(blob_meta.ino(), inst_meta.ino());
+        assert!(blob_meta.nlink() >= 2);
+
+        // Removing the installed model preserves the original blob and decrements link count.
+        delete(&data, FULL).unwrap();
+        assert!(!installed.exists());
+        let blob_after = fs::metadata(&blob).unwrap();
+        assert_eq!(blob_after.nlink(), 1);
+        assert_eq!(blob_after.len(), payload.len() as u64);
+
+        // Manual folder import creates an independent copy with a distinct inode.
+        copy_verified(&data, FULL, &snap, &m, false, false).unwrap();
+        let copied_meta = fs::metadata(&installed).unwrap();
+        assert_ne!(fs::metadata(&blob).unwrap().ino(), copied_meta.ino());
+        assert_eq!(fs::metadata(&blob).unwrap().nlink(), 1);
+    }
+
     #[tokio::test]
     #[ignore = "requires pinned Pokka Q8 and Mini Q8 snapshots"]
     async fn full_and_mini_in_custom_store() {

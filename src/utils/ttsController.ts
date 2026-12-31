@@ -224,7 +224,7 @@ const FIXED_RATE_TTS_ENGINES = new Set(["neutts", "m5", "deepseek", "qwen"]);
 
 export function ttsSupportsSpeedAbove2(engine: string, model?: string): boolean {
   if (FIXED_RATE_TTS_ENGINES.has(engine)) return false;
-  if (engine === "local" && model === "pokka") return false;
+  if (engine === "local" && (model === "pokka" || model === "pokka-full")) return false;
   return true;
 }
 
