@@ -409,7 +409,8 @@ test("NeuTTS 本机可用时排首位。保留显式选择，切换时使用独�
   await app.waitFor("text:saved:edge/zh-CN-YunxiNeural");
   await app.press("id:tts-engine-neutts");
   await app.waitFor("text:saved:neutts/wei");
-  for (const id of ["wei", "mei", "hao"]) {
+  await app.waitFor("text:preview:neutts/wei");
+  for (const id of ["mei", "hao"]) {
     await app.press("id:tts-voice-chip-" + id);
     await app.waitFor("text:preview:neutts/" + id);
     await app.waitFor("text:saved:neutts/" + id);
@@ -436,8 +437,9 @@ test("Mac 已有设置保持原样，手动选择 M5 后逐个试听并保存五
   await app.waitFor("text:highlight:true");
   await app.press("id:tts-engine-m5");
   await app.waitFor("text:saved:m5/joe");
+  await app.waitFor("text:preview:m5/joe");
   expect(app.shows("text:自定义音色 ID")).toBe(false);
-  for (const id of ["joe", "yun", "night", "yuan", "qing"]) {
+  for (const id of ["yun", "night", "yuan", "qing"]) {
     await app.press("id:tts-voice-chip-" + id);
     await app.waitFor("text:preview:m5/" + id);
     await app.waitFor("text:saved:m5/" + id);
@@ -579,6 +581,7 @@ test("云端推荐顺序、配置入口和 DeepSeek 音色", async () => {
   expect(TTS_VOICE_CATALOG.deepseek.voices.map(v => v.id)).toEqual(["stella","tide"]);
   using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
   await app.press("id:tts-engine-deepseek");
+  await app.waitFor("text:preview:deepseek/stella");
   await app.waitFor("text:复用转写密钥");
   await app.waitFor("id:tts-get-key");
   await app.waitFor("id:tts-docs");
@@ -592,6 +595,33 @@ test("云端推荐顺序、配置入口和 DeepSeek 音色", async () => {
     await app.waitFor("text:preview:deepseek/" + id);
     await app.waitFor("text:saved:deepseek/" + id);
   }
+});
+
+test("朗读设置移除顶部独立试听条，播放中点击音色自动暂停旧朗读，切模型无记忆自动试听首音色且有记忆时不重播", async () => {
+  using app = await open("./M5Voices.tsx", { locale: "zh-CN" });
+  expect(app.shows("text:试听朗读")).toBe(false);
+  await app.press("id:simulate-playing");
+  await app.waitFor("text:tts:playing");
+  await app.press("id:tts-local-pokka");
+  await app.waitFor("text:tts:paused");
+  await app.waitFor("text:preview:local/auto");
+  await app.waitFor("text:previewCount:1");
+  await app.press("id:tts-voice-chip-zh");
+  await app.waitFor("text:preview:local/zh");
+  await app.waitFor("text:previewCount:2");
+  // 再次点击当前正在试听/加载的芯片应停止试听而不重复发起请求
+  await app.press("id:tts-voice-chip-zh");
+  await app.wait(80);
+  expect(app.shows("text:previewCount:2")).toBe(true);
+  // 首次切到无记忆的 kokoro，默认选首个音色 zf_001 并自动试听
+  await app.press("id:tts-local-kokoro");
+  await app.waitFor("text:preview:local/zf_001");
+  await app.waitFor("text:previewCount:3");
+  // 切回已有记忆的 pokka，恢复 zh 且不再重复自动试听
+  await app.press("id:tts-local-pokka");
+  await app.waitFor("text:saved:local/zh");
+  await app.wait(80);
+  expect(app.shows("text:previewCount:3")).toBe(true);
 });
 
 test("桌面与移动端共享 TTS 音色目录与名称保持完整一致", () => {

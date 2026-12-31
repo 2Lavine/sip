@@ -13,6 +13,7 @@ import { SettingsTtsSection } from "../src/components/SettingsVoicePanel";
 import { activeTasks, sipSettings, unifiedSettings } from "../src/store/appStore";
 import { applySipUiLanguage } from "../src/utils/i18n";
 import { resolveActiveTtsProfile } from "../src/utils/ttsCatalog";
+import { sipTts } from "../src/utils/ttsController";
 import type { UnifiedSettings } from "../src/types";
 
 applySipUiLanguage("zh-CN");
@@ -44,6 +45,7 @@ sipApi.neuTransfer = async (action) => ({
   received: action === "download" ? 3 : 10, total: 10,
 });
 const preview = signal("");
+const previewCount = signal(0);
 const action = signal("");
 sipApi.listSystemVoices = async () => ({ voices: [] });
 sipApi.deleteLocalVoice = async id => {
@@ -101,6 +103,7 @@ sipApi.saveSettings = async patch => {
 };
 sipApi.ttsPreview = async req => {
   preview.set(req.engine + "/" + req.voice);
+  previewCount.update((n) => n + 1);
   return new Promise<never>(() => {});
 };
 mount(() => (
@@ -112,6 +115,12 @@ mount(() => (
       <Text>{`model:${(unifiedSettings()?.subcast.ttsServices as {local?: {model?: string}} | undefined)?.local?.model ?? ""}`}</Text>
       <Text>{`task:${action()}/${activeTasks().length}`}</Text>
       <Text>{`preview:${preview()}`}</Text>
+      <Text>{`previewCount:${previewCount()}`}</Text>
+      <Text>{`tts:${sipTts.state()}`}</Text>
+      <View testID="simulate-playing" role="button" onPress={() => {
+        sipTts.ownerId.set("article:demo");
+        sipTts.state.set("playing");
+      }}><Text>模拟朗读中</Text></View>
       <View testID="damaged" role="button" onPress={() => { damaged = !damaged; }}><Text>模拟损坏</Text></View>
       <View testID="missing" role="button" onPress={() => unifiedSettings.set({
         ...data, neuttsSupported:true, ttsPresets:data.ttsPresets.filter(p => p.id !== "neutts")

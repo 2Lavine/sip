@@ -1,6 +1,6 @@
 /**
  * [INPUT]: providerKeys 提供密钥入口。M5 可用性取自 Mac 原生预设。desktopPlatform 统一系统识别。depends on sipApi from ../api/client, unifiedSettings from ../store/appStore, and MacOsVoiceItem from ../types
- * [OUTPUT]: Pokka Mini 与完整版共享音色。首推已就绪的 NeuTTS，独立保存三个音色。 提供云端开通入口和推荐顺序。保存跨引擎高亮和双语朗读侧。 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
+ * [OUTPUT]: Pokka Mini 与完整版共享音色，本机各模型在 `ttsServices.local.modelVoices` 独立记忆音色。首推已就绪的 NeuTTS，独立保存三个音色。 提供云端开通入口和推荐顺序。保存跨引擎高亮和双语朗读侧。 设置与朗读弹窗共用系统音色和一次进行中的查询。exports TTS_VOICE_CATALOG (voices + selectable models), OPENAI_VOICES, TtsProfile, TtsModelOption, TtsRecentChoice, ttsPreviewTextForVoice, engine readiness & model-option helpers, voice label resolution, recent-choice LRU management (max 8, credential-free), and unified TTS settings persistence
  * [POS]: 两个选择器共享本机模型与音色映射。Single source of truth for TTS voice/model catalogs, active profile resolution, preview sample copy, and recent voice history across SettingsVoicePanel, TtsVoicePopover, and SipTtsController
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -549,6 +549,8 @@ export async function persistTtsProfile(profile: TtsProfile, opts?: { rate?: num
   const u = unifiedSettings();
   if (!u) return;
   const prevServices = (u.subcast.ttsServices as Record<string, Record<string, unknown>>) ?? {};
+  const prevLocal = prevServices.local ?? {};
+  const prevModelVoices = (prevLocal.modelVoices as Record<string, string> | undefined) ?? {};
   const nextSubcast: Record<string, unknown> = {
     ...u.subcast,
     ttsEngine: profile.engine,
@@ -559,6 +561,9 @@ export async function persistTtsProfile(profile: TtsProfile, opts?: { rate?: num
         ...(prevServices[profile.engine] ?? {}),
         voice: profile.voice,
         ...(profile.model ? { model: profile.model } : {}),
+        ...(profile.engine === "local" && profile.model
+          ? { modelVoices: { ...prevModelVoices, [profile.model]: profile.voice } }
+          : {}),
         ...(profile.baseUrl ? { baseUrl: profile.baseUrl } : {}),
         ...(profile.resource ? { resource: profile.resource } : {}),
       },
