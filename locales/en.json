@@ -167,6 +167,12 @@
     "detail": "Checks at startup and every 6 hours. Downloads a patch when available, or the full app if needed. Keep personal files outside the app folder.",
     "folder": "Extract Sip to its own writable folder. Keep personal files outside the app folder."
   },
+  "release0516": {
+    "toc": "Added collapsible article and podcast deep-read outlines with scroll tracking, heading jumps, and customizable in-app reading and selection shortcuts.",
+    "traditional": "Added a global translation language setting (Follow app / Simplified / Traditional Chinese) across bilingual articles, subtitles, titles, and briefings.",
+    "ttsImport": "Detected local Pokka Mini and MiliTTS caches with verified folder import and inline progress feedback.",
+    "extension": "Browser extension now supports keyless browser speech, Azure Speech, direct Microsoft Edge online voices on Chrome, and live sentence/word highlight following."
+  },
   "release0515": {
     "media": "Added concurrent resumable media downloads and progressive first-batch subtitles, podcast sorting, monthly calendar and batch watched actions, plus fixes for inline RSS videos and YouTube VPN playback.",
     "pdf": "Added double-click word lookup and dual-track progressive translation in PDF reflow mode, fixed blank initial PDF spreads, retained partial replies on stop, and moved reading history to an opt-in sidebar menu.",
