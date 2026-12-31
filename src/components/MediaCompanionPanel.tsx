@@ -5,6 +5,8 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { DeepReader, readSentences, resumeLine } from "./DeepReader";
+import { ArticleTocPanel } from "./ArticleTocPanel";
+import { extractDocumentToc, resolveActiveTocIndex } from "../utils/articleToc";
 import { sipTts } from "../utils/ttsController";
 import { Popup, popupAnchor } from "./Popup";
 import { colorScheme,Overlay,type Bounds } from "nsh";
@@ -19,7 +21,7 @@ import { citeTimes,hasCue,playbackTime,showCiteStamps } from "../store/study";
 import { sipApi } from "../api/client";
 import { exportPdfWithActivity, isExportingPdf } from "../store/activity";
 import { pdfSavedMessage, pdfErrorMessage, buildChatPdfHtml, buildEpisodePdfHtml } from "../utils/exportPdfHtml";
-import { Input, TextView } from "nsh/base";
+import { Input, TextView, type TextViewRef } from "nsh/base";
 import {
   activeEpisodeDetail,
   activeChatModel,
@@ -75,6 +77,7 @@ import {
   Download,
   Feather,
   Ico,
+  ListTree,
   RefreshCw,
   Rows2,
   Send,
@@ -1889,6 +1892,24 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
             {(article) => {
               const ep = () => props.detail().episode;
               const isStreamingNow = () => Boolean(liveDeepStreamText());
+              const deepMarkdown = computed(() =>
+                citeTimes(cleanLeadingTitle(article()), props.detail(), showCiteStamps())
+              );
+              const deepDoc = computed(() => {
+                if (isStreamingNow()) return undefined;
+                try {
+                  return TextView.parse(deepMarkdown());
+                } catch {
+                  return undefined;
+                }
+              });
+              const deepTocHeadings = computed(() => extractDocumentToc(deepDoc()));
+              const deepTocOpen = signal(false);
+              const deepPinnedToc = signal<number | null>(null);
+              const deepActiveToc = computed(() =>
+                resolveActiveTocIndex(deepTocHeadings(), 0, deepPinnedToc())
+              );
+              let deepTextRef: TextViewRef | null = null;
               const lines=computed(()=>isStreamingNow()?[]:readSentences(cleanLeadingTitle(article())));
               const zhTitle = () => {
                 const z = translatedTitles()[ep().id];
@@ -1980,6 +2001,11 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
                           label={()=>resumeLine(ep().id,lines())?"继续朗读":"朗读"}
                           onPress={()=>{dismissedDeepOwner=null;props.beforeReading();reading.set({id:ep().id,lines:lines()});}}/>
                       </If>
+                      <If when={deepTocHeadings().length >= 2}>
+                        <SipButton testID="deep-toc-toggle" size="xs" variant={() => (deepTocOpen() ? "primary" : "secondary")}
+                          icon={ListTree} label={t("toc.title")}
+                          onPress={() => deepTocOpen.update((v) => !v)} />
+                      </If>
                       <Text class="flex-1 min-w-0 line-clamp-1 text-[11.5px] text-muted-foreground">
                         {[
                           props.detail().show?.title || ep().showTitle || "",
@@ -2002,9 +2028,24 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
                     </View>
                   </If>
 
+                  <If when={deepTocOpen() && deepTocHeadings().length >= 2}>
+                    <ArticleTocPanel
+                      testID="deep-toc-panel"
+                      headings={deepTocHeadings}
+                      activeIndex={deepActiveToc}
+                      maxHeight={() => 300}
+                      onSelect={(heading, index) => {
+                        deepPinnedToc.set(index);
+                        deepTextRef?.revealRange({ start: heading.start, end: heading.end });
+                      }}
+                      onClose={() => deepTocOpen.set(false)}
+                    />
+                  </If>
+
                   <TextView
+                    ref={(r: TextViewRef) => { deepTextRef = r; }}
                     onSelectionChange={e=>selectText("AI 精读",article(),e)}
-                    markdown={citeTimes(cleanLeadingTitle(article()),props.detail(),showCiteStamps())} onLinkPress={jumpToCue}
+                    markdown={deepMarkdown()} onLinkPress={jumpToCue}
                     contextMenu={mediaLinkContextMenu}
                     onContextMenuSelect={handleMediaLinkContextMenu}
                     onImagePress={({ image }) =>

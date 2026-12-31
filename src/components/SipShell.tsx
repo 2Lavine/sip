@@ -171,6 +171,7 @@ import {
   syncAllGlobalShortcuts,
   unregisterAllGlobalShortcuts,
 } from "../utils/globalShortcuts";
+import { resolveAppShortcuts } from "../utils/appShortcuts";
 import { useNativeAppMenu } from "../utils/appMenu";
 import { sipApi } from "../api/client";
 import type { SettingsFinder } from "./SettingsJump";
@@ -722,6 +723,124 @@ export function SipShell(props: PosterOptions = {}) {
     if(!overlayBlocked())playerAction(action);
     return true;
   }
+  // Reactive customizable in-app reading, TOC & selection shortcuts
+  effect(() => {
+    const bindings = resolveAppShortcuts(sipSettings());
+    const handlers: Record<string, () => void> = {};
+    const add = (combo: string, fn: () => void) => {
+      if (!combo) return;
+      const prev = handlers[combo];
+      handlers[combo] = prev
+        ? () => {
+            prev();
+            fn();
+          }
+        : fn;
+    };
+    const selHighlight = bindings.selectionHighlight;
+    const selNote = bindings.selectionNote;
+    const selAsk = bindings.selectionAskAi;
+    if (selHighlight) {
+      add(selHighlight, () => {
+        if (isRecordingShortcut()) return;
+        if (lightboxActive() && selHighlight === "h") {
+          lightboxNavTick.update((s) => ({ dir: -1, n: s.n + 1 }));
+          return;
+        }
+        if (overlayBlocked() || !isArticleReadingView()) return;
+        if (articleKeys?.hasActiveSelection()) {
+          articleKeys.selectionHighlight();
+        } else if (selHighlight === "h") {
+          inspectorTab.set("notes");
+          inspectorVisible.set(true);
+        }
+      });
+    }
+    if (selNote && selNote !== "n") {
+      add(selNote, () => {
+        if (isRecordingShortcut() || overlayBlocked() || !isArticleReadingView()) return;
+        if (articleKeys?.hasActiveSelection()) articleKeys.selectionNote();
+      });
+    }
+    if (selAsk) {
+      add(selAsk, () => {
+        if (isRecordingShortcut() || overlayBlocked() || !isArticleReadingView()) return;
+        if (articleKeys?.hasActiveSelection()) articleKeys.selectionAskAi();
+      });
+    }
+    add(bindings.toggleToc, () => {
+      if (isRecordingShortcut() || overlayBlocked() || !isArticleReadingView()) return;
+      articleKeys?.toggleToc();
+    });
+    add(bindings.prevHeading, () => {
+      if (isRecordingShortcut() || overlayBlocked() || !isArticleReadingView()) return;
+      articleKeys?.stepHeading(-1);
+    });
+    add(bindings.nextHeading, () => {
+      if (isRecordingShortcut() || overlayBlocked() || !isArticleReadingView()) return;
+      articleKeys?.stepHeading(1);
+    });
+    add(bindings.scrollTop, () => {
+      if (isRecordingShortcut()) return;
+      if (lightboxActive()) {
+        lightboxActionTick.update((s) => ({ kind: "first", n: s.n + 1 }));
+        return;
+      }
+      if (!overlayBlocked() && isArticleReadingView()) articleKeys?.scrollTop();
+    });
+    add(bindings.scrollBottom, () => {
+      if (isRecordingShortcut()) return;
+      if (lightboxActive()) {
+        lightboxActionTick.update((s) => ({ kind: "last", n: s.n + 1 }));
+        return;
+      }
+      if (!overlayBlocked() && isArticleReadingView()) articleKeys?.scrollBottom();
+    });
+    add(bindings.toggleBilingual, () => {
+      if (isRecordingShortcut() || overlayBlocked() || walking()) return;
+      if (isEffectiveMediaView()) {
+        const next = !showCiteStamps();
+        showCiteStamps.set(next);
+        notify(next ? "已显示正文时间戳" : "已隐藏正文时间戳");
+        return;
+      }
+      if (activeChannel().mode === "social" || (isArticleReadingView() && activeArticle())) {
+        bilingualToggleTick.update((n) => n + 1);
+      }
+    });
+    add(bindings.toggleBookmark, () => {
+      if (isRecordingShortcut() || overlayBlocked() || !isArticleReadingView()) return;
+      const art = activeArticle();
+      if (art) void toggleArticleBookmark(art);
+    });
+    add(bindings.toggleRead, () => {
+      if (isRecordingShortcut() || overlayBlocked() || media("mute") || !isArticleReadingView()) return;
+      const art = activeArticle();
+      if (art) void toggleArticleRead(art);
+    });
+    add(bindings.readAloud, () => {
+      if (isRecordingShortcut() || overlayBlocked() || !isArticleReadingView()) return;
+      if (activeArticle()) articleReadAloudTick.update((n) => n + 1);
+    });
+    add(bindings.toggleSidebar, () => {
+      if (isRecordingShortcut()) return;
+      if (drawerOpen() && !commandOpen()) { closeDrawer(); return; }
+      if (overlayBlocked() || activeChannel().mode === "vocab") return;
+      toggleSidebarShortcut();
+    });
+    add(bindings.toggleCompanion, () => {
+      if (isRecordingShortcut() || overlayBlocked()) return;
+      toggleCompanion();
+    });
+    if (Object.keys(handlers).length === 0) return;
+    try {
+      const unbind = keymap.bind(handlers, { when: "notEditing", overFocused: "pointer" });
+      cleanup(() => unbind());
+    } catch {
+      // Ignore invalid or OS-reserved shortcut strings
+    }
+  });
+
   // Global Readwise-style keyboard shortcuts (safely ignored while editing inputs or recording shortcuts)
   effect(() => {
     const combo = resolveReadingFocusShortcut(sipSettings());
@@ -888,6 +1007,7 @@ export function SipShell(props: PosterOptions = {}) {
       if (activeChannel().mode === "plugin-catalog" && catalogFinder?.cancel()) return;
       if (activeChannel().mode === "books" && shelfFinder?.cancel()) return;
       if (isArticleReadingView() && articleKeys?.cancelSelection()) return;
+      if (isArticleReadingView() && articleKeys?.closeToc()) return;
       if (readingFocus()) { toggleFocus(); return; }
       if (searchOpen()) {
         closeStreamSearch();
@@ -1018,7 +1138,14 @@ export function SipShell(props: PosterOptions = {}) {
         if (!overlayBlocked()) media("slower");
       },
       n: () => {
-        if (!overlayBlocked()) stepArticle(1);
+        if (overlayBlocked()) return;
+        if (isArticleReadingView() && articleKeys?.hasActiveSelection()) {
+          if (resolveAppShortcuts(sipSettings()).selectionNote === "n") {
+            articleKeys.selectionNote();
+            return;
+          }
+        }
+        stepArticle(1);
       },
       p: () => {
         if (!overlayBlocked()) stepArticle(-1);
@@ -1066,26 +1193,12 @@ export function SipShell(props: PosterOptions = {}) {
   );
   keymap.bind(
     {
-      "[": () => {
-        if (drawerOpen() && !commandOpen()) { closeDrawer(); return; }
-        if (overlayBlocked() || activeChannel().mode === "vocab") return;
-        toggleSidebarShortcut();
-      },
-      "]": () => {
-        if (overlayBlocked()) return;
-        toggleCompanion();
-      },
       "/": () => {
         if (overlayBlocked()) return;
         if (!isStudioMode()) revealSearch();
       },
       e: () => {
         if (!overlayBlocked() && isStreamNavigableView()) void finishAndAdvance();
-      },
-      s: () => {
-        if (overlayBlocked() || !isArticleReadingView()) return;
-        const art = activeArticle();
-        if (art) void toggleArticleBookmark(art);
       },
       b: () => {
         if (overlayBlocked() || !isArticleReadingView()) return;
@@ -1104,11 +1217,6 @@ export function SipShell(props: PosterOptions = {}) {
           return;
         }
         if (!overlayBlocked()) media("forward");
-      },
-      m: () => {
-        if (overlayBlocked() || media("mute") || !isArticleReadingView()) return;
-        const art = activeArticle();
-        if (art) void toggleArticleRead(art);
       },
       o: () => {
         if (lightboxActive()) {
@@ -1133,34 +1241,6 @@ export function SipShell(props: PosterOptions = {}) {
           triggerBookReaderNav("zoomReset");
         }
       },
-      home: () => {
-        if (lightboxActive()) {
-          lightboxActionTick.update((s) => ({ kind: "first", n: s.n + 1 }));
-        }
-      },
-      end: () => {
-        if (lightboxActive()) {
-          lightboxActionTick.update((s) => ({ kind: "last", n: s.n + 1 }));
-        }
-      },
-      r: () => {
-        if (overlayBlocked() || !isArticleReadingView()) return;
-        if (activeArticle()) {
-          articleReadAloudTick.update((n) => n + 1);
-        }
-      },
-      t: () => {
-        if (overlayBlocked() || walking()) return;
-        if (isEffectiveMediaView()) {
-          const next = !showCiteStamps();
-          showCiteStamps.set(next);
-          notify(next ? "已显示正文时间戳" : "已隐藏正文时间戳");
-          return;
-        }
-        if (activeChannel().mode === "social" || (isArticleReadingView() && activeArticle())) {
-          bilingualToggleTick.update((n) => n + 1);
-        }
-      },
       "1": () => {
         if (overlayBlocked() || !isArticleReadingView()) return;
         if (activeArticle()?.rewriteBody) articleVersion.set("rewrite");
@@ -1172,15 +1252,6 @@ export function SipShell(props: PosterOptions = {}) {
       "3": () => {
         if (overlayBlocked() || !isArticleReadingView()) return;
         if (activeArticle()) articleVersion.set("original");
-      },
-      h: () => {
-        if (lightboxActive()) {
-          lightboxNavTick.update((s) => ({ dir: -1, n: s.n + 1 }));
-          return;
-        }
-        if (overlayBlocked() || !isArticleReadingView()) return;
-        inspectorTab.set("notes");
-        inspectorVisible.set(true);
       },
       k: () => {
         if (walking()) {

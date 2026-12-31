@@ -7,6 +7,9 @@
 import { SavedBookmark } from "./ActionMotion";
 import { highlightsForSource } from "../store/knowledge";
 import { formatGlobalShortcutLabel, resolveReadingFocusShortcut } from "../utils/globalShortcuts";
+import { resolveAppShortcuts } from "../utils/appShortcuts";
+import { extractDocumentToc, resolveActiveTocIndex, stepTocHeading } from "../utils/articleToc";
+import { ArticleTocPanel } from "./ArticleTocPanel";
 import { desktopPlatform, isMacPlatform } from "../utils/desktopPlatform";
 import { createReadingPosition, ReadingProgress } from "./ReadingProgress";
 import { articleWheel, readingProgressMode } from "../store/readingProgress";
@@ -318,6 +321,7 @@ import {
   Download,
   Ellipsis,
   ListChevronsUpDown,
+  ListTree,
   ExternalLink,
   Feather,
   FileText,
@@ -373,6 +377,15 @@ export interface ArticleKeys {
   page(direction: 1 | -1): void;
   scroll(direction: 1 | -1): void;
   cancelSelection(): boolean;
+  toggleToc(): void;
+  closeToc(): boolean;
+  stepHeading(delta: -1 | 1): void;
+  scrollTop(): void;
+  scrollBottom(): void;
+  hasActiveSelection(): boolean;
+  selectionHighlight(): boolean;
+  selectionNote(): boolean;
+  selectionAskAi(): boolean;
 }
 
 // 自动翻译前的停留时间。
@@ -2301,6 +2314,47 @@ export function ArticleReader(props: {
 
   effect(articleNoteSelection.validate);
 
+  const tocOpen = signal(false);
+  const pinnedTocIndex = signal<number | null>(null);
+  const articleScrollRatio = signal(0);
+  const activeBodyDoc = computed(() => (dual() ? dualDoc() : highlightedDoc()));
+  const tocHeadings = computed(() => extractDocumentToc(activeBodyDoc()));
+  const activeTocIndex = computed(() =>
+    resolveActiveTocIndex(tocHeadings(), articleScrollRatio(), pinnedTocIndex())
+  );
+  const tocShortcutLabel = computed(() =>
+    formatGlobalShortcutLabel(resolveAppShortcuts(sipSettings()).toggleToc)
+  );
+  function jumpToHeading(index: number) {
+    const list = tocHeadings();
+    const heading = list[index];
+    if (!heading) return;
+    pinnedTocIndex.set(index);
+    articleScrollRatio.set(heading.ratio);
+    markProgrammaticScroll(400);
+    const target = dual() ? dualRef : passageRef;
+    target?.revealRange({ start: heading.start, end: heading.end });
+  }
+  function scrollToBottom() {
+    if (!articleScrollRef) return;
+    clearScrollRestoreTimer();
+    const max = Math.max(0, measuredHeight - viewportHeight);
+    currentArticleScrollY = max;
+    articleScrollRatio.set(max > 0 ? 1 : 0);
+    pinnedTocIndex.set(null);
+    markProgrammaticScroll(160);
+    articleScrollRef.scrollTo({ y: max, animated: false });
+  }
+  let lastTocArticleId: string | null = null;
+  effect(() => {
+    const id = activeArticle()?.id ?? null;
+    if (id !== lastTocArticleId) {
+      lastTocArticleId = id;
+      pinnedTocIndex.set(null);
+      articleScrollRatio.set(0);
+    }
+  });
+
   if (props.registerKeys) {
     const canKeyboardScroll = () => Boolean(
       articleScrollRef && measuredHeight && viewportHeight && activeArticle() && !articleLoading() &&
@@ -2337,6 +2391,52 @@ export function ArticleReader(props: {
         const step = Math.max(48, Math.round(line * 3));
         scrollByStep(direction * step);
       },
+      toggleToc() {
+        if (tocHeadings().length < 2) return;
+        tocOpen.update((v) => !v);
+      },
+      closeToc() {
+        if (!tocOpen()) return false;
+        tocOpen.set(false);
+        return true;
+      },
+      stepHeading(delta) {
+        const list = tocHeadings();
+        if (!list.length || !activeArticle()) return;
+        const next = stepTocHeading(list, activeTocIndex(), delta);
+        if (next) jumpToHeading(next.index);
+      },
+      scrollTop() {
+        if (!activeArticle()) return;
+        pinnedTocIndex.set(null);
+        articleScrollRatio.set(0);
+        scrollToTop();
+      },
+      scrollBottom() {
+        if (!activeArticle()) return;
+        scrollToBottom();
+      },
+      hasActiveSelection() {
+        return Boolean(
+          selectedText().trim() && activeArticle() && !selectionNoteOpen() && !savingSelection()
+        );
+      },
+      selectionHighlight() {
+        if (!selectedText().trim() || !activeArticle()) return false;
+        selectionAction("color", { passage, close: dismissSelection, ask: askSelectedText });
+        return true;
+      },
+      selectionNote() {
+        if (!selectedText().trim() || !activeArticle()) return false;
+        cancelDismissTimer();
+        selectionNoteOpen.set(true);
+        return true;
+      },
+      selectionAskAi() {
+        if (!selectedText().trim() || !activeArticle()) return false;
+        askSelectedText();
+        return true;
+      },
     }));
   }
 
@@ -2349,6 +2449,8 @@ export function ArticleReader(props: {
       lastEscArticleMs = t;
       if (articleFindOpen()) {
         articleFindOpen.set(false);
+      } else if (tocOpen()) {
+        tocOpen.set(false);
       } else if (articleAnswerSelection.selection()) {
         articleAnswerSelection.dismiss();
       } else if (articleNoteSelection.active() && !articleNoteSelection.savingMode()) {
@@ -3539,6 +3641,36 @@ export function ArticleReader(props: {
                 </If>
               </View>
 
+              {/* Control 0b: Article Outline / TOC Toggle (shown when article has >= 2 headings) */}
+              <If when={tocHeadings().length >= 2}>
+                <View
+                  testID="article-toc-toggle"
+                  accessibilityLabel={t("toc.toggle")}
+                  accessibilityState={{ selected: tocOpen() }}
+                  onPress={() => tocOpen.update((v) => !v)}
+                  role="button"
+                  tooltip={
+                    <SipTooltip
+                      label={() => t("toc.toggle")}
+                      shortcut={tocShortcutLabel()}
+                    />
+                  }
+                  activeStyle={sipIconPressStyle(false)}
+                  style={{ cursor: "pointer", height: SIP_LAYOUT.TOOLBAR_BTN_H, width: SIP_LAYOUT.TOOLBAR_BTN_H, ...sipButtonTransition() }}
+                  class={() =>
+                    tocOpen()
+                      ? "items-center justify-center rounded-md bg-[#F2F1EE] dark:bg-[#252421]"
+                      : "items-center justify-center rounded-md hover:bg-accent"
+                  }
+                >
+                  <Ico
+                    icon={ListTree}
+                    size={14}
+                    class={() => (tocOpen() ? "text-sip-accent" : "text-muted-foreground")}
+                  />
+                </View>
+              </If>
+
               {/* Control 1: Typography Aa Popover */}
               <View ref={typoOpenAnchor.ref}
                 testID="article-typography"
@@ -4065,7 +4197,10 @@ export function ArticleReader(props: {
             companionActive = false;
             lastUserScrollAt = Date.now();
             manualScroll();
+            pinnedTocIndex.set(null);
           }
+          const maxScroll = Math.max(0, content - (viewportHeight || e.size.height));
+          articleScrollRatio.set(maxScroll > 0 ? Math.min(1, Math.max(0, e.offset.y / maxScroll)) : 0);
           recordScroll(e.offset.y, content - (viewportHeight || e.size.height));
           if (e.offset.y>1) relay.interrupt();
           if (delayedSave === undefined) {
@@ -5130,6 +5265,26 @@ export function ArticleReader(props: {
             onAsk={q=>{reviewOpen.set(false);inspectorVisible.set(true);inspectorTab.set("ai");void submitAiQuestion(q)}}
             onRelated={x=>{reviewOpen.set(false);void openAmbientSource(x)}}
             onJump={h=>{reviewOpen.set(false);pendingPassage.set({articleId:activeArticle()!.id,id:h.id,quoteOrig:h.quoteOrig,anchorJson:h.anchorJson})}}/>
+        </If>
+        <If when={tocOpen() && tocHeadings().length >= 2}>
+          <View
+            style={{
+              position: "absolute",
+              top: 10,
+              right: 16,
+              zIndex: 25,
+            }}
+          >
+            <ArticleTocPanel
+              testID="article-toc-panel"
+              headings={tocHeadings}
+              activeIndex={activeTocIndex}
+              shortcutLabel={tocShortcutLabel}
+              maxHeight={() => Math.min(460, Math.max(200, viewportHeight - 28))}
+              onSelect={(_, index) => jumpToHeading(index)}
+              onClose={() => tocOpen.set(false)}
+            />
+          </View>
         </If>
         <ReadingProgress id="article-progress" enabled={!!activeArticle() && !articleLoading()}
           state={progress} surface={surface()} />
