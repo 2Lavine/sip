@@ -326,7 +326,7 @@ export function TtsTransportBar(props: TtsTransportBarProps) {
             rate={sipTts.rate}
             reading
             capHint={() =>
-              sipTts.rate() > 2 && !ttsSupportsSpeedAbove2(sipTts.profile().engine)
+              sipTts.rate() > 2 && !ttsSupportsSpeedAbove2(sipTts.profile().engine, sipTts.profile().model)
                 ? "当前音色内核最高 2.0×"
                 : null
             }

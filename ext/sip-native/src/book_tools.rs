@@ -927,7 +927,7 @@ pub async fn synthesize_book_tts_window(state: &SipState, payload: &Value) -> Re
     let raw_voice = payload.get("voice").and_then(Value::as_str).unwrap_or("");
     let voice = crate::media::sanitize_tts_voice(&protocol, raw_voice, fallback_voice);
 
-    let req = subcast_core::speech::TtsWindowRequest {
+    let mut req = subcast_core::speech::TtsWindowRequest {
         engine: engine.to_string(),
         protocol,
         base_url: payload
@@ -945,7 +945,16 @@ pub async fn synthesize_book_tts_window(state: &SipState, payload: &Value) -> Re
         texts,
         rate: Some(rate),
         needs_key: preset.map(|p| p.needs_key),
+        deepseek_key_source: None,
     };
+    if engine == "deepseek" {
+        let s = subcast_core::settings::load_effective(&state.subcast)?;
+        let svc = &s["ttsServices"]["deepseek"];
+        req.protocol = "deepseek".into();
+        req.base_url = svc["baseUrl"].as_str().map(String::from);
+        req.deepseek_key_source =
+            subcast_core::speech::key_source(&s, engine, "deepseek", svc["useSharedKey"] == true);
+    }
 
     let res = subcast_core::speech::synthesize_window(&state.subcast.data, req).await?;
     Ok(json!({

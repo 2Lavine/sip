@@ -397,7 +397,8 @@ test("字幕跟随目标、NSH 滚轮解析与校准词级进度", () => {
 
 test("倍速规范化、0.05× 步进、AudioPlayer 上限夹紧与 TTS 分频合成", async () => {
   const { normalizeRate, stepRate, clampAudioPlayerRate, formatRate, PLAYBACK_RATES } = await import("../src/components/PlaybackControls");
-  const { splitTtsPlaybackRate } = await import("../src/utils/ttsController");
+  const { splitTtsPlaybackRate, ttsSupportsSpeedAbove2 } = await import("../src/utils/ttsController");
+  const { TTS_VOICE_CATALOG } = await import("../src/utils/ttsCatalog");
   expect([...PLAYBACK_RATES]).toEqual([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3]);
   expect(formatRate(0.5)).toBe("0.5×");
   expect(formatRate(1)).toBe("1.0×");
@@ -412,4 +413,13 @@ test("倍速规范化、0.05× 步进、AudioPlayer 上限夹紧与 TTS 分频�
   expect(splitTtsPlaybackRate(3, "edge")).toEqual({ synthRate: 1.5, playRate: 2 });
   expect(splitTtsPlaybackRate(1.5, "edge")).toEqual({ synthRate: 1, playRate: 1.5 });
   expect(splitTtsPlaybackRate(3, "neutts")).toEqual({ synthRate: 1, playRate: 2 });
+  expect(ttsSupportsSpeedAbove2("doubao")).toBe(true);
+  expect(ttsSupportsSpeedAbove2("qwen")).toBe(false);
+  expect(ttsSupportsSpeedAbove2("local", "pokka")).toBe(false);
+  expect(ttsSupportsSpeedAbove2("local", "mili")).toBe(true);
+  expect(splitTtsPlaybackRate(3, "local", "pokka")).toEqual({ synthRate: 1, playRate: 2 });
+  const doubaoIds = TTS_VOICE_CATALOG.doubao.voices.map((v) => v.id);
+  expect(doubaoIds).toContain("zh_male_shenyeboke_uranus_bigtts");
+  expect(doubaoIds).toContain("zh_female_cancan_uranus_bigtts");
+  expect(doubaoIds).toContain("en_male_tim_uranus_bigtts");
 });

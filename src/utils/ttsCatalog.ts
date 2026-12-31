@@ -97,8 +97,11 @@ export const TTS_VOICE_CATALOG: Record<string, TtsVoiceCatalog> = {
       { id: "zh_male_m191_uranus_bigtts", label: "云舟 2.0（磁性男声）" },
       { id: "zh_male_ruyayichen_uranus_bigtts", label: "儒雅逸辰（温润男声）" },
       { id: "zh_male_liufei_uranus_bigtts", label: "刘飞（资讯男声）" },
+      { id: "zh_male_shenyeboke_uranus_bigtts", label: "深夜播客 2.0（播客男声）" },
+      { id: "zh_female_cancan_uranus_bigtts", label: "知性灿灿 2.0（知性女声）" },
       { id: "zh_male_sophie_uranus_bigtts", label: "魅力苏菲（多语情感）" },
       { id: "zh_female_peiqi_uranus_bigtts", label: "佩奇猪 2.0（趣味角色）" },
+      { id: "en_male_tim_uranus_bigtts", label: "Tim（英文男声）" },
     ],
   },
   deepseek: {

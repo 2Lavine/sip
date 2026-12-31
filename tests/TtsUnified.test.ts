@@ -139,8 +139,13 @@ test("buildWindowRange opens instantly on first offline sentence then stitches u
   });
   expect(buildWindowRange(items, 1, false, false)).toEqual({
     startIdx: 1,
-    endIdx: 1,
-    texts: ["第二句。"],
+    endIdx: 4,
+    texts: ["第二句。", "第三句。", "第四句。", "第五句。"],
+  });
+  expect(buildWindowRange(items, 0, true, false)).toEqual({
+    startIdx: 0,
+    endIdx: 0,
+    texts: ["第一句。"],
   });
 
   const longItems = [

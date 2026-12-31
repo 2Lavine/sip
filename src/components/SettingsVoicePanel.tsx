@@ -29,6 +29,7 @@ import {
 } from "../utils/ttsCatalog";
 import { Check, Cloud, Cpu, Download, ExternalLink, Ico, Mic, PenLine, Square, Volume2 } from "./Icons";
 import { normalizeRate, RateMenu } from "./PlaybackControls";
+import { ttsSupportsSpeedAbove2 } from "../utils/ttsController";
 import { SettingsSwitchRow, SettingsSecretField, SettingsSegmentedTabs } from "./SettingsPrimitives";
 import { SipSpinner } from "./SipArt";
 import { SipButton } from "./SipButton";
@@ -986,6 +987,11 @@ export function SettingsTtsSection() {
                 align="start"
                 rate={ttsRate}
                 change={onPickRate}
+                capHint={() =>
+                  ttsRate() > 2 && !ttsSupportsSpeedAbove2(selectedEngine(), selectedEngine() === "local" ? localModel() : undefined)
+                    ? "当前音色内核最高 2.0×"
+                    : null
+                }
               />
             </View>
           </View>

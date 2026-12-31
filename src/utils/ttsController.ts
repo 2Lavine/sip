@@ -163,13 +163,13 @@ export function buildWindowRange(
   list: ReadonlyArray<Pick<TtsItem, "text">>,
   startIdx: number,
   isFirstWindow: boolean,
-  offline: boolean,
+  _offline = true,
   engineId?: string
 ): { startIdx: number; endIdx: number; texts: string[] } {
   if (!list[startIdx]) {
     return { startIdx, endIdx: startIdx - 1, texts: [] };
   }
-  if (!offline || isFirstWindow) {
+  if (isFirstWindow) {
     return { startIdx, endIdx: startIdx, texts: [list[startIdx].text] };
   }
   const texts: string[] = [];
@@ -219,20 +219,23 @@ function notifyBeforeTtsStart(ownerId: string): void {
   }
 }
 
-const FIXED_RATE_TTS_ENGINES = new Set(["neutts", "m5", "deepseek"]);
+const FIXED_RATE_TTS_ENGINES = new Set(["neutts", "m5", "deepseek", "qwen"]);
 
-export function ttsSupportsSpeedAbove2(engine: string): boolean {
-  return !FIXED_RATE_TTS_ENGINES.has(engine);
+export function ttsSupportsSpeedAbove2(engine: string, model?: string): boolean {
+  if (FIXED_RATE_TTS_ENGINES.has(engine)) return false;
+  if (engine === "local" && model === "pokka") return false;
+  return true;
 }
 
 export function splitTtsPlaybackRate(
   targetRate: number,
-  engine: string
+  engine: string,
+  model?: string
 ): { synthRate: number; playRate: number } {
   const safe = Number.isFinite(targetRate)
     ? Number((Math.round(Math.max(0.5, Math.min(3.0, targetRate)) * 20) / 20).toFixed(2))
     : 1.0;
-  if (FIXED_RATE_TTS_ENGINES.has(engine) || safe <= 2.0) {
+  if (!ttsSupportsSpeedAbove2(engine, model) || safe <= 2.0) {
     return {
       synthRate: 1.0,
       playRate: Math.max(0.5, Math.min(2.0, safe)),
@@ -300,7 +303,7 @@ export class SipTtsController {
   private activeSynthRate = 1.0;
 
   private playbackRatesFor(prof: TtsProfile = this.profile()): { synthRate: number; playRate: number } {
-    return splitTtsPlaybackRate(this.rate(), prof.engine);
+    return splitTtsPlaybackRate(this.rate(), prof.engine, prof.model);
   }
 
   private systemFallbackProfile(): TtsProfile {
@@ -638,7 +641,7 @@ export class SipTtsController {
   }
 
   private async synthesizeWindow(profile: TtsProfile, texts: string[]): Promise<TtsWindowEntry> {
-    if (texts.length === 1 || !isOfflineTtsEngine(profile.engine)) {
+    if (texts.length === 1) {
       const url = await this.synthesizeOne(profile, texts[0]);
       return { url, seconds: 0, spans: [{ index: 0, start: 0, end: 0 }] };
     }
@@ -772,6 +775,20 @@ export class SipTtsController {
           profileKey: profKey,
           player: nextPlayer,
         };
+        // Short-dialogue lookahead for cloud engines: warm disk cache for one more sentence
+        if (!offline && range.texts[0] && range.texts[0].length < 40) {
+          let scan2 = range.endIdx + 1;
+          while (list[scan2]) {
+            const norm2 = normalizeSpeechPronunciation(list[scan2].text, {
+              isEnglishDocument: this.documentIsEnglish,
+            });
+            if (compileSpeech(norm2, activeEngineId).kind === "speak") break;
+            scan2++;
+          }
+          if (list[scan2]) {
+            void this.synthesizeOne(prof, list[scan2].text).catch(() => {});
+          }
+        }
       })
       .catch(() => {
         if (this.prefetchingWindowKey === inflightKey) {
@@ -1155,6 +1172,19 @@ export class SipTtsController {
         this.index.set(range.endIdx + 1);
         void this.playCurrent(gen, { continuation: true, isFirstWindow: false });
         return;
+      }
+      // Graceful cloud multi-sentence window fallback: retry single first sentence once before failing
+      if (!offline && range.texts.length > 1) {
+        try {
+          const single = await this.synthesizeWindow(effectiveProf, [item.text]);
+          if (gen !== this.generation) return;
+          const { playRate } = this.playbackRatesFor(effectiveProf);
+          const audio = new AudioPlayer(single.url, { rate: playRate });
+          await this.activateWindowPlayer(gen, audio, effectiveProf, range.startIdx, range.startIdx, single.spans);
+          return;
+        } catch {
+          if (gen !== this.generation) return;
+        }
       }
       this.releasePlayer();
       this.state.set("error");

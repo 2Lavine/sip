@@ -76,6 +76,8 @@ pub struct TtsWindowRequest {
     pub rate: Option<f64>,
     #[serde(default)]
     pub needs_key: Option<bool>,
+    #[serde(skip)]
+    pub deepseek_key_source: Option<&'static str>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -115,12 +117,7 @@ fn cache_key(req: &TtsRequest, text: &str, rate: f64) -> String {
     let model = req.model.as_deref().unwrap_or("").trim();
     let res = req.resource.as_deref().unwrap_or("").trim();
     let voice = req.voice.trim();
-    let ver = if matches!(req.protocol.as_str(), "local" | "system" | "m5" | "neutts") {
-        "v3"
-    } else {
-        "v1"
-    };
-    let raw = format!("{ver}|{}|{}|{}|{}|{}|{}|{:.2}|{}", req.engine, req.protocol, base, model, res, voice, rate, text);
+    let raw = format!("v3|{}|{}|{}|{}|{}|{}|{:.2}|{}", req.engine, req.protocol, base, model, res, voice, rate, text);
     h.update(raw.as_bytes());
     hex::encode(&h.finalize()[..12])
 }
@@ -132,7 +129,7 @@ fn window_cache_key(req: &TtsWindowRequest, texts: &[String], rate: f64) -> Stri
     let res = req.resource.as_deref().unwrap_or("").trim();
     let voice = req.voice.trim();
     let header = format!(
-        "win-v2|{}|{}|{}|{}|{}|{}|{:.2}|{}",
+        "win-v3|{}|{}|{}|{}|{}|{}|{:.2}|{}",
         req.engine, req.protocol, base, model, res, voice, rate, texts.len()
     );
     h.update(header.as_bytes());
@@ -540,7 +537,7 @@ pub async fn synthesize(data: &Path, mut req: TtsRequest) -> Result<TtsResult> {
         "edge" => {
             let (b, e, fb) = edge_with_silent_fallback(data, &req.voice, &text, rate).await?;
             used_fallback = fb;
-            (b, e)
+            (tts_prosody::process_single_wav(&b, &text), e)
         }
         #[cfg(target_os = "macos")]
         "m5" => {
@@ -559,13 +556,34 @@ pub async fn synthesize(data: &Path, mut req: TtsRequest) -> Result<TtsResult> {
             let raw = synthesize_offline_resilient(data, &req, &text, rate).await?;
             (tts_prosody::process_single_wav(&raw, &text), "wav")
         }
-        "doubao" => (doubao_tts(&req, &text, rate).await?, "wav"),
-        "mimo" => (mimo_tts(&req, &text, rate).await?, "wav"),
-        "openai" => openai_tts(&req, &text, rate).await?,
-        "qwen" => qwen_tts(&req, &text).await?,
-        "minimax" => (minimax_tts(&req, &text, rate).await?, "mp3"),
-        "elevenlabs" => (elevenlabs_tts(&req, &text, rate).await?, "mp3"),
-        "deepseek" => (deepseek_tts(&req, &text).await?, "wav"),
+        "doubao" => {
+            let raw = doubao_tts(&req, &text, rate).await?;
+            (tts_prosody::process_single_wav(&raw, &text), "wav")
+        }
+        "mimo" => {
+            let raw = mimo_tts(&req, &text, rate).await?;
+            (tts_prosody::process_single_wav(&raw, &text), "wav")
+        }
+        "openai" => {
+            let (raw, e) = openai_tts(&req, &text, rate).await?;
+            (tts_prosody::process_single_wav(&raw, &text), e)
+        }
+        "qwen" => {
+            let (raw, e) = qwen_tts(&req, &text).await?;
+            (tts_prosody::process_single_wav(&raw, &text), e)
+        }
+        "minimax" => {
+            let raw = minimax_tts(&req, &text, rate).await?;
+            (tts_prosody::process_single_wav(&raw, &text), "mp3")
+        }
+        "elevenlabs" => {
+            let raw = elevenlabs_tts(&req, &text, rate).await?;
+            (tts_prosody::process_single_wav(&raw, &text), "mp3")
+        }
+        "deepseek" => {
+            let raw = deepseek_tts(&req, &text).await?;
+            (tts_prosody::process_single_wav(&raw, &text), "wav")
+        }
         other => return Err(anyhow!("不支持的朗读引擎：{other}")),
     };
     if bytes.len() < 64 { return Err(anyhow!("朗读服务没有返回有效音频")); }
@@ -632,36 +650,73 @@ pub async fn synthesize_window(data: &Path, mut req: TtsWindowRequest) -> Result
         }
     }
 
-    let mut segments: Vec<(Vec<f32>, u32, String)> = Vec::with_capacity(cleaned_texts.len());
-    for text in &cleaned_texts {
-        let is_offline = matches!(req.protocol.as_str(), "local" | "m5" | "neutts" | "system");
-        let clean = tts_prosody::sanitize_for_tts(text);
-        if is_offline && !tts_prosody::has_speakable_chars(&clean) {
-            segments.push((vec![0.0f32; 24_000 * 420 / 1000], 24_000, text.clone()));
-            continue;
-        }
-        let single_req = TtsRequest {
-            engine: req.engine.clone(),
-            protocol: req.protocol.clone(),
-            base_url: req.base_url.clone(),
-            model: req.model.clone(),
-            voice: req.voice.clone(),
-            resource: req.resource.clone(),
-            text: text.clone(),
-            rate: Some(rate),
-            needs_key: req.needs_key,
-            deepseek_key_source: None,
-        };
-        let (samples, sr) = if is_offline {
+    let is_offline = matches!(req.protocol.as_str(), "local" | "m5" | "neutts" | "system");
+    let segments: Vec<(Vec<f32>, u32, String)> = if is_offline {
+        let mut out = Vec::with_capacity(cleaned_texts.len());
+        for text in &cleaned_texts {
+            let clean = tts_prosody::sanitize_for_tts(text);
+            if !tts_prosody::has_speakable_chars(&clean) {
+                out.push((vec![0.0f32; 24_000 * 420 / 1000], 24_000, text.clone()));
+                continue;
+            }
+            let single_req = TtsRequest {
+                engine: req.engine.clone(),
+                protocol: req.protocol.clone(),
+                base_url: req.base_url.clone(),
+                model: req.model.clone(),
+                voice: req.voice.clone(),
+                resource: req.resource.clone(),
+                text: text.clone(),
+                rate: Some(rate),
+                needs_key: req.needs_key,
+                deepseek_key_source: req.deepseek_key_source,
+            };
             let raw = synthesize_offline_resilient(data, &single_req, &clean, rate).await?;
-            tts_prosody::decode_wav_mono_f32(&raw)?
-        } else {
-            let single_res = synthesize(data, single_req).await?;
-            let bytes = tokio::fs::read(&single_res.path).await?;
-            tts_prosody::decode_wav_mono_f32(&bytes)?
-        };
-        segments.push((samples, sr, if is_offline { clean } else { text.clone() }));
-    }
+            let (samples, sr) = tts_prosody::decode_wav_mono_f32(&raw)?;
+            out.push((samples, sr, clean));
+        }
+        out
+    } else {
+        // Cloud engines synthesize up to 4 segments concurrently in original order to eliminate per-sentence stalls.
+        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+        let mut set = tokio::task::JoinSet::new();
+        for (idx, text) in cleaned_texts.iter().cloned().enumerate() {
+            let data_owned = data.to_path_buf();
+            let single_req = TtsRequest {
+                engine: req.engine.clone(),
+                protocol: req.protocol.clone(),
+                base_url: req.base_url.clone(),
+                model: req.model.clone(),
+                voice: req.voice.clone(),
+                resource: req.resource.clone(),
+                text: text.clone(),
+                rate: Some(rate),
+                needs_key: req.needs_key,
+                deepseek_key_source: req.deepseek_key_source,
+            };
+            let permit_sem = sem.clone();
+            set.spawn(async move {
+                let _permit = permit_sem.acquire().await.map_err(|_| anyhow!("并发朗读队列中断"))?;
+                let clean = tts_prosody::sanitize_for_tts(&text);
+                if !tts_prosody::has_speakable_chars(&clean) {
+                    return Ok::<_, anyhow::Error>((idx, vec![0.0f32; 24_000 * 420 / 1000], 24_000u32, text));
+                }
+                let single_res = synthesize(&data_owned, single_req).await?;
+                let bytes = tokio::fs::read(&single_res.path).await?;
+                let (samples, sr) = tts_prosody::decode_wav_mono_f32(&bytes)?;
+                Ok((idx, samples, sr, text))
+            });
+        }
+        let mut ordered: Vec<Option<(Vec<f32>, u32, String)>> = vec![None; cleaned_texts.len()];
+        while let Some(joined) = set.join_next().await {
+            let (idx, samples, sr, text) = joined.map_err(|e| anyhow!("并发朗读任务异常：{e}"))??;
+            ordered[idx] = Some((samples, sr, text));
+        }
+        ordered
+            .into_iter()
+            .map(|entry| entry.ok_or_else(|| anyhow!("朗读片段结果缺失")))
+            .collect::<Result<Vec<_>>>()?
+    };
 
     let (wav_bytes, seconds, spans) = tts_prosody::stitch_window_pcm(&segments)?;
     tokio::fs::create_dir_all(&dir).await?;
@@ -1157,7 +1212,7 @@ mod tests {
     }
 
     #[test]
-    fn offline_cache_key_bumps_to_v2_while_cloud_stays_v1() {
+    fn all_engines_use_prosody_shaped_v3_cache_key() {
         let base_req = |protocol: &str| TtsRequest {
             engine: protocol.into(),
             protocol: protocol.into(),
@@ -1173,13 +1228,30 @@ mod tests {
         let mut h_old = Sha256::new();
         h_old.update("v1|local|local||melo||zf_001|1.00|测试".as_bytes());
         let old_key = hex::encode(&h_old.finalize()[..12]);
-        for offline in ["local", "system", "m5", "neutts"] {
-            assert_ne!(cache_key(&base_req(offline), "测试", 1.0), old_key);
+        for engine in ["local", "system", "m5", "neutts", "doubao", "deepseek", "mimo", "openai", "edge"] {
+            let mut h_v1 = Sha256::new();
+            h_v1.update(format!("v1|{engine}|{engine}||melo||zf_001|1.00|测试").as_bytes());
+            let v1_key = hex::encode(&h_v1.finalize()[..12]);
+            assert_ne!(cache_key(&base_req(engine), "测试", 1.0), v1_key);
         }
-        let mut h_edge = Sha256::new();
-        h_edge.update("v1|edge|edge||melo||zf_001|1.00|测试".as_bytes());
-        let edge_old_key = hex::encode(&h_edge.finalize()[..12]);
-        assert_eq!(cache_key(&base_req("edge"), "测试", 1.0), edge_old_key);
+        assert_ne!(cache_key(&base_req("local"), "测试", 1.0), old_key);
+    }
+
+    #[test]
+    fn cloud_prosody_trims_long_period_tail_silence() {
+        let sr = 24_000usize;
+        let mut samples = vec![0.0f32; sr * 300 / 1000];
+        for i in 0..(sr * 300 / 1000) {
+            samples.push(0.5 * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / sr as f32).sin());
+        }
+        samples.extend(vec![0.0f32; sr * 600 / 1000]);
+        let raw_wav = cloud::wav_bytes(&samples, sr as u32);
+        let shaped = tts_prosody::process_single_wav(&raw_wav, "第一句结束。");
+        let dur_ms = audio_duration(&shaped, "wav") * 1000.0;
+        assert!(
+            (380.0..=440.0).contains(&dur_ms),
+            "expected trimmed cloud utterance ~405ms, got {dur_ms:.1}ms"
+        );
     }
 
     #[test]
@@ -1194,10 +1266,31 @@ mod tests {
             texts: vec![],
             rate: Some(1.0),
             needs_key: Some(false),
+            deepseek_key_source: None,
         };
         let k1 = window_cache_key(&req, &["甲乙".into(), "丙".into()], 1.0);
         let k2 = window_cache_key(&req, &["甲".into(), "乙丙".into()], 1.0);
         assert_ne!(k1, k2);
+    }
+
+    #[tokio::test]
+    async fn cloud_window_handles_concurrent_symbol_segments() {
+        let tmp = tempfile::tempdir().unwrap();
+        let req = TtsWindowRequest {
+            engine: "mimo".into(),
+            protocol: "mimo".into(),
+            base_url: None,
+            model: Some("mimo-v2.5-tts".into()),
+            voice: "mimo_default".into(),
+            resource: None,
+            texts: vec!["※".into(), "***".into()],
+            rate: Some(1.0),
+            needs_key: Some(true),
+            deepseek_key_source: None,
+        };
+        let win = synthesize_window(tmp.path(), req).await.unwrap();
+        assert_eq!(win.spans.len(), 2);
+        assert!(win.seconds > 0.5);
     }
 
     #[test]

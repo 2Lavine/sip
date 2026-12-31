@@ -908,6 +908,7 @@ mod tests {
                 ],
                 rate: Some(1.0),
                 needs_key: Some(false),
+                deepseek_key_source: None,
             };
             let win = crate::speech::synthesize_window(&data, req).await.unwrap();
             println!("{id} window: path={} seconds={:.3} spans={:?}", win.path, win.seconds, win.spans);

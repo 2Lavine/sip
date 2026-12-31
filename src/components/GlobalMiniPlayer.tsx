@@ -86,7 +86,7 @@ import {
 } from "../utils/floatingPlayerPos";
 import { formatClock } from "../utils/format";
 import { resolvedUiLocale, t } from "../utils/i18n";
-import { loadSystemVoices, saveSpeechOption, speechHighlight } from "../utils/ttsCatalog";
+import { formatTtsVoiceLabel, loadSystemVoices, saveSpeechOption, speechHighlight, systemVoices } from "../utils/ttsCatalog";
 import { sipTts, ttsSupportsSpeedAbove2 } from "../utils/ttsController";
 import {
   activeThemePalette,
@@ -1508,7 +1508,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                     onOpen={(v) => rateOpen.set(v)}
                     tooltipDisabled={controlsTooltipDisabled}
                     capHint={() =>
-                      sipTts.rate() > 2 && !ttsSupportsSpeedAbove2(sipTts.profile().engine)
+                      sipTts.rate() > 2 && !ttsSupportsSpeedAbove2(sipTts.profile().engine, sipTts.profile().model)
                         ? "当前音色内核最高 2.0×"
                         : null
                     }
@@ -1695,7 +1695,7 @@ export function GlobalMiniPlayer(props: { walking: () => boolean }) {
                     accessibilityLabel="切换朗读音色"
                     tooltip={
                       <SipTooltip
-                        label="切换音色与引擎"
+                        label={() => `切换音色与引擎 · ${formatTtsVoiceLabel(sipTts.profile().engine, sipTts.profile().voice, systemVoices())}`}
                         placement="top"
                         disabled={() => controlsTooltipDisabled() || voiceOpen()}
                       />
