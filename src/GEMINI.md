@@ -30,6 +30,7 @@ utils/articlePrefetch.ts: 停留 800ms 后预取后两篇正文、媒体和首�
 utils/hudPlacement.ts: 按 NSH 坐标选屏。根据屏幕可用区域定位桌面提示。
 utils/globalClipper.ts: 一次剪藏固定使用同一块屏幕。剪贴板全局快捷动作引擎（静默剪藏网页全文/音视频/文字闪念 `triggerGlobalClipboardClip` 与唤起直读 `triggerGlobalClipboardOpen`，默认仅启用 `⌥⌘O`，全分支提供应用内 Toast + 后台浮动 HUD + 系统通知点击直达的「查看」反馈）。
 utils/globalShortcuts.ts: 统一系统级全局快捷键注册中心（5 项核心全局动作，默认仅绑定 `⌥⌘O` 静默剪藏以规避冲突、其余留空按需录制；规范化与平台键帽格式化、GPUI macOS Option 键逆映射录制器、冲突检测与互换补丁、录制期间自动挂起 OS 热键）。
+utils/articleReadRange.ts: 按列表顺序获取指定文章上方的未读编号。
 utils/articleContextMenu.ts: 统一文章右键菜单构建器（阅读状态 / 原文与文件 / 工具与偏好 / 底部独立危险删除 4 组最佳实践结构，含原生 SF Symbols 与场景感知推荐噪声过滤）。
 utils/bilingual.ts: 剪藏地址按字符或括号组匹配。保留并排图片与图后链接。 支持 `html` 与 `markdown` 两种源格式切分与 `stripMarkdownToPlain`。translateArticleBatches 每批 10 段，首批单独请求，其余两路并行。切文后丢弃迟到结果并停止后续批次。导出 `bilingualToggleTick` 快捷键信号、`isPredominantlyForeignArticle` 全篇语种判定与标签感知的逐行/逐段非中文自然语言切分（严禁切破跨行 HTML 标签或混入 CSS/属性碎片），并提供降级双语 HTML 合成，供 `BilingualArticleBody`、`ArticleReader` 与 `SipShell` 共用。
 utils/pdfTranslationQueue.ts: PDF 双轨渐进翻译调度器（cache 自动回显、fast 初译与 AI 精翻并行分批、视口优先、有限并发、取消及手动翻译抢占下一页静默预译）。

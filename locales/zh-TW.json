@@ -167,6 +167,9 @@
     "detail": "啟動時和每 6 小時檢查正式版。優先下載差異檔，必要時下載完整版本。個人檔案請存放在程式目錄外。",
     "folder": "請將 Windows 版解壓縮至獨立且可寫入的資料夾。請勿將個人檔案存入程式目錄。"
   },
+  "release0517": {
+    "markAboveRead": "在文章或動態上按右鍵，可將目前清單中位於它上方的未讀內容標為已讀。"
+  },
   "release0516": {
     "toc": "文章與播客精讀新增可收合標題目錄、捲動定位與小標題跳轉，應用內閱讀與選文快捷鍵支援自訂與衝突互換。",
     "traditional": "雙語與翻譯新增全域「譯文語言」（跟隨介面 / 簡體中文 / 繁體中文），統一套用於文章雙語、字幕、標題與每日簡報。",
@@ -995,6 +998,9 @@
     "densityCompact": "緊湊",
     "coverThumbnails": "封面縮圖",
     "articleSummary": "文章摘要",
+    "markAboveRead": "將上方 %{n} 篇標為已讀",
+    "markedRead": "已將 %{n} 篇文章標為已讀",
+    "markReadFailed": "標為已讀失敗：%{error}",
     "markUnreadRead": "將目前 %{n} 篇未讀標為已讀",
     "pasteMediaUrl": "貼上影音連結匯入…",
     "pickLocalMedia": "選擇本機影音…",

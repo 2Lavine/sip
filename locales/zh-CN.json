@@ -167,6 +167,9 @@
     "detail": "启动时和每 6 小时检查正式版。优先下载增量包，必要时下载完整包。请将个人文件放在程序目录外。",
     "folder": "请将 Windows 版解压到单独的可写文件夹。不要把个人文件放在程序目录中。"
   },
+  "release0517": {
+    "markAboveRead": "右键点击文章或动态，可将当前列表中位于它上方的未读内容标为已读。"
+  },
   "release0516": {
     "toc": "文章与播客精读新增可收起标题目录、滚动定位与小标题跳转，应用内阅读与选文快捷键支持自定义及冲突互换。",
     "traditional": "双语与翻译新增全局「译文语言」（跟随界面 / 简体中文 / 繁體中文），统一作用于文章双语、字幕、标题与每日简报。",
@@ -995,6 +998,9 @@
     "densityCompact": "紧凑",
     "coverThumbnails": "封面缩略图",
     "articleSummary": "文章摘要",
+    "markAboveRead": "将上方 %{n} 篇标为已读",
+    "markedRead": "已将 %{n} 篇文章标为已读",
+    "markReadFailed": "标为已读失败：%{error}",
     "markUnreadRead": "将当前 %{n} 篇未读标为已读",
     "pasteMediaUrl": "粘贴音视频链接导入…",
     "pickLocalMedia": "选择本地音视频…",
