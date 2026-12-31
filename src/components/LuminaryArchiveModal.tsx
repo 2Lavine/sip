@@ -122,10 +122,7 @@ export function LuminaryArchiveContentModal(props: {
         {/* Header */}
         <View class="flex-row items-start justify-between gap-4 border-b border-border/70 pb-3">
           <View class="flex-1 min-w-0 gap-1">
-            <Text
-              class="text-[19px] font-semibold text-foreground leading-snug"
-              style={{ fontFamily: "LXGW WenKai" }}
-            >
+            <Text class="text-[19px] font-semibold text-foreground leading-snug">
               {props.loading()
                 ? "加载中…"
                 : displayTitle() || t("luminaries.archiveReadTranscript")}
@@ -252,7 +249,6 @@ export function LuminaryArchiveContentModal(props: {
                               ? "text-[17px] font-semibold text-foreground pt-3"
                               : "text-[15px] font-semibold text-foreground pt-2"
                         }
-                        style={{ fontFamily: "LXGW WenKai" }}
                       >
                         {blk().text}
                       </Text>

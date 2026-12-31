@@ -20,12 +20,15 @@ import type {
   LuminaryMediaType,
   LuminarySummary,
   LuminaryTab,
+  RssArticle,
 } from "../types";
 import {
   notify,
   openDiscoverBookFromCommand,
   openDiscoverPage,
+  openPreviewArticle,
   openSingleUrlInReader,
+  previewSession,
   selectChannel,
   subscribeSmart,
 } from "./appStore";
@@ -68,6 +71,29 @@ export const followedLuminaries = computed(() =>
 let cloudSyncAttempted = false;
 let detailSeq = 0;
 
+export const luminaryLastTabMap = signal<Record<string, string>>({});
+
+export function setLuminaryLastTab(personId: string, tab: string): void {
+  if (!personId) return;
+  luminaryLastTabMap.update((m) => (m[personId] === tab ? m : { ...m, [personId]: tab }));
+}
+
+function resolvePersonName(personId: string): string {
+  const det = activeLuminaryDetail();
+  if (det && det.id === personId && det.name) return det.name;
+  const hit = luminariesList().find((p) => p.id === personId);
+  return hit?.name || "人物";
+}
+
+function formatArchiveTimestamp(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
 export async function loadLuminaries(opts?: {
   force?: boolean;
   backgroundSync?: boolean;
@@ -77,15 +103,21 @@ export async function loadLuminaries(opts?: {
   luminariesError.set(null);
   try {
     const res = await sipApi.listLuminaries();
-    luminariesList.set(res.people ?? []);
+    const list = res.people ?? [];
+    luminariesList.set(list);
     luminariesCloudVersion.set(res.catalogVersion ?? "");
     luminariesCloudSyncedAt.set(res.cloudSyncedAt ?? 0);
     luminariesLoaded.set(true);
     if (opts?.backgroundSync && !cloudSyncAttempted) {
       cloudSyncAttempted = true;
       void syncLuminariesFromCloud(true);
+      // Gently pre-warm up to 2 uncached archive-backed people in background
+      const uncached = list.filter((p) => p.hasArchive && (!p.archiveEpisodeCount || p.archiveEpisodeCount === 0)).slice(0, 2);
+      for (const p of uncached) {
+        void syncLuminaryArchive(p.id, false);
+      }
     }
-    return res.people ?? [];
+    return list;
   } catch (e) {
     luminariesError.set(String((e as Error)?.message ?? e));
     return luminariesList();
@@ -313,6 +345,153 @@ export async function deleteCustomLuminary(personId: string): Promise<boolean> {
   }
 }
 
+export async function openLuminaryMediaUrlInSip(
+  personId: string,
+  url: string,
+  title: string,
+  busyKey?: string,
+): Promise<void> {
+  const cleanUrl = url.trim();
+  const key = busyKey ?? `media:${personId}:${cleanUrl}`;
+  if (!cleanUrl || luminaryOpeningItemKey() === key) return;
+  luminaryOpeningItemKey.set(key);
+  const name = resolvePersonName(personId);
+  try {
+    await subscribeSmart(cleanUrl, "media", undefined, true);
+    previewSession.set({
+      kind: "media",
+      title,
+      url: cleanUrl,
+      returnChannel: { mode: "luminary", personId, label: name },
+      returnLabel: `返回 ${name}`,
+    });
+  } catch (e) {
+    notify(`未能打开该视频：${String((e as Error)?.message ?? e)}`, "error");
+  } finally {
+    if (luminaryOpeningItemKey() === key) luminaryOpeningItemKey.set(null);
+  }
+}
+
+export async function openLuminaryArticleUrlInSip(
+  personId: string,
+  url: string,
+  title: string,
+  busyKey?: string,
+): Promise<void> {
+  const cleanUrl = url.trim();
+  const key = busyKey ?? `article:${personId}:${cleanUrl}`;
+  if (!cleanUrl || luminaryOpeningItemKey() === key) return;
+  luminaryOpeningItemKey.set(key);
+  const name = resolvePersonName(personId);
+  try {
+    await openSingleUrlInReader(cleanUrl);
+    previewSession.update((s) =>
+      s
+        ? {
+            ...s,
+            title: s.title || title,
+            returnChannel: { mode: "luminary", personId, label: name },
+            returnLabel: `返回 ${name}`,
+          }
+        : {
+            kind: "rss",
+            title,
+            url: cleanUrl,
+            returnChannel: { mode: "luminary", personId, label: name },
+            returnLabel: `返回 ${name}`,
+          },
+    );
+  } catch (e) {
+    notify(`未能打开该文章：${String((e as Error)?.message ?? e)}`, "error");
+  } finally {
+    if (luminaryOpeningItemKey() === key) luminaryOpeningItemKey.set(null);
+  }
+}
+
+export async function openLuminaryArchiveContentInSip(
+  personId: string,
+  ep: LuminaryArchiveEpisode,
+  mode: "deepread" | "transcript",
+): Promise<boolean> {
+  const key = `archive:${mode}:${ep.id}`;
+  if (luminaryOpeningItemKey() === key) return false;
+  luminaryOpeningItemKey.set(key);
+  const name = resolvePersonName(personId);
+  const modeLabel = mode === "deepread" ? "中文精读" : "访谈逐字稿";
+  try {
+    const content = await fetchLuminaryArchiveContent(personId, ep.id, mode);
+    if (!content) {
+      notify(`未获取到该期${modeLabel}`, "error");
+      return false;
+    }
+    const metaParts: string[] = [];
+    if (ep.channel) metaParts.push(ep.channel);
+    if (ep.dateStr || ep.year) metaParts.push(ep.dateStr || String(ep.year));
+    if (ep.durationSec && ep.durationSec > 0) {
+      const h = Math.floor(ep.durationSec / 3600);
+      const m = Math.floor((ep.durationSec % 3600) / 60);
+      metaParts.push(h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${Math.max(1, m)}m`);
+    }
+    const headerLines = [
+      metaParts.length > 0 ? `> ${metaParts.join(" · ")}` : "",
+      ep.url ? `> 原视频：[在浏览器查看](${ep.url})` : "",
+      "",
+    ]
+      .filter((x) => x !== "")
+      .join("\n");
+
+    let bodyMd = "";
+    if (mode === "transcript" && Array.isArray(content.segments) && content.segments.length > 0) {
+      bodyMd = content.segments
+        .map((seg) => `**[${formatArchiveTimestamp(seg.sec)}]** ${seg.text.trim()}`)
+        .join("\n\n");
+    } else {
+      bodyMd = (content.markdown || "").trim();
+    }
+    const fullMd = `${headerLines}\n\n${bodyMd}`.trim();
+    const displayTitle = content.titleZh || ep.titleZh || content.title || ep.title;
+    const publishedTs = ep.dateStr ? Date.parse(ep.dateStr) || Date.now() : Date.now();
+    const sourceName = `${name} · ${modeLabel}`;
+
+    const article: RssArticle = {
+      id: `luminary-archive-${mode}-${ep.id}`,
+      sourceId: `luminary-${personId}`,
+      sourceName,
+      origin: "obsidian",
+      title: displayTitle,
+      titleZh: ep.titleZh ?? null,
+      summary: (ep.pickWhyZh || ep.pickWhy || ep.description || "").slice(0, 180),
+      link: ep.url,
+      image: ep.thumbnailUrl ?? null,
+      published: ep.dateStr ?? null,
+      publishedTs,
+      contentHtml: fullMd,
+      isRead: true,
+      isBookmarked: false,
+      hasRewrite: false,
+      hasTranslation: false,
+      readingMinutes: Math.max(1, Math.round(fullMd.length / 450)),
+    };
+
+    await openPreviewArticle(article, [article], sourceName, ep.url);
+    previewSession.update((s) =>
+      s
+        ? {
+            ...s,
+            returnChannel: { mode: "luminary", personId, label: name },
+            returnLabel: `返回 ${name}`,
+          }
+        : s,
+    );
+    return true;
+  } catch (e) {
+    notify(`打开${modeLabel}失败：${String((e as Error)?.message ?? e)}`, "error");
+    return false;
+  } finally {
+    if (luminaryOpeningItemKey() === key) luminaryOpeningItemKey.set(null);
+  }
+}
+
 export async function openLuminaryItemInSip(
   item: LuminaryItem,
   overrideUrl?: string,
@@ -321,31 +500,24 @@ export async function openLuminaryItemInSip(
   const url = (overrideUrl ?? item.url).trim();
   const platform = (overridePlatform ?? item.platform).toLowerCase();
   const busyKey = `${item.id}:${url}`;
-  if (!url || luminaryOpeningItemKey() === busyKey) return;
-  luminaryOpeningItemKey.set(busyKey);
-  try {
-    if (item.mediaType === "book" && !overrideUrl) {
-      openDiscoverPage("books", undefined, item.titleZh || item.title);
-      return;
-    }
-    const isMedia =
-      item.mediaType === "video" ||
-      item.mediaType === "podcast" ||
-      platform === "youtube" ||
-      platform === "bilibili" ||
-      platform === "ted" ||
-      platform === "podcast" ||
-      /youtube\.com|youtu\.be|bilibili\.com|ted\.com|acquired\.fm/i.test(url);
-    if (isMedia) {
-      await subscribeSmart(url, "media", undefined, true);
-      return;
-    }
-    await openSingleUrlInReader(url);
-  } catch (e) {
-    notify(`未能打开该条目：${String((e as Error)?.message ?? e)}`, "error");
-  } finally {
-    if (luminaryOpeningItemKey() === busyKey) luminaryOpeningItemKey.set(null);
+  if (!url) return;
+  if (item.mediaType === "book" && !overrideUrl) {
+    openDiscoverPage("books", undefined, item.titleZh || item.title);
+    return;
   }
+  const isMedia =
+    item.mediaType === "video" ||
+    item.mediaType === "podcast" ||
+    platform === "youtube" ||
+    platform === "bilibili" ||
+    platform === "ted" ||
+    platform === "podcast" ||
+    /youtube\.com|youtu\.be|bilibili\.com|ted\.com|acquired\.fm/i.test(url);
+  if (isMedia) {
+    await openLuminaryMediaUrlInSip(item.personId, url, item.titleZh || item.title, busyKey);
+    return;
+  }
+  await openLuminaryArticleUrlInSip(item.personId, url, item.titleZh || item.title, busyKey);
 }
 
 export async function subscribeLuminaryOfficialSource(

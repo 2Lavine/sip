@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const ARCHIVE_SYNC_TTL_MS: i64 = 24 * 60 * 60 * 1000;
+const ARCHIVE_SYNC_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const ARCHIVE_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1534,14 +1534,40 @@ fn parse_jensentalks_criticism_html(base: &str, html: &str) -> Vec<LuminaryArchi
 // Multi-Source Merge & Deduplication
 // ============================================================================
 
+fn normalize_episode_title_key(raw: &str) -> String {
+    raw.trim()
+        .chars()
+        .flat_map(|c| c.to_lowercase())
+        .filter(|c| c.is_ascii_alphanumeric() || ('\u{4e00}'..='\u{9fff}').contains(c))
+        .collect()
+}
+
+fn title_date_dedup_key(date_str: Option<&str>, title: &str) -> Option<String> {
+    let d = date_str?.trim();
+    if d.len() < 8 {
+        return None;
+    }
+    let tk = normalize_episode_title_key(title);
+    if tk.chars().count() < 8 {
+        return None;
+    }
+    Some(format!("{d}::{tk}"))
+}
+
 fn merge_bundles(bundles: Vec<ParsedArchiveBundle>) -> ParsedArchiveBundle {
     let mut merged = ParsedArchiveBundle::default();
     let mut ep_index: HashMap<String, usize> = HashMap::new();
+    let mut title_date_index: HashMap<String, usize> = HashMap::new();
     let mut theme_index: HashMap<String, usize> = HashMap::new();
 
     for b in bundles {
         for ep in b.episodes {
-            if let Some(&idx) = ep_index.get(&ep.dedup_key) {
+            let td_key = title_date_dedup_key(ep.date_str.as_deref(), &ep.title);
+            let existing_idx = ep_index
+                .get(&ep.dedup_key)
+                .copied()
+                .or_else(|| td_key.as_ref().and_then(|k| title_date_index.get(k).copied()));
+            if let Some(idx) = existing_idx {
                 let dst = &mut merged.episodes[idx];
                 if dst.title_zh.is_none() {
                     dst.title_zh = ep.title_zh;
@@ -1550,6 +1576,14 @@ fn merge_bundles(bundles: Vec<ParsedArchiveBundle>) -> ParsedArchiveBundle {
                     dst.slug = ep.slug;
                 }
                 if dst.youtube_id.is_none() {
+                    if let Some(ref yt) = ep.youtube_id {
+                        if dst.url.contains("elon.qiaomu.ai/ep/") || dst.url.contains("silicon-valley.tech") {
+                            dst.url = format!("https://www.youtube.com/watch?v={yt}");
+                        }
+                        if dst.thumbnail_url.is_none() {
+                            dst.thumbnail_url = Some(format!("https://i.ytimg.com/vi/{yt}/hqdefault.jpg"));
+                        }
+                    }
                     dst.youtube_id = ep.youtube_id;
                 }
                 if dst.channel.is_none() {
@@ -1593,9 +1627,16 @@ fn merge_bundles(bundles: Vec<ParsedArchiveBundle>) -> ParsedArchiveBundle {
                         dst.tags.push(tag);
                     }
                 }
+                ep_index.entry(ep.dedup_key).or_insert(idx);
+                if let Some(k) = td_key {
+                    title_date_index.entry(k).or_insert(idx);
+                }
             } else {
-                let key = ep.dedup_key.clone();
-                ep_index.insert(key, merged.episodes.len());
+                let idx = merged.episodes.len();
+                ep_index.insert(ep.dedup_key.clone(), idx);
+                if let Some(k) = td_key {
+                    title_date_index.insert(k, idx);
+                }
                 merged.episodes.push(ep);
             }
         }
@@ -2406,6 +2447,15 @@ pub async fn query_episodes(state: &SipState, payload: &Value) -> Result<Value> 
         }
     }
 
+    for item in &mut items {
+        if let Some(raw) = item.thumbnail_url.as_deref().map(str::trim).filter(|s| s.starts_with("http://") || s.starts_with("https://")) {
+            item.thumbnail_url = Some(state.book_server.cached_thumb_url(raw));
+        } else if let Some(ref yt) = item.youtube_id.as_deref().filter(|s| !s.is_empty()) {
+            let yt_url = format!("https://i.ytimg.com/vi/{yt}/hqdefault.jpg");
+            item.thumbnail_url = Some(state.book_server.cached_thumb_url(&yt_url));
+        }
+    }
+
     Ok(json!({
         "total": total,
         "items": items,
@@ -2941,6 +2991,50 @@ mod tests {
         let segs = parse_transcript_segments(r#"{"mode":"podcast","segs":[[12.5,"Hello world"],[40,"Second line"]]}"#);
         assert_eq!(segs.len(), 2);
         assert_eq!(segs[0]["sec"].as_i64(), Some(12));
+    }
+
+    #[test]
+    fn merge_bundles_deduplicates_same_date_and_title_without_youtube_id() {
+        let b1 = ParsedArchiveBundle {
+            episodes: vec![LuminaryArchiveEpisode {
+                id: "ep1".into(),
+                person_id: "elon-musk".into(),
+                dedup_key: "url:elon.qiaomu.ai/ep/cybertruck".into(),
+                source_kind: "qiaomu_archive".into(),
+                title: "Cybertruck talk with Joe Rogan and The Rock".into(),
+                date_str: Some("2023-11-15".into()),
+                url: "https://elon.qiaomu.ai/ep/cybertruck/".into(),
+                deepread_url: Some("https://elon.qiaomu.ai/ep/cybertruck/index.md".into()),
+                has_deepread: true,
+                has_transcript: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let b2 = ParsedArchiveBundle {
+            episodes: vec![LuminaryArchiveEpisode {
+                id: "ep2".into(),
+                person_id: "elon-musk".into(),
+                dedup_key: "yt:abc123def45".into(),
+                source_kind: "silicon_valley_tech".into(),
+                youtube_id: Some("abc123def45".into()),
+                title: "Cybertruck talk with Joe Rogan and The Rock!".into(),
+                date_str: Some("2023-11-15".into()),
+                url: "https://www.youtube.com/watch?v=abc123def45".into(),
+                has_deepread: false,
+                has_transcript: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let merged = merge_bundles(vec![b1, b2]);
+        assert_eq!(merged.episodes.len(), 1);
+        let ep = &merged.episodes[0];
+        assert!(ep.has_deepread);
+        assert!(ep.has_transcript);
+        assert_eq!(ep.youtube_id.as_deref(), Some("abc123def45"));
+        assert_eq!(ep.url, "https://www.youtube.com/watch?v=abc123def45");
+        assert!(ep.thumbnail_url.as_deref().unwrap_or("").contains("abc123def45"));
     }
 
     #[test]

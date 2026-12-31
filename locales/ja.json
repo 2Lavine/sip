@@ -3059,6 +3059,11 @@
     "mentionedMoviesTitle": "対談で話題に出た映画・ドラマ",
     "transcriptSearchPlaceholder": "文字起こしを検索…",
     "openInSipReader": "Sipリーダーで開く",
-    "openOriginalVideo": "元動画を開く"
+    "openOriginalVideo": "元動画を開く",
+    "wikiExpandFeature": "人物誌を全文読む",
+    "wikiCollapseFeature": "人物誌を閉じる",
+    "wikiEditorialCredit": "Wikipedia・公開アーカイブに基づく人物特集",
+    "feedTabX": "X 最新4件",
+    "feedTabBluesky": "Bluesky 注目4件"
   }
 }

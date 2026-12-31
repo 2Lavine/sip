@@ -61,6 +61,22 @@ const seedDetails: Record<string, LuminaryDetail> = {
       sourceUrl: "https://en.wikipedia.org/wiki/Sam_Altman",
       aiGenerated: false,
       updatedAt: 1,
+      featureLead: "他从不是实验室里最懂梯度下降的科学家，却把 AGI 提前推到了普通人的手机屏幕上。",
+      featureReadTime: "约 1,757 字 · 5 分钟精读",
+      featureChapters: [
+        {
+          heading: "一、圣路易斯少年与斯坦福的那个决定",
+          lead: "在大多数同龄人还在背诵考试提纲的年纪，他已开始校准非线性回报。",
+          paragraphs: ["1985 年出生，八岁接触第一台 Macintosh，两度辍学闯入 YC 第一期。"],
+          imageUrl: "https://upload.wikimedia.org/wikipedia/commons/d/de/Ilya_Sutskever_and_Sam_Altman_in_TAU.jpg",
+          imageCaption: "奥特曼与联合创始人伊利亚·苏茨克维尔",
+        },
+        {
+          heading: "二、YC 掌门人与复利杠杆",
+          paragraphs: ["2014 年接替格雷厄姆掌舵 YC，写下《如何获得成功》。"],
+          pullQuote: "大多数人高估了一年能做到的事，却低估了坚持十年的指数曲线。",
+        },
+      ],
     },
     books: [
       {

@@ -19,6 +19,8 @@ const ENGINE_CSS: &[u8] = include_bytes!("../assets/book-engine/book-engine.css"
 const JOKA_JS_GZ: &[u8] = include_bytes!("../assets/sip-joka.js.gz");
 const INFOGRAPHIC_JS_GZ: &[u8] = include_bytes!("../assets/infographic.min.js.gz");
 pub(crate) const SIP_LOGO_PNG: &[u8] = include_bytes!("../../../assets/sip-logo.png");
+const LUMINARY_AVATAR_DYP: &[u8] = include_bytes!("../assets/luminary-avatars/duan-yongping.jpg");
+const LUMINARY_AVATAR_ZYM: &[u8] = include_bytes!("../assets/luminary-avatars/zhang-yiming.jpg");
 
 const MAC_SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
 
@@ -156,6 +158,23 @@ impl BookAssetServer {
             self.port,
             urlencoding::encode(raw_url),
             self.token
+        )
+    }
+
+    pub fn cached_thumb_url(&self, raw_url: &str) -> String {
+        format!(
+            "http://127.0.0.1:{}/luminary-thumb?url={}&token={}",
+            self.port,
+            urlencoding::encode(raw_url),
+            self.token
+        )
+    }
+
+    pub fn luminary_avatar_url(&self, file: &str) -> String {
+        format!(
+            "http://127.0.0.1:{}/luminary-avatar/{}",
+            self.port,
+            file.trim_start_matches('/')
         )
     }
 
@@ -1491,6 +1510,93 @@ async fn handle_conn(
                 return write_bytes_response(&mut stream, "502 Bad Gateway", "text/plain", b"Upstream media error", "", allowed_origin).await;
             }
         }
+    }
+
+    if path_only == "/luminary-thumb" {
+        let tok = parse_query_param(query, "token").unwrap_or_default();
+        if tok != expected_token {
+            return write_bytes_response(&mut stream, "403 Forbidden", "text/plain", b"Forbidden", "", allowed_origin).await;
+        }
+        let target_url = parse_query_param(query, "url").unwrap_or_default();
+        let Ok(parsed) = reqwest::Url::parse(&target_url) else {
+            return write_bytes_response(&mut stream, "400 Bad Request", "text/plain", b"Invalid url", "", allowed_origin).await;
+        };
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return write_bytes_response(&mut stream, "400 Bad Request", "text/plain", b"Invalid scheme", "", allowed_origin).await;
+        }
+        let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
+        let allowed_thumb = [
+            "i.ytimg.com", "img.youtube.com", "hdslb.com", "mzstatic.com",
+            "silicon-valley.tech", "elon.qiaomu.ai", "wikimedia.org",
+            "doubanio.com", "douban.com", "tedcdn.com", "forbes.com",
+            "pbs.twimg.com", "cdn.bsky.app", "xyzcdn.net", "xiaoyuzhoufm.com",
+        ]
+        .iter()
+        .any(|d| host_matches(&host, d));
+        if !allowed_thumb {
+            return write_bytes_response(&mut stream, "403 Forbidden", "text/plain", b"Host not allowed", "", allowed_origin).await;
+        }
+        let cache_dir = std::env::var_os("HOME")
+            .map(|h| std::path::PathBuf::from(h).join("Library/Caches/sip-luminary-thumbs"))
+            .unwrap_or_else(|| std::env::temp_dir().join("sip-luminary-thumbs"));
+        let _ = std::fs::create_dir_all(&cache_dir);
+        let key = crate::book_db::sha256_bytes(target_url.as_bytes());
+        let short = &key[..24.min(key.len())];
+        let img_path = cache_dir.join(format!("{short}.img"));
+        let mime_path = cache_dir.join(format!("{short}.mime"));
+        if let Ok(bytes) = std::fs::read(&img_path) {
+            if !bytes.is_empty() {
+                let ct = std::fs::read_to_string(&mime_path)
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| s.starts_with("image/"))
+                    .unwrap_or_else(|| "image/jpeg".to_string());
+                return write_bytes_response(&mut stream, "200 OK", &ct, &bytes, "public, max-age=2592000", allowed_origin).await;
+            }
+        }
+        let http = crate::http_client::client();
+        let mut req = http.get(&target_url).header("User-Agent", MAC_SAFARI_UA);
+        if let Some(referer) = allowed_proxy_referer(&target_url) {
+            req = req.header("Referer", referer).header("Origin", referer.trim_end_matches('/'));
+        }
+        match req.timeout(std::time::Duration::from_secs(10)).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let ct = resp
+                    .headers()
+                    .get("content-type")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("image/jpeg")
+                    .split(';')
+                    .next()
+                    .unwrap_or("image/jpeg")
+                    .trim()
+                    .to_string();
+                if !ct.starts_with("image/") {
+                    return write_bytes_response(&mut stream, "502 Bad Gateway", "text/plain", b"Not an image", "", allowed_origin).await;
+                }
+                if let Ok(bytes) = resp.bytes().await {
+                    if !bytes.is_empty() && bytes.len() <= 4 * 1024 * 1024 {
+                        let tmp = cache_dir.join(format!("{short}.tmp"));
+                        if std::fs::write(&tmp, &bytes).is_ok() {
+                            let _ = std::fs::rename(&tmp, &img_path);
+                            let _ = std::fs::write(&mime_path, ct.as_bytes());
+                        }
+                        return write_bytes_response(&mut stream, "200 OK", &ct, &bytes, "public, max-age=2592000", allowed_origin).await;
+                    }
+                }
+                return write_bytes_response(&mut stream, "502 Bad Gateway", "text/plain", b"Empty or oversized image", "", allowed_origin).await;
+            }
+            _ => {
+                return write_bytes_response(&mut stream, "502 Bad Gateway", "text/plain", b"Upstream thumb error", "", allowed_origin).await;
+            }
+        }
+    }
+
+    if path_only == "/luminary-avatar/duan-yongping.jpg" {
+        return write_bytes_response(&mut stream, "200 OK", "image/jpeg", LUMINARY_AVATAR_DYP, "public, max-age=604800", allowed_origin).await;
+    }
+    if path_only == "/luminary-avatar/zhang-yiming.jpg" {
+        return write_bytes_response(&mut stream, "200 OK", "image/jpeg", LUMINARY_AVATAR_ZYM, "public, max-age=604800", allowed_origin).await;
     }
 
     if path_only == "/img-proxy" {

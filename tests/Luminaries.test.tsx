@@ -30,7 +30,7 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.press("id:luminary-follow-sam-altman");
   await app.waitFor("id:luminaries-filter-followed");
 
-  // 4. Open Sam Altman profile: verify masthead, fixed platform strip, default 人物百科 tab, and comprehensive 6-step 入坑必看
+  // 4. Open Sam Altman profile: verify masthead, fixed platform strip, illustrated biography expand/collapse, no AI rewrite button, and clean 入坑必看 (no 第 01 站 / no 在 Sip 播放)
   await app.press("id:luminary-open-sam-altman");
   await app.waitFor("id:luminary-profile-view");
   await app.waitFor("id:luminary-official-sources");
@@ -39,47 +39,34 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.waitFor("id:luminary-panel-wiki");
   await app.waitFor("text:可读版人物志");
   await app.waitFor("text:指数复利优先");
+  expect(app.shows("id:luminary-wiki-regenerate")).toBe(false);
+  expect(app.shows("text:AI 重写百科")).toBe(false);
+  await app.press("id:luminary-wiki-expand-btn");
+  await app.waitFor("id:luminary-wiki-full-feature");
+  await app.waitFor("text:一、圣路易斯少年与斯坦福的那个决定");
+  await app.waitFor("id:luminary-feature-quote-1");
+  await app.press("id:luminary-wiki-expand-btn");
   await app.waitFor("id:luminary-starter-guide");
   await app.waitFor("id:luminary-starter-item-0");
   await app.waitFor("id:luminary-starter-item-5");
+  expect(app.shows("text:第 01 站")).toBe(false);
+  expect(app.shows("text:在 Sip 播放")).toBe(false);
   await app.waitFor("text:主题关注与年度趋势");
   await app.waitFor("text:争议与治理复盘");
 
-  // 5. Switch to 动态与文章 tab: bilingual X tweet + Blog RSS + Bluesky mention + toggle
-  await app.press("id:luminary-tab-feed");
-  await app.waitFor("id:luminary-panel-feed");
-  await app.waitFor("text:663万 关注者");
-  await app.waitFor("text:模型翻译");
-  await app.waitFor("text:这是人工智能发展的紧迫时刻。");
-  await app.waitFor("text:This is an urgent moment for AI.");
-  await app.waitFor("text:温和奇点");
-  await app.waitFor("text:The Gentle Singularity");
-  await app.waitFor("text:关于算力与能源的精彩对谈。");
-  await app.press("id:luminary-feed-bilingual-toggle");
-  await app.waitFor("text:仅原文");
-  await app.press("id:luminary-feed-bilingual-toggle");
-  await app.waitFor("text:双语对照");
-
-  // 6. Switch to 全集访谈 tab: full archive search, picks filter & transcript modal
+  // 5. Switch to 全集访谈 tab (tab 2): full archive search, picks filter, clickable thumb/title, NO 看视频 button, direct reader trigger
   await app.press("id:luminary-tab-media");
   await app.waitFor("id:luminary-archive-media-panel");
   await app.waitFor("id:luminary-archive-ep-0");
+  await app.waitFor("id:luminary-archive-thumb-0");
+  await app.waitFor("id:luminary-archive-open-0");
+  expect(app.shows("text:看视频")).toBe(false);
   await app.press("id:luminary-archive-picks-toggle");
   await app.waitFor("text:Lex Fridman #419：董事会风波与 AGI");
-  await app.press("id:luminary-archive-transcript-0");
-  await app.waitFor("id:luminary-archive-modal");
-  await app.waitFor("text:Let us talk about compute and energy.");
-  await app.press("id:luminary-archive-modal-close");
-  await app.press("id:luminary-tab-quotes");
+  await app.waitFor("id:luminary-archive-transcript-0");
+  expect(app.shows("id:luminary-archive-modal")).toBe(false);
 
-  // 7. Switch to 语录与预言 tab: prediction tracker status filter + bilingual pull quotes
-  await app.waitFor("id:luminary-panel-quotes");
-  await app.waitFor("text:YC 将在五年内每年投资 716 家公司。");
-  await app.waitFor("text:“复利是商业世界里最接近魔法的力量。”");
-  await app.press("id:luminary-pred-filter-kept");
-  await app.waitFor("text:AI 智能体将进入真实工作流。");
-
-  // 8. Switch to 相关书籍 tab: book jacket card + mentioned books + movies + one-click 站内找书 (no unrelated books)
+  // 6. Switch to 相关书籍 tab (tab 3): book jacket card + mentioned books + movies + one-click 站内找书 (no unrelated books)
   await app.press("id:luminary-tab-books");
   await app.waitFor("id:luminary-panel-books");
   await app.waitFor("id:luminary-book-card-0");
@@ -89,6 +76,34 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.waitFor("text:访谈中亲口推荐的书");
   await app.waitFor("text:拿破仑思想录");
   await app.waitFor("text:访谈中聊过的电影与剧");
+
+  // 7. Switch to 动态与文章 tab (tab 4): 2 social tabs (X latest 4 + Bluesky top 4) + bilingual toggle + blog RSS
+  await app.press("id:luminary-tab-feed");
+  await app.waitFor("id:luminary-panel-feed");
+  await app.waitFor("id:luminary-feed-tab-x");
+  await app.waitFor("id:luminary-feed-tab-bluesky");
+  await app.waitFor("id:luminary-feed-panel-x");
+  await app.waitFor("text:663万 关注者");
+  await app.waitFor("text:模型翻译");
+  await app.waitFor("text:这是人工智能发展的紧迫时刻。");
+  await app.waitFor("text:This is an urgent moment for AI.");
+  await app.press("id:luminary-feed-tab-bluesky");
+  await app.waitFor("id:luminary-feed-panel-bluesky");
+  await app.waitFor("text:关于算力与能源的精彩对谈。");
+  await app.waitFor("text:温和奇点");
+  await app.waitFor("text:The Gentle Singularity");
+  await app.press("id:luminary-feed-bilingual-toggle");
+  await app.waitFor("text:仅原文");
+  await app.press("id:luminary-feed-bilingual-toggle");
+  await app.waitFor("text:双语对照");
+
+  // 8. Switch to 语录与预言 tab (tab 5): prediction tracker status filter + bilingual pull quotes
+  await app.press("id:luminary-tab-quotes");
+  await app.waitFor("id:luminary-panel-quotes");
+  await app.waitFor("text:YC 将在五年内每年投资 716 家公司。");
+  await app.waitFor("text:“复利是商业世界里最接近魔法的力量。”");
+  await app.press("id:luminary-pred-filter-kept");
+  await app.waitFor("text:AI 智能体将进入真实工作流。");
 
   // 8. Back to list & create custom person
   await app.press("id:luminary-back-btn");

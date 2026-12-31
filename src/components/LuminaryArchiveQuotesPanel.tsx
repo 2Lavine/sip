@@ -158,10 +158,7 @@ export function LuminaryArchiveQuotesPanel(props: {
         <View class="flex-row items-center justify-between gap-3 flex-wrap pb-2 border-b border-border/70">
           <View class="flex-row items-center gap-2">
             <Text class="text-[11px] font-semibold tracking-widest text-muted-foreground">01</Text>
-            <Text
-              class="text-[18px] font-semibold text-foreground"
-              style={{ fontFamily: "LXGW WenKai" }}
-            >
+            <Text class="text-[18px] font-semibold text-foreground">
               {t("luminaries.predictionsTitle")}
             </Text>
           </View>
@@ -328,10 +325,7 @@ export function LuminaryArchiveQuotesPanel(props: {
         <View class="flex-row items-center justify-between gap-3 flex-wrap pb-2 border-b border-border/70">
           <View class="flex-row items-center gap-2">
             <Text class="text-[11px] font-semibold tracking-widest text-muted-foreground">02</Text>
-            <Text
-              class="text-[18px] font-semibold text-foreground"
-              style={{ fontFamily: "LXGW WenKai" }}
-            >
+            <Text class="text-[18px] font-semibold text-foreground">
               {t("luminaries.quotesTitle")}
             </Text>
             <Text class="text-[12px] tabular-nums text-muted-foreground">{quoteTotal()}</Text>
@@ -415,10 +409,7 @@ export function LuminaryArchiveQuotesPanel(props: {
                   testID={`luminary-quote-row-${idx()}`}
                   class="rounded-2xl bg-card/80 border border-border/60 px-5 py-4 gap-2"
                 >
-                  <Text
-                    class="text-[16px] leading-[1.68] text-foreground"
-                    style={{ fontFamily: "LXGW WenKai" }}
-                  >
+                  <Text class="text-[16px] leading-[1.68] text-foreground">
                     “{q().textZh || q().textEn}”
                   </Text>
                   <If when={Boolean(q().textZh && q().textEn && q().textZh !== q().textEn)}>

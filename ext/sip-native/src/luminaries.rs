@@ -58,6 +58,17 @@ pub struct LuminaryMentalModel {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+pub struct LuminaryFeatureChapter {
+    pub heading: String,
+    pub lead: Option<String>,
+    pub paragraphs: Vec<String>,
+    pub pull_quote: Option<String>,
+    pub image_url: Option<String>,
+    pub image_caption: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct LuminaryDossier {
     pub metrics: Vec<LuminaryMetric>,
     pub summary: Vec<String>,
@@ -67,6 +78,9 @@ pub struct LuminaryDossier {
     pub source_url: Option<String>,
     pub ai_generated: bool,
     pub updated_at: i64,
+    pub feature_lead: Option<String>,
+    pub feature_read_time: Option<String>,
+    pub feature_chapters: Vec<LuminaryFeatureChapter>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -355,13 +369,37 @@ fn resolve_item_thumbnail(
             }
         }
     }
-    raw.map(|u| {
-        if needs_proxy_host(&u) {
-            book_server.proxy_image_url(&u)
-        } else {
-            u
+    raw.map(|u| book_server.cached_thumb_url(&u))
+}
+
+fn resolve_avatar_url(
+    raw: Option<String>,
+    book_server: &crate::book_server::BookAssetServer,
+) -> Option<String> {
+    let s = raw?.trim().to_string();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some(file) = s.strip_prefix("luminary-avatar://") {
+        let clean = file.trim_start_matches('/');
+        if !clean.is_empty() {
+            return Some(book_server.luminary_avatar_url(clean));
         }
-    })
+    }
+    if needs_proxy_host(&s) {
+        Some(book_server.proxy_image_url(&s))
+    } else {
+        Some(s)
+    }
+}
+
+fn hydrate_summaries_avatars(
+    people: &mut [LuminarySummary],
+    book_server: &crate::book_server::BookAssetServer,
+) {
+    for p in people {
+        p.avatar_url = resolve_avatar_url(p.avatar_url.take(), book_server);
+    }
 }
 
 fn hydrate_detail_thumbnails(
@@ -370,6 +408,16 @@ fn hydrate_detail_thumbnails(
 ) {
     for item in &mut detail.items {
         item.thumbnail_url = resolve_item_thumbnail(item, book_server);
+    }
+    detail.avatar_url = resolve_avatar_url(detail.avatar_url.take(), book_server);
+    if let Some(dos) = detail.dossier.as_mut() {
+        for ch in &mut dos.feature_chapters {
+            if let Some(img) = ch.image_url.clone() {
+                if needs_proxy_host(&img) {
+                    ch.image_url = Some(book_server.proxy_image_url(&img));
+                }
+            }
+        }
     }
 }
 
@@ -1521,7 +1569,8 @@ pub fn list(state: &SipState) -> Result<Value> {
     let db = state.rss_db.lock();
     let conn = db.conn();
     ensure_seeded(conn)?;
-    let people = read_summaries(conn)?;
+    let mut people = read_summaries(conn)?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     let cloud_synced_at = get_meta(conn, "cloud_synced_at")
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(0);
@@ -1571,7 +1620,8 @@ pub fn set_follow(state: &SipState, payload: &Value) -> Result<Value> {
     if changed == 0 {
         return Err(anyhow!("未找到该人物档案：{id}"));
     }
-    let people = read_summaries(conn)?;
+    let mut people = read_summaries(conn)?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({ "ok": true, "id": id, "followed": followed, "people": people }))
 }
 
@@ -1671,7 +1721,8 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
     let db = state.rss_db.lock();
     let mut detail = read_detail(db.conn(), &id)?;
     hydrate_detail_thumbnails(&mut detail, &state.book_server);
-    let people = read_summaries(db.conn())?;
+    let mut people = read_summaries(db.conn())?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({
         "person": detail,
         "people": people,
@@ -1705,7 +1756,8 @@ pub fn delete_custom(state: &SipState, payload: &Value) -> Result<Value> {
         Some(_) => return Err(anyhow!("官方精选人物不支持删除，可取消关注")),
         None => return Err(anyhow!("未找到该人物档案")),
     }
-    let people = read_summaries(conn)?;
+    let mut people = read_summaries(conn)?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({ "ok": true, "deletedId": id, "people": people }))
 }
 
@@ -1720,7 +1772,8 @@ pub async fn refresh(state: &SipState, payload: &Value) -> Result<Value> {
     let db = state.rss_db.lock();
     let mut detail = read_detail(db.conn(), id)?;
     hydrate_detail_thumbnails(&mut detail, &state.book_server);
-    let people = read_summaries(db.conn())?;
+    let mut people = read_summaries(db.conn())?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({
         "addedCount": added_count,
         "sources": sources_ok,
@@ -1795,7 +1848,8 @@ pub fn add_item(state: &SipState, payload: &Value) -> Result<Value> {
     )?;
     let mut detail = read_detail(conn, person_id)?;
     hydrate_detail_thumbnails(&mut detail, &state.book_server);
-    let people = read_summaries(conn)?;
+    let mut people = read_summaries(conn)?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({ "ok": true, "id": id, "person": detail, "people": people }))
 }
 
@@ -1829,7 +1883,8 @@ pub fn remove_item(state: &SipState, payload: &Value) -> Result<Value> {
     }
     let mut detail = read_detail(conn, &person_id)?;
     hydrate_detail_thumbnails(&mut detail, &state.book_server);
-    let people = read_summaries(conn)?;
+    let mut people = read_summaries(conn)?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({ "ok": true, "person": detail, "people": people }))
 }
 
@@ -1991,7 +2046,7 @@ fn parse_bsky_posts(v: &Value) -> Vec<Value> {
         ));
     }
     items.sort_by(|a, b| b.0.cmp(&a.0));
-    items.into_iter().take(8).map(|(_, v)| v).collect()
+    items.into_iter().take(4).map(|(_, v)| v).collect()
 }
 
 pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
@@ -2002,7 +2057,7 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("缺少人物 id"))?;
     let force = payload.get("force").and_then(Value::as_bool).unwrap_or(false);
-    let cache_key = format!("live:v3:{id}");
+    let cache_key = format!("live:v4:{id}");
     let now = now_ms();
 
     let (detail, cached) = {
@@ -2065,7 +2120,7 @@ pub async fn live_feed(state: &SipState, payload: &Value) -> Result<Value> {
         {
             Ok(Ok((_name, _avatar, articles))) => articles
                 .into_iter()
-                .take(10)
+                .take(4)
                 .map(|a| {
                     json!({
                         "id": a.id,
@@ -2653,10 +2708,40 @@ mod tests {
             let d = read_detail(&conn, &p.id).unwrap();
             assert!(!d.bio.is_empty(), "{} missing bio", p.id);
             assert!(d.timeline.len() >= 6, "{} timeline too short: {}", p.id, d.timeline.len());
-            let dos = d.dossier.expect("expected v3 dossier");
+            assert!(
+                d.avatar_url.as_deref().is_some_and(|s| s.starts_with("http") || s.starts_with("luminary-avatar://")),
+                "{} missing avatar_url",
+                p.id
+            );
+            let dos = d.dossier.expect("expected v4 dossier");
             assert!(dos.mermaid_code.contains("flowchart"), "{} missing mermaid flowchart", p.id);
             assert!(dos.summary.len() >= 2, "{} summary too short", p.id);
             assert!(dos.mental_models.len() >= 4, "{} mental models too few", p.id);
+            assert!(
+                dos.feature_lead.as_deref().is_some_and(|s| !s.trim().is_empty()),
+                "{} missing feature_lead",
+                p.id
+            );
+            assert!(
+                dos.feature_chapters.len() >= 4,
+                "{} feature_chapters too few: {}",
+                p.id,
+                dos.feature_chapters.len()
+            );
+            let chapters_with_img = dos
+                .feature_chapters
+                .iter()
+                .filter(|c| {
+                    c.image_url.as_deref().is_some_and(|s| s.starts_with("http"))
+                        && c.image_caption.as_deref().is_some_and(|s| !s.trim().is_empty())
+                })
+                .count();
+            assert!(
+                chapters_with_img >= 2,
+                "{} needs >= 2 illustrated chapters, got {}",
+                p.id,
+                chapters_with_img
+            );
             assert!(d.items.len() >= 15, "{} total items too low: {}", p.id, d.items.len());
             let media_items: Vec<_> = d.items.iter().filter(|i| i.media_type == "video" || i.media_type == "podcast").collect();
             let article_items: Vec<_> = d.items.iter().filter(|i| i.media_type == "article" || i.media_type == "social").collect();

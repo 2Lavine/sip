@@ -2929,6 +2929,12 @@ export function returnFromPreview() {
     void selectChannel(targetCh);
     return;
   }
+  if (sess?.returnChannel?.mode === "luminary") {
+    const targetCh = sess.returnChannel;
+    previewSession.set(null);
+    void selectChannel(targetCh);
+    return;
+  }
   // 单篇精读仍用作者信息展示订阅入口。仅从预览列表进入时才重开列表。
   pendingDiscoverPreview.set(sess?.searchReturn ? null : sess?.target ?? null);
   void selectChannel({ mode: "discover", label: "探索发现" }, { discoverReturn: sess?.searchReturn });

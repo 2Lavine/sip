@@ -2769,6 +2769,7 @@ export function MediaWorkspace(props: { sidebarInline?: boolean; onToggleNavigat
                     </Text>
                     <If when={previewSession()?.kind === "media"}>
                       <View
+                        testID="media-preview-return-btn"
                         onPress={() => returnFromPreview()}
                         role="button"
                         style={{ cursor: "pointer" }}

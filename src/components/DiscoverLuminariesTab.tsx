@@ -47,17 +47,19 @@ function LuminaryCard(props: { person: LuminarySummary }) {
   return (
     <View
       testID={`luminary-card-${p().id}`}
-      class="flex-1 min-w-0 rounded-2xl border border-border bg-card p-4 gap-3 hover:border-foreground/20 hover:bg-card/90"
+      class="flex-1 min-w-0"
+      style={{ position: "relative" }}
     >
-      <View class="flex-row items-start justify-between gap-3">
-        <View
-          testID={`luminary-open-${p().id}`}
-          role="button"
-          accessibilityLabel={p().name}
-          onPress={() => void openLuminaryProfile(p().id, p().name)}
-          style={{ cursor: "pointer" }}
-          class="flex-row items-center gap-3 flex-1 min-w-0 active:opacity-80"
-        >
+      {/* Entire card surface is clickable to open person profile */}
+      <View
+        testID={`luminary-open-${p().id}`}
+        role="button"
+        accessibilityLabel={p().name}
+        onPress={() => void openLuminaryProfile(p().id, p().name)}
+        style={{ cursor: "pointer" }}
+        class="flex-1 rounded-2xl border border-border bg-card p-4 gap-3 hover:border-foreground/22 hover:bg-muted/20 active:opacity-85"
+      >
+        <View class="flex-row items-center gap-3 min-w-0" style={{ paddingRight: 78 }}>
           <LuminaryAvatar
             id={p().id}
             name={p().name}
@@ -66,10 +68,7 @@ function LuminaryCard(props: { person: LuminarySummary }) {
           />
           <View class="flex-1 min-w-0 gap-0.5">
             <View class="flex-row items-center gap-1.5 flex-wrap">
-              <Text
-                class="text-[16.5px] font-semibold text-foreground line-clamp-1"
-                style={{ fontFamily: "LXGW WenKai" }}
-              >
+              <Text class="text-[16px] font-semibold text-foreground line-clamp-1">
                 {p().name}
               </Text>
               <View
@@ -110,43 +109,7 @@ function LuminaryCard(props: { person: LuminarySummary }) {
             </If>
           </View>
         </View>
-        <View
-          testID={`luminary-follow-${p().id}`}
-          onPress={() => {
-            if (!isBusy()) void toggleFollowLuminary(p().id);
-          }}
-          role="button"
-          accessibilityLabel={p().followed ? t("luminaries.followed") : t("luminaries.follow")}
-          accessibilityState={{ selected: p().followed }}
-          style={{ cursor: "pointer", height: 28, flexShrink: 0 }}
-          class={
-            p().followed
-              ? "flex-row items-center gap-1 rounded-full bg-sip-dot/12 border border-sip-dot/25 px-2.5 hover:bg-sip-dot/18 active:opacity-75"
-              : "flex-row items-center gap-1 rounded-full bg-background border border-border px-2.5 hover:bg-accent active:opacity-75"
-          }
-        >
-          <If when={p().followed}>
-            <Text class="text-[11px] font-semibold text-sip-accent">✓</Text>
-          </If>
-          <Text
-            class={
-              p().followed
-                ? "text-[11.5px] font-semibold text-sip-accent"
-                : "text-[11.5px] font-medium text-foreground/85"
-            }
-          >
-            {p().followed ? t("luminaries.followed") : t("luminaries.follow")}
-          </Text>
-        </View>
-      </View>
 
-      <View
-        role="button"
-        accessibilityLabel={p().name}
-        onPress={() => void openLuminaryProfile(p().id, p().name)}
-        style={{ cursor: "pointer" }}
-        class="gap-2.5 active:opacity-80"
-      >
         <View class="gap-1.5">
           <Text class="text-[12.5px] leading-[18px] text-foreground/85 line-clamp-1">
             {p().tagline}
@@ -158,7 +121,7 @@ function LuminaryCard(props: { person: LuminarySummary }) {
           </If>
         </View>
 
-        <View class="flex-row items-center justify-between gap-2 pt-1 border-t border-border/60">
+        <View class="flex-row items-center justify-between gap-2 pt-2 border-t border-border/55">
           <Text class="text-[11.5px] tabular-nums text-muted-foreground">
             {t("luminaries.counts", {
               firsthand: String(p().firsthandCount),
@@ -175,6 +138,36 @@ function LuminaryCard(props: { person: LuminarySummary }) {
             </Each>
           </View>
         </View>
+      </View>
+
+      {/* Independent sibling Follow button so it never triggers card navigation */}
+      <View
+        testID={`luminary-follow-${p().id}`}
+        onPress={() => {
+          if (!isBusy()) void toggleFollowLuminary(p().id);
+        }}
+        role="button"
+        accessibilityLabel={p().followed ? t("luminaries.followed") : t("luminaries.follow")}
+        accessibilityState={{ selected: p().followed }}
+        style={{ position: "absolute", top: 14, right: 14, cursor: "pointer", height: 28, flexShrink: 0 }}
+        class={
+          p().followed
+            ? "flex-row items-center gap-1 rounded-full bg-sip-dot/12 border border-sip-dot/25 px-2.5 hover:bg-sip-dot/18 active:opacity-75"
+            : "flex-row items-center gap-1 rounded-full bg-background border border-border px-2.5 hover:bg-accent active:opacity-75"
+        }
+      >
+        <If when={p().followed}>
+          <Text class="text-[11px] font-semibold text-sip-accent">✓</Text>
+        </If>
+        <Text
+          class={
+            p().followed
+              ? "text-[11.5px] font-semibold text-sip-accent"
+              : "text-[11.5px] font-medium text-foreground/85"
+          }
+        >
+          {p().followed ? t("luminaries.followed") : t("luminaries.follow")}
+        </Text>
       </View>
     </View>
   );
@@ -217,10 +210,7 @@ export function DiscoverLuminariesTab() {
     <View testID="discover-luminaries-tab" class="flex-col gap-4">
       <View class="flex-row flex-wrap items-center justify-between gap-3">
         <View class="gap-0.5 flex-1 min-w-0">
-          <Text
-            class="text-[24px] leading-[30px] font-semibold text-foreground"
-            style={{ fontFamily: "LXGW WenKai" }}
-          >
+          <Text class="text-[24px] leading-[30px] font-semibold text-foreground">
             {t("luminaries.title")}
           </Text>
           <Text class="text-[12.5px] text-muted-foreground">{t("luminaries.subtitle")}</Text>

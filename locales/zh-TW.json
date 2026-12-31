@@ -3059,6 +3059,11 @@
     "mentionedMoviesTitle": "訪談中聊過的電影與劇",
     "transcriptSearchPlaceholder": "搜尋逐字稿關鍵字…",
     "openInSipReader": "在 Sip 精讀器開啟",
-    "openOriginalVideo": "開啟原影片"
+    "openOriginalVideo": "開啟原影片",
+    "wikiExpandFeature": "展開完整人物誌",
+    "wikiCollapseFeature": "收合人物誌",
+    "wikiEditorialCredit": "基於維基百科與公開訪談深度重寫",
+    "feedTabX": "X 最新 4 則",
+    "feedTabBluesky": "Bluesky 最熱 4 則"
   }
 }

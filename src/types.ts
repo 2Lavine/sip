@@ -3586,6 +3586,15 @@ export interface LuminaryMentalModel {
   desc: string;
 }
 
+export interface LuminaryFeatureChapter {
+  heading: string;
+  lead?: string | null;
+  paragraphs: string[];
+  pullQuote?: string | null;
+  imageUrl?: string | null;
+  imageCaption?: string | null;
+}
+
 export interface LuminaryDossier {
   metrics: LuminaryMetric[];
   summary: string[];
@@ -3595,6 +3604,9 @@ export interface LuminaryDossier {
   sourceUrl?: string | null;
   aiGenerated: boolean;
   updatedAt: number;
+  featureLead?: string | null;
+  featureReadTime?: string | null;
+  featureChapters?: LuminaryFeatureChapter[];
 }
 
 export interface LuminaryBook {

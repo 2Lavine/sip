@@ -5,22 +5,18 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { computed, effect, Image, openUrl, signal, Text, View } from "nsh";
-import { subscribeSmart } from "../store/appStore";
 import {
-  fetchLuminaryArchiveContent,
   luminaryArchiveSyncingId,
+  luminaryOpeningItemKey,
+  openLuminaryArchiveContentInSip,
+  openLuminaryMediaUrlInSip,
   queryLuminaryArchiveEpisodes,
   syncLuminaryArchive,
 } from "../store/luminaries";
-import type {
-  LuminaryArchiveContent,
-  LuminaryArchiveEpisode,
-  LuminaryArchiveSummary,
-} from "../types";
+import type { LuminaryArchiveEpisode, LuminaryArchiveSummary } from "../types";
 import { t } from "../utils/i18n";
 import { DiscoverFilterInput } from "./DiscoverPrimitives";
 import { BookOpen, ExternalLink, FileText, Ico, Play, RefreshCw } from "./Icons";
-import { LuminaryArchiveContentModal } from "./LuminaryArchiveModal";
 import { SipButton } from "./SipButton";
 
 const PAGE_SIZE = 24;
@@ -45,11 +41,6 @@ export function LuminaryArchiveMediaPanel(props: {
   const totalCount = signal(0);
   const loading = signal(false);
   const loadingMore = signal(false);
-
-  const modalOpen = signal(false);
-  const modalLoading = signal(false);
-  const modalError = signal<string | null>(null);
-  const modalContent = signal<LuminaryArchiveContent | null>(null);
 
   let reqSeq = 0;
 
@@ -100,21 +91,6 @@ export function LuminaryArchiveMediaPanel(props: {
       void fetchPage(0, false);
     }, _q ? 220 : 0);
   });
-
-  async function openContentModal(ep: LuminaryArchiveEpisode, mode: "deepread" | "transcript") {
-    modalOpen.set(true);
-    modalLoading.set(true);
-    modalError.set(null);
-    modalContent.set(null);
-    try {
-      const res = await fetchLuminaryArchiveContent(props.personId(), ep.id, mode);
-      modalContent.set(res);
-    } catch (e) {
-      modalError.set(String((e as Error)?.message ?? e));
-    } finally {
-      modalLoading.set(false);
-    }
-  }
 
   const syncing = () => luminaryArchiveSyncingId() === props.personId();
   const yearOptions = computed(() => (props.summary()?.years ?? []).slice(0, 12));
@@ -282,122 +258,182 @@ export function LuminaryArchiveMediaPanel(props: {
         >
           <View class="gap-1">
             <Each of={episodes()}>
-              {(ep, idx) => (
-                <View
-                  testID={`luminary-archive-ep-${idx()}`}
-                  class="flex-row items-start gap-4 py-3.5 border-b border-border/55"
-                >
-                  {/* 16:9 Thumbnail */}
+              {(ep, idx) => {
+                const broken = signal(false);
+                const busyMedia = () =>
+                  luminaryOpeningItemKey() === `media:${props.personId()}:${ep().url}`;
+                const busyDeep = () =>
+                  luminaryOpeningItemKey() === `archive:deepread:${ep().id}`;
+                const busyTrans = () =>
+                  luminaryOpeningItemKey() === `archive:transcript:${ep().id}`;
+                const openEp = () =>
+                  void openLuminaryMediaUrlInSip(
+                    props.personId(),
+                    ep().url,
+                    ep().titleZh || ep().title,
+                  );
+                return (
                   <View
-                    role="button"
-                    onPress={() => void subscribeSmart(ep().url, "media", undefined, true)}
-                    style={{ width: 148, height: 84, flexShrink: 0, cursor: "pointer" }}
-                    class="rounded-xl overflow-hidden bg-muted items-center justify-center relative active:opacity-80"
+                    testID={`luminary-archive-ep-${idx()}`}
+                    class="flex-row items-start gap-4 py-4 border-b border-border/55"
                   >
-                    <If
-                      when={Boolean(ep().thumbnailUrl)}
-                      else={<Ico icon={Play} size={18} class="text-muted-foreground" />}
+                    {/* 16:9 Thumbnail / Editorial Typographic Mini-Poster */}
+                    <View
+                      testID={`luminary-archive-thumb-${idx()}`}
+                      role="button"
+                      accessibilityLabel={ep().titleZh || ep().title}
+                      onPress={openEp}
+                      style={{ width: 164, height: 92, flexShrink: 0, cursor: "pointer", position: "relative" }}
+                      class="rounded-xl overflow-hidden border border-border/65 bg-muted/60 items-center justify-center hover:opacity-90 active:opacity-80"
                     >
-                      <Image
-                        src={ep().thumbnailUrl!}
-                        style={{ width: 148, height: 84 }}
-                        class="w-full h-full"
-                      />
-                    </If>
-                    <If when={Boolean(formatDuration(ep().durationSec))}>
-                      <View
-                        style={{ position: "absolute", right: 6, bottom: 6 }}
-                        class="rounded bg-black/70 px-1.5 py-0.5"
+                      <If
+                        when={Boolean(ep().thumbnailUrl) && !broken()}
+                        else={
+                          <View class="w-full h-full p-2.5 justify-between bg-muted/70">
+                            <View class="flex-row items-center justify-between gap-1">
+                              <Text class="text-[9.5px] font-semibold tabular-nums text-sip-accent">
+                                {ep().year || ep().dateStr || ""}
+                              </Text>
+                              <Ico icon={Play} size={11} class="text-muted-foreground" />
+                            </View>
+                            <Text class="text-[11px] leading-[15px] font-semibold text-foreground/85 line-clamp-2">
+                              {ep().titleZh || ep().title}
+                            </Text>
+                            <Text class="text-[9.5px] text-muted-foreground line-clamp-1">
+                              {ep().channel || ep().kind || ""}
+                            </Text>
+                          </View>
+                        }
                       >
-                        <Text class="text-[10px] font-medium tabular-nums text-white">
-                          {formatDuration(ep().durationSec)}
-                        </Text>
-                      </View>
-                    </If>
-                  </View>
-
-                  {/* Metadata & Actions */}
-                  <View class="flex-1 min-w-0 gap-1.5">
-                    <View class="flex-row items-center gap-1.5 flex-wrap">
-                      <If when={ep().isPick}>
-                        <View class="rounded-full bg-sip-dot/12 px-2 py-0.5">
-                          <Text class="text-[10.5px] font-semibold text-sip-accent">精选</Text>
+                        <Image
+                          src={ep().thumbnailUrl!}
+                          style={{ width: 164, height: 92 }}
+                          class="w-full h-full object-cover"
+                          onError={() => broken.set(true)}
+                        />
+                      </If>
+                      <If when={Boolean(formatDuration(ep().durationSec))}>
+                        <View
+                          style={{
+                            position: "absolute",
+                            right: 6,
+                            bottom: 6,
+                            backgroundColor: "rgba(15, 23, 42, 0.78)",
+                            borderRadius: 5,
+                            paddingLeft: 6,
+                            paddingRight: 6,
+                            paddingTop: 2,
+                            paddingBottom: 2,
+                          }}
+                        >
+                          <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "600" }} class="tabular-nums">
+                            {formatDuration(ep().durationSec)}
+                          </Text>
                         </View>
                       </If>
-                      <If when={Boolean(ep().dateStr || ep().year)}>
-                        <Text class="text-[11.5px] tabular-nums text-muted-foreground">
-                          {ep().dateStr || String(ep().year)}
-                        </Text>
-                      </If>
-                      <If when={Boolean(ep().channel)}>
-                        <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
-                          · {ep().channel}
-                        </Text>
-                      </If>
-                      <If when={Boolean(ep().kind)}>
-                        <Text class="text-[11px] text-muted-foreground/80">· {ep().kind}</Text>
-                      </If>
                     </View>
 
-                    <Text
-                      class="text-[15px] font-semibold text-foreground leading-snug line-clamp-2"
-                      style={{ fontFamily: "LXGW WenKai" }}
-                    >
-                      {ep().titleZh || ep().title}
-                    </Text>
-
-                    <If when={Boolean(ep().titleZh && ep().titleZh !== ep().title)}>
-                      <Text class="text-[12px] text-muted-foreground line-clamp-1">
-                        {ep().title}
-                      </Text>
-                    </If>
-
-                    <If when={Boolean(ep().pickWhyZh || ep().pickWhy)}>
-                      <Text class="text-[12px] text-foreground/75 leading-relaxed line-clamp-2">
-                        {ep().pickWhyZh || ep().pickWhy}
-                      </Text>
-                    </If>
-
-                    <View class="flex-row items-center gap-2 pt-0.5 flex-wrap">
-                      <SipButton
-                        size="xs"
-                        variant="secondary"
-                        icon={Play}
-                        label={() => t("luminaries.archiveWatchVideo")}
-                        onPress={() => void subscribeSmart(ep().url, "media", undefined, true)}
-                      />
-                      <If when={ep().hasDeepread}>
-                        <SipButton
-                          testID={`luminary-archive-deepread-${idx()}`}
-                          size="xs"
-                          variant="ghost"
-                          icon={BookOpen}
-                          label={() => t("luminaries.archiveReadDeepread")}
-                          onPress={() => void openContentModal(ep(), "deepread")}
-                        />
-                      </If>
-                      <If when={ep().hasTranscript}>
-                        <SipButton
-                          testID={`luminary-archive-transcript-${idx()}`}
-                          size="xs"
-                          variant="ghost"
-                          icon={FileText}
-                          label={() => t("luminaries.archiveReadTranscript")}
-                          onPress={() => void openContentModal(ep(), "transcript")}
-                        />
-                      </If>
-                      <View
-                        role="button"
-                        onPress={() => void openUrl(ep().url)}
-                        style={{ cursor: "pointer" }}
-                        class="flex-row items-center gap-1 px-1.5 py-1 hover:opacity-80 active:opacity-65"
-                      >
-                        <Ico icon={ExternalLink} size={12} class="text-muted-foreground" />
+                    {/* Metadata & Actions */}
+                    <View class="flex-1 min-w-0 gap-1.5">
+                      <View class="flex-row items-center justify-between gap-2">
+                        <View class="flex-row items-center gap-1.5 flex-wrap flex-1 min-w-0">
+                          <If when={ep().isPick}>
+                            <View class="rounded-full bg-sip-dot/12 px-2 py-0.5">
+                              <Text class="text-[10.5px] font-semibold text-sip-accent">精选</Text>
+                            </View>
+                          </If>
+                          <If when={Boolean(ep().dateStr || ep().year)}>
+                            <Text class="text-[11.5px] tabular-nums text-muted-foreground">
+                              {ep().dateStr || String(ep().year)}
+                            </Text>
+                          </If>
+                          <If when={Boolean(ep().channel)}>
+                            <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
+                              · {ep().channel}
+                            </Text>
+                          </If>
+                          <If when={Boolean(ep().kind)}>
+                            <Text class="text-[11px] text-muted-foreground/80">· {ep().kind}</Text>
+                          </If>
+                          <If when={busyMedia()}>
+                            <Text class="text-[11px] font-medium text-sip-accent">
+                              · {t("luminaries.opening")}
+                            </Text>
+                          </If>
+                        </View>
+                        <View
+                          role="button"
+                          accessibilityLabel={t("luminaries.openExternal")}
+                          onPress={() => void openUrl(ep().url)}
+                          style={{ cursor: "pointer", width: 24, height: 24, flexShrink: 0 }}
+                          class="rounded-md items-center justify-center hover:bg-accent active:opacity-65"
+                        >
+                          <Ico icon={ExternalLink} size={12} class="text-muted-foreground" />
+                        </View>
                       </View>
+
+                      {/* Clickable Title + Subtitle + Description opens Sip Player directly */}
+                      <View
+                        testID={`luminary-archive-open-${idx()}`}
+                        role="button"
+                        accessibilityLabel={ep().titleZh || ep().title}
+                        onPress={openEp}
+                        style={{ cursor: "pointer" }}
+                        class="gap-1 hover:opacity-80 active:opacity-65"
+                      >
+                        <Text class="text-[15.5px] font-semibold text-foreground leading-[22px] line-clamp-2">
+                          {ep().titleZh || ep().title}
+                        </Text>
+
+                        <If when={Boolean(ep().titleZh && ep().titleZh !== ep().title)}>
+                          <Text class="text-[12px] text-muted-foreground line-clamp-1">
+                            {ep().title}
+                          </Text>
+                        </If>
+
+                        <If when={Boolean(ep().pickWhyZh || ep().pickWhy)}>
+                          <Text class="text-[12.5px] text-foreground/78 leading-[19px] line-clamp-2">
+                            {ep().pickWhyZh || ep().pickWhy}
+                          </Text>
+                        </If>
+                      </View>
+
+                      <If when={ep().hasDeepread || ep().hasTranscript}>
+                        <View class="flex-row items-center gap-2 pt-0.5 flex-wrap">
+                          <If when={ep().hasDeepread}>
+                            <SipButton
+                              testID={`luminary-archive-deepread-${idx()}`}
+                              size="xs"
+                              variant="secondary"
+                              icon={BookOpen}
+                              label={() => t("luminaries.archiveReadDeepread")}
+                              loadingLabel={t("luminaries.opening")}
+                              loading={busyDeep}
+                              onPress={() =>
+                                void openLuminaryArchiveContentInSip(props.personId(), ep(), "deepread")
+                              }
+                            />
+                          </If>
+                          <If when={ep().hasTranscript}>
+                            <SipButton
+                              testID={`luminary-archive-transcript-${idx()}`}
+                              size="xs"
+                              variant="ghost"
+                              icon={FileText}
+                              label={() => t("luminaries.archiveReadTranscript")}
+                              loadingLabel={t("luminaries.opening")}
+                              loading={busyTrans}
+                              onPress={() =>
+                                void openLuminaryArchiveContentInSip(props.personId(), ep(), "transcript")
+                              }
+                            />
+                          </If>
+                        </View>
+                      </If>
                     </View>
                   </View>
-                </View>
-              )}
+                );
+              }}
             </Each>
           </View>
 
@@ -417,14 +453,6 @@ export function LuminaryArchiveMediaPanel(props: {
           </If>
         </If>
       </If>
-
-      <LuminaryArchiveContentModal
-        open={modalOpen}
-        loading={modalLoading}
-        error={modalError}
-        content={modalContent}
-        onClose={() => modalOpen.set(false)}
-      />
     </View>
   );
 }
