@@ -187,17 +187,17 @@ Mac 整包只放 `Sip` 与轻量 `sip-cli`。两者须同架构。签名后用�
    - `update.secret`：签名 `latest.json`（生成 `latest.json.sig`）。
    - `archives/`：存放上一版本 `Sip-<ver>-macos-*.tar.gz`，用于自动生成 `zstd` 差分补丁。
 2. **Apple Developer ID 签名证书**：本机登录钥匙串中存在 `"Developer ID Application: xiangyang qiao (BRCU3DPFH4)"`（Team `BRCU3DPFH4`）。
-3. **Apple 公证 Keychain Profile**：名称固定为 **`notary`**（与 SubCast 共用）。确认命令：
-   ```sh
-   xcrun notarytool history --keychain-profile "notary"
-   ```
-   若新机器尚未录入，一次性配置：
-   ```sh
-   xcrun notarytool store-credentials "notary" \
-     --apple-id "<apple-id>" \
-     --team-id "BRCU3DPFH4" \
-     --password "<app-specific-password>"
-   ```
+3. **Apple 公证凭据（优先免锁屏 `.p8` API Key，回退 Keychain Profile `notary`）**：
+   - 锁屏会锁定 macOS Data Protection Keychain，导致 `notarytool --keychain-profile` 报 `No Keychain password item found`。
+   - 脚本按顺序自动探测：① 环境变量 `NOTARY_KEY_PATH` / `NOTARY_KEY_ID` / `NOTARY_ISSUER_ID`；② `~/.config/sip-release-keys/notary.env`、`~/.appstoreconnect/sip.env`、`subcast.env`、`qmreader.env`（读取 `ASC_KEY_ID` / `ASC_ISSUER_ID` 及同名 `AuthKey_<ID>.p8`）；③ 回退 `--keychain-profile "notary"`。
+   - 若仅使用 Keychain profile，可用 `xcrun notarytool history --keychain-profile "notary"` 验证，或执行：
+     ```sh
+     xcrun notarytool store-credentials "notary" \
+       --apple-id "<apple-id>" \
+       --team-id "BRCU3DPFH4" \
+       --password "<app-specific-password>"
+     ```
+   - 设置 `NOTARY_USE_KEYCHAIN_ONLY=1` 可强制跳过 `.p8` 探测。
 4. **GitHub CLI**：`gh auth status` 已登录 `joeseesun` 且屏幕保持解锁（确保可以无阻塞访问钥匙串签名）。
 
 ---

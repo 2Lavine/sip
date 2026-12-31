@@ -362,10 +362,18 @@ if [[ "$MODE" == app ]]; then
     echo "    ↳ 未检测到 Developer ID 证书，使用 Ad-hoc 签名"
   fi
   if [[ "$SIP_SKIP_NOTARIZE" != "1" ]]; then
-    if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
-      echo "❌ Apple 公证 profile '$NOTARY_PROFILE' 不可用，拒绝发版" >&2
+    sip_resolve_notary_auth
+    notary_probe_rc=0
+    notary_probe_out="$(xcrun notarytool history "${NOTARY_AUTH_ARGS[@]}" 2>&1)" || notary_probe_rc=$?
+    if (( notary_probe_rc != 0 )); then
+      printf '%s\n' "$notary_probe_out" >&2
+      echo "❌ Apple 公证凭据不可用（${NOTARY_AUTH_DESC}），拒绝发版" >&2
+      if grep -Eiq 'No Keychain password|keychain|user interaction is not allowed' <<<"$notary_probe_out"; then
+        echo "   提示：锁屏会锁定 macOS Data Protection Keychain。建议配置 .p8 API Key（~/.config/sip-release-keys/notary.env 或 ~/.appstoreconnect/sip.env）以避免锁屏阻断，或保持屏幕解锁后重试。" >&2
+      fi
       exit 1
     fi
+    echo "    ↳ Apple 公证凭据已就绪（${NOTARY_AUTH_DESC}）"
     DO_NOTARIZE="1"
   fi
 

@@ -574,6 +574,70 @@ step handoff
         trace, _ = self.finish()
         self.assertEqual(trace, self.steps)
 
+    def test_api_key_auth_prefers_p8_file_over_keychain_profile(self):
+        harness = r"""
+set -euo pipefail
+source "$1"
+ROOT_DIR="$PWD"
+OUT_DIR="$PWD/out"
+NEW_VER=1.0
+NOTARY_PROFILE=mock
+SIGN_ID=mock
+DO_NOTARIZE=1
+SIP_REUSE_NOTARIZED=0
+SIP_MACOS_ARCHES=x86_64
+MAC_ARCHES=(x86_64)
+mkdir -p .nsh/out-x86_64/Sip.app "$OUT_DIR"
+elapsed() { :; }
+ditto() { : > "${!#}"; }
+tar() { for f in "$@"; do if [[ "$f" == *.part ]]; then echo mock > "$f"; return; fi; done; return 2; }
+hdiutil() { echo mock > "${!#}"; }
+codesign() { :; }
+spctl() { :; }
+python3() { :; }
+xcrun() {
+  case "$1 $2" in
+    "notarytool submit")
+      printf '%s\n' "$@" >> "$ROOT_DIR/notary-args"
+      echo "status: Accepted" ;;
+    "stapler staple"|"stapler validate") : ;;
+    *) return 2 ;;
+  esac
+}
+finish_macos_arch x86_64 "$OUT_DIR/Sip.tar.gz"
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tools = root / "bin"
+            tools.mkdir()
+            for name in "awk cp dirname du grep ln mkdir mktemp mv rm rmdir".split():
+                (tools / name).symlink_to(shutil.which(name, path="/bin:/usr/bin"))
+            asc_dir = root / ".appstoreconnect"
+            pk_dir = asc_dir / "private_keys"
+            pk_dir.mkdir(parents=True)
+            p8 = pk_dir / "AuthKey_TESTKEY123.p8"
+            p8.write_text("dummy-test-key\n")
+            (asc_dir / "subcast.env").write_text(
+                "ASC_KEY_ID=TESTKEY123\n"
+                "ASC_ISSUER_ID=00000000-0000-0000-0000-000000000000\n"
+            )
+            script = Path(__file__).resolve().with_name("release-macos.sh")
+            result = subprocess.run(
+                ["/bin/bash", "--noprofile", "--norc", "-c", harness, "test", script],
+                cwd=root, capture_output=True, text=True, timeout=10,
+                env={"PATH": str(tools), "HOME": tmp, "TMPDIR": tmp},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = (root / "notary-args").read_text().splitlines()
+            self.assertIn("--key", args)
+            self.assertIn(str(p8), args)
+            self.assertIn("--key-id", args)
+            self.assertIn("TESTKEY123", args)
+            self.assertIn("--issuer", args)
+            self.assertIn("00000000-0000-0000-0000-000000000000", args)
+            self.assertNotIn("--keychain-profile", args)
+            self.assertIn("api-key:TESTKEY123 (subcast.env)", result.stdout)
+
 
 class NotarizedTests(unittest.TestCase):
     def setUp(self):
