@@ -2316,6 +2316,7 @@ export const sipApi = {
     model?: string;
     baseUrl?: string;
     resource?: string;
+    prefetch?: boolean;
   }) => rpc<{ filePath?: string; path?: string; mime?: string; seconds?: number }>("/books/tts-synthesize", payload),
 
   synthesizeBookTtsWindow: (payload: {
@@ -2327,6 +2328,7 @@ export const sipApi = {
     model?: string;
     baseUrl?: string;
     resource?: string;
+    prefetch?: boolean;
   }) =>
     rpc<{
       filePath?: string;

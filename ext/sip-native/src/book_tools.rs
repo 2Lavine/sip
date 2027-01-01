@@ -1008,6 +1008,7 @@ pub async fn synthesize_book_tts_window(state: &SipState, payload: &Value) -> Re
         texts,
         rate: Some(rate),
         needs_key: preset.map(|p| p.needs_key),
+        prefetch: payload.get("prefetch").and_then(Value::as_bool).unwrap_or(false),
         deepseek_key_source: None,
     };
     if engine == "deepseek" {

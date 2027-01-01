@@ -781,6 +781,7 @@ pub fn resolve_tts_request(
         text: text.to_string(),
         rate: Some(rate),
         needs_key: svc["needsKey"].as_bool(),
+        prefetch: false,
         deepseek_key_source: if engine == "deepseek" {
             speech::key_source(&s, engine, "deepseek", svc["useSharedKey"] == true)
         } else { None },

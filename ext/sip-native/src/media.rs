@@ -2679,6 +2679,7 @@ pub async fn tts_preview(state: &SipState, payload: &Value) -> Result<Value> {
         text: text.to_string(),
         rate: Some(rate),
         needs_key: preset.map(|p| p.needs_key),
+        prefetch: payload.get("prefetch").and_then(Value::as_bool).unwrap_or(false),
         deepseek_key_source: None,
     };
     if engine == "deepseek" {

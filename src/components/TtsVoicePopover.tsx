@@ -1,6 +1,6 @@
 /**
  * [INPUT]: ttsCatalog 提供本机音色、模型选项和共享加载状态。sipTts 立即试听并应用选择。
- * [OUTPUT]: 本机只列已下载模型，切换时重新匹配音色。支持安装 NeuTTS，展示已就绪的本机音色。 同等就绪状态下优先列出 DeepSeek、豆包。macOS 支持打开朗读设置并刷新音色。TtsVoicePopover 只列出本机可用的系统音色。云端引擎沿用各自的模型与音色。
+ * [OUTPUT]: 本机只列已下载模型，切换时重新匹配音色。点击已就绪引擎即用记忆/默认音色一键直切并立即展示切换中转圈态；选择音色保持弹窗开启便于连续对比。支持安装 NeuTTS，展示已就绪的本机音色。同等就绪状态下优先列出 DeepSeek、豆包。macOS 支持打开朗读设置并刷新音色。TtsVoicePopover 只列出本机可用的系统音色。云端引擎沿用各自的模型与音色。
  * [POS]: Reusable voice & model picker popup anchored to TtsTransportBar across BookReaderWorkspace, ArticleReader, and DeepReader
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -227,11 +227,25 @@ export function TtsVoicePopover(props: {
   function switchEngine(eng: string) {
     browseEngine.set(eng);
     const active = activeProfile();
-    selectedModel.set(
-      active.engine === eng && active.model ? active.model : savedModelForEngine(eng)
-    );
+    const targetModel =
+      active.engine === eng && active.model ? active.model : savedModelForEngine(eng);
+    selectedModel.set(targetModel);
     modelFeedback.set(null);
     if (eng === SYSTEM_TTS_ENGINE) loadSystemVoices();
+    if (isTtsEngineReady(eng) && active.engine !== eng) {
+      const voice =
+        eng === "local"
+          ? localVoiceFor(targetModel, defaultVoiceForEngine(eng))
+          : defaultVoiceForEngine(eng);
+      const nextProf = buildProfileFor(eng, voice, {
+        model: targetModel || undefined,
+      });
+      sipTts.applyProfile(nextProf);
+      props.onSelectProfile?.(nextProf);
+      void persistTtsProfile(nextProf).catch((e) => {
+        notify(`保存引擎失败：${String(e)}`, "error");
+      });
+    }
   }
 
   async function selectModel(modelId: string) {
@@ -266,16 +280,6 @@ export function TtsVoicePopover(props: {
     } catch (e) {
       notify(`保存音色失败：${String(e)}`, "error");
     }
-    props.close();
-  }
-
-  function quickApplyBrowseEngine() {
-    const eng = browseEngine();
-    const voice = eng === "local" ? localVoiceFor(selectedModel(), defaultVoiceForEngine(eng)) : defaultVoiceForEngine(eng);
-    const prof = buildProfileFor(eng, voice, {
-      model: selectedModel() || undefined,
-    });
-    void selectVoice(prof);
   }
 
   function audition(profile: TtsProfile) {
@@ -369,7 +373,12 @@ export function TtsVoicePopover(props: {
                   }
                 >
                   <If when={isCurrent()}>
-                    <View class="w-1.5 h-1.5 rounded-full bg-sip-dot" />
+                    <If
+                      when={sipTts.state() === "loading" && !sipTts.previewingVoice()}
+                      else={<View class="w-1.5 h-1.5 rounded-full bg-sip-dot" />}
+                    >
+                      <SipSpinner size={10} />
+                    </If>
                   </If>
                   <Text
                     class={
@@ -513,15 +522,8 @@ export function TtsVoicePopover(props: {
             <Text class="text-[11px] font-medium text-muted-foreground">
               {engineDisplayName(browseEngine())} 音色（{filteredVoices().length}）
             </Text>
-            <If when={browseEngineReady() && activeProfile().engine !== browseEngine()}>
-              <View
-                onPress={quickApplyBrowseEngine}
-                role="button"
-                style={{ cursor: "pointer" }}
-                class="rounded-md bg-sip-dot/12 px-2 py-0.5 hover:bg-sip-dot/20 active:opacity-75"
-              >
-                <Text class={`text-[10.5px] font-medium ${SIP_ACCENT.text}`}>直接切换到此引擎</Text>
-              </View>
+            <If when={sipTts.state() === "loading" && !sipTts.previewingVoice()}>
+              <Text class={`text-[10.5px] font-medium ${SIP_ACCENT.text}`}>正在切换…</Text>
             </If>
           </View>
 
@@ -568,7 +570,12 @@ export function TtsVoicePopover(props: {
                       class="flex-1 min-w-0 flex-row items-center gap-1.5 h-full"
                     >
                       <If when={isActive()}>
-                        <Ico icon={Check} size={12.5} class={SIP_ACCENT.icon} />
+                        <If
+                          when={sipTts.state() === "loading" && !sipTts.previewingVoice()}
+                          else={<Ico icon={Check} size={12.5} class={SIP_ACCENT.icon} />}
+                        >
+                          <SipSpinner size={12} />
+                        </If>
                       </If>
                       <Text
                         class={
