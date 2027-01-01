@@ -3081,5 +3081,20 @@
     "localMentionsArticles": "訂閱文章",
     "localMentionsHighlights": "%{n} 條劃線",
     "localMentionsProgress": "已讀 %{n}%"
+  },
+  "linkMenu": {
+    "clipWebpage": "抓取網頁",
+    "clipWebpageDesc": "收入剪藏並在 Sip 內精讀",
+    "clipping": "正在抓取網頁…",
+    "clipBackground": "背景靜默抓取",
+    "readLater": "背景稍後讀",
+    "openOriginal": "開啟原網頁",
+    "copyLink": "複製連結",
+    "copied": "已複製連結",
+    "aiQuickRead": "AI 速覽此頁",
+    "aiQuickReading": "正在讀取網頁…",
+    "bypassHintMac": "按住 ⌘ 點擊可直接開啟原網頁",
+    "bypassHintOther": "按住 Ctrl 點擊可直接開啟原網頁",
+    "invalidHttpLink": "請點擊或右鍵 http/https 外部連結"
   }
 }

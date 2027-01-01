@@ -39,6 +39,7 @@ import {
   reduceMotion,
   openUrl,
   Overlay,
+  type Point,
   Scroll,
   type ScrollRef,
   signal,
@@ -75,7 +76,14 @@ import {
 import {articlePassage,prefs,tools,names,type Tool} from "../store/selection";
 import { sentenceFor } from "./WordCard";
 import { activeThemePalette, SIP_ACCENT } from "../utils/tokens";
-import { Input, TextView, type TextViewRef } from "nsh/base";
+import { Input, TextView, type TextViewLinkPressEvent, type TextViewRef } from "nsh/base";
+import {
+  buildArticleTextContextMenu,
+  buildSocialLinkCardMenu,
+  isHttpWebUrl,
+  shouldBypassLinkPopover,
+} from "../utils/readerLinkMenu";
+import { LinkActionPopover } from "./LinkActionPopover";
 import { passageRange } from "../utils/passageFocus";
 import { enabledExportersFor, pluginDisplayName } from "../store/pluginStore";
 import { exportPdfWithActivity, isExportingPdf, openActivityCenter } from "../store/activity";
@@ -373,14 +381,6 @@ import { SipTooltip } from "./SipTooltip";
 import { Splitter } from "./Splitter";
 import { isFromWalk, WalkReturn } from "./WalkView";
 
-const articleContextMenu = () => [
-  { id: "resumeHere", label: t("readerV2.pin") },
-  { id: "openLink", label: "打开链接" },
-  { id: "copyLink", label: "复制链接" },
-  { id: "clipLink", label: "抓取" },
-  ...tools.filter(id=>id!=="read"&&prefs[id].enabled()).map(id=>({id,label:t(`selection.${id}`)})),
-];
-
 export interface ArticleKeys {
   page(direction: 1 | -1): void;
   scroll(direction: 1 | -1): void;
@@ -478,6 +478,9 @@ export function ArticleReader(props: {
   const revealImagesArticleId = signal<string | null>(null);
   const resizingHighlightId = signal<string | null>(null);
   const resizingBusy = signal(false);
+  const linkPopover = signal<{ url: string; anchor: Point | null } | null>(null);
+  let lastReaderPointer: Point | null = null;
+  let readerBodyWrapRef: ViewRef | undefined;
   effect(() => {
     const _id = activeArticle()?.id;
     resizingHighlightId.set(null);
@@ -1130,6 +1133,7 @@ export function ArticleReader(props: {
     clearDelayedSave();
     relay.begin(nextId||"");
     reviewOpen.set(false);
+    linkPopover.set(null);
     restoredArticle="";
     blockedRestore=nextId && (pendingPassage()?.articleId===nextId||pendingArticleScrollRestore()?.articleId===nextId)?nextId:"";
     lastResetArticleId = nextId;
@@ -3394,6 +3398,7 @@ export function ArticleReader(props: {
     if (selecting) return;
     const clean = e.text.trim();
     if (clean) {
+      linkPopover.set(null);
       cancelDismissTimer();
       wordStart = e.start == null ? undefined : e.start + e.text.indexOf(clean);
       selectedText.set(clean);
@@ -3409,6 +3414,78 @@ export function ArticleReader(props: {
     }
   }
 
+  const canResumeHere = () =>
+    wordStart !== undefined &&
+    Boolean(selectedText()) &&
+    articleVersion() === "original" &&
+    bilingualMode() === "orig" &&
+    Boolean(activeArticle()?.link);
+
+  const articleContextMenu = computed(() =>
+    buildArticleTextContextMenu({
+      hasSelection: selectedText().length > 0,
+      hasAsciiInSelection: /[a-zA-Z]/.test(selectedText()),
+      canResumeHere: canResumeHere(),
+      enabledTools: tools.filter((id) => id !== "read" && prefs[id].enabled()),
+      labels: {
+        clipWebpage: t("linkMenu.clipWebpage"),
+        clipBackground: t("linkMenu.clipBackground"),
+        openOriginal: t("linkMenu.openOriginal"),
+        copyLink: t("linkMenu.copyLink"),
+        resumeHere: t("readerV2.pin"),
+        toolLabel: (id) => t(`selection.${id}`),
+      },
+    })
+  );
+
+  function handleArticleLinkPress(e: TextViewLinkPressEvent) {
+    const raw = (e.url || "").trim();
+    if (!raw || raw.startsWith("#")) return;
+    if (!isHttpWebUrl(raw)) {
+      void openUrl(raw);
+      return;
+    }
+    if (shouldBypassLinkPopover(e.modifiers)) {
+      void openUrl(raw);
+      return;
+    }
+    dismissSelection();
+    linkPopover.set({ url: raw, anchor: lastReaderPointer });
+  }
+
+  async function handleLinkAiQuickRead(url: string) {
+    const trimmed = url.trim();
+    if (!isHttpWebUrl(trimmed)) return;
+    let title = "";
+    let snippet = "";
+    try {
+      const preview = await sipApi.previewWebArticle(trimmed);
+      title = (preview.article?.title || "").trim();
+      const rawBody = (preview.article?.contentHtml || preview.article?.summary || "").trim();
+      snippet = rawBody
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, "\"")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 3200);
+    } catch {
+      // 预抓失败时仍携带链接交由伴读对话说明
+    }
+    linkPopover.set(null);
+    inspectorVisible.set(true);
+    inspectorTab.set("ai");
+    const prompt = snippet
+      ? `请帮我快速总结下面这个外部链接网页的核心要点（3–5 条），并结合我正在阅读的这篇文章说明它的关联或补充价值：\n\n标题：${title || trimmed}\n链接：${trimmed}\n\n网页正文摘录：\n${snippet}`
+      : `请帮我分析下面这个外部链接（暂时未能抓取正文，请基于 URL 与当前文章语境给出判断和阅读建议）：\n链接：${trimmed}`;
+    void submitAiQuestion(prompt);
+  }
+
   function handleTextContextMenu(e: { id: string; url?: string | null }) {
     if(e.id==="resumeHere"){
       if(wordStart!==undefined && selectedText() && articleVersion()==="original" && bilingualMode()==="orig" &&
@@ -3418,12 +3495,12 @@ export function ArticleReader(props: {
       }else notify(t("readerV2.miss"));
       return;
     }
-    if (e.id === "clipLink") {
+    if (e.id === "clipLink" || e.id === "clipLinkAndOpen") {
       const candidate = (e.url || "").trim() || selectedText().trim();
-      if (candidate.startsWith("http://") || candidate.startsWith("https://")) {
-        void clipExternalLinkToFolder(candidate);
+      if (isHttpWebUrl(candidate)) {
+        void clipExternalLinkToFolder(candidate, { openOnDone: e.id === "clipLinkAndOpen" });
       } else {
-        notify("请右键点击文章中的外部链接进行抓取", "error");
+        notify(t("linkMenu.invalidHttpLink"), "error");
       }
       return;
     }
@@ -4918,6 +4995,9 @@ export function ArticleReader(props: {
                   else={
                     <View
                       class="w-full"
+                      ref={(ref: ViewRef) => { readerBodyWrapRef = ref; }}
+                      onMouseMove={(e) => { lastReaderPointer = e.pagePosition; }}
+                      onMouseUp={(e) => { lastReaderPointer = e.pagePosition; }}
                       onLayout={(e) => {
                         articleBodyBounds = { top: e.bounds.origin.y, height: e.bounds.size.height };
                       }}
@@ -4936,7 +5016,8 @@ export function ArticleReader(props: {
                           searchMatches={bodyMatches()}
                           currentSearchMatch={bodyMatches().length ? 0 : null}
                           selectable
-                          links="open"
+                          links="report"
+                          onLinkPress={handleArticleLinkPress}
                           contextMenu={articleContextMenu()}
                           onSelectionChange={handleSelectionChange}
                           onContextMenuSelect={handleTextContextMenu}
@@ -5010,6 +5091,7 @@ export function ArticleReader(props: {
                         contextMenu={articleContextMenu}
                         onSelectionChange={handleSelectionChange}
                         onContextMenuSelect={handleTextContextMenu}
+                        onLinkPress={handleArticleLinkPress}
                       />
                     </If>
                     </View>
@@ -5221,11 +5303,24 @@ export function ArticleReader(props: {
                                   const targetUrl = lc().url;
                                   if (!targetUrl) return;
                                   void Menu.popup(
-                                    [
-                                      { label: "抓取", onSelect: () => void clipExternalLinkToFolder(targetUrl) },
-                                      { label: "打开链接", onSelect: () => void openUrl(targetUrl) },
-                                      { label: "复制链接", onSelect: () => { void Clipboard.write({ text: targetUrl }); notify("已复制链接"); } },
-                                    ],
+                                    buildSocialLinkCardMenu(
+                                      targetUrl,
+                                      {
+                                        onClipAndOpen: () => void clipExternalLinkToFolder(targetUrl, { openOnDone: true }),
+                                        onClipBackground: () => void clipExternalLinkToFolder(targetUrl),
+                                        onOpenOriginal: () => void openUrl(targetUrl),
+                                        onCopyLink: () => {
+                                          void Clipboard.write({ text: targetUrl });
+                                          notify(t("linkMenu.copied"));
+                                        },
+                                      },
+                                      {
+                                        clipWebpage: t("linkMenu.clipWebpage"),
+                                        clipBackground: t("linkMenu.clipBackground"),
+                                        openOriginal: t("linkMenu.openOriginal"),
+                                        copyLink: t("linkMenu.copyLink"),
+                                      },
+                                    ),
                                     ev.pagePosition,
                                   );
                                 }}
@@ -5292,7 +5387,8 @@ export function ArticleReader(props: {
                                         <TextView
                                           document={preparedLink().doc}
                                           selectable
-                                          links="open"
+                                          links="report"
+                                          onLinkPress={handleArticleLinkPress}
                                           contextMenu={articleContextMenu()}
                                           onContextMenuSelect={handleTextContextMenu}
                                           onImagePress={({ image }) =>
@@ -5459,6 +5555,7 @@ export function ArticleReader(props: {
                     articleContextMenu={articleContextMenu}
                     onSelectionChange={handleSelectionChange}
                     onContextMenuSelect={handleTextContextMenu}
+                    onLinkPress={handleArticleLinkPress}
                     onOpenInMedia={openInMediaBridge}
                     mediaBridgeBusy={mediaBridgeBusy}
                     onAskFollowUp={(q) => {
@@ -5619,6 +5716,37 @@ export function ArticleReader(props: {
         <ReadingProgress id="article-progress" enabled={!!activeArticle() && !articleLoading()}
           state={progress} surface={surface()} />
       </View>
+
+        <If when={Boolean(linkPopover()) && Boolean(activeArticle())}>
+          <Overlay
+            anchor={linkPopover()!.anchor ?? readerBodyWrapRef ?? null}
+            placement="bottom"
+            align="start"
+            offset={8}
+            margin={12}
+            onPressOutside={() => linkPopover.set(null)}
+            onCancel={() => linkPopover.set(null)}
+          >
+            <LinkActionPopover
+              url={() => linkPopover()?.url ?? ""}
+              onClose={() => linkPopover.set(null)}
+              onClipAndOpen={async (target) => {
+                await clipExternalLinkToFolder(target, { openOnDone: true });
+              }}
+              onClipBackground={(target) => {
+                void clipExternalLinkToFolder(target);
+              }}
+              onOpenOriginal={(target) => {
+                void openUrl(target);
+              }}
+              onCopyLink={(target) => {
+                void Clipboard.write({ text: target });
+                notify(t("linkMenu.copied"));
+              }}
+              onAiQuickRead={handleLinkAiQuickRead}
+            />
+          </Overlay>
+        </If>
 
         <If when={selectedText().length > 0 && Boolean(activeArticle()) && !resizingHighlightId()}>
           <Overlay anchor={selectionAnchor()} placement="top" align="center" offset={8} margin={12}

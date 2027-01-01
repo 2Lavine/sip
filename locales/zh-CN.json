@@ -3081,5 +3081,20 @@
     "localMentionsArticles": "订阅文章",
     "localMentionsHighlights": "%{n} 条划线",
     "localMentionsProgress": "已读 %{n}%"
+  },
+  "linkMenu": {
+    "clipWebpage": "抓取网页",
+    "clipWebpageDesc": "收入剪藏并在 Sip 内精读",
+    "clipping": "正在抓取网页…",
+    "clipBackground": "后台静默抓取",
+    "readLater": "后台稍后读",
+    "openOriginal": "打开原网页",
+    "copyLink": "复制链接",
+    "copied": "已复制链接",
+    "aiQuickRead": "AI 速览此页",
+    "aiQuickReading": "正在读取网页…",
+    "bypassHintMac": "按住 ⌘ 点击可直接打开原网页",
+    "bypassHintOther": "按住 Ctrl 点击可直接打开原网页",
+    "invalidHttpLink": "请点击或右键 http/https 外部链接"
   }
 }

@@ -3081,5 +3081,20 @@
     "localMentionsArticles": "Articles",
     "localMentionsHighlights": "%{n} highlights",
     "localMentionsProgress": "%{n}% read"
+  },
+  "linkMenu": {
+    "clipWebpage": "Save Webpage",
+    "clipWebpageDesc": "Clip and read inside Sip",
+    "clipping": "Saving webpage…",
+    "clipBackground": "Save in Background",
+    "readLater": "Read Later in Background",
+    "openOriginal": "Open Original Page",
+    "copyLink": "Copy Link",
+    "copied": "Link copied",
+    "aiQuickRead": "AI Quick Summary",
+    "aiQuickReading": "Reading webpage…",
+    "bypassHintMac": "Hold ⌘ and click to open in browser",
+    "bypassHintOther": "Hold Ctrl and click to open in browser",
+    "invalidHttpLink": "Select an http or https external link"
   }
 }

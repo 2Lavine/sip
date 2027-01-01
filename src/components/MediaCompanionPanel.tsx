@@ -5,6 +5,7 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { DeepReader, readSentences, resumeLine } from "./DeepReader";
+import { buildMediaLinkContextMenu } from "../utils/readerLinkMenu";
 import { ArticleTocPanel } from "./ArticleTocPanel";
 import {
   createTocJumpController,
@@ -197,20 +198,21 @@ export interface MediaCompanionPanelProps {
   beforeReading:()=>void;
 }
 
-const mediaLinkContextMenu = [
-  { id: "openLink", label: "打开链接" },
-  { id: "copyLink", label: "复制链接" },
-  { id: "clipLink", label: "抓取" },
-  { id: "copy" },
-];
+const mediaLinkContextMenu = () =>
+  buildMediaLinkContextMenu({
+    clipWebpage: t("linkMenu.clipWebpage"),
+    clipBackground: t("linkMenu.clipBackground"),
+    openOriginal: t("linkMenu.openOriginal"),
+    copyLink: t("linkMenu.copyLink"),
+  });
 
 function handleMediaLinkContextMenu(e: { id: string; url?: string | null }) {
-  if (e.id !== "clipLink") return;
+  if (e.id !== "clipLink" && e.id !== "clipLinkAndOpen") return;
   const u = (e.url || "").trim();
   if (u.startsWith("http://") || u.startsWith("https://")) {
-    void clipExternalLinkToFolder(u);
+    void clipExternalLinkToFolder(u, { openOnDone: e.id === "clipLinkAndOpen" });
   } else {
-    notify("请右键点击外部链接进行抓取", "error");
+    notify(t("linkMenu.invalidHttpLink"), "error");
   }
 }
 
@@ -2147,7 +2149,7 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
                     ref={(r: TextViewRef) => { deepTextRef = r; }}
                     onSelectionChange={e=>selectText("AI 精读",article(),e)}
                     markdown={deepMarkdown()} onLinkPress={jumpToCue}
-                    contextMenu={mediaLinkContextMenu}
+                    contextMenu={mediaLinkContextMenu()}
                     onContextMenuSelect={handleMediaLinkContextMenu}
                     onImagePress={({ image }) =>
                       openMarkdownImageLightbox(
@@ -2319,7 +2321,7 @@ export function MediaCompanionPanel(props: MediaCompanionPanelProps) {
                   <TextView
                     onSelectionChange={e=>selectText("AI 导读",guide(),e)}
                     markdown={citeTimes(guide(),props.detail(),showCiteStamps())} onLinkPress={jumpToCue}
-                    contextMenu={mediaLinkContextMenu}
+                    contextMenu={mediaLinkContextMenu()}
                     onContextMenuSelect={handleMediaLinkContextMenu}
                     onImagePress={({ image }) => openMarkdownImageLightbox(guide(), image.src)}
                     streamingCaret={isStreamingGuide() ? <AiStreamCaret /> : undefined}

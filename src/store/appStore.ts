@@ -5947,10 +5947,10 @@ export function triggerClipArrival(sourceId: string, sourceName: string, title: 
   }, 4800);
 }
 
-export async function clipExternalLinkToFolder(url: string) {
+export async function clipExternalLinkToFolder(url: string, opts?: { openOnDone?: boolean }) {
   const trimmed = (url || "").trim();
   if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-    notify("请右键点击 http/https 外部链接进行抓取", "error");
+    notify("请点击或右键 http/https 外部链接", "error");
     return null;
   }
   if (clippingUrls.has(trimmed)) {
@@ -5958,7 +5958,7 @@ export async function clipExternalLinkToFolder(url: string) {
     return null;
   }
   clippingUrls.add(trimmed);
-  notify("正在抓取链接…");
+  notify("正在抓取网页…");
   try {
     const res = await sipApi.clipUrlToFolder(trimmed);
     obsidianSources.set(res.sources);
@@ -5967,6 +5967,17 @@ export async function clipExternalLinkToFolder(url: string) {
       void loadCurrentStream(false);
     } else if (!isClipsHubChannel(ch)) {
       lastClipsTab.set({ kind: "all" });
+    }
+    if (opts?.openOnDone && res.article?.id) {
+      clipArrival.set(null);
+      await selectChannel({
+        mode: "obsidian",
+        sourceId: res.source.id,
+        label: res.source.name,
+      });
+      void openArticle(res.article.id);
+      notify(`已抓取并打开「${res.title || res.source.name}」`);
+      return res;
     }
     triggerClipArrival(res.source.id, res.source.name, res.title, res.article?.id ?? null);
     const imgHint = res.imageCount > 0 ? `（含 ${res.imageCount} 张图）` : "";

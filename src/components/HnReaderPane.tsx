@@ -74,6 +74,7 @@ export interface HnReaderPaneProps {
   articleContextMenu: () => TextViewProps["contextMenu"];
   onSelectionChange: TextViewProps["onSelectionChange"];
   onContextMenuSelect: TextViewProps["onContextMenuSelect"];
+  onLinkPress?: TextViewProps["onLinkPress"];
   onImagePress?: TextViewProps["onImagePress"];
   onOpenInMedia?: (url: string) => void | Promise<void>;
   mediaBridgeBusy?: () => boolean;
@@ -502,7 +503,8 @@ export function HnReaderPane(props: HnReaderPaneProps) {
       <TextView
         document={TextView.parse(md || "")}
         selectable
-        links="open"
+        links={props.onLinkPress ? "report" : "open"}
+        onLinkPress={props.onLinkPress}
         contextMenu={props.articleContextMenu()}
         onSelectionChange={props.onSelectionChange}
         onContextMenuSelect={props.onContextMenuSelect}
@@ -1099,7 +1101,8 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                     <TextView
                       document={props.highlightedDoc()}
                       selectable
-                      links="open"
+                      links={props.onLinkPress ? "report" : "open"}
+                      onLinkPress={props.onLinkPress}
                       contextMenu={props.articleContextMenu()}
                       onSelectionChange={props.onSelectionChange}
                       onContextMenuSelect={props.onContextMenuSelect}
@@ -1126,6 +1129,7 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                     contextMenu={props.articleContextMenu}
                     onSelectionChange={props.onSelectionChange}
                     onContextMenuSelect={props.onContextMenuSelect}
+                    onLinkPress={props.onLinkPress}
                   />
                 </If>
               </If>
@@ -1233,7 +1237,8 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                                 <TextView
                                   document={TextView.parse(verdictText)}
                                   selectable
-                                  links="open"
+                                  links={props.onLinkPress ? "report" : "open"}
+                                  onLinkPress={props.onLinkPress}
                                   contextMenu={props.articleContextMenu()}
                                   onSelectionChange={props.onSelectionChange}
                                   onContextMenuSelect={props.onContextMenuSelect}
@@ -1624,7 +1629,8 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                                           <TextView
                                             document={TextView.parse(`“${q().quote}”`)}
                                             selectable
-                                            links="open"
+                                            links={props.onLinkPress ? "report" : "open"}
+                                            onLinkPress={props.onLinkPress}
                                             contextMenu={props.articleContextMenu()}
                                             onSelectionChange={props.onSelectionChange}
                                             onContextMenuSelect={props.onContextMenuSelect}
@@ -2137,7 +2143,8 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                             <TextView
                               document={TextView.parse(zh())}
                               selectable
-                              links="open"
+                              links={props.onLinkPress ? "report" : "open"}
+                              onLinkPress={props.onLinkPress}
                               contextMenu={props.articleContextMenu()}
                               onSelectionChange={props.onSelectionChange}
                               onContextMenuSelect={props.onContextMenuSelect}
@@ -2160,7 +2167,8 @@ export function HnReaderPane(props: HnReaderPaneProps) {
                               <TextView
                                 document={origPrepared().doc}
                                 selectable
-                                links="open"
+                                links={props.onLinkPress ? "report" : "open"}
+                                onLinkPress={props.onLinkPress}
                                 contextMenu={props.articleContextMenu()}
                                 onSelectionChange={props.onSelectionChange}
                                 onContextMenuSelect={props.onContextMenuSelect}

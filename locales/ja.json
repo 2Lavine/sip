@@ -3081,5 +3081,20 @@
     "localMentionsArticles": "記事",
     "localMentionsHighlights": "%{n} 件のハイライト",
     "localMentionsProgress": "%{n}% 読了"
+  },
+  "linkMenu": {
+    "clipWebpage": "Webページを保存",
+    "clipWebpageDesc": "クリップして Sip 内で精読",
+    "clipping": "Webページを保存中…",
+    "clipBackground": "バックグラウンドで保存",
+    "readLater": "あとで読むに保存",
+    "openOriginal": "元のページを開く",
+    "copyLink": "リンクをコピー",
+    "copied": "リンクをコピーしました",
+    "aiQuickRead": "AIでこのページを要約",
+    "aiQuickReading": "Webページを読み込み中…",
+    "bypassHintMac": "⌘ を押しながらクリックで直接ブラウザで開く",
+    "bypassHintOther": "Ctrl を押しながらクリックで直接ブラウザで開く",
+    "invalidHttpLink": "http/https の外部リンクを選択してください"
   }
 }

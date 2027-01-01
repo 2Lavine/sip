@@ -1,6 +1,7 @@
 # components/
 > L2 | Parent: ../AGENTS.md
 
+LinkActionPopover.tsx: 方案 B 轻纸链接气泡卡（域名预览、琥珀橙「抓取网页」主按钮、并排「打开原网页 / 复制链接」、「后台稍后读」、「AI 速览此页」与快捷键提示）。
 ShelfFolders.tsx: 预览一级目录。按原有导入模式逐项建单并重试失败项。
 MacosInstallDialog.tsx: macOS 从 DMG 磁盘镜像或只读路径启动时的提示弹窗，展示旧版替换说明并提供一键移入「应用程序」并重启或手动打开目录入口。
 AssistantBookCard.tsx: 复用书架想读。按书号区分版本与待核对书名。展开原句并回跳。

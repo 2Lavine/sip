@@ -1,6 +1,9 @@
 # tests/
 > L2 | Parent: ../AGENTS.md
 
+readerLinkMenu.test.ts: 校验正文/媒体/社交外链右键菜单分组顺序、无选文裁切、URL 格式化与修饰键直开判定。
+LinkActionPopoverFixture.tsx: 隔离挂载 `LinkActionPopover` 的无副作用测试夹具。
+LinkActionPopover.test.tsx: 验证轻纸链接气泡卡展示、动作回调与异步加载锁止收起。
 PodcastSubcastMigrationFixture.tsx: 挂载真实 `StreamList` 与多年度合成播客数据，供 `PodcastSubcastMigration.test.tsx` 验证排序、日历定位与批量标已听/未听交互。
 MacosInstall.test.ts: 验证 macOS 磁盘镜像与 AppTranslocation 提示触发条件、文案键映射、目标旧版替换分类及四语 `macInstall` 占位符格式化。
 PodcastSubcastMigration.test.tsx: 验证 SubCast 播客体验移植四项能力（正/倒序切换、按月日历翻年筛选、加载更早历史联动刷新、单集/整档/批量标已听未听与已听筛选）。

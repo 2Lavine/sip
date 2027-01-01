@@ -57,6 +57,7 @@ export interface BilingualArticleBodyProps {
   contextMenu: () => TextViewProps["contextMenu"];
   onSelectionChange: TextViewProps["onSelectionChange"];
   onContextMenuSelect: TextViewProps["onContextMenuSelect"];
+  onLinkPress?: TextViewProps["onLinkPress"];
   onRegisterBlockSelectForTest?: (
     fn: (blockIdx: number, e: { text: string; start?: number | null; dragging: boolean }) => void
   ) => void;
@@ -414,7 +415,8 @@ export function BilingualArticleBody(props: BilingualArticleBodyProps) {
         <TextView
           document={zhDoc}
           selectable
-          links="open"
+          links={props.onLinkPress ? "report" : "open"}
+          onLinkPress={props.onLinkPress}
           contextMenu={props.contextMenu()}
           onSelectionChange={makeBlockSelectionHandler(idx)}
           onContextMenuSelect={props.onContextMenuSelect}
@@ -439,7 +441,8 @@ export function BilingualArticleBody(props: BilingualArticleBodyProps) {
             searchMatches={spoken()}
             currentSearchMatch={spoken().length ? 0 : null}
             selectable
-            links="open"
+            links={props.onLinkPress ? "report" : "open"}
+            onLinkPress={props.onLinkPress}
             contextMenu={props.contextMenu()}
             onSelectionChange={props.onSelectionChange}
             onContextMenuSelect={props.onContextMenuSelect}
@@ -475,7 +478,8 @@ export function BilingualArticleBody(props: BilingualArticleBodyProps) {
                       testID={`bilingual-blur-orig-${i}`}
                       document={blockDoc()}
                       selectable
-                      links="open"
+                      links={props.onLinkPress ? "report" : "open"}
+                      onLinkPress={props.onLinkPress}
                       contextMenu={props.contextMenu()}
                       onSelectionChange={makeBlockSelectionHandler(i)}
                       onContextMenuSelect={props.onContextMenuSelect}
