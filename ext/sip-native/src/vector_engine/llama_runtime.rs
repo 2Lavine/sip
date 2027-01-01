@@ -1,5 +1,5 @@
 //! [INPUT]: contract 与 desktop_process，按需拉取 Qwen3-Embedding GGUF 并管理本机 llama-server 子进程。
-//! [OUTPUT]: ManagedLlamaRuntime、LocalMlCoordinator、模型下载校验/清理及安全同目录 symlink 解压辅助函数。
+//! [OUTPUT]: ManagedLlamaRuntime（含 running_pid 与 macOS Homebrew 运行时回退）、LocalMlCoordinator、模型下载校验/清理及安全同目录 symlink 解压辅助函数。
 //! [POS]: vector_engine/llama_runtime.rs 本机受管推理运行时。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::contract::{MANAGED_MODEL_BYTES_Q8, MANAGED_MODEL_FILE_Q8, MANAGED_MODEL_SHA256_Q8};
@@ -530,7 +530,19 @@ impl ManagedLlamaRuntime {
         if managed.is_file() {
             return Some(managed);
         }
-        find_in_path(bin)
+        if let Some(p) = find_in_path(bin) {
+            return Some(p);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            for dir in ["/opt/homebrew/bin", "/usr/local/bin"] {
+                let candidate = Path::new(dir).join(bin);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
     }
 
     pub fn managed_model_bytes(&self, quant: &str, custom_dir: Option<&str>) -> Option<u64> {
@@ -546,17 +558,21 @@ impl ManagedLlamaRuntime {
         self.resolve_runtime_path(custom_dir).is_some()
     }
 
-    pub fn is_running(&self) -> bool {
+    pub fn running_pid(&self) -> Option<u32> {
         let mut guard = self.server.lock();
         if let Some(srv) = guard.as_mut() {
             if let Ok(None) = srv.child.try_wait() {
-                return true;
+                return Some(srv.child.id());
             }
             if let Some(dead) = guard.take() {
                 dead.stop_and_reap();
             }
         }
-        false
+        None
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.running_pid().is_some()
     }
 
     pub fn unload_if_running(&self) {
@@ -654,7 +670,14 @@ impl ManagedLlamaRuntime {
             return Ok(pair);
         }
 
-        let _ = prepare_macos_binary(&bin_path);
+        #[cfg(target_os = "macos")]
+        let is_system_brew =
+            bin_path.starts_with("/opt/homebrew/") || bin_path.starts_with("/usr/local/");
+        #[cfg(not(target_os = "macos"))]
+        let is_system_brew = false;
+        if !is_system_brew {
+            let _ = prepare_macos_binary(&bin_path);
+        }
         let port = pick_free_loopback_port()?;
         let api_key = generate_ephemeral_key();
         let child = crate::desktop_process::command(&bin_path)
@@ -742,8 +765,12 @@ impl ManagedLlamaRuntime {
                 .send()
                 .await
             {
-                if resp.status().is_success() {
-                    break;
+                match resp.status() {
+                    reqwest::StatusCode::OK => break,
+                    reqwest::StatusCode::SERVICE_UNAVAILABLE => {
+                        // Model is still loading; keep polling until HEALTH_POLL_TIMEOUT.
+                    }
+                    _ => {}
                 }
             }
             if Instant::now() >= deadline {

@@ -1499,6 +1499,38 @@ pub(crate) async fn load_briefing(
         }
     }
 
+    // Cross-source semantic deduplication (never writes unread RSS to sip-vectors.db).
+    if state
+        .rss_read()
+        .get_sip_settings()
+        .memory_index
+        .backend
+        .is_enabled()
+        && combined.len() > 10
+    {
+        let dedup_inputs: Vec<(String, String)> = combined
+            .iter()
+            .map(|(a, _)| (display_title(a), best_snippet(a, 180)))
+            .collect();
+        let dup_indices = crate::vector_engine::intelligence::dedup_briefing_candidates(
+            state,
+            &dedup_inputs,
+            0.84,
+        );
+        if !dup_indices.is_empty() {
+            let mut remaining = combined.len();
+            let mut filtered = Vec::with_capacity(combined.len());
+            for (idx, item) in combined.into_iter().enumerate() {
+                if dup_indices.contains(&idx) && remaining > 10 {
+                    remaining -= 1;
+                    continue;
+                }
+                filtered.push(item);
+            }
+            combined = filtered;
+        }
+    }
+
     let scanned_count = combined.len();
     let newsletter_sources: HashSet<String> = combined
         .iter()

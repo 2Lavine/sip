@@ -219,6 +219,44 @@ pub(super) fn build_historical_contrast(
     question: &str,
     now: &DateTime<Local>,
 ) -> String {
+    let now_ms = now.timestamp_millis();
+    if state
+        .rss_read()
+        .get_sip_settings()
+        .memory_index
+        .backend
+        .is_enabled()
+    {
+        if let Some(mem) =
+            crate::vector_engine::intelligence::find_contrast_memory(state, question, 7, now_ms)
+        {
+            if !continuity::outreach::sensitive(&mem.quote)
+                && !continuity::outreach::sensitive(&mem.note)
+            {
+                let title = truncate_chars(mem.title.trim(), 24);
+                let quote = truncate_chars(mem.quote.trim(), 56);
+                let link_part = mem
+                    .sip_link
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|l| format!("（{l}）"))
+                    .unwrap_or_default();
+                let note_part = if mem.note.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("（批注：{}）", truncate_chars(mem.note.trim(), 32))
+                };
+                return truncate_chars(
+                    &format!(
+                        "【历史对照】{}读者在《{}》留过相近但有反差的记录：“{}”{}{}。若与此刻看法有变化或冲突，可自然点破；若无关联请忽略。",
+                        mem.date_label, title, quote, note_part, link_part
+                    ),
+                    220,
+                );
+            }
+        }
+    }
+
     let raw_terms = continuity::terms(question);
     let terms: Vec<String> = raw_terms
         .into_iter()
@@ -231,7 +269,6 @@ pub(super) fn build_historical_contrast(
         return String::new();
     }
 
-    let now_ms = now.timestamp_millis();
     let min_age_ms = 14 * 86_400_000_i64;
     let highlights = state
         .rss_read()

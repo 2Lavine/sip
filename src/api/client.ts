@@ -3098,6 +3098,21 @@ export const sipApi = {
       "/memory-index/clear",
       { expectedRevision, disable },
     ),
+  ingestBookPage: (payload: {
+    bookId: string;
+    bookTitle: string;
+    author: string;
+    format: string;
+    page: number;
+    cfi: string;
+    chapter: string;
+    text: string;
+    dwellMs: number;
+  }) =>
+    rpc<{ ok: boolean; accepted: number; reason?: string }>(
+      "/memory-index/ingest-book-page",
+      payload,
+    ),
 
   shadowStatus: (model?: string) =>
     rpc<import("../types").ShadowStatus>("/media/shadow/status", { model: model ?? "" }),

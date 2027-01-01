@@ -320,6 +320,10 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 "removedChunks": removed,
             })
         }
+        "/memory-index/ingest-book-page" => {
+            let req: super::book_page::BookPageIngestRequest = serde_json::from_value(payload)?;
+            super::book_page::enqueue_book_page(&state, req)?
+        }
         _ => return Err(anyhow!("unknown memory-index route: {route}")),
     };
 

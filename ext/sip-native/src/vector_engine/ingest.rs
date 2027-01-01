@@ -1024,11 +1024,13 @@ async fn run_scan_once(
     let fp = providers::compute_fingerprint(&settings);
     let snapshot_state = Arc::clone(state);
     let snapshot_settings = settings.clone();
-    let all_candidates = tokio::task::spawn_blocking(move || {
+    let mut all_candidates = state.vectors.drain_pending_book_pages();
+    let scanned_candidates = tokio::task::spawn_blocking(move || {
         collect_candidates_snapshot(&snapshot_state, &snapshot_settings)
     })
     .await
     .unwrap_or_default();
+    all_candidates.extend(scanned_candidates);
 
     // Filter unchanged chunks within this worker session to avoid redundant embedding calls.
     let pending: Vec<MemoryCandidate> = all_candidates

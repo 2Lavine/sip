@@ -541,6 +541,49 @@ fn ranked_items(
         );
     }
 
+    // Additive multi-peak semantic interest cluster boost (never writes unread RSS to sip-vectors.db).
+    if state
+        .rss_read()
+        .get_sip_settings()
+        .memory_index
+        .backend
+        .is_enabled()
+        && !candidates.is_empty()
+    {
+        let mut order: Vec<usize> = (0..candidates.len()).collect();
+        order.sort_by(|&a, &b| candidates[b].base_score.total_cmp(&candidates[a].base_score));
+        order.truncate(48);
+        let candidate_blurbs: Vec<String> = order
+            .iter()
+            .map(|&idx| {
+                let item = &candidates[idx].item;
+                format!("{} {}", item.title.trim(), item.summary.trim())
+                    .trim()
+                    .chars()
+                    .take(240)
+                    .collect()
+            })
+            .collect();
+        let sem_scores =
+            crate::vector_engine::intelligence::score_candidates_semantic(
+                state,
+                &candidate_blurbs,
+                now_ms,
+            );
+        for (idx, sem_sim) in order.into_iter().zip(sem_scores.into_iter()) {
+            if sem_sim > 0.0 {
+                let c = &mut candidates[idx];
+                let penalty = if profile.muted_sources.contains(&c.item.source_id) {
+                    0.15
+                } else {
+                    1.0
+                };
+                c.base_score += 0.25 * (sem_sim as f64) * penalty;
+                c.item.score = (c.base_score * 100.0).round() / 100.0;
+            }
+        }
+    }
+
     let shown = if allow_article {
         ShownArticles::load(state, exclude_ids)?
     } else {

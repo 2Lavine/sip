@@ -244,6 +244,12 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
   let pendingPdfFullResolver: ((ctx: BookAiContextState | null) => void) | null = null;
   let pendingPdfFullTimer: ReturnType<typeof setTimeout> | null = null;
   let aiContextTimer: ReturnType<typeof setTimeout> | null = null;
+  const MEMORY_DWELL_MS = 18_000;
+  const MEMORY_DWELL_FORMATS = new Set(["pdf", "mobi", "azw3", "azw", "kf8", "fb2"]);
+  const pushedMemoryPages = new Set<string>();
+  let memoryDwellTimer: ReturnType<typeof setTimeout> | null = null;
+  let memoryDwellStartedAt = 0;
+  let memoryPendingPageKey = "";
   let pendingReaderPoint: {
     key: string;
     payload: { stamp: number; fraction: number; page: number; before: string; quote: string; after: string };
@@ -847,6 +853,13 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       clearTimeout(aiContextTimer);
       aiContextTimer = null;
     }
+    if (memoryDwellTimer) {
+      clearTimeout(memoryDwellTimer);
+      memoryDwellTimer = null;
+    }
+    memoryDwellStartedAt = 0;
+    memoryPendingPageKey = "";
+    pushedMemoryPages.clear();
     if (pendingPdfFullTimer) {
       clearTimeout(pendingPdfFullTimer);
       pendingPdfFullTimer = null;
@@ -1079,6 +1092,13 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
     pdfTranslationManager.cancel({ all: true });
     if (sessionTickTimer) clearInterval(sessionTickTimer);
     if (aiContextTimer) clearTimeout(aiContextTimer);
+    if (memoryDwellTimer) {
+      clearTimeout(memoryDwellTimer);
+      memoryDwellTimer = null;
+    }
+    memoryDwellStartedAt = 0;
+    memoryPendingPageKey = "";
+    pushedMemoryPages.clear();
     if (pendingPdfFullTimer) clearTimeout(pendingPdfFullTimer);
     if (pendingPdfFullResolver) {
       const resolve = pendingPdfFullResolver;
@@ -1247,6 +1267,34 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
       }
 
       const b = book();
+      if (
+        b &&
+        reason !== "init" &&
+        reason !== "resize" &&
+        reason !== "tts-follow" &&
+        MEMORY_DWELL_FORMATS.has((b.format || "").toLowerCase())
+      ) {
+        const pageKey = `${b.id}|${pg}|${cfi}`;
+        if (!(memoryDwellTimer && memoryPendingPageKey === pageKey)) {
+          if (memoryDwellTimer) {
+            clearTimeout(memoryDwellTimer);
+            memoryDwellTimer = null;
+          }
+          memoryPendingPageKey = "";
+          memoryDwellStartedAt = 0;
+          if (!pushedMemoryPages.has(pageKey)) {
+            memoryDwellStartedAt = Date.now();
+            memoryPendingPageKey = pageKey;
+            const targetBookId = b.id;
+            memoryDwellTimer = setTimeout(() => {
+              memoryDwellTimer = null;
+              if (book()?.id !== targetBookId) return;
+              if (pushedMemoryPages.has(pageKey)) return;
+              postToCanvas({ type: "extractMemoryPage" });
+            }, MEMORY_DWELL_MS);
+          }
+        }
+      }
       if (b) {
         activeSessionMeta = {
           id: b.id,
@@ -1689,6 +1737,39 @@ export function BookReaderWorkspace(props: { canvasComponent?: (props: WebViewPr
         pendingVideoChapters.delete(id);
         request.resolve(String(msg.text || ""));
       }
+      return;
+    }
+    if (type === "memoryPageReady") {
+      const b = book();
+      if (!b || (msg.bookId && String(msg.bookId) !== b.id)) return;
+      const text = String(msg.text || "").trim();
+      if (text.length < 80) return;
+      const pg = Number(msg.page || currentPage() || 1);
+      const cfi = String(msg.cfi || "");
+      const chapter = String(msg.chapter || currentChapter() || "");
+      const pageKey =
+        memoryPendingPageKey && memoryPendingPageKey.startsWith(`${b.id}|`)
+          ? memoryPendingPageKey
+          : `${b.id}|${pg}|${cfi}`;
+      if (pushedMemoryPages.has(pageKey)) return;
+      pushedMemoryPages.add(pageKey);
+      const dwellMs =
+        memoryDwellStartedAt > 0
+          ? Math.max(MEMORY_DWELL_MS, Date.now() - memoryDwellStartedAt)
+          : MEMORY_DWELL_MS;
+      void sipApi
+        .ingestBookPage({
+          bookId: b.id,
+          bookTitle: b.title || "",
+          author: b.author || "",
+          format: b.format || "",
+          page: pg,
+          cfi,
+          chapter,
+          text,
+          dwellMs,
+        })
+        .catch(() => {});
       return;
     }
     if (type === "aiContextReady") {

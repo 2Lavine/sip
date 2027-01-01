@@ -2,10 +2,12 @@
 //! [OUTPUT]: 导出 VectorEngine 容器与全局安全通知钩子（notify_event / shutdown），未启用或无头 CLI 时零开销降级。
 //! [POS]: 双轨 Embedding 引擎与个人记忆向量层（记忆与索引）入口。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
+pub mod book_page;
 pub mod chunker;
 pub mod contract;
 pub mod epub_text;
 pub mod ingest;
+pub mod intelligence;
 pub mod llama_runtime;
 pub mod policy;
 pub mod providers;
@@ -18,6 +20,8 @@ mod engine_tests;
 #[cfg(test)]
 mod ingest_tests;
 #[cfg(test)]
+mod intelligence_tests;
+#[cfg(test)]
 mod retrieval_tests;
 
 pub use contract::{
@@ -27,10 +31,13 @@ pub use contract::{
 };
 
 use parking_lot::Mutex;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
+
+pub type CentroidCacheEntry = (Option<String>, u64, usize, Vec<intelligence::InterestCentroid>);
 
 pub struct VectorEngine {
     pub data_dir: PathBuf,
@@ -41,6 +48,9 @@ pub struct VectorEngine {
     pub revision: Arc<AtomicU64>,
     pub cleared_hold: Arc<AtomicBool>,
     pub status: Arc<Mutex<IndexStatusSnapshot>>,
+    pub pending_book_pages: Mutex<VecDeque<MemoryCandidate>>,
+    pub centroid_cache: Mutex<Option<CentroidCacheEntry>>,
+    pub ephemeral_embed_cache: Mutex<(HashMap<String, Vec<f32>>, VecDeque<String>)>,
     event_tx: Mutex<Option<mpsc::UnboundedSender<IndexEvent>>>,
 }
 
@@ -67,8 +77,15 @@ impl VectorEngine {
             revision: Arc::new(AtomicU64::new(1)),
             cleared_hold: Arc::new(AtomicBool::new(false)),
             status: Arc::new(Mutex::new(initial_status)),
+            pending_book_pages: Mutex::new(VecDeque::new()),
+            centroid_cache: Mutex::new(None),
+            ephemeral_embed_cache: Mutex::new((HashMap::new(), VecDeque::new())),
             event_tx: Mutex::new(None),
         }
+    }
+
+    pub fn drain_pending_book_pages(&self) -> Vec<MemoryCandidate> {
+        self.pending_book_pages.lock().drain(..).collect()
     }
 
     pub fn set_event_sender(&self, tx: mpsc::UnboundedSender<IndexEvent>) {
@@ -104,6 +121,9 @@ impl VectorEngine {
             }
             IndexEvent::DeleteScope(kind) => {
                 self.bump_policy_epoch();
+                if *kind == SourceKind::BookPassage {
+                    self.pending_book_pages.lock().clear();
+                }
                 let _ = self.store.invalidate_scope(*kind);
             }
             IndexEvent::WeReadPolicyChanged(raw_id) => {
@@ -114,6 +134,8 @@ impl VectorEngine {
             IndexEvent::Clear { .. } => {
                 self.bump_policy_epoch();
                 self.cleared_hold.store(true, Ordering::SeqCst);
+                self.pending_book_pages.lock().clear();
+                *self.centroid_cache.lock() = None;
                 let _ = self.store.clear_all();
             }
             IndexEvent::Rebuild => {

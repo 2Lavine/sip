@@ -2189,6 +2189,22 @@ fn memory_hit_to_ambient(
     let rrf_scaled = (hit.rrf_score * 1600.0).clamp(0.0, 95.0);
     let score = dense_scaled.max(rrf_scaled).min(95.0);
 
+    let current_text = if !ctx.raw_clean_query.trim().is_empty() {
+        ctx.raw_clean_query.as_str()
+    } else if !ctx.article_summary.trim().is_empty() {
+        ctx.article_summary.as_str()
+    } else {
+        ctx.article_title.as_str()
+    };
+    let relation_type =
+        if crate::vector_engine::intelligence::has_contrast_signal(current_text, &hit.snippet)
+            >= 0.5
+        {
+            "反差".to_string()
+        } else {
+            String::new()
+        };
+
     Some(AmbientConnection {
         highlight_id,
         source_kind,
@@ -2210,7 +2226,7 @@ fn memory_hit_to_ambient(
         memory_tier: "memory".to_string(),
         memory_kind,
         connection_reason: String::new(),
-        relation_type: String::new(),
+        relation_type,
         target_key,
     })
 }

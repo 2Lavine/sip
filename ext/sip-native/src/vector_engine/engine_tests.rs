@@ -3,10 +3,12 @@
 //! [POS]: vector_engine/engine_tests.rs 单元测试集。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::contract::{
-    EmbedRole, MemoryAnchor, MemoryCandidate, QueryIntent, SourceKind,
+    EmbedRole, MANAGED_MODEL_FILE_Q8, MANAGED_MODEL_ID, MANAGED_MODEL_SHA256_Q8, MemoryAnchor,
+    MemoryCandidate, QueryIntent, SourceKind,
 };
 use super::llama_runtime::{
-    extract_tar_gz_safe_symlinks, is_safe_same_dir_symlink,
+    LocalMlCoordinator, ManagedLlamaRuntime, download_model, extract_tar_gz_safe_symlinks,
+    is_safe_same_dir_symlink, managed_embedding_dir, sha256_file_hex,
 };
 use super::providers::{
     embed_ollama, embed_openai_compatible, format_embed_input, resolve_key,
@@ -561,4 +563,302 @@ async fn ollama_native_embed_uses_truncate_false_and_falls_back() {
     assert!(*saw_fallback.lock());
     assert_eq!(out_fb.len(), 1);
     assert!((out_fb[0][2] - 0.6).abs() < 1e-5);
+}
+
+#[tokio::test]
+#[ignore]
+async fn real_hardware_qwen3_embedding_cross_lingual_smoke() {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    let env_dir = std::env::var("SIP_SMOKE_MODEL_DIR")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    let (smoke_data_root, model_dir, custom_dir) = match env_dir {
+        Some(dir)
+            if dir.join(MANAGED_MODEL_FILE_Q8).is_file()
+                && !(dir.file_name().is_some_and(|n| n == "embedding")
+                    && dir
+                        .parent()
+                        .and_then(|p| p.file_name())
+                        .is_some_and(|n| n == "engines")) =>
+        {
+            let custom = dir.to_string_lossy().to_string();
+            (dir.clone(), dir, Some(custom))
+        }
+        Some(dir) => {
+            let is_managed_layout = dir.file_name().is_some_and(|n| n == "embedding")
+                && dir
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .is_some_and(|n| n == "engines");
+            let root = if is_managed_layout {
+                dir.parent()
+                    .and_then(|p| p.parent())
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| dir.clone())
+            } else {
+                dir
+            };
+            let mdir = managed_embedding_dir(&root);
+            (root, mdir, None)
+        }
+        None => {
+            let root = dirs::data_dir()
+                .expect("system data_dir must be available")
+                .join("Sip");
+            let mdir = managed_embedding_dir(&root);
+            (root, mdir, None)
+        }
+    };
+
+    let model_path = model_dir.join(MANAGED_MODEL_FILE_Q8);
+    let mut need_download = true;
+    if model_path.is_file() {
+        match sha256_file_hex(&model_path) {
+            Ok(hash) if hash.eq_ignore_ascii_case(MANAGED_MODEL_SHA256_Q8) => {
+                eprintln!("[smoke] model already verified at {}", model_path.display());
+                need_download = false;
+            }
+            Ok(hash) => {
+                eprintln!(
+                    "[smoke] model SHA-256 mismatch (got {hash}), removing and re-downloading..."
+                );
+                let _ = std::fs::remove_file(&model_path);
+            }
+            Err(err) => {
+                eprintln!("[smoke] failed hashing model ({err}), removing and re-downloading...");
+                let _ = std::fs::remove_file(&model_path);
+            }
+        }
+    }
+
+    let effective_custom_dir = if need_download {
+        let last_bucket = Arc::new(AtomicUsize::new(0));
+        let lb = last_bucket.clone();
+        let downloaded = download_model(&smoke_data_root, "Q8_0", move |done, total| {
+            if total > 0 {
+                let pct = ((done as f64 / total as f64) * 100.0).min(100.0) as usize;
+                let bucket = pct / 10;
+                let prev = lb.load(Ordering::Relaxed);
+                if bucket > prev
+                    && lb
+                        .compare_exchange(prev, bucket, Ordering::Relaxed, Ordering::Relaxed)
+                        .is_ok()
+                {
+                    eprintln!(
+                        "[smoke] downloading {MANAGED_MODEL_FILE_Q8}: {pct}% ({:.1} / {:.1} MiB)",
+                        done as f64 / (1024.0 * 1024.0),
+                        total as f64 / (1024.0 * 1024.0),
+                    );
+                }
+            }
+        })
+        .await
+        .expect("download_model Q8_0 must succeed");
+        let hash = sha256_file_hex(&downloaded).expect("hash downloaded model");
+        assert!(
+            hash.eq_ignore_ascii_case(MANAGED_MODEL_SHA256_Q8),
+            "downloaded model SHA-256 mismatch: got {hash}"
+        );
+        eprintln!(
+            "[smoke] downloaded and verified SHA-256: {}",
+            downloaded.display()
+        );
+        None
+    } else {
+        custom_dir.as_deref()
+    };
+
+    let store_dir = tempfile::tempdir().expect("tempdir for isolated VectorStore");
+    let store = VectorStore::open_or_empty(store_dir.path());
+    let runtime = ManagedLlamaRuntime::new(smoke_data_root, Arc::new(LocalMlCoordinator::new()));
+
+    assert!(
+        runtime.runtime_ready(effective_custom_dir),
+        "llama-server runtime must be discoverable (including /opt/homebrew/bin on macOS)"
+    );
+    assert!(
+        runtime.model_ready("Q8_0", effective_custom_dir),
+        "Qwen3-Embedding-0.6B-Q8_0.gguf model must be ready"
+    );
+
+    let passages = [
+        (
+            "p1",
+            "Spaced repetition",
+            "Spaced repetition schedules memory reviews right before forgetting to maximize long-term retention.",
+        ),
+        (
+            "p2",
+            "Mapo tofu",
+            "Traditional Sichuan mapo tofu uses fermented broad bean paste and numbing Sichuan peppercorns.",
+        ),
+        (
+            "p3",
+            "Hydraulic disc brakes",
+            "Hydraulic disc brakes on mountain bikes rely on mineral oil pressure to stop the rotor.",
+        ),
+    ];
+    let query_text = "如何克服遗忘曲线，高效复习记住学过的知识？";
+
+    let doc_inputs: Vec<String> = passages
+        .iter()
+        .map(|(_, _, text)| format_embed_input(MANAGED_MODEL_ID, EmbedRole::Document, text))
+        .collect();
+    let query_inputs = vec![format_embed_input(
+        MANAGED_MODEL_ID,
+        EmbedRole::Query(QueryIntent::AssistantRecall),
+        query_text,
+    )];
+
+    let embed_docs_start = Instant::now();
+    let doc_vecs = runtime
+        .ensure_running_and_embed(
+            "Q8_0",
+            effective_custom_dir,
+            &doc_inputs,
+            512,
+            Duration::from_secs(60),
+        )
+        .await
+        .expect("embedding 3 English passages must succeed");
+    let docs_elapsed = embed_docs_start.elapsed();
+
+    let embed_query_start = Instant::now();
+    let query_vecs = runtime
+        .ensure_running_and_embed(
+            "Q8_0",
+            effective_custom_dir,
+            &query_inputs,
+            512,
+            Duration::from_secs(30),
+        )
+        .await
+        .expect("embedding Chinese query must succeed");
+    let query_elapsed = embed_query_start.elapsed();
+
+    assert_eq!(doc_vecs.len(), 3);
+    assert_eq!(query_vecs.len(), 1);
+    let q_vec = &query_vecs[0];
+
+    for (label, vec) in [
+        ("P1", &doc_vecs[0]),
+        ("P2", &doc_vecs[1]),
+        ("P3", &doc_vecs[2]),
+        ("Q", q_vec),
+    ] {
+        assert_eq!(vec.len(), 512, "{label} vector length must be 512");
+        assert!(
+            vec.iter().all(|v| v.is_finite()),
+            "{label} vector must contain only finite floats"
+        );
+        let norm: f32 = vec.iter().map(|v| v * v).sum::<f32>().sqrt();
+        assert!(
+            (0.99..=1.01).contains(&norm),
+            "{label} vector L2 norm out of [0.99, 1.01]: {norm}"
+        );
+    }
+
+    let cos_p1 = cosine(q_vec, &doc_vecs[0]);
+    let cos_p2 = cosine(q_vec, &doc_vecs[1]);
+    let cos_p3 = cosine(q_vec, &doc_vecs[2]);
+    eprintln!(
+        "[smoke] docs_latency={docs_elapsed:?}, query_latency={query_elapsed:?}, \
+         cos(Q,P1)={cos_p1:.4}, cos(Q,P2)={cos_p2:.4}, cos(Q,P3)={cos_p3:.4}, \
+         gap12={:.4}, gap13={:.4}",
+        cos_p1 - cos_p2,
+        cos_p1 - cos_p3
+    );
+
+    assert!(
+        cos_p1 > 0.55,
+        "expected cos(Q, P1) > 0.55, got {cos_p1:.4}"
+    );
+    assert!(
+        cos_p1 - cos_p2 >= 0.20,
+        "expected cos(Q, P1) - cos(Q, P2) >= 0.20, got {:.4}",
+        cos_p1 - cos_p2
+    );
+    assert!(
+        cos_p1 - cos_p3 >= 0.20,
+        "expected cos(Q, P1) - cos(Q, P3) >= 0.20, got {:.4}",
+        cos_p1 - cos_p3
+    );
+
+    let fp = "smoke-qwen3-0.6b-q8-512";
+    let items: Vec<_> = passages
+        .iter()
+        .zip(doc_vecs.iter())
+        .map(|((id, title, text), vec)| {
+            let q = quantize_i8(vec).expect("quantize passage vec");
+            (
+                make_candidate(SourceKind::Article, id, "c0", title, text),
+                format!("hash-{id}"),
+                q,
+            )
+        })
+        .collect();
+    let written = store
+        .commit_batch(1, fp, 0, 0, &items)
+        .expect("commit passages to isolated VectorStore");
+    assert_eq!(written, 3);
+
+    let hits = store.search_dense(q_vec, fp, &[], None, 3);
+    assert_eq!(hits.len(), 3);
+    let top_hydrated = store.hydrate_hits(&[hits[0].0]);
+    assert_eq!(top_hydrated.len(), 1);
+    assert_eq!(
+        top_hydrated[0].source_id, "p1",
+        "expected P1 to rank #1 in VectorStore dense search, got {}",
+        top_hydrated[0].source_id
+    );
+    eprintln!(
+        "[smoke] dense search #1={} (score={:.4})",
+        top_hydrated[0].source_id, hits[0].1
+    );
+
+    let pid = runtime
+        .running_pid()
+        .expect("llama-server pid must be present while running");
+    runtime.shutdown();
+
+    let poll_deadline = Instant::now() + Duration::from_millis(2500);
+    let mut alive = true;
+    while Instant::now() < poll_deadline {
+        #[cfg(unix)]
+        {
+            let still_alive = std::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !still_alive {
+                alive = false;
+                break;
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            if runtime.running_pid().is_none() {
+                alive = false;
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        !alive,
+        "llama-server pid {pid} must be completely terminated after shutdown()"
+    );
+    assert!(
+        runtime.running_pid().is_none(),
+        "runtime.running_pid() must return None after shutdown()"
+    );
+    eprintln!("[smoke] llama-server pid {pid} cleanly terminated");
 }

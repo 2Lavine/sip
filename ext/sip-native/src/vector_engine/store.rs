@@ -326,6 +326,53 @@ impl VectorStore {
             .filter(|s| !s.trim().is_empty())
     }
 
+    /// Exports dequantized personal vectors (excluding `AssistantQa`) from the active in-memory
+    /// snapshot for multi-peak K-Means interest clustering.
+    pub fn export_personal_vectors(
+        &self,
+        max_items: usize,
+    ) -> (Option<String>, usize, Vec<(Vec<f32>, f32, i64)>) {
+        let snap = self.snapshot.read();
+        let fp = snap.fingerprint.clone();
+        let total = snap.rows.len();
+        let dims = snap.dimensions;
+        if fp.is_none() || dims == 0 || total == 0 || max_items == 0 {
+            return (fp, total, Vec::new());
+        }
+        let assistant_code = SourceKind::AssistantQa.to_u8();
+        let mut indices: Vec<usize> = snap
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.source_kind != assistant_code)
+            .map(|(i, _)| i)
+            .collect();
+        indices.sort_by(|&a, &b| {
+            let ra = &snap.rows[a];
+            let rb = &snap.rows[b];
+            rb.created_at
+                .cmp(&ra.created_at)
+                .then_with(|| rb.weight.total_cmp(&ra.weight))
+        });
+        indices.truncate(max_items);
+        let mut out = Vec::with_capacity(indices.len());
+        for idx in indices {
+            let start = idx * dims;
+            let end = start + dims;
+            if end > snap.vectors.len() || idx >= snap.scales.len() {
+                continue;
+            }
+            let scale = snap.scales[idx];
+            let vec_f32: Vec<f32> = snap.vectors[start..end]
+                .iter()
+                .map(|&q| q as f32 * scale)
+                .collect();
+            let row = &snap.rows[idx];
+            out.push((vec_f32, row.weight, row.created_at));
+        }
+        (fp, total, out)
+    }
+
     pub fn active_generation(&self) -> u64 {
         self.get_meta(META_ACTIVE_GENERATION)
             .and_then(|s| s.parse::<u64>().ok())

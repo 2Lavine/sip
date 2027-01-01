@@ -4550,6 +4550,45 @@ class SipBookController {
     }
   }
 
+  async extractMemoryPage() {
+    if (this.mode === "pdf" && this.pdfDoc) {
+      const raw = this.pdfTextCache.get(this.pdfPage) || "";
+      const text = raw.trim().slice(0, 12000);
+      postToHost("memoryPageReady", {
+        bookId: this.bookId,
+        page: this.pdfPage,
+        cfi: `pdf-page:${this.pdfPage}`,
+        chapter: this.currentChapterTitle || "",
+        text,
+      });
+      return;
+    }
+
+    if (this.mode === "foliate" && this.foliateView) {
+      let contents;
+      if (this.waterfallActive && this.continuousScroller) {
+        const activeEntry = this.continuousScroller.mounted?.get?.(this.continuousScroller.activeIndex);
+        contents = activeEntry?.doc ? [{ doc: activeEntry.doc }] : this.getActiveFoliateContents().slice(0, 1);
+      } else {
+        contents = this.getActiveFoliateContents();
+      }
+      const text = contents
+        .map((c) => (c.doc?.body?.textContent || "").replace(/\s+/g, " ").trim())
+        .filter(Boolean)
+        .join("\n\n")
+        .trim()
+        .slice(0, 12000);
+      const loc = this.foliateView.lastLocation || {};
+      postToHost("memoryPageReady", {
+        bookId: this.bookId,
+        page: (this.foliateSectionIndex(loc) ?? 0) + 1,
+        cfi: loc.cfi || "",
+        chapter: loc.tocItem?.label || "",
+        text,
+      });
+    }
+  }
+
   // Foliate relocate 的 current section 在 lastLocation.section.current；lastLocation.index 不存在。
   foliateSectionIndex(loc = this.foliateView?.lastLocation) {
     const source = loc || {};
@@ -5475,6 +5514,9 @@ class SipBookController {
         break;
       case "extractAiContext":
         void this.extractAiContext(msg.mode || "auto", msg.requestId);
+        break;
+      case "extractMemoryPage":
+        void this.extractMemoryPage();
         break;
       case "ttsExtract":
         void this.extractTtsItems(msg.scope || "currentPage", msg);
