@@ -343,33 +343,74 @@ Object.assign(sipApi, {
     seedDetails[id].followedAt = followed ? Date.now() : 0;
     return { ok: true, id, followed, people: makeSummaries() };
   },
+  resolveLuminaryEntity: async (query: string) => {
+    const q = query.trim().toLowerCase();
+    if (q.includes("李小龙") || q.includes("bruce")) {
+      return {
+        query,
+        candidates: [
+          {
+            qid: "Q16397",
+            name: "李小龙",
+            nameEn: "Bruce Lee",
+            aliases: ["Bruce Lee", "Lee Jun-fan", "李振藩"],
+            description: "武术家、演员与哲学家，截拳道创始人",
+            birthYear: 1940,
+            deathYear: 1973,
+            status: "classic" as const,
+            domain: "builders-thinkers" as const,
+            avatarUrl: null,
+            officialSources: [
+              { label: "维基百科", platform: "wikipedia", url: "https://zh.wikipedia.org/wiki/%E6%9D%8E%E5%B0%8F%E9%BE%99" },
+            ],
+            sitelinks: 145,
+            inCloud: false,
+            localId: null,
+          },
+        ],
+      };
+    }
+    return { query, candidates: [] };
+  },
   createCustomLuminary: async (req: {
     name: string;
     nameEn?: string;
     tagline?: string;
     domain?: LuminaryDetail["domain"];
+    aliases?: string[];
+    qid?: string;
+    avatarUrl?: string | null;
+    status?: LuminaryDetail["status"];
+    officialSources?: LuminaryDetail["officialSources"];
+    bio?: string;
+    localOnly?: boolean;
+    fromCloud?: boolean;
+    autoDiscover?: boolean;
   }) => {
-    const id = "custom-naval";
+    const id = req.qid === "Q16397" || req.name.includes("李小龙") ? "custom-bruce-lee" : "custom-naval";
     seedDetails[id] = {
       id,
       slug: id,
       name: req.name,
       nameEn: req.nameEn ?? "",
-      aliases: [req.name],
+      aliases: req.aliases?.length ? req.aliases : [req.name],
       tagline: req.tagline ?? "自定义追踪人物",
       domain: req.domain ?? "builders-thinkers",
-      status: "active",
+      status: req.status ?? "active",
       origin: "custom",
-      avatarUrl: null,
-      bio: "由你创建的人物档案。",
+      avatarUrl: req.avatarUrl ?? null,
+      bio: req.bio ?? "由你创建的人物档案。",
       signatureQuote: null,
       themes: [],
       timeline: [],
-      officialSources: [],
+      officialSources: req.officialSources ?? [],
       followed: true,
       followedAt: Date.now(),
       cloudVersion: "",
       syncedAt: 0,
+      qid: req.qid ?? null,
+      localOnly: Boolean(req.localOnly),
+      enrichmentLevel: "basic",
       updatedAt: Date.now(),
       items: [],
     };
@@ -378,6 +419,7 @@ Object.assign(sipApi, {
       people: makeSummaries(),
       addedCount: 0,
       sources: {},
+      fromCloud: Boolean(req.fromCloud),
     };
   },
   addLuminaryItem: async (req: {
@@ -494,10 +536,94 @@ Object.assign(sipApi, {
     fetchedAt: Date.now(),
     books: seedDetails[id]?.books ?? [],
   }),
+  enrichLuminary: async (id: string) => {
+    const target = seedDetails[id];
+    if (target && id === "custom-bruce-lee") {
+      target.dossier = {
+        metrics: [
+          { label: "代表身份", value: "武术家" },
+          { label: "创立流派", value: "截拳道" },
+          { label: "核心思想", value: "似水无形" },
+          { label: "生卒年份", value: "1940–1973" },
+        ],
+        summary: [
+          "李小龙将中国武术、哲学思辨与电影叙事融为一体，创立截拳道并深刻影响全球动作电影。",
+        ],
+        mentalModels: [
+          { title: "像水一样流动", desc: "保持无形与适应性，不被单一招式束缚。" },
+          { title: "吸收有用的，剔除无用的", desc: "以实战与第一性原理持续迭代个人体系。" },
+        ],
+        mermaidTitle: "",
+        mermaidCode: "",
+        sourceUrl: "https://zh.wikipedia.org/wiki/%E6%9D%8E%E5%B0%8F%E9%BE%99",
+        aiGenerated: true,
+        updatedAt: Date.now(),
+      };
+      target.books = [
+        {
+          title: "Tao of Jeet Kune Do",
+          titleZh: "截拳道之道",
+          author: "Bruce Lee",
+          year: 1975,
+          relation: "authored",
+          blurb: "李小龙关于武术哲学与实战训练的核心笔记汇编。",
+          coverUrl: null,
+          rating: 8.9,
+          searchQuery: "截拳道之道",
+          source: "Open Library",
+          detailUrl: null,
+        },
+      ];
+      target.enrichmentLevel = "full";
+    }
+    return {
+      ok: true,
+      aiGenerated: true,
+      enrichedFromWikidata: true,
+      addedItems: 0,
+      validatedBooks: target?.books?.length ?? 0,
+      person: { ...target, items: [...target.items] },
+      people: makeSummaries(),
+    };
+  },
   generateLuminaryWiki: async (id: string) => ({
     ok: true,
     aiGenerated: true,
+    enrichedFromWikidata: false,
+    addedItems: 0,
+    validatedBooks: seedDetails[id]?.books?.length ?? 0,
     person: seedDetails[id],
+    people: makeSummaries(),
+  }),
+  getLuminaryLocalMentions: async (id: string) => ({
+    personId: id,
+    articles:
+      id === "custom-bruce-lee"
+        ? [
+            {
+              id: "local-art-bruce-1",
+              title: "重读李小龙的哲学笔记：从截拳道到创造力",
+              feedTitle: "思考周刊",
+              url: "https://example.com/bruce-lee-notes",
+              publishedAt: 1749513600000,
+              read: false,
+              starred: true,
+            },
+          ]
+        : [],
+    books:
+      id === "custom-bruce-lee"
+        ? [
+            {
+              id: "local-book-bruce-1",
+              title: "截拳道之道",
+              author: "李小龙",
+              format: "epub",
+              progress: 0.42,
+              highlightCount: 7,
+            },
+          ]
+        : [],
   }),
   syncLuminaryArchive: async (personId: string) => ({
     cached: true,

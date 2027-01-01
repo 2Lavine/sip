@@ -93,6 +93,7 @@ mod browser_reading;
 pub mod discovery;
 pub mod luminaries;
 pub mod luminary_archive;
+mod luminary_wikidata;
 pub mod everyinfra;
 mod english_study;
 pub mod epub_digest;

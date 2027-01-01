@@ -3645,6 +3645,12 @@ export const sipApi = {
       people: import("../types").LuminarySummary[];
     }>("/luminaries/follow", { id, followed }),
 
+  resolveLuminaryEntity: (query: string, limit = 6) =>
+    rpc<{
+      query?: string;
+      candidates: import("../types").LuminaryEntityCandidate[];
+    }>("/luminaries/resolve-entity", { query, limit }),
+
   createCustomLuminary: (req: {
     name: string;
     nameEn?: string;
@@ -3652,12 +3658,20 @@ export const sipApi = {
     domain?: import("../types").LuminaryDomain;
     aliases?: string[];
     autoDiscover?: boolean;
+    qid?: string;
+    avatarUrl?: string | null;
+    status?: import("../types").LuminaryStatus;
+    officialSources?: import("../types").LuminaryOfficialSource[];
+    bio?: string;
+    localOnly?: boolean;
+    fromCloud?: boolean;
   }) =>
     rpc<{
       person: import("../types").LuminaryDetail;
       people: import("../types").LuminarySummary[];
       addedCount: number;
       sources: Record<string, boolean>;
+      fromCloud?: boolean;
     }>("/luminaries/create", req),
 
   deleteCustomLuminary: (id: string) =>
@@ -3719,12 +3733,30 @@ export const sipApi = {
       books: import("../types").LuminaryBook[];
     }>("/luminaries/books", { id, force }),
 
+  enrichLuminary: (id: string, refreshItems = false) =>
+    rpc<{
+      ok: boolean;
+      aiGenerated: boolean;
+      enrichedFromWikidata?: boolean;
+      addedItems?: number;
+      validatedBooks?: number;
+      person: import("../types").LuminaryDetail;
+      people?: import("../types").LuminarySummary[];
+    }>("/luminaries/generate-wiki", { id, refreshItems }),
+
   generateLuminaryWiki: (id: string) =>
     rpc<{
       ok: boolean;
       aiGenerated: boolean;
+      enrichedFromWikidata?: boolean;
+      addedItems?: number;
+      validatedBooks?: number;
       person: import("../types").LuminaryDetail;
+      people?: import("../types").LuminarySummary[];
     }>("/luminaries/generate-wiki", { id }),
+
+  getLuminaryLocalMentions: (id: string) =>
+    rpc<import("../types").LuminaryLocalMentions>("/luminaries/local-mentions", { id }),
 
   syncLuminaryArchive: (personId: string, force = false) =>
     rpc<{

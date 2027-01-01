@@ -40,6 +40,7 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.waitFor("text:可读版人物志");
   await app.waitFor("text:指数复利优先");
   expect(app.shows("id:luminary-wiki-regenerate")).toBe(false);
+  expect(app.shows("id:luminary-enrich-btn")).toBe(false);
   expect(app.shows("text:AI 重写百科")).toBe(false);
   await app.press("id:luminary-wiki-expand-btn");
   await app.waitFor("id:luminary-wiki-full-feature");
@@ -116,4 +117,47 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.waitFor("id:luminary-profile-view");
   await app.waitFor("text:纳瓦尔");
   await app.waitFor("id:luminary-more-btn");
+});
+
+test("人物消歧与一键补全：李小龙候选锁定、隐藏空动态栏、补全图文档案与本地记录", async () => {
+  using app = await open("./LuminariesFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1200, 860);
+
+  await app.waitFor("id:discover-luminaries-tab");
+  await app.press("id:luminaries-add-person-btn");
+  await app.waitFor("id:luminary-create-dialog");
+
+  // Type name to trigger debounced entity disambiguation
+  await app.type("id:luminary-create-name-input", "李小龙");
+  await app.waitFor("id:luminary-entity-candidates");
+  await app.waitFor("id:luminary-candidate-Q16397");
+  await app.waitFor("text:Bruce Lee");
+  await app.waitFor("text:经典");
+
+  // Select candidate to lock & auto-fill, then submit
+  await app.press("id:luminary-candidate-Q16397");
+  await app.waitFor("id:luminary-selected-candidate");
+  await app.press("id:luminary-create-submit");
+
+  // Verify classic custom profile hides empty feed tab and shows enrich button
+  await app.waitFor("id:luminary-profile-view");
+  await app.waitFor("text:李小龙");
+  await app.waitFor("id:luminary-enrich-btn");
+  expect(app.shows("id:luminary-tab-feed")).toBe(false);
+
+  // Trigger enrich button and verify summary, mental models, local mentions & books
+  await app.press("id:luminary-enrich-btn");
+  await app.waitFor("text:李小龙将中国武术、哲学思辨与电影叙事融为一体，创立截拳道并深刻影响全球动作电影。");
+  await app.waitFor("text:像水一样流动");
+  await app.waitFor("id:luminary-local-mentions");
+  await app.waitFor("text:你在 Sip 里的相关记录");
+  await app.waitFor("id:luminary-mention-book-0");
+  await app.waitFor("id:luminary-mention-article-0");
+  await app.waitFor("text:重读李小龙的哲学笔记：从截拳道到创造力");
+
+  // Switch to books tab and confirm enriched book appears
+  await app.press("id:luminary-tab-books");
+  await app.waitFor("id:luminary-panel-books");
+  await app.waitFor("id:luminary-book-card-0");
+  await app.waitFor("text:截拳道之道");
 });

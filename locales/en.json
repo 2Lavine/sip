@@ -3066,6 +3066,20 @@
     "wikiCollapseFeature": "Collapse Profile",
     "wikiEditorialCredit": "Editorial profile based on Wikipedia & public archives",
     "feedTabX": "Latest 4 on X",
-    "feedTabBluesky": "Top 4 on Bluesky"
+    "feedTabBluesky": "Top 4 on Bluesky",
+    "resolveSearching": "Searching matching people…",
+    "badgeInCloud": "In Catalog",
+    "badgeLocal": "Added",
+    "createLocalOnly": "Private local tracking only",
+    "enrichBtn": "Enrich Profile",
+    "reEnrichBtn": "Refresh Profile",
+    "enrichingBtn": "Enriching…",
+    "enrichPromptTitle": "Profile ready to enrich",
+    "enrichPromptDesc": "Pull biography, mental models, and books from public sources",
+    "localMentionsTitle": "Your Sip Library Mentions",
+    "localMentionsBooks": "Books",
+    "localMentionsArticles": "Articles",
+    "localMentionsHighlights": "%{n} highlights",
+    "localMentionsProgress": "%{n}% read"
   }
 }

@@ -15,15 +15,20 @@ import type {
   LuminaryBook,
   LuminaryDetail,
   LuminaryDomain,
+  LuminaryEntityCandidate,
   LuminaryItem,
   LuminaryLiveFeed,
+  LuminaryLocalMentions,
   LuminaryMediaType,
+  LuminaryOfficialSource,
+  LuminaryStatus,
   LuminarySummary,
   LuminaryTab,
   RssArticle,
 } from "../types";
 import {
   notify,
+  openArticleFromCommand,
   openDiscoverBookFromCommand,
   openDiscoverPage,
   openPreviewArticle,
@@ -34,6 +39,7 @@ import {
   subscribeSmart,
 } from "./appStore";
 import { askLearningAssistant, openLearningAssistant } from "./assistant";
+import { openBookReader } from "./bookStore";
 
 export const luminariesList = signal<LuminarySummary[]>([]);
 export const luminariesLoading = signal(false);
@@ -60,6 +66,8 @@ export const luminaryLiveFeedLoadingId = signal<string | null>(null);
 export const luminaryBooksMap = signal<Record<string, LuminaryBook[]>>({});
 export const luminaryBooksLoadingId = signal<string | null>(null);
 export const luminaryWikiGeneratingId = signal<string | null>(null);
+export const luminaryEnrichingId = signal<string | null>(null);
+export const luminaryLocalMentionsMap = signal<Record<string, LuminaryLocalMentions>>({});
 export const luminaryArchiveSummaryMap = signal<Record<string, LuminaryArchiveSummary>>({});
 export const luminaryArchiveSyncingId = signal<string | null>(null);
 
@@ -233,6 +241,18 @@ export async function toggleFollowLuminary(personId: string): Promise<boolean> {
   }
 }
 
+export async function resolveLuminaryCandidates(query: string): Promise<LuminaryEntityCandidate[]> {
+  const clean = query.trim();
+  if (clean.length < 2) return [];
+  try {
+    const res = await sipApi.resolveLuminaryEntity(clean, 6);
+    if (Array.isArray(res)) return res as unknown as LuminaryEntityCandidate[];
+    return Array.isArray(res?.candidates) ? res.candidates : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function createCustomLuminary(input: {
   name: string;
   nameEn?: string;
@@ -240,6 +260,13 @@ export async function createCustomLuminary(input: {
   domain?: LuminaryDomain;
   aliases?: string[];
   autoDiscover?: boolean;
+  qid?: string;
+  avatarUrl?: string | null;
+  status?: LuminaryStatus;
+  officialSources?: LuminaryOfficialSource[];
+  bio?: string;
+  localOnly?: boolean;
+  fromCloud?: boolean;
 }): Promise<LuminaryDetail | null> {
   if (luminaryCreating()) return null;
   luminaryCreating.set(true);
@@ -249,23 +276,128 @@ export async function createCustomLuminary(input: {
       luminariesList.set(res.people);
     }
     activeLuminaryDetail.set(res.person);
+    const shouldAutoEnrich =
+      !res.fromCloud &&
+      !input.fromCloud &&
+      !input.localOnly &&
+      input.autoDiscover !== false;
     luminaryRefreshNotice.set(
-      res.addedCount > 0
-        ? { id: res.person.id, text: `已自动发现 ${res.addedCount} 条内容` }
-        : { id: res.person.id, text: "已创建档案，可手动收录或稍后再检索" },
+      res.fromCloud
+        ? { id: res.person.id, text: "已从云端典藏添加" }
+        : res.addedCount > 0
+          ? { id: res.person.id, text: `已自动发现 ${res.addedCount} 条内容` }
+          : input.localOnly
+            ? { id: res.person.id, text: "已创建本地私人档案" }
+            : shouldAutoEnrich
+              ? { id: res.person.id, text: "已创建档案，正在补全资料…" }
+              : { id: res.person.id, text: "已创建档案，可手动收录或稍后再检索" },
     );
     notify(
-      res.addedCount > 0
-        ? `已创建「${res.person.name}」，自动检索到 ${res.addedCount} 条内容`
-        : `已创建「${res.person.name}」`,
+      res.fromCloud
+        ? `已从云端典藏添加「${res.person.name}」`
+        : res.addedCount > 0
+          ? `已创建「${res.person.name}」，自动检索到 ${res.addedCount} 条内容`
+          : `已创建「${res.person.name}」`,
     );
     await selectChannel({ mode: "luminary", personId: res.person.id, label: res.person.name });
+    if (shouldAutoEnrich) {
+      void enrichCustomLuminary(res.person.id, { refreshItems: false, silent: true });
+    }
     return res.person;
   } catch (e) {
     notify(`创建失败：${String((e as Error)?.message ?? e)}`, "error");
     return null;
   } finally {
     luminaryCreating.set(false);
+  }
+}
+
+export async function enrichCustomLuminary(
+  personId: string,
+  opts?: { refreshItems?: boolean; silent?: boolean },
+): Promise<boolean> {
+  if (!personId || luminaryEnrichingId() === personId) return false;
+  luminaryEnrichingId.set(personId);
+  if (!opts?.silent) {
+    luminaryRefreshNotice.set(null);
+  }
+  try {
+    const res = await sipApi.enrichLuminary(personId, opts?.refreshItems ?? false);
+    if (Array.isArray(res.people)) {
+      luminariesList.set(res.people);
+    }
+    if (res.person && activeLuminaryDetail()?.id === personId) {
+      activeLuminaryDetail.set(res.person);
+    }
+    luminaryBooksMap.update((m) => {
+      if (!(personId in m)) return m;
+      const next = { ...m };
+      delete next[personId];
+      return next;
+    });
+    const bookCount = res.validatedBooks ?? res.person?.books?.length ?? 0;
+    const addedCount = res.addedItems ?? 0;
+    let notice = "已完成档案检查";
+    if (res.aiGenerated) {
+      if (bookCount > 0) {
+        notice = `已补全图文档案与 ${bookCount} 本书籍`;
+      } else if (addedCount > 0) {
+        notice = `已补全图文档案与 ${addedCount} 条内容`;
+      } else {
+        notice = "已补全图文档案";
+      }
+    } else if (res.enrichedFromWikidata) {
+      notice = "已从维基补全基础档案";
+    }
+    luminaryRefreshNotice.set({ id: personId, text: notice });
+    if (!opts?.silent) {
+      notify(notice);
+    }
+    return true;
+  } catch (e) {
+    if (!opts?.silent) {
+      notify(`补全档案失败：${String((e as Error)?.message ?? e)}`, "error");
+    }
+    return false;
+  } finally {
+    if (luminaryEnrichingId() === personId) luminaryEnrichingId.set(null);
+  }
+}
+
+export async function loadLuminaryLocalMentions(personId: string): Promise<void> {
+  if (!personId) return;
+  try {
+    const res = await sipApi.getLuminaryLocalMentions(personId);
+    if (res && typeof res === "object") {
+      luminaryLocalMentionsMap.update((m) => ({
+        ...m,
+        [personId]: {
+          personId: res.personId || personId,
+          articles: Array.isArray(res.articles) ? res.articles : [],
+          books: Array.isArray(res.books) ? res.books : [],
+        },
+      }));
+    }
+  } catch {
+    // Graceful silent failure: mentions section simply stays hidden
+  }
+}
+
+export async function openLuminaryLocalBook(bookId: string): Promise<void> {
+  if (!bookId) return;
+  await openBookReader(bookId, { keepReturnStack: true });
+}
+
+export async function openLuminaryLocalArticle(
+  personId: string,
+  article: { id: string; title: string; url: string },
+): Promise<void> {
+  if (article.id) {
+    await openArticleFromCommand(article.id, undefined, { keepReturnStack: true });
+    return;
+  }
+  if (article.url) {
+    await openLuminaryArticleUrlInSip(personId, article.url, article.title);
   }
 }
 

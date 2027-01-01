@@ -18,24 +18,30 @@ import { bookServer } from "../store/bookStore";
 import {
   activeLuminaryDetail,
   askAssistantAboutLuminary,
+  enrichCustomLuminary,
   fetchLuminaryDetail,
   loadLuminaryBooks,
   loadLuminaryLiveFeed,
+  loadLuminaryLocalMentions,
   luminaryArchiveSummaryMap,
   luminaryBooksLoadingId,
   luminaryBooksMap,
   luminaryDetailError,
   luminaryDetailLoading,
+  luminaryEnrichingId,
   luminaryFollowingId,
   luminaryLastTabMap,
   luminaryLiveFeedLoadingId,
   luminaryLiveFeedMap,
+  luminaryLocalMentionsMap,
   luminaryOpeningItemKey,
   luminaryRefreshingId,
   luminaryRefreshNotice,
   luminarySubscribingSourceUrl,
   openLuminaryArticleUrlInSip,
   openLuminaryItemInSip,
+  openLuminaryLocalArticle,
+  openLuminaryLocalBook,
   refreshLuminaryItems,
   removeLuminaryItem,
   searchBookInSip,
@@ -709,9 +715,11 @@ export function LuminaryProfileView() {
         if ((current.archiveSources?.length ?? 0) > 0) {
           void syncLuminaryArchive(id, false);
         }
+        void loadLuminaryLocalMentions(id);
         if (saved === "feed") void loadLuminaryLiveFeed(id, false);
         if (saved === "books") void loadLuminaryBooks(id, false);
       } else {
+        void loadLuminaryLocalMentions(id);
         void fetchLuminaryDetail(id).then((d) => {
           if (!d) return;
           const hasX = d.officialSources.some((s) => s.platform === "x");
@@ -796,10 +804,41 @@ export function LuminaryProfileView() {
   const booksBusy = () => Boolean(personId() && luminaryBooksLoadingId() === personId());
 
   const refreshBusy = () => Boolean(personId() && luminaryRefreshingId() === personId());
+  const enrichBusy = () => Boolean(personId() && luminaryEnrichingId() === personId());
   const refreshNoticeText = () => {
     const n = luminaryRefreshNotice();
     return n && n.id === personId() ? n.text : null;
   };
+
+  const localMentions = () => {
+    const id = personId();
+    return id ? luminaryLocalMentionsMap()[id] ?? null : null;
+  };
+  const hasLocalMentions = computed(() => {
+    const m = localMentions();
+    return Boolean(m && ((m.books?.length ?? 0) > 0 || (m.articles?.length ?? 0) > 0));
+  });
+
+  function isProfileSparse(d: LuminaryDetail): boolean {
+    return !((d.dossier?.summary?.length ?? 0) > 0 || (d.dossier?.featureChapters?.length ?? 0) > 0);
+  }
+
+  function shouldHideFeedTab(d: LuminaryDetail): boolean {
+    return (
+      d.origin === "custom" &&
+      d.status === "classic" &&
+      !(d.officialSources ?? []).some((s) => s.platform === "x" || s.platform === "rss") &&
+      essayItems().length === 0
+    );
+  }
+
+  effect(() => {
+    const d = detail();
+    if (d && shouldHideFeedTab(d) && activeTab() === "feed") {
+      activeTab.set("wiki");
+      setLuminaryLastTab(d.id, "wiki");
+    }
+  });
 
   function openMoreMenu(d: LuminaryDetail, pos: { x: number; y: number }) {
     const items: MenuItem[] = [
@@ -807,6 +846,10 @@ export function LuminaryProfileView() {
       { label: t("luminaries.addLink"), onSelect: () => addItemOpen.set(true) },
     ];
     if (d.origin === "custom") {
+      items.push({
+        label: isProfileSparse(d) ? t("luminaries.enrichBtn") : t("luminaries.reEnrichBtn"),
+        onSelect: () => void enrichCustomLuminary(d.id, { refreshItems: true }),
+      });
       items.push({ type: "separator" });
       items.push({ label: t("luminaries.deletePerson"), onSelect: () => deleteOpen.set(true) });
     }
@@ -828,6 +871,7 @@ export function LuminaryProfileView() {
 
   const tabs = computed<{ id: ProfileTab; label: string; count?: number }[]>(() => {
     const arch = archiveSummary();
+    const d = detail();
     const list: { id: ProfileTab; label: string; count?: number }[] = [
       { id: "wiki", label: t("luminaries.tabWiki") },
       {
@@ -840,8 +884,10 @@ export function LuminaryProfileView() {
         label: t("luminaries.tabBooks"),
         count: resolvedBooks().length + (arch?.totalMentionedBooks ?? 0),
       },
-      { id: "feed", label: t("luminaries.tabFeed") },
     ];
+    if (!d || !shouldHideFeedTab(d)) {
+      list.push({ id: "feed", label: t("luminaries.tabFeed") });
+    }
     if (hasArchive()) {
       list.push({
         id: "quotes",
@@ -888,6 +934,22 @@ export function LuminaryProfileView() {
               <View class="flex-row items-center gap-1.5">
                 <If when={Boolean(refreshNoticeText())}>
                   <Text class="text-[11.5px] text-sip-accent px-1">{refreshNoticeText()}</Text>
+                </If>
+                <If when={d().origin === "custom"}>
+                  <SipButton
+                    testID="luminary-enrich-btn"
+                    size="sm"
+                    variant="secondary"
+                    icon={Feather}
+                    label={() =>
+                      isProfileSparse(d())
+                        ? t("luminaries.enrichBtn")
+                        : t("luminaries.reEnrichBtn")
+                    }
+                    loadingLabel={t("luminaries.enrichingBtn")}
+                    loading={enrichBusy}
+                    onPress={() => void enrichCustomLuminary(d().id, { refreshItems: true })}
+                  />
                 </If>
                 <SipButton
                   testID="luminary-profile-follow-btn"
@@ -1050,6 +1112,33 @@ export function LuminaryProfileView() {
                 {/* ── TAB 1: 人物百科 (Monocle × Economist × NYT Dossier) ───────────────── */}
                 <If when={activeTab() === "wiki"}>
                   <View testID="luminary-panel-wiki" class="gap-10 pt-2">
+                    {/* Sparse Custom Profile Enrich Prompt Card (no left border) */}
+                    <If when={d().origin === "custom" && isProfileSparse(d()) && !d().localOnly}>
+                      <View
+                        testID="luminary-enrich-prompt-card"
+                        class="rounded-2xl border border-border/70 bg-muted/40 px-5 py-4 flex-row items-center justify-between gap-4 flex-wrap"
+                      >
+                        <View class="gap-1 flex-1 min-w-0">
+                          <Text class="text-[14.5px] font-semibold text-foreground">
+                            {t("luminaries.enrichPromptTitle")}
+                          </Text>
+                          <Text class="text-[12.5px] leading-[19px] text-muted-foreground">
+                            {t("luminaries.enrichPromptDesc")}
+                          </Text>
+                        </View>
+                        <SipButton
+                          testID="luminary-enrich-card-btn"
+                          size="sm"
+                          variant="primary"
+                          icon={Feather}
+                          label={() => t("luminaries.enrichBtn")}
+                          loadingLabel={t("luminaries.enrichingBtn")}
+                          loading={enrichBusy}
+                          onPress={() => void enrichCustomLuminary(d().id, { refreshItems: true })}
+                        />
+                      </View>
+                    </If>
+
                     {/* Economist-style 4-column Key-Facts Ledger */}
                     <If when={(d().dossier?.metrics ?? []).length > 0}>
                       <View class="border-t-2 border-foreground/80 border-b border-border/75 py-4 flex-row items-stretch">
@@ -1690,6 +1779,98 @@ export function LuminaryProfileView() {
                             }}
                           </Each>
                         </View>
+                      </View>
+                    </If>
+
+                    {/* Local Mentions in Sip Library (Books & Articles) */}
+                    <If when={hasLocalMentions()}>
+                      <View testID="luminary-local-mentions" class="gap-4 pt-2">
+                        <SectionEyebrow
+                          icon={BookOpen}
+                          title={t("luminaries.localMentionsTitle")}
+                        />
+                        <If when={(localMentions()?.books?.length ?? 0) > 0}>
+                          <View class="gap-2">
+                            <Text class="text-[11.5px] font-semibold tracking-wider text-muted-foreground">
+                              {t("luminaries.localMentionsBooks")}
+                            </Text>
+                            <View class="gap-2">
+                              <Each of={localMentions()!.books}>
+                                {(bk, idx) => {
+                                  const metaParts = () => {
+                                    const parts: string[] = [];
+                                    if (bk().author) parts.push(bk().author);
+                                    if (typeof bk().progress === "number" && bk().progress! > 0) {
+                                      const pct = bk().progress! <= 1 ? Math.round(bk().progress! * 100) : Math.round(bk().progress!);
+                                      parts.push(t("luminaries.localMentionsProgress", { n: Math.min(100, pct) }));
+                                    }
+                                    if (bk().highlightCount > 0) {
+                                      parts.push(t("luminaries.localMentionsHighlights", { n: bk().highlightCount }));
+                                    }
+                                    return parts.join(" · ");
+                                  };
+                                  return (
+                                    <View
+                                      testID={`luminary-mention-book-${idx()}`}
+                                      role="button"
+                                      onPress={() => void openLuminaryLocalBook(bk().id)}
+                                      style={{ cursor: "pointer" }}
+                                      class="flex-row items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-3 hover:bg-muted/35 active:opacity-80"
+                                    >
+                                      <View class="flex-row items-center gap-3 flex-1 min-w-0">
+                                        <Ico icon={BookOpen} size={15} class={SIP_ACCENT.text} />
+                                        <View class="flex-1 min-w-0 gap-0.5">
+                                          <Text class="text-[14px] font-semibold text-foreground line-clamp-1">
+                                            {bk().title}
+                                          </Text>
+                                          <If when={Boolean(metaParts())}>
+                                            <Text class="text-[12px] text-muted-foreground line-clamp-1">
+                                              {metaParts()}
+                                            </Text>
+                                          </If>
+                                        </View>
+                                      </View>
+                                      <Ico icon={ChevronRight} size={14} class="text-muted-foreground/70" />
+                                    </View>
+                                  );
+                                }}
+                              </Each>
+                            </View>
+                          </View>
+                        </If>
+                        <If when={(localMentions()?.articles?.length ?? 0) > 0}>
+                          <View class="gap-2">
+                            <Text class="text-[11.5px] font-semibold tracking-wider text-muted-foreground">
+                              {t("luminaries.localMentionsArticles")}
+                            </Text>
+                            <View class="gap-2">
+                              <Each of={localMentions()!.articles}>
+                                {(art, idx) => (
+                                  <View
+                                    testID={`luminary-mention-article-${idx()}`}
+                                    role="button"
+                                    onPress={() => void openLuminaryLocalArticle(d().id, art())}
+                                    style={{ cursor: "pointer" }}
+                                    class="flex-row items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-3 hover:bg-muted/35 active:opacity-80"
+                                  >
+                                    <View class="flex-row items-center gap-3 flex-1 min-w-0">
+                                      <Ico icon={FileText} size={15} class="text-muted-foreground" />
+                                      <View class="flex-1 min-w-0 gap-0.5">
+                                        <Text class="text-[14px] font-medium text-foreground line-clamp-1">
+                                          {art().title}
+                                        </Text>
+                                        <Text class="text-[12px] text-muted-foreground line-clamp-1">
+                                          {[art().feedTitle, formatShortDate(art().publishedAt)].filter(Boolean).join(" · ")}
+                                        </Text>
+                                      </View>
+                                    </View>
+                                    <Ico icon={ChevronRight} size={14} class="text-muted-foreground/70" />
+                                  </View>
+                                )}
+                              </Each>
+                            </View>
+                          </View>
+                        </If>
                       </View>
                     </If>
                   </View>

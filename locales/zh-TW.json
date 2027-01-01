@@ -3066,6 +3066,20 @@
     "wikiCollapseFeature": "收合人物誌",
     "wikiEditorialCredit": "基於維基百科與公開訪談深度重寫",
     "feedTabX": "X 最新 4 則",
-    "feedTabBluesky": "Bluesky 最熱 4 則"
+    "feedTabBluesky": "Bluesky 最熱 4 則",
+    "resolveSearching": "檢索同名人物…",
+    "badgeInCloud": "雲端典藏",
+    "badgeLocal": "已收錄",
+    "createLocalOnly": "僅本地私人追蹤",
+    "enrichBtn": "一鍵補全檔案",
+    "reEnrichBtn": "重新補全檔案",
+    "enrichingBtn": "補全中…",
+    "enrichPromptTitle": "檔案內容待補全",
+    "enrichPromptDesc": "從公開資料整理生平、思維框架與代表書單",
+    "localMentionsTitle": "你在 Sip 裡的相關記錄",
+    "localMentionsBooks": "書架書籍",
+    "localMentionsArticles": "訂閱文章",
+    "localMentionsHighlights": "%{n} 條劃線",
+    "localMentionsProgress": "已讀 %{n}%"
   }
 }

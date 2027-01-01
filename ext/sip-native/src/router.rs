@@ -1377,6 +1377,22 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
         "/luminaries/generate-wiki" => {
             state.rt.block_on(crate::luminaries::generate_wiki(&state, &payload))?
         }
+        "/luminaries/resolve-entity" => {
+            let query = payload
+                .get("query")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let limit = payload
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(8) as usize;
+            state.rt.block_on(crate::luminary_wikidata::resolve_entity_candidates(
+                &state, query, limit,
+            ))?
+        }
+        "/luminaries/local-mentions" => {
+            crate::luminaries::local_mentions(&state, &payload)?
+        }
         "/luminaries/archive/sync" => {
             state.rt.block_on(crate::luminary_archive::sync(&state, &payload))?
         }

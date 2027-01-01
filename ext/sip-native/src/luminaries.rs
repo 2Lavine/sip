@@ -1,12 +1,12 @@
 /**
- * [INPUT]: depends on state::SipState, rss_db::RssDb, http_client, youtube, bilibili, ted, media, everyinfra, social_discover, rusqlite, serde_json, assets/luminaries-catalog.json
- * [OUTPUT]: 提供「群星闪耀时（Luminaries）」人物追踪模块：内置 12 位官方精选标杆人物种子与云端热更新（无损保留关注/隐藏/自定义人物与条目）、跨平台本地检索（YouTube/B站/TED/播客/EveryInfra/HN）、自定义人物增删、手动收录链接与隐藏/移除。exports ensure_tables, dispatch routes (list, detail, follow, create, delete, refresh, add_item, remove_item, sync_cloud)
- * [POS]: Native backend engine for Luminaries role-model tracking, reusing Sip's existing multi-platform search and SQLite rss_db
+ * [INPUT]: depends on state::SipState, rss_db::RssDb, luminary_wikidata, http_client, youtube, bilibili, ted, media, everyinfra, social_discover, book_meta, rusqlite, serde_json, assets/luminaries-catalog.json
+ * [OUTPUT]: 提供「群星闪耀时（Luminaries）」人物追踪模块：内置 15 位官方精选标杆人物种子与云端增量热更新（index.json + people/{qid}.json，兼容回退 catalog.json，无损保留关注/隐藏/自定义人物与条目）、Wikidata 实体解析与无 LLM 维基基线档案、AI 杂志级档案升级与图书校验、跨平台本地检索、本地文章/书籍提及反查、手动收录链接与隐藏/移除。exports ensure_tables, dispatch routes (list, detail, follow, create, delete, refresh, add_item, remove_item, sync_cloud, local_mentions, generate_wiki)
+ * [POS]: Native backend engine for Luminaries role-model tracking, reusing Sip's existing multi-platform search and SQLite rss_db/book_db
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use crate::{
-    book_meta, everyinfra, http_client, media, rss_api, social_discover, state::SipState, ted,
-    x_client, youtube,
+    book_meta, everyinfra, http_client, luminary_wikidata, media, rss_api, social_discover,
+    state::SipState, ted, x_client, youtube,
 };
 use subcast_core::{llm, ops, settings};
 use anyhow::{anyhow, Result};
@@ -133,6 +133,7 @@ pub struct LuminaryItem {
 pub struct LuminarySeedPerson {
     pub id: String,
     pub slug: String,
+    pub qid: Option<String>,
     pub name: String,
     pub name_en: String,
     pub aliases: Vec<String>,
@@ -164,6 +165,7 @@ pub struct LuminaryCatalogFile {
 pub struct LuminarySummary {
     pub id: String,
     pub slug: String,
+    pub qid: Option<String>,
     pub name: String,
     pub name_en: String,
     pub aliases: Vec<String>,
@@ -171,6 +173,8 @@ pub struct LuminarySummary {
     pub domain: String,
     pub status: String,
     pub origin: String,
+    pub local_only: bool,
+    pub enrichment_level: String,
     pub avatar_url: Option<String>,
     pub signature_quote: Option<String>,
     pub themes: Vec<String>,
@@ -189,6 +193,7 @@ pub struct LuminarySummary {
 pub struct LuminaryDetail {
     pub id: String,
     pub slug: String,
+    pub qid: Option<String>,
     pub name: String,
     pub name_en: String,
     pub aliases: Vec<String>,
@@ -196,6 +201,8 @@ pub struct LuminaryDetail {
     pub domain: String,
     pub status: String,
     pub origin: String,
+    pub local_only: bool,
+    pub enrichment_level: String,
     pub avatar_url: Option<String>,
     pub bio: String,
     pub signature_quote: Option<String>,
@@ -790,6 +797,301 @@ fn normalize_domain(raw: &str) -> &'static str {
     }
 }
 
+fn clean_rss_origin(state: &SipState) -> String {
+    let raw = state.rss_db.lock().get_sip_settings().rss_origin;
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        "https://rss.qiaomu.ai".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn non_empty_qid(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
+}
+
+fn infer_enrichment_level(origin: &str, extra: &Value, local_only: bool) -> String {
+    if let Some(level) = extra
+        .get("enrichmentLevel")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return level.to_string();
+    }
+    if local_only {
+        return "local".to_string();
+    }
+    if origin == "official" {
+        return "editorial".to_string();
+    }
+    if let Some(dos) = extra.get("dossier").filter(|v| !v.is_null()) {
+        if dos.get("aiGenerated").and_then(Value::as_bool).unwrap_or(false) {
+            return "ai".to_string();
+        }
+        let has_summary = dos
+            .get("summary")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        let has_chapters = dos
+            .get("featureChapters")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        if has_summary || has_chapters {
+            return "wiki".to_string();
+        }
+    }
+    "placeholder".to_string()
+}
+
+fn sanitize_dossier_image_urls(dossier: &mut LuminaryDossier, allowed_images: &HashSet<String>) {
+    for ch in &mut dossier.feature_chapters {
+        if let Some(ref raw) = ch.image_url {
+            if !allowed_images.contains(raw.trim()) {
+                ch.image_url = None;
+                ch.image_caption = None;
+            }
+        }
+    }
+}
+
+fn is_qid_in_cloud_index(conn: &Connection, qid: &str) -> bool {
+    if !luminary_wikidata::is_valid_qid(qid) {
+        return false;
+    }
+    let Some(raw) = get_meta(conn, "cloud_index_v1") else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return false;
+    };
+    let arr = val
+        .get("people")
+        .and_then(Value::as_array)
+        .or_else(|| val.as_array());
+    arr.is_some_and(|items| {
+        items.iter().any(|item| {
+            item.get("qid")
+                .and_then(Value::as_str)
+                .is_some_and(|q| q.eq_ignore_ascii_case(qid))
+        })
+    })
+}
+
+fn upsert_luminary_items(
+    tx: &rusqlite::Transaction<'_>,
+    person_id: &str,
+    items: &[LuminaryItem],
+    now: i64,
+) -> Result<()> {
+    for item in items {
+        if item.id.trim().is_empty() || item.url.trim().is_empty() || item.title.trim().is_empty() {
+            continue;
+        }
+        let alt_json = serde_json::to_string(&item.alt_sources).unwrap_or_else(|_| "[]".into());
+        let takeaways_json = serde_json::to_string(&item.takeaways).unwrap_or_else(|_| "[]".into());
+        let themes_json = serde_json::to_string(&item.themes).unwrap_or_else(|_| "[]".into());
+        let tab = normalize_tab(&item.tab);
+        let media_type = normalize_media_type(&item.media_type);
+        let platform = if item.platform.trim().is_empty() {
+            infer_platform(&item.url, media_type)
+        } else {
+            item.platform.trim().to_ascii_lowercase()
+        };
+        let published_at = item
+            .published_year
+            .filter(|y| *y > 1900 && *y < 2100)
+            .map(|y| (y - 1970) * 31_557_600_000)
+            .unwrap_or(item.published_at);
+
+        tx.execute(
+            "INSERT INTO luminary_items (
+                id, person_id, tab, media_type, platform, title, title_zh, url,
+                thumbnail_url, alt_sources_json, author_or_host, published_year, published_at,
+                duration, featured, why_watch, takeaways_json, themes_json,
+                curation_source, hidden, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 'editorial', 0, ?19)
+             ON CONFLICT(id) DO UPDATE SET
+                tab = excluded.tab,
+                media_type = excluded.media_type,
+                platform = excluded.platform,
+                title = excluded.title,
+                title_zh = excluded.title_zh,
+                url = excluded.url,
+                thumbnail_url = excluded.thumbnail_url,
+                alt_sources_json = excluded.alt_sources_json,
+                author_or_host = excluded.author_or_host,
+                published_year = excluded.published_year,
+                published_at = excluded.published_at,
+                duration = excluded.duration,
+                featured = excluded.featured,
+                why_watch = excluded.why_watch,
+                takeaways_json = excluded.takeaways_json,
+                themes_json = excluded.themes_json
+             WHERE luminary_items.curation_source = 'editorial'",
+            params![
+                item.id,
+                person_id,
+                tab,
+                media_type,
+                platform,
+                item.title,
+                item.title_zh,
+                item.url,
+                item.thumbnail_url,
+                alt_json,
+                item.author_or_host,
+                item.published_year,
+                published_at,
+                item.duration,
+                if item.featured { 1 } else { 0 },
+                item.why_watch,
+                takeaways_json,
+                themes_json,
+                now,
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+fn merge_single_cloud_person(
+    conn: &Connection,
+    p: &LuminarySeedPerson,
+    version: &str,
+    force_follow: bool,
+) -> Result<String> {
+    if p.id.trim().is_empty() || p.name.trim().is_empty() {
+        return Err(anyhow!("云端人物档案缺少 id 或 name"));
+    }
+    let now = now_ms();
+    let qid = p.qid.as_deref().unwrap_or("").trim().to_string();
+    let aliases_json = serde_json::to_string(&p.aliases).unwrap_or_else(|_| "[]".into());
+    let slug = if p.slug.trim().is_empty() {
+        p.id.clone()
+    } else {
+        p.slug.clone()
+    };
+    let status = if p.status == "classic" { "classic" } else { "active" };
+    let profile_json = json!({
+        "avatarUrl": p.avatar_url,
+        "bio": p.bio,
+        "signatureQuote": p.signature_quote,
+        "themes": p.themes,
+        "timeline": p.timeline,
+        "officialSources": p.official_sources,
+        "dossier": p.dossier,
+        "books": p.books,
+        "archiveSources": p.archive_sources,
+        "localOnly": false,
+        "enrichmentLevel": "editorial",
+    })
+    .to_string();
+
+    let tx = conn.unchecked_transaction()?;
+    let existing_by_qid: Option<(String, String)> = if !qid.is_empty() {
+        tx.query_row(
+            "SELECT id, origin FROM luminary_profiles WHERE qid = ?1 LIMIT 1",
+            params![qid],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+    } else {
+        None
+    };
+
+    let target_id = if let Some((existing_id, _origin)) = existing_by_qid {
+        tx.execute(
+            "UPDATE luminary_profiles SET
+                slug = ?2,
+                name = ?3,
+                name_en = ?4,
+                aliases_json = ?5,
+                tagline = ?6,
+                domain = ?7,
+                status = ?8,
+                origin = 'official',
+                qid = ?9,
+                profile_json = ?10,
+                cloud_version = ?11,
+                synced_at = ?12,
+                updated_at = ?12,
+                followed = CASE WHEN ?13 = 1 THEN 1 ELSE followed END,
+                followed_at = CASE WHEN ?13 = 1 AND followed_at = 0 THEN ?12 ELSE followed_at END
+             WHERE id = ?1",
+            params![
+                existing_id,
+                slug,
+                p.name,
+                p.name_en,
+                aliases_json,
+                p.tagline,
+                normalize_domain(&p.domain),
+                status,
+                qid,
+                profile_json,
+                version,
+                now,
+                if force_follow { 1 } else { 0 },
+            ],
+        )?;
+        existing_id
+    } else {
+        let follow_val = if force_follow { 1 } else { 0 };
+        let follow_at = if force_follow { now } else { 0 };
+        tx.execute(
+            "INSERT INTO luminary_profiles (
+                id, slug, name, name_en, aliases_json, tagline, domain, status,
+                origin, followed, followed_at, profile_json, cloud_version, synced_at, updated_at, qid
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'official', ?9, ?10, ?11, ?12, ?13, ?13, ?14)
+             ON CONFLICT(id) DO UPDATE SET
+                slug = excluded.slug,
+                name = excluded.name,
+                name_en = excluded.name_en,
+                aliases_json = excluded.aliases_json,
+                tagline = excluded.tagline,
+                domain = excluded.domain,
+                status = excluded.status,
+                origin = 'official',
+                qid = CASE WHEN excluded.qid != '' THEN excluded.qid ELSE luminary_profiles.qid END,
+                profile_json = excluded.profile_json,
+                cloud_version = excluded.cloud_version,
+                synced_at = excluded.synced_at,
+                updated_at = excluded.updated_at,
+                followed = CASE WHEN ?9 = 1 THEN 1 ELSE luminary_profiles.followed END,
+                followed_at = CASE WHEN ?9 = 1 AND luminary_profiles.followed_at = 0 THEN excluded.updated_at ELSE luminary_profiles.followed_at END
+             WHERE luminary_profiles.origin = 'official' OR excluded.qid != ''",
+            params![
+                p.id,
+                slug,
+                p.name,
+                p.name_en,
+                aliases_json,
+                p.tagline,
+                normalize_domain(&p.domain),
+                status,
+                follow_val,
+                follow_at,
+                profile_json,
+                version,
+                now,
+                qid,
+            ],
+        )?;
+        p.id.clone()
+    };
+
+    upsert_luminary_items(&tx, &target_id, &p.items, now)?;
+    tx.commit()?;
+    Ok(target_id)
+}
+
 pub fn ensure_tables(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "
@@ -842,6 +1144,14 @@ pub fn ensure_tables(conn: &Connection) -> Result<()> {
         ",
     )?;
     let _ = conn.execute("ALTER TABLE luminary_items ADD COLUMN thumbnail_url TEXT", []);
+    let _ = conn.execute(
+        "ALTER TABLE luminary_profiles ADD COLUMN qid TEXT NOT NULL DEFAULT ''",
+        [],
+    );
+    let _ = conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_luminary_profiles_qid ON luminary_profiles(qid)",
+        [],
+    );
     crate::luminary_archive::ensure_tables(conn)?;
     Ok(())
 }
@@ -885,6 +1195,8 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
             "dossier": p.dossier,
             "books": p.books,
             "archiveSources": p.archive_sources,
+            "localOnly": false,
+            "enrichmentLevel": "editorial",
         });
         let profile_json = profile_extra.to_string();
         let slug = if p.slug.trim().is_empty() {
@@ -893,12 +1205,13 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
             p.slug.clone()
         };
         let status = if p.status == "classic" { "classic" } else { "active" };
+        let qid = p.qid.as_deref().unwrap_or("").trim().to_string();
 
         tx.execute(
             "INSERT INTO luminary_profiles (
                 id, slug, name, name_en, aliases_json, tagline, domain, status,
-                origin, followed, followed_at, profile_json, cloud_version, synced_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'official', 0, 0, ?9, ?10, ?11, ?11)
+                origin, followed, followed_at, profile_json, cloud_version, synced_at, updated_at, qid
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'official', 0, 0, ?9, ?10, ?11, ?11, ?12)
              ON CONFLICT(id) DO UPDATE SET
                 slug = excluded.slug,
                 name = excluded.name,
@@ -907,6 +1220,7 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
                 tagline = excluded.tagline,
                 domain = excluded.domain,
                 status = excluded.status,
+                qid = CASE WHEN excluded.qid != '' THEN excluded.qid ELSE luminary_profiles.qid END,
                 profile_json = excluded.profile_json,
                 cloud_version = excluded.cloud_version,
                 synced_at = excluded.synced_at,
@@ -924,77 +1238,11 @@ fn merge_catalog_into_db(conn: &Connection, catalog: &LuminaryCatalogFile, meta_
                 profile_json,
                 catalog.version,
                 now,
+                qid,
             ],
         )?;
 
-        for item in &p.items {
-            if item.id.trim().is_empty() || item.url.trim().is_empty() || item.title.trim().is_empty() {
-                continue;
-            }
-            let alt_json = serde_json::to_string(&item.alt_sources).unwrap_or_else(|_| "[]".into());
-            let takeaways_json = serde_json::to_string(&item.takeaways).unwrap_or_else(|_| "[]".into());
-            let themes_json = serde_json::to_string(&item.themes).unwrap_or_else(|_| "[]".into());
-            let tab = normalize_tab(&item.tab);
-            let media_type = normalize_media_type(&item.media_type);
-            let platform = if item.platform.trim().is_empty() {
-                infer_platform(&item.url, media_type)
-            } else {
-                item.platform.trim().to_ascii_lowercase()
-            };
-            let published_at = item
-                .published_year
-                .filter(|y| *y > 1900 && *y < 2100)
-                .map(|y| (y - 1970) * 31_557_600_000)
-                .unwrap_or(item.published_at);
-
-            tx.execute(
-                "INSERT INTO luminary_items (
-                    id, person_id, tab, media_type, platform, title, title_zh, url,
-                    thumbnail_url, alt_sources_json, author_or_host, published_year, published_at,
-                    duration, featured, why_watch, takeaways_json, themes_json,
-                    curation_source, hidden, created_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 'editorial', 0, ?19)
-                 ON CONFLICT(id) DO UPDATE SET
-                    tab = excluded.tab,
-                    media_type = excluded.media_type,
-                    platform = excluded.platform,
-                    title = excluded.title,
-                    title_zh = excluded.title_zh,
-                    url = excluded.url,
-                    thumbnail_url = excluded.thumbnail_url,
-                    alt_sources_json = excluded.alt_sources_json,
-                    author_or_host = excluded.author_or_host,
-                    published_year = excluded.published_year,
-                    published_at = excluded.published_at,
-                    duration = excluded.duration,
-                    featured = excluded.featured,
-                    why_watch = excluded.why_watch,
-                    takeaways_json = excluded.takeaways_json,
-                    themes_json = excluded.themes_json
-                 WHERE luminary_items.curation_source = 'editorial'",
-                params![
-                    item.id,
-                    p.id,
-                    tab,
-                    media_type,
-                    platform,
-                    item.title,
-                    item.title_zh,
-                    item.url,
-                    item.thumbnail_url,
-                    alt_json,
-                    item.author_or_host,
-                    item.published_year,
-                    published_at,
-                    item.duration,
-                    if item.featured { 1 } else { 0 },
-                    item.why_watch,
-                    takeaways_json,
-                    themes_json,
-                    now,
-                ],
-            )?;
-        }
+        upsert_luminary_items(&tx, &p.id, &p.items, now)?;
         merged_people += 1;
     }
     tx.execute(
@@ -1028,7 +1276,8 @@ fn read_summaries(conn: &Connection) -> Result<Vec<LuminarySummary>> {
             p.status, p.origin, p.followed, p.followed_at, p.profile_json, p.updated_at,
             (SELECT COUNT(*) FROM luminary_items i WHERE i.person_id = p.id AND i.hidden = 0 AND i.tab = 'firsthand'),
             (SELECT COUNT(*) FROM luminary_items i WHERE i.person_id = p.id AND i.hidden = 0 AND i.tab = 'observer'),
-            (SELECT COUNT(*) FROM luminary_items i WHERE i.person_id = p.id AND i.hidden = 0 AND i.featured = 1)
+            (SELECT COUNT(*) FROM luminary_items i WHERE i.person_id = p.id AND i.hidden = 0 AND i.featured = 1),
+            p.qid
          FROM luminary_profiles p
          ORDER BY
             CASE WHEN p.origin = 'official' THEN 0 ELSE 1 END,
@@ -1051,6 +1300,13 @@ fn read_summaries(conn: &Connection) -> Result<Vec<LuminarySummary>> {
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
         let id: String = r.get(0)?;
+        let origin: String = r.get(8)?;
+        let qid_raw: String = r.get(16).unwrap_or_default();
+        let local_only = extra
+            .get("localOnly")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let enrichment_level = infer_enrichment_level(&origin, &extra, local_only);
         let archive_sources: Vec<crate::luminary_archive::LuminaryArchiveSource> = extra
             .get("archiveSources")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1060,13 +1316,16 @@ fn read_summaries(conn: &Connection) -> Result<Vec<LuminarySummary>> {
         Ok(LuminarySummary {
             id,
             slug: r.get(1)?,
+            qid: non_empty_qid(&qid_raw),
             name: r.get(2)?,
             name_en: r.get(3)?,
             aliases,
             tagline: r.get(5)?,
             domain: r.get(6)?,
             status: r.get(7)?,
-            origin: r.get(8)?,
+            origin,
+            local_only,
+            enrichment_level,
             followed: r.get::<_, i64>(9)? != 0,
             followed_at: r.get(10)?,
             avatar_url: extra.get("avatarUrl").and_then(Value::as_str).map(String::from),
@@ -1091,23 +1350,33 @@ fn read_detail(conn: &Connection, person_id: &str) -> Result<LuminaryDetail> {
     let mut profile: LuminaryDetail = conn
         .query_row(
             "SELECT id, slug, name, name_en, aliases_json, tagline, domain, status, origin,
-                    followed, followed_at, profile_json, cloud_version, synced_at, updated_at
+                    followed, followed_at, profile_json, cloud_version, synced_at, updated_at, qid
              FROM luminary_profiles WHERE id = ?1",
             params![person_id],
             |r| {
                 let aliases_json: String = r.get(4)?;
                 let profile_json: String = r.get(11)?;
                 let extra: Value = serde_json::from_str(&profile_json).unwrap_or_else(|_| json!({}));
+                let origin: String = r.get(8)?;
+                let qid_raw: String = r.get(15).unwrap_or_default();
+                let local_only = extra
+                    .get("localOnly")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let enrichment_level = infer_enrichment_level(&origin, &extra, local_only);
                 Ok(LuminaryDetail {
                     id: r.get(0)?,
                     slug: r.get(1)?,
+                    qid: non_empty_qid(&qid_raw),
                     name: r.get(2)?,
                     name_en: r.get(3)?,
                     aliases: serde_json::from_str(&aliases_json).unwrap_or_default(),
                     tagline: r.get(5)?,
                     domain: r.get(6)?,
                     status: r.get(7)?,
-                    origin: r.get(8)?,
+                    origin,
+                    local_only,
+                    enrichment_level,
                     followed: r.get::<_, i64>(9)? != 0,
                     followed_at: r.get(10)?,
                     avatar_url: extra.get("avatarUrl").and_then(Value::as_str).map(String::from),
@@ -1243,13 +1512,24 @@ fn build_search_queries(detail: &LuminaryDetail) -> Vec<String> {
     let mut out = Vec::new();
     let en = detail.name_en.trim();
     let zh = detail.name.trim();
+    let is_classic = detail.status == "classic";
+    let en_suffix = if is_classic {
+        "interview documentary"
+    } else {
+        "interview"
+    };
+    let zh_suffix = if is_classic {
+        "访谈 纪录片"
+    } else {
+        "演讲 访谈"
+    };
     if !en.is_empty() {
-        out.push(format!("{en} interview"));
+        out.push(format!("{en} {en_suffix}"));
     } else if !zh.is_empty() {
-        out.push(format!("{zh} 访谈"));
+        out.push(format!("{zh} {zh_suffix}"));
     }
     if !zh.is_empty() && zh != en {
-        out.push(format!("{zh} 演讲 访谈"));
+        out.push(format!("{zh} {zh_suffix}"));
     }
     out
 }
@@ -1269,7 +1549,11 @@ pub async fn discover_items_for_person(
         .cloned()
         .unwrap_or_else(|| detail.name.clone());
     let zh_q = if !detail.name.trim().is_empty() {
-        format!("{} 访谈 演讲", detail.name.trim())
+        if detail.status == "classic" {
+            format!("{} 访谈 纪录片", detail.name.trim())
+        } else {
+            format!("{} 访谈 演讲", detail.name.trim())
+        }
     } else {
         primary_q.clone()
     };
@@ -1655,7 +1939,7 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("请输入人物名称"))?;
-    let name_en = payload
+    let mut name_en = payload
         .get("nameEn")
         .and_then(Value::as_str)
         .map(str::trim)
@@ -1668,16 +1952,53 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
         .filter(|s| !s.is_empty())
         .unwrap_or("自定义追踪人物")
         .to_string();
-    let domain = normalize_domain(
+    let mut domain = normalize_domain(
         payload
             .get("domain")
             .and_then(Value::as_str)
             .unwrap_or("builders-thinkers"),
-    );
+    )
+    .to_string();
     let auto_discover = payload
         .get("autoDiscover")
         .and_then(Value::as_bool)
         .unwrap_or(true);
+    let local_only = payload
+        .get("localOnly")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let from_cloud_req = payload
+        .get("fromCloud")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut qid = payload
+        .get("qid")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| luminary_wikidata::is_valid_qid(s))
+        .unwrap_or("")
+        .to_string();
+    let mut status = match payload.get("status").and_then(Value::as_str) {
+        Some("classic") => "classic".to_string(),
+        _ => "active".to_string(),
+    };
+    let mut avatar_url: Option<String> = payload
+        .get("avatarUrl")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let mut official_sources: Vec<LuminaryOfficialSource> = payload
+        .get("officialSources")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    let mut bio = payload
+        .get("bio")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("由你创建的人物档案，支持一键跨平台检索访谈、演讲、播客与深度文章。")
+        .to_string();
     let mut aliases: Vec<String> = payload
         .get("aliases")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1689,16 +2010,148 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
         aliases.push(name_en.clone());
     }
 
+    let rss_origin = clean_rss_origin(state);
+
+    // Check whether this QID already exists in the cached cloud index
+    let in_cloud_index = {
+        let db = state.rss_db.lock();
+        let _ = ensure_seeded(db.conn());
+        !qid.is_empty() && is_qid_in_cloud_index(db.conn(), &qid)
+    };
+
+    // Cloud fast-path: pull full editorial dossier directly from rss_origin if available
+    if !local_only && !qid.is_empty() && (from_cloud_req || in_cloud_index) {
+        let cloud_person_url = format!("{rss_origin}/api/luminaries/people/{qid}.json");
+        if let Ok(resp) = http_client::client()
+            .get(&cloud_person_url)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(val) = resp.json::<Value>().await {
+                    let person_val = val.get("person").unwrap_or(&val);
+                    if let Ok(seed) = serde_json::from_value::<LuminarySeedPerson>(person_val.clone()) {
+                        let version = val
+                            .get("version")
+                            .and_then(Value::as_str)
+                            .unwrap_or("cloud-person");
+                        let db = state.rss_db.lock();
+                        if let Ok(merged_id) = merge_single_cloud_person(db.conn(), &seed, version, true) {
+                            let mut detail = read_detail(db.conn(), &merged_id)?;
+                            hydrate_detail_thumbnails(&mut detail, &state.book_server);
+                            let mut people = read_summaries(db.conn())?;
+                            hydrate_summaries_avatars(&mut people, &state.book_server);
+                            return Ok(json!({
+                                "person": detail,
+                                "people": people,
+                                "addedCount": seed.items.len(),
+                                "sources": json!({ "cloud": true }),
+                                "fromCloud": true,
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Public QID / exact-match auto-hydration (skipped completely for localOnly profiles)
+    let mut initial_dossier: Option<LuminaryDossier> = None;
+    let mut resolved_sitelinks = 0usize;
+    if !local_only {
+        let has_explicit_qid = !qid.is_empty();
+        if let Some(cand) = luminary_wikidata::resolve_best_single_entity(
+            name,
+            &name_en,
+            has_explicit_qid.then_some(qid.as_str()),
+            !has_explicit_qid,
+        )
+        .await
+        {
+            resolved_sitelinks = cand.sitelinks;
+            if qid.is_empty() && luminary_wikidata::is_valid_qid(&cand.qid) {
+                qid = cand.qid.clone();
+            }
+            if name_en.is_empty() && !cand.name_en.is_empty() {
+                name_en = cand.name_en.clone();
+            }
+            for a in cand.aliases {
+                if !aliases.iter().any(|x| x.eq_ignore_ascii_case(&a)) {
+                    aliases.push(a);
+                }
+            }
+            if payload.get("status").and_then(Value::as_str).is_none() {
+                status = cand.status.clone();
+            }
+            if payload.get("domain").and_then(Value::as_str).is_none() || domain == "builders-thinkers" {
+                domain = cand.domain.clone();
+            }
+            if avatar_url.is_none() {
+                avatar_url = cand.avatar_url.clone();
+            }
+            if official_sources.is_empty() && !cand.official_sources.is_empty() {
+                official_sources = cand.official_sources.clone();
+            }
+            if payload.get("bio").and_then(Value::as_str).is_none() && !cand.description.is_empty() {
+                bio = cand.description.clone();
+            }
+        }
+
+        if has_explicit_qid || !qid.is_empty() {
+            if let Some(bundle) = luminary_wikidata::fetch_wikipedia_dossier_bundle(
+                name,
+                &name_en,
+                (!qid.is_empty()).then_some(qid.as_str()),
+            )
+            .await
+            {
+                if avatar_url.is_none() {
+                    avatar_url = bundle.lead_image.clone();
+                }
+                initial_dossier = Some(luminary_wikidata::build_baseline_dossier_from_wiki(
+                    &bundle,
+                    name,
+                    now_ms(),
+                ));
+            }
+
+            // Anonymous demand ping for notable public entities not yet in cloud
+            let already_cloud = {
+                let db = state.rss_db.lock();
+                is_qid_in_cloud_index(db.conn(), &qid)
+            };
+            if luminary_wikidata::is_valid_qid(&qid) && resolved_sitelinks >= 3 && !already_cloud {
+                luminary_wikidata::spawn_demand_ping(
+                    rss_origin.clone(),
+                    qid.clone(),
+                    name.to_string(),
+                );
+            }
+        }
+    }
+
+    let enrichment_level = if local_only {
+        "local"
+    } else if initial_dossier.is_some() {
+        "wiki"
+    } else {
+        "placeholder"
+    };
+
     let base_slug = slugify(if !name_en.is_empty() { &name_en } else { name });
     let id = format!("custom-{base_slug}-{}", &fnv1a_hex(&format!("{name}:{name_en}"))[..6]);
     let now = now_ms();
     let profile_json = json!({
-        "avatarUrl": Value::Null,
-        "bio": format!("由你创建的人物档案，支持一键跨平台检索访谈、演讲、播客与深度文章。"),
+        "avatarUrl": avatar_url,
+        "bio": bio,
         "signatureQuote": Value::Null,
         "themes": [],
         "timeline": [],
-        "officialSources": [],
+        "officialSources": official_sources,
+        "dossier": initial_dossier,
+        "localOnly": local_only,
+        "enrichmentLevel": enrichment_level,
     })
     .to_string();
 
@@ -1709,14 +2162,17 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
         conn.execute(
             "INSERT INTO luminary_profiles (
                 id, slug, name, name_en, aliases_json, tagline, domain, status,
-                origin, followed, followed_at, profile_json, cloud_version, synced_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'active', 'custom', 1, ?8, ?9, '', 0, ?8)
+                origin, followed, followed_at, profile_json, cloud_version, synced_at, updated_at, qid
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'custom', 1, ?9, ?10, '', 0, ?9, ?11)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 name_en = excluded.name_en,
                 aliases_json = excluded.aliases_json,
                 tagline = excluded.tagline,
                 domain = excluded.domain,
+                status = excluded.status,
+                qid = CASE WHEN excluded.qid != '' THEN excluded.qid ELSE luminary_profiles.qid END,
+                profile_json = excluded.profile_json,
                 followed = 1,
                 updated_at = excluded.updated_at",
             params![
@@ -1727,13 +2183,15 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
                 serde_json::to_string(&aliases).unwrap_or_else(|_| "[]".into()),
                 tagline,
                 domain,
+                status,
                 now,
                 profile_json,
+                qid,
             ],
         )?;
     }
 
-    let (added_count, sources_ok) = if auto_discover {
+    let (added_count, sources_ok) = if auto_discover && !local_only {
         discover_items_for_person(state, &id)
             .await
             .unwrap_or((0, json!({})))
@@ -1751,6 +2209,7 @@ pub async fn create_custom(state: &SipState, payload: &Value) -> Result<Value> {
         "people": people,
         "addedCount": added_count,
         "sources": sources_ok,
+        "fromCloud": false,
     }))
 }
 
@@ -1912,19 +2371,167 @@ pub fn remove_item(state: &SipState, payload: &Value) -> Result<Value> {
 }
 
 pub async fn sync_cloud(state: &SipState) -> Result<Value> {
-    let cloud_url = std::env::var("SIP_LUMINARIES_URL")
+    let env_override = std::env::var("SIP_LUMINARIES_URL")
         .ok()
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| DEFAULT_CLOUD_URL.to_string());
+        .filter(|s| !s.is_empty());
 
-    let prev_etag = {
+    let rss_origin = clean_rss_origin(state);
+    let (prev_etag, prev_index_etag) = {
         let db = state.rss_db.lock();
         ensure_seeded(db.conn())?;
-        get_meta(db.conn(), "cloud_etag")
+        (
+            get_meta(db.conn(), "cloud_etag"),
+            get_meta(db.conn(), "cloud_index_etag"),
+        )
     };
 
     let client = http_client::client();
+
+    // Try incremental index.json + people/{qid}.json when no explicit catalog URL override is set
+    if env_override.is_none() {
+        let index_url = format!("{rss_origin}/api/luminaries/index.json");
+        let mut idx_req = client
+            .get(&index_url)
+            .timeout(std::time::Duration::from_secs(5));
+        if let Some(etag) = prev_index_etag.filter(|s| !s.is_empty()) {
+            idx_req = idx_req.header("If-None-Match", etag);
+        }
+        if let Ok(resp) = idx_req.send().await {
+            if resp.status() == reqwest::StatusCode::NOT_MODIFIED {
+                let db = state.rss_db.lock();
+                let _ = set_meta(db.conn(), "cloud_synced_at", &now_ms().to_string());
+                let mut people = read_summaries(db.conn())?;
+                hydrate_summaries_avatars(&mut people, &state.book_server);
+                return Ok(json!({ "synced": true, "unchanged": true, "people": people }));
+            }
+            if resp.status().is_success() {
+                let new_etag = resp
+                    .headers()
+                    .get("etag")
+                    .and_then(|v| v.to_str().ok())
+                    .map(String::from);
+                if let Ok(body) = resp.text().await {
+                    if let Ok(idx_val) = serde_json::from_str::<Value>(&body) {
+                        let entries_opt = idx_val
+                            .get("people")
+                            .and_then(Value::as_array)
+                            .or_else(|| idx_val.as_array());
+                        if let Some(entries) = entries_opt {
+                            let idx_version = idx_val
+                                .get("version")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let to_fetch: Vec<(String, String)> = {
+                                let db = state.rss_db.lock();
+                                let conn = db.conn();
+                                let _ = set_meta(conn, "cloud_index_v1", &body);
+                                if let Some(ref tag) = new_etag {
+                                    let _ = set_meta(conn, "cloud_index_etag", tag);
+                                }
+                                let mut pending = Vec::new();
+                                for entry in entries {
+                                    let qid = entry
+                                        .get("qid")
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("")
+                                        .trim()
+                                        .to_string();
+                                    if !luminary_wikidata::is_valid_qid(&qid) {
+                                        continue;
+                                    }
+                                    let ver = entry
+                                        .get("version")
+                                        .or_else(|| entry.get("sha"))
+                                        .and_then(Value::as_str)
+                                        .unwrap_or(&idx_version)
+                                        .to_string();
+                                    let row: Option<(String, String)> = conn
+                                        .query_row(
+                                            "SELECT origin, cloud_version FROM luminary_profiles WHERE qid = ?1 LIMIT 1",
+                                            params![qid],
+                                            |r| Ok((r.get(0)?, r.get(1)?)),
+                                        )
+                                        .optional()
+                                        .ok()
+                                        .flatten();
+                                    let needs = match row {
+                                        None => true,
+                                        Some((origin, cur_ver)) => {
+                                            origin == "custom" || (!ver.is_empty() && cur_ver != ver)
+                                        }
+                                    };
+                                    if needs {
+                                        pending.push((qid, ver));
+                                    }
+                                }
+                                pending
+                            };
+
+                            let mut merged_people = 0usize;
+                            for chunk in to_fetch.chunks(6) {
+                                let mut set = tokio::task::JoinSet::new();
+                                for (qid, ver) in chunk {
+                                    let url = format!("{rss_origin}/api/luminaries/people/{qid}.json");
+                                    let ver_c = ver.clone();
+                                    let client_c = client.clone();
+                                    set.spawn(async move {
+                                        let resp = client_c
+                                            .get(&url)
+                                            .timeout(std::time::Duration::from_secs(5))
+                                            .send()
+                                            .await
+                                            .ok()?;
+                                        if !resp.status().is_success() {
+                                            return None;
+                                        }
+                                        let val = resp.json::<Value>().await.ok()?;
+                                        let p_val = val.get("person").unwrap_or(&val);
+                                        let seed = serde_json::from_value::<LuminarySeedPerson>(p_val.clone()).ok()?;
+                                        Some((seed, ver_c))
+                                    });
+                                }
+                                let mut fetched = Vec::new();
+                                while let Some(res) = set.join_next().await {
+                                    if let Ok(Some(pair)) = res {
+                                        fetched.push(pair);
+                                    }
+                                }
+                                if !fetched.is_empty() {
+                                    let db = state.rss_db.lock();
+                                    for (seed, ver) in fetched {
+                                        if merge_single_cloud_person(db.conn(), &seed, &ver, false).is_ok() {
+                                            merged_people += 1;
+                                        }
+                                    }
+                                }
+                            }
+
+                            let db = state.rss_db.lock();
+                            let _ = set_meta(db.conn(), "cloud_synced_at", &now_ms().to_string());
+                            if !idx_version.is_empty() {
+                                let _ = set_meta(db.conn(), "cloud_version", &idx_version);
+                            }
+                            let mut people = read_summaries(db.conn())?;
+                            hydrate_summaries_avatars(&mut people, &state.book_server);
+                            return Ok(json!({
+                                "synced": true,
+                                "mergedPeople": merged_people,
+                                "catalogVersion": idx_version,
+                                "people": people,
+                            }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let cloud_url = env_override
+        .unwrap_or_else(|| format!("{rss_origin}/api/luminaries/catalog.json"));
+    let _ = DEFAULT_CLOUD_URL;
+
     let mut req = client
         .get(&cloud_url)
         .timeout(std::time::Duration::from_secs(5));
@@ -1936,7 +2543,8 @@ pub async fn sync_cloud(state: &SipState) -> Result<Value> {
         Ok(r) => r,
         Err(_) => {
             let db = state.rss_db.lock();
-            let people = read_summaries(db.conn())?;
+            let mut people = read_summaries(db.conn())?;
+            hydrate_summaries_avatars(&mut people, &state.book_server);
             return Ok(json!({ "synced": false, "fallback": true, "people": people }));
         }
     };
@@ -1944,12 +2552,14 @@ pub async fn sync_cloud(state: &SipState) -> Result<Value> {
     if resp.status() == reqwest::StatusCode::NOT_MODIFIED {
         let db = state.rss_db.lock();
         let _ = set_meta(db.conn(), "cloud_synced_at", &now_ms().to_string());
-        let people = read_summaries(db.conn())?;
+        let mut people = read_summaries(db.conn())?;
+        hydrate_summaries_avatars(&mut people, &state.book_server);
         return Ok(json!({ "synced": true, "unchanged": true, "people": people }));
     }
     if !resp.status().is_success() {
         let db = state.rss_db.lock();
-        let people = read_summaries(db.conn())?;
+        let mut people = read_summaries(db.conn())?;
+        hydrate_summaries_avatars(&mut people, &state.book_server);
         return Ok(json!({ "synced": false, "fallback": true, "people": people }));
     }
 
@@ -1962,7 +2572,8 @@ pub async fn sync_cloud(state: &SipState) -> Result<Value> {
         Ok(t) => t,
         Err(_) => {
             let db = state.rss_db.lock();
-            let people = read_summaries(db.conn())?;
+            let mut people = read_summaries(db.conn())?;
+            hydrate_summaries_avatars(&mut people, &state.book_server);
             return Ok(json!({ "synced": false, "fallback": true, "people": people }));
         }
     };
@@ -1970,7 +2581,8 @@ pub async fn sync_cloud(state: &SipState) -> Result<Value> {
         Ok(c) if !c.people.is_empty() => c,
         _ => {
             let db = state.rss_db.lock();
-            let people = read_summaries(db.conn())?;
+            let mut people = read_summaries(db.conn())?;
+            hydrate_summaries_avatars(&mut people, &state.book_server);
             return Ok(json!({ "synced": false, "fallback": true, "people": people }));
         }
     };
@@ -1982,7 +2594,8 @@ pub async fn sync_cloud(state: &SipState) -> Result<Value> {
     if let Some(tag) = etag {
         let _ = set_meta(conn, "cloud_etag", &tag);
     }
-    let people = read_summaries(conn)?;
+    let mut people = read_summaries(conn)?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({
         "synced": true,
         "mergedPeople": merged,
@@ -2538,45 +3151,6 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
 
 // ── V2: AI-Beautified Wikipedia Dossier Generation ───────────────────────────
 
-async fn fetch_wikipedia_summary(name: &str, name_en: &str) -> (Option<String>, Option<String>) {
-    let client = http_client::client();
-    let mut url_hit = None;
-    let mut extract = None;
-    let candidates = [
-        (!name_en.trim().is_empty()).then(|| ("en", name_en.trim().replace(' ', "_"))),
-        (!name.trim().is_empty()).then(|| ("zh", name.trim().replace(' ', "_"))),
-    ];
-    for item in candidates.into_iter().flatten() {
-        let (lang, title) = item;
-        let api = format!(
-            "https://{lang}.wikipedia.org/api/rest_v1/page/summary/{}",
-            urlencoding::encode(&title)
-        );
-        if let Ok(resp) = client
-            .get(&api)
-            .header("User-Agent", "SipReaderLuminaries/1.0 (https://sip.qiaomu.ai)")
-            .timeout(std::time::Duration::from_secs(6))
-            .send()
-            .await
-        {
-            if resp.status().is_success() {
-                if let Ok(body) = resp.json::<Value>().await {
-                    if let Some(txt) = body.get("extract").and_then(Value::as_str).filter(|s| s.len() > 40) {
-                        extract = Some(txt.to_string());
-                        url_hit = body
-                            .pointer("/content_urls/desktop/page")
-                            .and_then(Value::as_str)
-                            .map(String::from)
-                            .or_else(|| Some(format!("https://{lang}.wikipedia.org/wiki/{title}")));
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    (extract, url_hit)
-}
-
 fn strip_json_fence(raw: &str) -> &str {
     let t = raw.trim();
     if let Some(rest) = t.strip_prefix("```json").or_else(|| t.strip_prefix("```")) {
@@ -2592,38 +3166,167 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow!("缺少人物 id"))?;
+    let refresh_items = payload
+        .get("refreshItems")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
 
-    let detail = {
+    let mut detail = {
         let db = state.rss_db.lock();
         ensure_seeded(db.conn())?;
         read_detail(db.conn(), id)?
     };
-
-    let (wiki_text, wiki_url) = fetch_wikipedia_summary(&detail.name, &detail.name_en).await;
-    let source_text = wiki_text
-        .clone()
-        .unwrap_or_else(|| format!("{}（{}）。{}。{}", detail.name, detail.name_en, detail.tagline, detail.bio));
+    let initial_item_count = detail.items.len();
+    let had_name_en = !detail.name_en.trim().is_empty();
+    let mut enriched_from_wikidata = false;
+    let mut newly_discovered_name_en = false;
+    let mut validated_books_count = 0usize;
+    let mut verified_new_books: Vec<LuminaryBook> = Vec::new();
     let now = now_ms();
+
+    // Upgrade legacy/incomplete public profiles from Wikidata
+    if !detail.local_only
+        && (detail.qid.as_deref().unwrap_or("").is_empty()
+            || detail.avatar_url.as_deref().unwrap_or("").is_empty()
+            || detail.name_en.trim().is_empty())
+    {
+        if let Some(cand) = luminary_wikidata::resolve_best_single_entity(
+            &detail.name,
+            &detail.name_en,
+            detail.qid.as_deref(),
+            false,
+        )
+        .await
+        {
+            enriched_from_wikidata = true;
+            if detail.qid.as_deref().unwrap_or("").is_empty()
+                && luminary_wikidata::is_valid_qid(&cand.qid)
+            {
+                detail.qid = Some(cand.qid.clone());
+            }
+            if detail.name_en.trim().is_empty() && !cand.name_en.is_empty() {
+                detail.name_en = cand.name_en.clone();
+                if !had_name_en {
+                    newly_discovered_name_en = true;
+                }
+            }
+            for a in cand.aliases {
+                if !detail.aliases.iter().any(|x| x.eq_ignore_ascii_case(&a)) {
+                    detail.aliases.push(a);
+                }
+            }
+            detail.status = cand.status.clone();
+            if detail.domain.trim().is_empty() || detail.domain == "builders-thinkers" {
+                detail.domain = cand.domain.clone();
+            }
+            if detail.avatar_url.as_deref().unwrap_or("").is_empty() {
+                detail.avatar_url = cand.avatar_url.clone();
+            }
+            for src in cand.official_sources {
+                if !detail
+                    .official_sources
+                    .iter()
+                    .any(|s| s.url.eq_ignore_ascii_case(&src.url))
+                {
+                    detail.official_sources.push(src);
+                }
+            }
+            if (detail.bio.trim().is_empty() || detail.bio.contains("由你创建的人物档案"))
+                && !cand.description.is_empty()
+            {
+                detail.bio = cand.description.clone();
+            }
+        }
+    }
+
+    let wiki_bundle = if detail.local_only {
+        None
+    } else {
+        luminary_wikidata::fetch_wikipedia_dossier_bundle(
+            &detail.name,
+            &detail.name_en,
+            detail.qid.as_deref(),
+        )
+        .await
+    };
+
+    let mut allowed_images: HashSet<String> = HashSet::new();
+    if let Some(ref existing_dos) = detail.dossier {
+        for ch in &existing_dos.feature_chapters {
+            if let Some(ref u) = ch.image_url {
+                let t = u.trim();
+                if !t.is_empty() {
+                    allowed_images.insert(t.to_string());
+                }
+            }
+        }
+    }
+    let mut wiki_image_list: Vec<String> = Vec::new();
+    if let Some(ref bundle) = wiki_bundle {
+        if let Some(ref lead) = bundle.lead_image {
+            allowed_images.insert(lead.trim().to_string());
+            if !wiki_image_list.contains(lead) {
+                wiki_image_list.push(lead.clone());
+            }
+        }
+        for img in &bundle.gallery_images {
+            allowed_images.insert(img.trim().to_string());
+            if !wiki_image_list.contains(img) {
+                wiki_image_list.push(img.clone());
+            }
+        }
+        if detail.avatar_url.as_deref().unwrap_or("").is_empty() {
+            detail.avatar_url = bundle.lead_image.clone();
+        }
+    }
+
+    let source_text = wiki_bundle
+        .as_ref()
+        .map(|b| b.extract.clone())
+        .unwrap_or_else(|| {
+            format!(
+                "{}（{}）。{}。{}",
+                detail.name, detail.name_en, detail.tagline, detail.bio
+            )
+        });
+    let wiki_url = wiki_bundle.as_ref().map(|b| b.url.clone());
 
     let mut dossier = detail.dossier.clone().unwrap_or_default();
     let resolved = settings::resolve_chat_provider(&state.subcast, None, None)
         .ok()
         .filter(settings::provider_ready);
 
+    let mut enrichment_level = detail.enrichment_level.clone();
     if let Some(prov) = resolved {
-        let system = "你是顶级商业杂志的视觉编辑。请根据真实人物资料（含维基百科摘要）输出严格 JSON，不要包含任何解释文字或 markdown 代码围栏。\nJSON 结构：\n{\n  \"metrics\": [{\"label\":\"4字内\",\"value\":\"10字内\"}], // 恰好4个\n  \"summary\": [\"清晰可读的中文导读段1\", \"导读段2\"], // 2段\n  \"mentalModels\": [{\"title\":\"核心思维标题\",\"desc\":\"一句精炼解释\"}], // 3-4个\n  \"mermaidTitle\": \"图解标题\",\n  \"mermaidCode\": \"flowchart LR\\n  A[\\\"节点1\\\"] --> B[\\\"节点2\\\"]\"\n}\n要求：mermaidCode 必须用 flowchart LR 或 flowchart TD，每个节点标签必须用双引号包裹且不超过 14 个字，总节点 5-7 个，禁止 HTML 标签。";
-        let user_msg = format!("人物：{} ({})\n定位：{}\n资料正文：\n{}", detail.name, detail.name_en, detail.tagline, source_text);
+        let images_hint = if wiki_image_list.is_empty() {
+            "无（所有 imageUrl 必须为 null）".to_string()
+        } else {
+            wiki_image_list.join("\n")
+        };
+        let system = "你是《经济学人》和《纽约客》水准的中文人物特写编辑。严格基于用户提供的维基百科正文与 Wikidata 事实输出合法 JSON，不要输出任何解释或 markdown 代码围栏。\n禁用空洞 AI 套话（如：传奇一生、颠覆性、深刻影响、赋能、划时代、无可比拟）。语言克制、具体、有事实密度，并包含一章平衡讨论其争议、张力或时代局限。\nJSON 结构：\n{\n  \"metrics\": [{\"label\":\"4字内\",\"value\":\"10字内\"}],\n  \"summary\": [\"中文导读段1\", \"中文导读段2\"],\n  \"mentalModels\": [{\"title\":\"核心思维标题\",\"desc\":\"一句具体解释\"}],\n  \"mermaidTitle\": \"图解标题\",\n  \"mermaidCode\": \"flowchart LR\\n  A[\\\"节点1\\\"] --> B[\\\"节点2\\\"]\",\n  \"featureLead\": \"一句克制有力的人物导语\",\n  \"featureChapters\": [{\"heading\":\"章节标题\",\"paragraphs\":[\"段落\"],\"pullQuote\":\"可为null\",\"imageUrl\":\"必须严格来自提供的图片列表或null\",\"imageCaption\":\"图注或null\"}],\n  \"recommendedBooks\": [{\"title\":\"书名\",\"author\":\"作者\",\"year\":2020,\"relation\":\"authored或about\",\"blurb\":\"一句具体说明\"}]\n}\n要求：\n- metrics 恰好 4 项，summary 2-3 段，mentalModels 3-4 项，featureChapters 3-4 章。\n- mermaidCode 使用 flowchart LR，节点标签用双引号包裹、不超过 14 字、共 5-7 个节点，禁止 HTML 标签。\n- imageUrl 只能逐字使用给定图片列表中的 URL 或为 null，严禁编造。\n- recommendedBooks 最多 6 本真实出版书籍，不确定的不要写。";
+        let user_msg = format!(
+            "人物：{} ({})\n状态：{}\n定位：{}\n可用 Wikimedia 图片列表：\n{}\n资料正文：\n{}",
+            detail.name,
+            detail.name_en,
+            detail.status,
+            detail.tagline,
+            images_hint,
+            source_text.chars().take(7500).collect::<String>()
+        );
         let req_id = format!("luminary-wiki-{id}-{now}");
         let sink = state.stream_sink(None);
         if let Ok(raw) = tokio::time::timeout(
-            std::time::Duration::from_secs(25),
+            std::time::Duration::from_secs(40),
             ops::llm_chat(
                 &state.subcast,
                 &req_id,
                 &prov.provider,
                 system,
-                &[llm::Message { role: "user".to_string(), content: user_msg }],
-                Some(1200),
+                &[llm::Message {
+                    role: "user".to_string(),
+                    content: user_msg,
+                }],
+                Some(2400),
                 None,
                 None,
                 &sink,
@@ -2633,39 +3336,147 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
         .unwrap_or_else(|_| Err(anyhow!("timeout")))
         {
             if let Ok(parsed) = serde_json::from_str::<Value>(strip_json_fence(&raw)) {
-                if let Ok(metrics) = serde_json::from_value::<Vec<LuminaryMetric>>(parsed["metrics"].clone()) {
+                if let Ok(metrics) =
+                    serde_json::from_value::<Vec<LuminaryMetric>>(parsed["metrics"].clone())
+                {
                     if !metrics.is_empty() {
                         dossier.metrics = metrics;
                     }
                 }
-                if let Ok(summary) = serde_json::from_value::<Vec<String>>(parsed["summary"].clone()) {
+                if let Ok(summary) =
+                    serde_json::from_value::<Vec<String>>(parsed["summary"].clone())
+                {
                     if !summary.is_empty() {
                         dossier.summary = summary;
                     }
                 }
-                if let Ok(models) = serde_json::from_value::<Vec<LuminaryMentalModel>>(parsed["mentalModels"].clone()) {
+                if let Ok(models) = serde_json::from_value::<Vec<LuminaryMentalModel>>(
+                    parsed["mentalModels"].clone(),
+                ) {
                     if !models.is_empty() {
                         dossier.mental_models = models;
                     }
                 }
-                if let Some(mt) = parsed["mermaidTitle"].as_str().filter(|s| !s.trim().is_empty()) {
+                if let Some(mt) = parsed["mermaidTitle"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                {
                     dossier.mermaid_title = mt.trim().to_string();
                 }
-                if let Some(mc) = parsed["mermaidCode"].as_str().filter(|s| s.contains("flowchart")) {
+                if let Some(mc) = parsed["mermaidCode"]
+                    .as_str()
+                    .filter(|s| s.contains("flowchart"))
+                {
                     dossier.mermaid_code = mc.trim().to_string();
                 }
+                if let Some(lead) = parsed["featureLead"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    dossier.feature_lead = Some(lead.to_string());
+                }
+                if let Ok(chapters) = serde_json::from_value::<Vec<LuminaryFeatureChapter>>(
+                    parsed["featureChapters"].clone(),
+                ) {
+                    if !chapters.is_empty() {
+                        dossier.feature_chapters = chapters;
+                    }
+                }
+                sanitize_dossier_image_urls(&mut dossier, &allowed_images);
                 dossier.ai_generated = true;
+                enrichment_level = "ai".to_string();
+
+                // Verify recommendedBooks concurrently against real book metadata APIs
+                if let Some(rec_arr) = parsed.get("recommendedBooks").and_then(Value::as_array) {
+                    let mut set = tokio::task::JoinSet::new();
+                    for item in rec_arr.iter().take(6) {
+                        let title = item["title"].as_str().unwrap_or("").trim().to_string();
+                        if title.is_empty() {
+                            continue;
+                        }
+                        let author = item["author"].as_str().unwrap_or("").trim().to_string();
+                        let blurb = item["blurb"].as_str().unwrap_or("").trim().to_string();
+                        let relation = if item["relation"].as_str() == Some("authored") {
+                            "authored".to_string()
+                        } else {
+                            "about".to_string()
+                        };
+                        let year_hint = item["year"].as_i64();
+                        let detail_snap = detail.clone();
+                        set.spawn(async move {
+                            let res = tokio::time::timeout(
+                                std::time::Duration::from_secs(7),
+                                book_meta::search_book_metadata(&title, None),
+                            )
+                            .await
+                            .ok()?
+                            .ok()?;
+                            let cands = res.get("candidates").and_then(Value::as_array)?;
+                            let title_key = normalize_book_title_key(&title);
+                            let best = cands.iter().find(|c| {
+                                let ct = c["title"].as_str().unwrap_or("");
+                                let ca = c["author"].as_str().unwrap_or("");
+                                !ct.trim().is_empty()
+                                    && (book_matches_person(&detail_snap, ct, ca)
+                                        || (!title_key.is_empty()
+                                            && normalize_book_title_key(ct) == title_key))
+                            })?;
+                            let real_title = best["title"].as_str().unwrap_or("").trim();
+                            let real_author = best["author"].as_str().unwrap_or(&author).trim();
+                            if !book_matches_person(&detail_snap, real_title, real_author)
+                                && !book_matches_person(&detail_snap, &title, real_author)
+                            {
+                                return None;
+                            }
+                            let real_year = best["year"]
+                                .as_str()
+                                .and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok())
+                                .or(year_hint);
+                            let cov = best["coverUrl"]
+                                .as_str()
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())
+                                .map(String::from);
+                            let rating = best["rating"].as_f64().filter(|r| *r > 0.0);
+                            Some(LuminaryBook {
+                                title: real_title.to_string(),
+                                title_zh: None,
+                                author: real_author.to_string(),
+                                year: real_year,
+                                relation,
+                                blurb: if blurb.is_empty() {
+                                    best["description"]
+                                        .as_str()
+                                        .unwrap_or("")
+                                        .chars()
+                                        .take(140)
+                                        .collect()
+                                } else {
+                                    blurb
+                                },
+                                cover_url: cov,
+                                rating,
+                                search_query: real_title.to_string(),
+                                source: best["sourceLabel"].as_str().map(String::from),
+                                detail_url: best["detailUrl"]
+                                    .as_str()
+                                    .filter(|s| !s.is_empty())
+                                    .map(String::from),
+                            })
+                        });
+                    }
+                    while let Some(res) = set.join_next().await {
+                        if let Ok(Some(book)) = res {
+                            verified_new_books.push(book);
+                        }
+                    }
+                }
             }
         }
-    } else if let Some(txt) = wiki_text {
-        dossier.summary = vec![txt];
-        if dossier.mermaid_code.trim().is_empty() {
-            let safe_name = detail.name.replace('"', "'");
-            dossier.mermaid_title = format!("{safe_name} · 核心脉络");
-            dossier.mermaid_code = format!(
-                "flowchart LR\n  A[\"{safe_name}\"] --> B[\"代表作品与访谈\"]\n  B --> C[\"核心思想沉淀\"]\n  C --> D[\"持续影响与实践\"]"
-            );
-        }
+    } else if let Some(ref bundle) = wiki_bundle {
+        dossier = luminary_wikidata::build_baseline_dossier_from_wiki(bundle, &detail.name, now);
+        enrichment_level = "wiki".to_string();
     }
 
     if let Some(u) = wiki_url {
@@ -2673,29 +3484,278 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
     }
     dossier.updated_at = now;
 
-    let db = state.rss_db.lock();
-    let conn = db.conn();
-    let raw_profile: String = conn
-        .query_row(
-            "SELECT profile_json FROM luminary_profiles WHERE id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
-        .unwrap_or_else(|_| "{}".into());
-    let mut profile_val: Value = serde_json::from_str(&raw_profile).unwrap_or_else(|_| json!({}));
-    if let Some(obj) = profile_val.as_object_mut() {
-        obj.insert("dossier".to_string(), serde_json::to_value(&dossier).unwrap_or(Value::Null));
+    // Persist upgraded profile, dossier, and verified books
+    {
+        let db = state.rss_db.lock();
+        let conn = db.conn();
+        let raw_profile: String = conn
+            .query_row(
+                "SELECT profile_json FROM luminary_profiles WHERE id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| "{}".into());
+        let mut profile_val: Value = serde_json::from_str(&raw_profile).unwrap_or_else(|_| json!({}));
+
+        let mut merged_books = detail.books.clone();
+        for b in verified_new_books {
+            if !is_duplicate_book(&merged_books, &b.title, &b.author, b.year) {
+                merged_books.push(b);
+                validated_books_count += 1;
+            }
+        }
+
+        if let Some(obj) = profile_val.as_object_mut() {
+            obj.insert(
+                "dossier".to_string(),
+                serde_json::to_value(&dossier).unwrap_or(Value::Null),
+            );
+            obj.insert(
+                "enrichmentLevel".to_string(),
+                Value::String(enrichment_level.clone()),
+            );
+            if let Some(ref av) = detail.avatar_url {
+                obj.insert("avatarUrl".to_string(), Value::String(av.clone()));
+            }
+            if !detail.bio.is_empty() {
+                obj.insert("bio".to_string(), Value::String(detail.bio.clone()));
+            }
+            if !detail.official_sources.is_empty() {
+                obj.insert(
+                    "officialSources".to_string(),
+                    serde_json::to_value(&detail.official_sources).unwrap_or(json!([])),
+                );
+            }
+            if validated_books_count > 0 {
+                obj.insert(
+                    "books".to_string(),
+                    serde_json::to_value(&merged_books).unwrap_or(json!([])),
+                );
+            }
+        }
+        conn.execute(
+            "UPDATE luminary_profiles SET
+                name_en = ?2,
+                aliases_json = ?3,
+                domain = ?4,
+                status = ?5,
+                qid = ?6,
+                profile_json = ?7,
+                updated_at = ?8
+             WHERE id = ?1",
+            params![
+                id,
+                detail.name_en,
+                serde_json::to_string(&detail.aliases).unwrap_or_else(|_| "[]".into()),
+                detail.domain,
+                detail.status,
+                detail.qid.as_deref().unwrap_or(""),
+                profile_val.to_string(),
+                now,
+            ],
+        )?;
+        if validated_books_count > 0 {
+            let _ = conn.execute(
+                "DELETE FROM luminary_meta WHERE key = ?1",
+                params![format!("books:v4:{id}")],
+            );
+        }
     }
-    conn.execute(
-        "UPDATE luminary_profiles SET profile_json = ?2, updated_at = ?3 WHERE id = ?1",
-        params![id, profile_val.to_string(), now],
-    )?;
-    let mut updated_detail = read_detail(conn, id)?;
+
+    let added_items = if refresh_items
+        || (!detail.local_only && (initial_item_count < 4 || newly_discovered_name_en))
+    {
+        discover_items_for_person(state, id)
+            .await
+            .map(|(n, _)| n)
+            .unwrap_or(0)
+    } else {
+        0
+    };
+
+    let db = state.rss_db.lock();
+    let mut updated_detail = read_detail(db.conn(), id)?;
     hydrate_detail_thumbnails(&mut updated_detail, &state.book_server);
+    let mut people = read_summaries(db.conn())?;
+    hydrate_summaries_avatars(&mut people, &state.book_server);
     Ok(json!({
         "ok": true,
         "aiGenerated": dossier.ai_generated,
+        "enrichedFromWikidata": enriched_from_wikidata,
+        "addedItems": added_items,
+        "validatedBooks": validated_books_count,
         "person": updated_detail,
+        "people": people,
+    }))
+}
+
+pub fn local_mentions(state: &SipState, payload: &Value) -> Result<Value> {
+    let id = payload
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow!("缺少人物 id"))?;
+
+    let terms: Vec<String> = {
+        let db = state.rss_db.lock();
+        ensure_seeded(db.conn())?;
+        let d = read_detail(db.conn(), id)?;
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for raw in std::iter::once(d.name.as_str())
+            .chain(std::iter::once(d.name_en.as_str()))
+            .chain(d.aliases.iter().map(String::as_str))
+        {
+            let t = raw.trim();
+            if t.chars().count() < 2 {
+                continue;
+            }
+            let key = t.to_ascii_lowercase();
+            if seen.insert(key) {
+                out.push(t.to_string());
+                if out.len() >= 8 {
+                    break;
+                }
+            }
+        }
+        out
+    };
+
+    if terms.is_empty() {
+        return Ok(json!({
+            "personId": id,
+            "articles": [],
+            "books": [],
+        }));
+    }
+
+    let patterns: Vec<String> = terms.iter().map(|t| format!("%{t}%")).collect();
+
+    // Query RSS articles matching any alias
+    let (articles, book_hl_counts, hl_book_ids) = {
+        let db = state.rss_read();
+        let conn = db.conn();
+        let where_clause = (1..=patterns.len())
+            .map(|i| {
+                format!(
+                    "(a.title LIKE ?{i} OR COALESCE(a.title_zh, '') LIKE ?{i} OR a.summary LIKE ?{i})"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let sql = format!(
+            "SELECT a.id, a.title, a.title_zh, a.source_name, a.link, a.published_ts,
+                    (rs.article_id IS NOT NULL) AS is_read,
+                    (bm.article_id IS NOT NULL) AS is_starred
+             FROM articles a
+             LEFT JOIN read_state rs ON rs.article_id = a.id
+             LEFT JOIN bookmarks bm ON bm.article_id = a.id
+             WHERE {where_clause}
+             ORDER BY a.published_ts DESC
+             LIMIT 6"
+        );
+        let mut arts = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(&sql) {
+            let params_iter = rusqlite::params_from_iter(patterns.iter());
+            if let Ok(rows) = stmt.query_map(params_iter, |r| {
+                let title: String = r.get(1)?;
+                let title_zh: Option<String> = r.get(2)?;
+                let display_title = title_zh
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(title);
+                Ok(json!({
+                    "id": r.get::<_, String>(0)?,
+                    "title": display_title,
+                    "feedTitle": r.get::<_, String>(3)?,
+                    "url": r.get::<_, String>(4)?,
+                    "publishedAt": r.get::<_, i64>(5)?,
+                    "read": r.get::<_, i64>(6)? != 0,
+                    "starred": r.get::<_, i64>(7)? != 0,
+                }))
+            }) {
+                for row in rows.flatten() {
+                    arts.push(row);
+                }
+            }
+        }
+
+        let hl_counts = db.count_highlights_by_kind("book").unwrap_or_default();
+        let hl_where = (1..=patterns.len())
+            .map(|i| {
+                format!(
+                    "(source_title LIKE ?{i} OR source_author LIKE ?{i} OR quote_orig LIKE ?{i} OR quote_zh LIKE ?{i} OR note LIKE ?{i})"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let hl_sql = format!(
+            "SELECT DISTINCT source_id FROM highlights WHERE source_kind = 'book' AND source_id != '' AND ({hl_where}) LIMIT 12"
+        );
+        let mut matched_ids = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(&hl_sql) {
+            let params_iter = rusqlite::params_from_iter(patterns.iter());
+            if let Ok(rows) = stmt.query_map(params_iter, |r| r.get::<_, String>(0)) {
+                for row in rows.flatten() {
+                    matched_ids.push(row);
+                }
+            }
+        }
+        (arts, hl_counts, matched_ids)
+    };
+
+    // Query local books matching title, author, or highlight hits
+    let books = {
+        let book_db = state.book_db.lock();
+        let conn = book_db.conn();
+        let mut clauses: Vec<String> = (1..=patterns.len())
+            .map(|i| format!("(title LIKE ?{i} OR author LIKE ?{i})"))
+            .collect();
+        let mut bind_vals: Vec<String> = patterns.clone();
+        if !hl_book_ids.is_empty() {
+            let base = bind_vals.len();
+            let placeholders = (1..=hl_book_ids.len())
+                .map(|j| format!("?{}", base + j))
+                .collect::<Vec<_>>()
+                .join(", ");
+            clauses.push(format!("id IN ({placeholders})"));
+            bind_vals.extend(hl_book_ids.into_iter());
+        }
+        let sql = format!(
+            "SELECT id, title, author, format, progress_fraction
+             FROM books
+             WHERE {}
+             ORDER BY last_read_at DESC, added_at DESC
+             LIMIT 6",
+            clauses.join(" OR ")
+        );
+        let mut out = Vec::new();
+        if let Ok(mut stmt) = conn.prepare(&sql) {
+            let params_iter = rusqlite::params_from_iter(bind_vals.iter());
+            if let Ok(rows) = stmt.query_map(params_iter, |r| {
+                let bid: String = r.get(0)?;
+                let hl_count = book_hl_counts.get(&bid).copied().unwrap_or(0);
+                Ok(json!({
+                    "id": bid,
+                    "title": r.get::<_, String>(1)?,
+                    "author": r.get::<_, String>(2)?,
+                    "format": r.get::<_, String>(3)?,
+                    "progress": r.get::<_, f64>(4)?,
+                    "highlightCount": hl_count,
+                }))
+            }) {
+                for row in rows.flatten() {
+                    out.push(row);
+                }
+            }
+        }
+        out
+    };
+
+    Ok(json!({
+        "personId": id,
+        "articles": articles,
+        "books": books,
     }))
 }
 
@@ -2935,5 +3995,117 @@ mod tests {
             classify_discovered_tab("黄仁勋深度解析：AI 霸权之路", "某财经频道", &names),
             "observer"
         );
+    }
+
+    #[test]
+    fn build_search_queries_distinguishes_classic_and_active() {
+        let active = LuminaryDetail {
+            name: "山姆·奥特曼".into(),
+            name_en: "Sam Altman".into(),
+            status: "active".into(),
+            ..Default::default()
+        };
+        let active_q = build_search_queries(&active);
+        assert_eq!(active_q[0], "Sam Altman interview");
+        assert_eq!(active_q[1], "山姆·奥特曼 演讲 访谈");
+
+        let classic = LuminaryDetail {
+            name: "李小龙".into(),
+            name_en: "Bruce Lee".into(),
+            status: "classic".into(),
+            ..Default::default()
+        };
+        let classic_q = build_search_queries(&classic);
+        assert_eq!(classic_q[0], "Bruce Lee interview documentary");
+        assert_eq!(classic_q[1], "李小龙 访谈 纪录片");
+    }
+
+    #[test]
+    fn sanitize_dossier_image_urls_enforces_whitelist() {
+        let mut allowed = HashSet::new();
+        allowed.insert("https://upload.wikimedia.org/valid.jpg".to_string());
+        let mut dossier = LuminaryDossier {
+            feature_chapters: vec![
+                LuminaryFeatureChapter {
+                    heading: "Valid".into(),
+                    image_url: Some("https://upload.wikimedia.org/valid.jpg".into()),
+                    image_caption: Some("Verified caption".into()),
+                    ..Default::default()
+                },
+                LuminaryFeatureChapter {
+                    heading: "Hallucinated".into(),
+                    image_url: Some("https://evil.example.com/fake.jpg".into()),
+                    image_caption: Some("Fake caption".into()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        sanitize_dossier_image_urls(&mut dossier, &allowed);
+        assert_eq!(
+            dossier.feature_chapters[0].image_url.as_deref(),
+            Some("https://upload.wikimedia.org/valid.jpg")
+        );
+        assert_eq!(
+            dossier.feature_chapters[0].image_caption.as_deref(),
+            Some("Verified caption")
+        );
+        assert!(dossier.feature_chapters[1].image_url.is_none());
+        assert!(dossier.feature_chapters[1].image_caption.is_none());
+    }
+
+    #[test]
+    fn merge_single_cloud_person_upgrades_custom_and_preserves_user_state() {
+        let conn = mem_conn();
+        conn.execute(
+            "INSERT INTO luminary_profiles (
+                id, slug, name, name_en, aliases_json, tagline, domain, status,
+                origin, followed, followed_at, profile_json, cloud_version, synced_at, updated_at, qid
+             ) VALUES ('custom-bruce', 'bruce-lee', '李小龙', 'Bruce Lee', '[]', 'Custom', 'builders-thinkers', 'classic',
+                'custom', 1, 55555, '{\"localOnly\":false,\"enrichmentLevel\":\"wiki\"}', '', 0, 55555, 'Q16397')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO luminary_items (id, person_id, tab, media_type, platform, title, url, curation_source, hidden, created_at)
+             VALUES ('user-bruce-1', 'custom-bruce', 'firsthand', 'video', 'youtube', 'My Clip', 'https://youtube.com/watch?v=abc', 'user', 0, 99)",
+            [],
+        )
+        .unwrap();
+
+        let cloud_person = LuminarySeedPerson {
+            id: "bruce-lee".into(),
+            slug: "bruce-lee".into(),
+            qid: Some("Q16397".into()),
+            name: "李小龙".into(),
+            name_en: "Bruce Lee".into(),
+            tagline: "Editorial Bruce Lee".into(),
+            domain: "builders-thinkers".into(),
+            status: "classic".into(),
+            bio: "Official bio".into(),
+            items: vec![LuminaryItem {
+                id: "ed-bruce-1".into(),
+                person_id: "bruce-lee".into(),
+                tab: "firsthand".into(),
+                media_type: "video".into(),
+                platform: "youtube".into(),
+                title: "Lost Interview".into(),
+                url: "https://youtube.com/watch?v=xyz".into(),
+                curation_source: "editorial".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let merged_id = merge_single_cloud_person(&conn, &cloud_person, "v2", false).unwrap();
+        assert_eq!(merged_id, "custom-bruce");
+        let detail = read_detail(&conn, &merged_id).unwrap();
+        assert!(detail.followed);
+        assert_eq!(detail.followed_at, 55555);
+        assert_eq!(detail.origin, "official");
+        assert_eq!(detail.enrichment_level, "editorial");
+        assert_eq!(detail.qid.as_deref(), Some("Q16397"));
+        assert!(detail.items.iter().any(|i| i.id == "user-bruce-1"));
+        assert!(detail.items.iter().any(|i| i.id == "ed-bruce-1"));
     }
 }

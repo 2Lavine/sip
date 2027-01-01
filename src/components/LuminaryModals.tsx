@@ -4,7 +4,7 @@
  * [POS]: Shared avatar badge and modal dialogs for 「群星闪耀时（Luminaries）」
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { effect, Image, signal, Text, View } from "nsh";
+import { cleanup, effect, Image, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   addManualLuminaryItem,
@@ -12,10 +12,16 @@ import {
   deleteCustomLuminary,
   luminaryAddingItem,
   luminaryCreating,
+  resolveLuminaryCandidates,
 } from "../store/luminaries";
-import type { LuminaryDomain, LuminaryMediaType, LuminaryTab } from "../types";
+import type {
+  LuminaryDomain,
+  LuminaryEntityCandidate,
+  LuminaryMediaType,
+  LuminaryTab,
+} from "../types";
 import { t } from "../utils/i18n";
-import { Check, Link2, Trash2, UserPlus } from "./Icons";
+import { Check, EyeOff, Ico, Link2, Trash2, UserPlus, X } from "./Icons";
 import { SipButton } from "./SipButton";
 import { SipDialog } from "./SipDialog";
 
@@ -78,6 +84,13 @@ const DOMAIN_OPTIONS: { id: LuminaryDomain; labelKey: "luminaries.domainAiTech" 
   { id: "leadership-state", labelKey: "luminaries.domainLeadershipState" },
 ];
 
+function formatLifeYears(birthYear?: number | null, deathYear?: number | null): string {
+  if (!birthYear && !deathYear) return "";
+  if (birthYear && deathYear) return `${birthYear}–${deathYear}`;
+  if (birthYear) return `${birthYear}–`;
+  return `–${deathYear}`;
+}
+
 export function CreateLuminaryDialog(props: {
   open: () => boolean;
   onClose: () => void;
@@ -87,14 +100,82 @@ export function CreateLuminaryDialog(props: {
   const tagline = signal("");
   const domain = signal<LuminaryDomain>("builders-thinkers");
   const autoDiscover = signal(true);
+  const localOnly = signal(false);
+
+  const candidates = signal<LuminaryEntityCandidate[]>([]);
+  const searchingCandidates = signal(false);
+  const selectedCandidate = signal<LuminaryEntityCandidate | null>(null);
+
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let searchSeq = 0;
+
+  function clearPendingSearch() {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    searchSeq++;
+  }
+
+  cleanup(() => {
+    clearPendingSearch();
+  });
+
+  function scheduleResolve(rawQuery: string) {
+    clearPendingSearch();
+    if (selectedCandidate()) {
+      candidates.set([]);
+      searchingCandidates.set(false);
+      return;
+    }
+    const q = rawQuery.trim();
+    if (q.length < 2) {
+      candidates.set([]);
+      searchingCandidates.set(false);
+      return;
+    }
+    const seq = searchSeq;
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      searchingCandidates.set(true);
+      void resolveLuminaryCandidates(q).then((list) => {
+        if (seq !== searchSeq || selectedCandidate()) return;
+        candidates.set(list);
+        searchingCandidates.set(false);
+      });
+    }, 350);
+  }
+
+  function pickCandidate(c: LuminaryEntityCandidate) {
+    clearPendingSearch();
+    selectedCandidate.set(c);
+    candidates.set([]);
+    searchingCandidates.set(false);
+    name.set(c.name);
+    nameEn.set(c.nameEn || "");
+    tagline.set(c.description || "");
+    domain.set(c.domain);
+    localOnly.set(false);
+  }
+
+  function clearCandidate() {
+    selectedCandidate.set(null);
+    candidates.set([]);
+    searchingCandidates.set(false);
+  }
 
   effect(() => {
     if (props.open()) {
+      clearPendingSearch();
       name.set("");
       nameEn.set("");
       tagline.set("");
       domain.set("builders-thinkers");
       autoDiscover.set(true);
+      localOnly.set(false);
+      candidates.set([]);
+      searchingCandidates.set(false);
+      selectedCandidate.set(null);
     }
   });
 
@@ -102,12 +183,22 @@ export function CreateLuminaryDialog(props: {
 
   async function submit() {
     if (!canSubmit()) return;
+    const sel = selectedCandidate();
+    const isLocalOnly = !sel && localOnly();
     const created = await createCustomLuminary({
       name: name().trim(),
       nameEn: nameEn().trim() || undefined,
       tagline: tagline().trim() || undefined,
       domain: domain(),
-      autoDiscover: autoDiscover(),
+      aliases: sel?.aliases?.length ? sel.aliases : undefined,
+      qid: sel?.qid,
+      avatarUrl: sel?.avatarUrl ?? undefined,
+      status: sel?.status,
+      officialSources: sel?.officialSources,
+      bio: sel?.description || undefined,
+      fromCloud: sel?.inCloud || undefined,
+      localOnly: isLocalOnly || undefined,
+      autoDiscover: isLocalOnly ? false : autoDiscover(),
     });
     if (created) props.onClose();
   }
@@ -155,11 +246,142 @@ export function CreateLuminaryDialog(props: {
               testID="luminary-create-name-input"
               value={name()}
               placeholder={t("luminaries.createNamePlaceholder")}
-              onChange={(e) => name.set(e.value)}
+              onChange={(e) => {
+                name.set(e.value);
+                if (selectedCandidate() && e.value !== selectedCandidate()!.name) {
+                  selectedCandidate.set(null);
+                }
+                scheduleResolve(e.value);
+              }}
               onSubmit={() => void submit()}
               class="w-full text-[13.5px] text-foreground"
             />
           </View>
+
+          {/* Locked Selected Entity Pill */}
+          <If when={selectedCandidate()}>
+            {(sel) => (
+              <View
+                testID="luminary-selected-candidate"
+                class="flex-row items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/40 px-2.5 py-2"
+              >
+                <View class="flex-row items-center gap-2 flex-1 min-w-0">
+                  <LuminaryAvatar
+                    id={sel().qid}
+                    name={sel().name}
+                    avatarUrl={sel().avatarUrl}
+                    size={26}
+                  />
+                  <View class="flex-1 min-w-0">
+                    <View class="flex-row items-center gap-1.5 flex-wrap">
+                      <Text class="text-[12.5px] font-semibold text-foreground line-clamp-1">
+                        {sel().name}
+                      </Text>
+                      <If when={Boolean(sel().nameEn && sel().nameEn !== sel().name)}>
+                        <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                          {sel().nameEn}
+                        </Text>
+                      </If>
+                      <If when={Boolean(formatLifeYears(sel().birthYear, sel().deathYear))}>
+                        <Text class="text-[11px] tabular-nums text-muted-foreground">
+                          {formatLifeYears(sel().birthYear, sel().deathYear)}
+                        </Text>
+                      </If>
+                    </View>
+                  </View>
+                </View>
+                <View
+                  testID="luminary-candidate-clear"
+                  role="button"
+                  accessibilityLabel={t("luminaries.cancel")}
+                  onPress={clearCandidate}
+                  style={{ width: 22, height: 22, cursor: "pointer", flexShrink: 0 }}
+                  class="rounded-md items-center justify-center hover:bg-accent active:opacity-75"
+                >
+                  <Ico icon={X} size={13} class="text-muted-foreground" />
+                </View>
+              </View>
+            )}
+          </If>
+
+          {/* Debounced Entity Disambiguation Panel */}
+          <If when={!selectedCandidate() && (searchingCandidates() || candidates().length > 0)}>
+            <View
+              testID="luminary-entity-candidates"
+              class="rounded-xl border border-border/75 bg-card overflow-hidden"
+            >
+              <If when={searchingCandidates()}>
+                <View class="px-3 py-2.5 flex-row items-center gap-2">
+                  <Text class="text-[12px] text-muted-foreground">
+                    {t("luminaries.resolveSearching")}
+                  </Text>
+                </View>
+              </If>
+              <If when={!searchingCandidates() && candidates().length > 0}>
+                <View class="py-1">
+                  <Each of={candidates()}>
+                    {(c, idx) => {
+                      const years = () => formatLifeYears(c().birthYear, c().deathYear);
+                      return (
+                        <View
+                          testID={`luminary-candidate-${c().qid}`}
+                          role="button"
+                          onPress={() => pickCandidate(c())}
+                          style={{ cursor: "pointer" }}
+                          class={`flex-row items-center gap-2.5 px-3 py-2 hover:bg-accent/70 active:opacity-75 ${idx() < candidates().length - 1 ? "border-b border-border/45" : ""}`}
+                        >
+                          <LuminaryAvatar
+                            id={c().qid}
+                            name={c().name}
+                            avatarUrl={c().avatarUrl}
+                            size={32}
+                          />
+                          <View class="flex-1 min-w-0 gap-0.5">
+                            <View class="flex-row items-center gap-1.5 flex-wrap">
+                              <Text class="text-[13px] font-semibold text-foreground line-clamp-1">
+                                {c().name}
+                              </Text>
+                              <If when={Boolean(c().nameEn && c().nameEn !== c().name)}>
+                                <Text class="text-[11.5px] text-muted-foreground line-clamp-1">
+                                  {c().nameEn}
+                                </Text>
+                              </If>
+                              <If when={c().inCloud}>
+                                <View class="rounded-full bg-sip-dot/15 px-2 py-0.5">
+                                  <Text class="text-[10px] font-semibold text-sip-accent">
+                                    {t("luminaries.badgeInCloud")}
+                                  </Text>
+                                </View>
+                              </If>
+                              <If when={Boolean(c().localId)}>
+                                <View class="rounded-full bg-muted px-2 py-0.5">
+                                  <Text class="text-[10px] font-medium text-muted-foreground">
+                                    {t("luminaries.badgeLocal")}
+                                  </Text>
+                                </View>
+                              </If>
+                              <If when={c().status === "classic"}>
+                                <View class="rounded-full bg-muted px-2 py-0.5">
+                                  <Text class="text-[10px] font-medium text-muted-foreground">
+                                    {t("luminaries.statusClassic")}
+                                  </Text>
+                                </View>
+                              </If>
+                            </View>
+                            <If when={Boolean(years() || c().description)}>
+                              <Text class="text-[11.5px] leading-[16px] text-muted-foreground line-clamp-1">
+                                {[years(), c().description].filter(Boolean).join(" · ")}
+                              </Text>
+                            </If>
+                          </View>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </View>
+              </If>
+            </View>
+          </If>
         </View>
         <View class="gap-1.5">
           <Text class="text-[12.5px] font-medium text-foreground">{t("luminaries.createNameEn")}</Text>
@@ -212,31 +434,62 @@ export function CreateLuminaryDialog(props: {
             </Each>
           </View>
         </View>
-        <View
-          role="button"
-          accessibilityState={{ selected: autoDiscover() }}
-          onPress={() => autoDiscover.set(!autoDiscover())}
-          style={{ cursor: "pointer" }}
-          class="flex-row items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 hover:bg-muted/70 active:opacity-80"
-        >
+        <If when={!selectedCandidate()}>
           <View
-            style={{ width: 16, height: 16, flexShrink: 0 }}
-            class={
-              autoDiscover()
-                ? "rounded items-center justify-center bg-primary"
-                : "rounded items-center justify-center border border-border bg-background"
-            }
+            testID="luminary-local-only-toggle"
+            role="button"
+            accessibilityState={{ selected: localOnly() }}
+            onPress={() => localOnly.set(!localOnly())}
+            style={{ cursor: "pointer" }}
+            class="flex-row items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 hover:bg-muted/70 active:opacity-80"
           >
-            <If when={autoDiscover()}>
-              <View class="items-center justify-center">
-                <Text class="text-[10px] font-bold text-primary-foreground">✓</Text>
-              </View>
-            </If>
+            <View
+              style={{ width: 16, height: 16, flexShrink: 0 }}
+              class={
+                localOnly()
+                  ? "rounded items-center justify-center bg-primary"
+                  : "rounded items-center justify-center border border-border bg-background"
+              }
+            >
+              <If when={localOnly()}>
+                <View class="items-center justify-center">
+                  <Ico icon={Check} size={11} class="text-primary-foreground" strokeWidth={2.5} />
+                </View>
+              </If>
+            </View>
+            <Ico icon={EyeOff} size={13} class="text-muted-foreground" />
+            <Text class="text-[12px] text-foreground/85 flex-1 min-w-0">
+              {t("luminaries.createLocalOnly")}
+            </Text>
           </View>
-          <Text class="text-[12px] text-foreground/85 flex-1 min-w-0">
-            {t("luminaries.createAutoDiscover")}
-          </Text>
-        </View>
+        </If>
+        <If when={selectedCandidate() || !localOnly()}>
+          <View
+            role="button"
+            accessibilityState={{ selected: autoDiscover() }}
+            onPress={() => autoDiscover.set(!autoDiscover())}
+            style={{ cursor: "pointer" }}
+            class="flex-row items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 hover:bg-muted/70 active:opacity-80"
+          >
+            <View
+              style={{ width: 16, height: 16, flexShrink: 0 }}
+              class={
+                autoDiscover()
+                  ? "rounded items-center justify-center bg-primary"
+                  : "rounded items-center justify-center border border-border bg-background"
+              }
+            >
+              <If when={autoDiscover()}>
+                <View class="items-center justify-center">
+                  <Ico icon={Check} size={11} class="text-primary-foreground" strokeWidth={2.5} />
+                </View>
+              </If>
+            </View>
+            <Text class="text-[12px] text-foreground/85 flex-1 min-w-0">
+              {t("luminaries.createAutoDiscover")}
+            </Text>
+          </View>
+        </If>
       </View>
     </SipDialog>
   );

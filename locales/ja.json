@@ -3066,6 +3066,20 @@
     "wikiCollapseFeature": "人物誌を閉じる",
     "wikiEditorialCredit": "Wikipedia・公開アーカイブに基づく人物特集",
     "feedTabX": "X 最新4件",
-    "feedTabBluesky": "Bluesky 注目4件"
+    "feedTabBluesky": "Bluesky 注目4件",
+    "resolveSearching": "同名人物を検索中…",
+    "badgeInCloud": "カタログ収録",
+    "badgeLocal": "追加済み",
+    "createLocalOnly": "ローカル非公開で追跡",
+    "enrichBtn": "プロフィール補完",
+    "reEnrichBtn": "プロフィール再取得",
+    "enrichingBtn": "補完中…",
+    "enrichPromptTitle": "プロフィールは未補完です",
+    "enrichPromptDesc": "公開情報から略歴・思考フレーム・関連書を整理します",
+    "localMentionsTitle": "Sip 内の関連記録",
+    "localMentionsBooks": "書籍",
+    "localMentionsArticles": "記事",
+    "localMentionsHighlights": "%{n} 件のハイライト",
+    "localMentionsProgress": "%{n}% 読了"
   }
 }

@@ -3066,6 +3066,20 @@
     "wikiCollapseFeature": "收起人物志",
     "wikiEditorialCredit": "基于维基百科与公开访谈深度重写",
     "feedTabX": "X 最新 4 条",
-    "feedTabBluesky": "Bluesky 最热 4 条"
+    "feedTabBluesky": "Bluesky 最热 4 条",
+    "resolveSearching": "检索同名人物…",
+    "badgeInCloud": "云端典藏",
+    "badgeLocal": "已收录",
+    "createLocalOnly": "仅本地私人追踪",
+    "enrichBtn": "一键补全档案",
+    "reEnrichBtn": "重新补全档案",
+    "enrichingBtn": "补全中…",
+    "enrichPromptTitle": "档案内容待补全",
+    "enrichPromptDesc": "从公开资料整理生平、思维框架与代表书单",
+    "localMentionsTitle": "你在 Sip 里的相关记录",
+    "localMentionsBooks": "书架书籍",
+    "localMentionsArticles": "订阅文章",
+    "localMentionsHighlights": "%{n} 条划线",
+    "localMentionsProgress": "已读 %{n}%"
   }
 }

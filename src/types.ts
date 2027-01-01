@@ -3858,6 +3858,44 @@ export interface LuminaryArchiveContent {
   cached?: boolean;
 }
 
+export interface LuminaryEntityCandidate {
+  qid: string;
+  name: string;
+  nameEn: string;
+  aliases: string[];
+  description: string;
+  birthYear?: number | null;
+  deathYear?: number | null;
+  status: "active" | "classic";
+  domain: LuminaryDomain;
+  avatarUrl?: string | null;
+  officialSources: LuminaryOfficialSource[];
+  sitelinks: number;
+  inCloud: boolean;
+  localId?: string | null;
+}
+
+export interface LuminaryLocalMentions {
+  personId: string;
+  articles: {
+    id: string;
+    title: string;
+    feedTitle: string;
+    url: string;
+    publishedAt: number;
+    read: boolean;
+    starred: boolean;
+  }[];
+  books: {
+    id: string;
+    title: string;
+    author: string;
+    format: string;
+    progress?: number | null;
+    highlightCount: number;
+  }[];
+}
+
 export interface LuminarySummary {
   id: string;
   slug: string;
@@ -3878,6 +3916,9 @@ export interface LuminarySummary {
   featuredCount: number;
   hasArchive?: boolean;
   archiveEpisodeCount?: number;
+  qid?: string | null;
+  localOnly?: boolean;
+  enrichmentLevel?: string;
   updatedAt: number;
 }
 
@@ -3904,6 +3945,9 @@ export interface LuminaryDetail {
   followedAt: number;
   cloudVersion: string;
   syncedAt: number;
+  qid?: string | null;
+  localOnly?: boolean;
+  enrichmentLevel?: string;
   updatedAt: number;
   items: LuminaryItem[];
 }
