@@ -772,7 +772,8 @@ test("Pinterest 原生搜图、搜作者直接关注与搜画板可从菜单、�
   using app = await open("./SocialStats.tsx", { locale: "zh-CN" });
   await app.setViewport(1080, 680);
   await app.press("text:探索发现");
-  await app.press("id:discover-tab-pinterest");
+  await app.press("id:discover-scope-bar");
+  await app.press("id:discover-scope-pinterest");
   await app.waitFor("text:精选图库");
   await app.waitFor("id:discover-scope-bar >> text:Pinterest");
   await app.press("id:discover-tab-overview");
@@ -834,7 +835,8 @@ test("Pinterest 登录自动读关注与画板，双栏跨页勾选并保留失�
   using app = await open("./SocialStats.tsx", { locale: "zh-CN" });
   await app.setViewport(1380, 860);
   await app.press("text:探索发现");
-  await app.press("id:discover-tab-pinterest");
+  await app.press("id:discover-scope-bar");
+  await app.press("id:discover-scope-pinterest");
   expect(app.shows("id:pinterest-import-boards")).toBe(false);
   await app.press("id:pinterest-login");
   await app.waitFor("text:导入关注与画板 (4)", { timeout: 6000 });

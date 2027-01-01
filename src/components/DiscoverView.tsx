@@ -19,6 +19,7 @@ import {
   notify,
   openSettingsPage,
   openSingleUrlInReader,
+  pendingDiscoverBookQuery,
   pendingDiscoverPreview,
   pendingDiscoverQiaomuDivider,
   pendingDiscoverQuery,
@@ -34,6 +35,16 @@ import {
   unifiedSettings,
   updateQiaomuSourceMeta,
 } from "../store/appStore";
+import { discoverBookTab } from "../store/bookStore";
+import {
+  loadLuminaries,
+  luminariesList,
+  luminariesLoaded,
+  luminariesLoading,
+  luminaryFollowingId,
+  openLuminaryProfile,
+  toggleFollowLuminary,
+} from "../store/luminaries";
 import { recognition } from "../store/transcription";
 import type {
   DiscoverPreviewTarget,
@@ -52,11 +63,17 @@ import {
   normalizePastedUrl,
 } from "../utils/format";
 import { platformBadgeMeta, SHOW_XHS_UI_ENTRY } from "../utils/socialMeta";
-import { t } from "../utils/i18n";
+import { matchingPicks } from "../utils/gutenbergShelf";
+import { resolvedUiLocale, t } from "../utils/i18n";
 import { SIP_ACCENT } from "../utils/tokens";
 import { bilibiliAuth, refreshBilibiliAuthStatus } from "./BilibiliLoginDialog";
+import { DiscoverQiaomuBadge } from "./DiscoverArtwork";
 import { DiscoverBooksPanel } from "./DiscoverBooksPanel";
+import { DiscoverBooksStrip, type BookShelfTab } from "./DiscoverBooksStrip";
+import { DiscoverEditorialHero } from "./DiscoverEditorialHero";
+import { DiscoverLuminariesStrip, sortLuminariesArchiveFirst } from "./DiscoverLuminariesStrip";
 import { DiscoverLuminariesTab } from "./DiscoverLuminariesTab";
+import { DiscoverTopicGallery } from "./DiscoverTopicGallery";
 import {
   DiscoverContentResults,
   DiscoverSearchModeToggle,
@@ -79,7 +96,9 @@ import {
   scopeSupportsContent,
   type DiscoverSearchScope,
 } from "./DiscoverScopeBar";
-import { createTedOverview, DiscoverTedOverview } from "./DiscoverTedOverview";
+import { createTedOverview } from "./DiscoverTedOverview";
+import { LuminaryAvatar } from "./LuminaryModals";
+import { ShelfJacket } from "./ShelfJacket";
 import { refreshPinterestSession } from "./PinterestAccount";
 import { PinterestSearch } from "./PinterestSearch";
 import { DiscoverSocialTab } from "./DiscoverSocialTab";
@@ -101,6 +120,7 @@ import {
   Mail,
   MessageCircle,
   Plus,
+  RefreshCw,
   Search,
   Tv,
   Upload,
@@ -289,6 +309,9 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
 
   // Filters & bottom import drawers
   const mediaTopic = signal<MediaTopic>("全部");
+  const overviewMediaFilter = signal<"all" | "indie" | "video">("all");
+  const featuredBlogPage = signal(0);
+  const resultCategoryFilter = signal<"all" | "people" | "books" | "media" | "qiaomu" | "social" | "rss">("all");
   const qiaomuDivider = signal<string>("全部");
   const qiaomuLocalQuery = signal("");
   const busyKeys = signal<Record<string, boolean>>({});
@@ -572,10 +595,27 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
         notice: null,
       }));
 
+    if (scope === "people" || scope === "books") {
+      if (scope === "people" && !luminariesLoaded() && !luminariesLoading()) {
+        void loadLuminaries({ backgroundSync: false });
+      }
+      mediaSearchResults.set([]);
+      rssSearchResults.set([]);
+      socialSearchResults.set([]);
+      contentSearchResults.set([]);
+      contentSearchNotice.set(null);
+      runningKey = "";
+      searching.set(false);
+      contentSearchLoading.set(false);
+      return;
+    }
     try {
       const socialOn = sipSettings().showSocial !== false;
 
       if (scope === "all") {
+        if (!luminariesLoaded() && !luminariesLoading()) {
+          void loadLuminaries({ backgroundSync: false });
+        }
         // Progressive rendering: fast local/social sources render immediately without waiting on slow media search
         const pDiscovery = sipApi
           .queryDiscovery("all", q, 40)
@@ -971,6 +1011,43 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
     return matchQiaomuSources(qiaomuSources(), q, "discover", 12);
   });
 
+  const matchingLuminaries = computed(() => {
+    const q = trimmedQuery().toLowerCase();
+    const sc = searchScope();
+    if (!q || isPastedLink() || (sc !== "all" && sc !== "people")) return [];
+    return sortLuminariesArchiveFirst(
+      luminariesList().filter((p) => {
+        const hay = [p.name, p.nameEn, p.tagline, ...(p.aliases ?? []), ...(p.themes ?? [])]
+          .join(" ")
+          .toLowerCase();
+        return hay.includes(q);
+      }),
+    ).slice(0, 6);
+  });
+
+  const matchingBooks = computed(() => {
+    const q = trimmedQuery();
+    const sc = searchScope();
+    if (!q || isPastedLink() || (sc !== "all" && sc !== "books")) return [];
+    return matchingPicks(q, "all", "all").slice(0, 10);
+  });
+
+  const overviewMediaItems = computed(() => {
+    const list = mediaPicks();
+    const f = overviewMediaFilter();
+    if (f === "indie") return list.filter((p) => !p.isVideo).slice(0, 8);
+    if (f === "video") return list.filter((p) => p.isVideo).slice(0, 8);
+    return list.slice(0, 8);
+  });
+
+  const overviewBlogSlice = computed(() => {
+    const all = featuredRss();
+    if (all.length <= 6) return all;
+    const pages = Math.ceil(all.length / 6);
+    const page = featuredBlogPage() % pages;
+    return all.slice(page * 6, page * 6 + 6);
+  });
+
   const catalog = computed(() => {
     const groups = new Map<string, QiaomuSource[]>();
     const counts = new Map<string, number>();
@@ -1156,6 +1233,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
         title={p.src.name}
         badge={p.src.divider}
         summary={p.src.description?.trim() || undefined}
+        siteUrl={p.src.divider === "微信公众号" ? undefined : p.src.siteUrl}
         icon={dividerIcon(p.src.divider)}
         monogramTone="accent"
         subscribed={isSub}
@@ -1200,6 +1278,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
         title={props.item.name}
         badge={cleaned.badge}
         summary={cleaned.summary || undefined}
+        siteUrl={props.item.collection === "wechat" ? undefined : props.item.url}
         monogramTone={props.tone ?? "auto"}
         subscribed={done}
         busy={busy}
@@ -1547,6 +1626,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
   cleanup(()=>{ if(frame!==undefined)cancelAnimationFrame(frame); });
   function changeQuery(raw:string) {
     offsets.delete("results");
+    resultCategoryFilter.set("all");
     handleSearchInputChange(raw);
     if (surfaceKey()==="results") reveal("results");
   }
@@ -1617,13 +1697,219 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                     }
                     else={
                       <View class="flex-col gap-6">
+                        <If when={searchScope() === "all"}>
+                          {() => {
+                            const chips = computed(() => {
+                              const items: { id: "all" | "people" | "books" | "media" | "qiaomu" | "social" | "rss"; label: string; count: number }[] = [];
+                              if (matchingLuminaries().length > 0) items.push({ id: "people", label: "人物", count: matchingLuminaries().length });
+                              if (matchingBooks().length > 0) items.push({ id: "books", label: "图书", count: matchingBooks().length });
+                              if (mediaSearchResults().length > 0) items.push({ id: "media", label: "播客与视频", count: mediaSearchResults().length });
+                              if (matchingQiaomuSources().length > 0) items.push({ id: "qiaomu", label: "精选栏目", count: matchingQiaomuSources().length });
+                              if (sipSettings().showSocial !== false && socialSearchResults().length > 0) items.push({ id: "social", label: "社交创作者", count: socialSearchResults().length });
+                              if (rssSearchResults().length > 0) items.push({ id: "rss", label: "独立博客", count: rssSearchResults().length });
+                              const total = items.reduce((s, x) => s + x.count, 0);
+                              return items.length >= 2 ? [{ id: "all" as const, label: "全部", count: total }, ...items] : [];
+                            });
+                            return (
+                              <If when={chips().length > 0}>
+                                <View testID="discover-result-category-bar" class="flex-row flex-wrap items-center gap-1.5 pb-1 border-b border-border/70">
+                                  <Each of={chips()}>
+                                    {(chip) => {
+                                      const on = () => resultCategoryFilter() === chip().id;
+                                      return (
+                                        <View
+                                          role="button"
+                                          accessibilityState={{ selected: on() }}
+                                          onPress={() => resultCategoryFilter.set(chip().id)}
+                                          style={{ cursor: "pointer", height: 26 }}
+                                          class={
+                                            on()
+                                              ? "flex-row items-center gap-1 rounded-full bg-foreground px-2.5 active:opacity-75"
+                                              : "flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 hover:bg-accent active:opacity-75"
+                                          }
+                                        >
+                                          <Text class={on() ? "text-[11.5px] font-semibold text-background" : "text-[11.5px] font-medium text-muted-foreground"}>
+                                            {`${chip().label} ${chip().count}`}
+                                          </Text>
+                                        </View>
+                                      );
+                                    }}
+                                  </Each>
+                                </View>
+                              </If>
+                            );
+                          }}
+                        </If>
+
                         <If
                           when={
-                            searchScope() === "all" ||
-                            searchScope() === "podcast" ||
-                            searchScope() === "youtube" ||
-                            searchScope() === "bilibili" ||
-                            searchScope() === "ted"
+                            (searchScope() === "all" || searchScope() === "people") &&
+                            (resultCategoryFilter() === "all" || resultCategoryFilter() === "people") &&
+                            (matchingLuminaries().length > 0 || searchScope() === "people")
+                          }
+                        >
+                          <View class="flex-col gap-2.5">
+                            <DiscoverSectionHeader
+                              title={`人物档案（${matchingLuminaries().length}）`}
+                              actionLabel="全部人物 →"
+                              onAction={() => {
+                                changeQuery("");
+                                activeTab.set("luminaries");
+                              }}
+                            />
+                            <If
+                              when={matchingLuminaries().length > 0}
+                              else={
+                                <Text class="text-[12.5px] text-muted-foreground py-2">
+                                  未找到匹配的人物档案，试试中文名、英文名或主题词。
+                                </Text>
+                              }
+                            >
+                              <View class="flex-col gap-2.5">
+                                <Each of={chunkRows(matchingLuminaries(), 2)}>
+                                  {(row) => (
+                                    <View class="flex-row gap-3">
+                                      <Each of={row()}>
+                                        {(person) => (
+                                          <View class="flex-1 min-w-0 flex-row items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-3 hover:bg-accent">
+                                            <View
+                                              role="button"
+                                              style={{ cursor: "pointer" }}
+                                              onPress={() => void openLuminaryProfile(person().id, person().name)}
+                                              class="flex-1 min-w-0 flex-row items-center gap-3 active:opacity-75"
+                                            >
+                                              <LuminaryAvatar
+                                                id={person().id}
+                                                name={person().name}
+                                                avatarUrl={person().avatarUrl}
+                                                size={40}
+                                              />
+                                              <View class="flex-1 min-w-0 flex-col gap-0.5">
+                                                <View class="flex-row items-center gap-1.5 min-w-0">
+                                                  <Text class="line-clamp-1 text-[13.5px] font-semibold text-foreground shrink">
+                                                    {person().name}
+                                                  </Text>
+                                                  <If when={Boolean(person().hasArchive)}>
+                                                    <View class="rounded-full bg-sip-dot/12 px-1.5 py-0.5" style={{ flexShrink: 0 }}>
+                                                      <Text class="text-[10px] font-semibold tabular-nums text-sip-accent">
+                                                        {person().archiveEpisodeCount ? `${person().archiveEpisodeCount} 期` : "全集"}
+                                                      </Text>
+                                                    </View>
+                                                  </If>
+                                                </View>
+                                                <Text class="line-clamp-1 text-[11.5px] text-muted-foreground">
+                                                  {person().tagline}
+                                                </Text>
+                                              </View>
+                                            </View>
+                                            <SipButton
+                                              size="xs"
+                                              variant={person().followed ? "secondary" : "primary"}
+                                              label={person().followed ? "已关注" : "关注"}
+                                              loading={() => luminaryFollowingId() === person().id}
+                                              onPress={() => void toggleFollowLuminary(person().id)}
+                                            />
+                                          </View>
+                                        )}
+                                      </Each>
+                                      <If when={row().length < 2}>
+                                        <View class="flex-1" />
+                                      </If>
+                                    </View>
+                                  )}
+                                </Each>
+                              </View>
+                            </If>
+                          </View>
+                        </If>
+
+                        <If
+                          when={
+                            (searchScope() === "all" || searchScope() === "books") &&
+                            (resultCategoryFilter() === "all" || resultCategoryFilter() === "books") &&
+                            (matchingBooks().length > 0 || searchScope() === "books")
+                          }
+                        >
+                          <View class="flex-col gap-2.5">
+                            <DiscoverSectionHeader
+                              title={`精选图书（${matchingBooks().length}）`}
+                              actionLabel="去图书页跨库搜索 →"
+                              onAction={() => {
+                                const q = trimmedQuery();
+                                changeQuery("");
+                                discoverBookTab.set("gutenberg");
+                                pendingDiscoverBookQuery.set(q);
+                                activeTab.set("books");
+                              }}
+                            />
+                            <If
+                              when={matchingBooks().length > 0}
+                              else={
+                                <Text class="text-[12.5px] text-muted-foreground py-2">
+                                  未在精选公版书单找到匹配书目，点击右上角进入全部图书跨库检索。
+                                </Text>
+                              }
+                            >
+                              <View class="flex-col gap-2.5">
+                                <Each of={chunkRows(matchingBooks(), 5)}>
+                                  {(row) => (
+                                    <View class="flex-row gap-3.5">
+                                      <Each of={row()}>
+                                        {(bk) => {
+                                          const title = () =>
+                                            bk().alias && resolvedUiLocale().startsWith("zh") ? bk().alias! : bk().title;
+                                          return (
+                                            <View
+                                              role="button"
+                                              style={{ cursor: "pointer" }}
+                                              onPress={() => {
+                                                const q = title();
+                                                changeQuery("");
+                                                discoverBookTab.set("gutenberg");
+                                                pendingDiscoverBookQuery.set(q);
+                                                activeTab.set("books");
+                                              }}
+                                              class="flex-1 min-w-0 flex-col gap-1.5 active:opacity-80"
+                                            >
+                                              <View class="rounded-lg overflow-hidden border border-border bg-muted">
+                                                <ShelfJacket
+                                                  id={`gutenberg-${bk().id}`}
+                                                  title={title()}
+                                                  author={bk().author}
+                                                  width={128}
+                                                />
+                                              </View>
+                                              <Text class="line-clamp-1 text-[12.5px] font-semibold text-foreground">
+                                                {title()}
+                                              </Text>
+                                              <Text class="line-clamp-1 text-[11px] text-muted-foreground">
+                                                {bk().author}
+                                              </Text>
+                                            </View>
+                                          );
+                                        }}
+                                      </Each>
+                                      <If when={row().length < 5}>
+                                        <Each of={Array.from({ length: 5 - row().length }, (_, i) => i)}>
+                                          {() => <View class="flex-1" />}
+                                        </Each>
+                                      </If>
+                                    </View>
+                                  )}
+                                </Each>
+                              </View>
+                            </If>
+                          </View>
+                        </If>
+
+                        <If
+                          when={
+                            (resultCategoryFilter() === "all" || resultCategoryFilter() === "media") &&
+                            (searchScope() === "all" ||
+                              searchScope() === "podcast" ||
+                              searchScope() === "youtube" ||
+                              searchScope() === "bilibili" ||
+                              searchScope() === "ted")
                           }
                         >
                           <View class="flex-col gap-2.5">
@@ -1680,7 +1966,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                           </View>
                         </If>
 
-                        <If when={searchScope() === "all" && matchingQiaomuSources().length > 0}>
+                        <If when={searchScope() === "all" && (resultCategoryFilter() === "all" || resultCategoryFilter() === "qiaomu") && matchingQiaomuSources().length > 0}>
                           <View class="flex-col gap-2.5">
                             <DiscoverSectionHeader title={`乔木精选栏目（${matchingQiaomuSources().length}）`} />
                             <View class="flex-col gap-2.5">
@@ -1701,8 +1987,12 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                         <If
                           when={
                             sipSettings().showSocial !== false &&
+                            (resultCategoryFilter() === "all" || resultCategoryFilter() === "social") &&
                             (socialSearchResults().length > 0 ||
                               (searchScope() !== "all" &&
+                                searchScope() !== "people" &&
+                                searchScope() !== "books" &&
+                                searchScope() !== "podcast" &&
                                 searchScope() !== "youtube" &&
                                 searchScope() !== "bilibili" &&
                                 searchScope() !== "ted" &&
@@ -1752,9 +2042,10 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
 
                         <If
                           when={
-                            rssSearchResults().length > 0 ||
-                            searchScope() === "wechat" ||
-                            searchScope() === "blogs"
+                            (resultCategoryFilter() === "all" || resultCategoryFilter() === "rss") &&
+                            (rssSearchResults().length > 0 ||
+                              searchScope() === "wechat" ||
+                              searchScope() === "blogs")
                           }
                         >
                           <View class="flex-col gap-2.5">
@@ -1830,46 +2121,176 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                 <DiscoverBooksPanel />
               </If>
 
-              {/* ── TAB 1: 精选推荐 ────────────────────────────────────────────── */}
+              {/* ── TAB 1: 精选推荐（7 段杂志式策展首页） ──────────────────────── */}
               <If when={(trimmedQuery() === "" || isPastedLink()) && activeTab() === "overview"}>
-                <View class="flex-col gap-8">
-                  {/* 单行一键导入关注提示条 */}
-                  <If when={sipSettings().showSocial !== false}>
-                    <ConnectedPlatformsStrip
-                      socialConfig={socialConfig}
-                      youtubeSignedIn={() => Boolean(youtubeSignedIn())}
-                      bilibiliSignedIn={() => Boolean(bilibiliAuth()?.signedIn)}
-                      tedSignedIn={() => Boolean(tedAuth()?.signedIn)}
-                      onImportFollows={(plat) => {
-                        if (plat === "jike") jikeFollowsOpen.set(true);
-                        else if (plat === "weibo") weiboFollowsOpen.set(true);
-                        else if (plat === "zhihu") zhihuFollowsOpen.set(true);
-                        else if (plat === "ted") {
-                          videoHubPreferredPlatform.set("ted");
-                          activeTab.set("media");
-                          videoHubImportTrigger.set({
-                            platform: "ted",
-                            seq: ++videoHubImportSeq,
-                          });
-                        }
-                      }}
-                      onOpenSettings={() => openSettingsPage("social")}
-                    />
-                  </If>
-
-                  <DiscoverTedOverview
-                    overview={tedOverview}
-                    onBrowse={() => {
+                <View class="flex-col gap-9">
+                  {/* 1. 2:1 非对称编辑主视觉（左 3 帧轮播 + 右暖橘黑猫 TED） */}
+                  <DiscoverEditorialHero
+                    onOpenTab={(tab) => {
+                      if (tab === "media") videoHubPreferredPlatform.set(null);
+                      activeTab.set(tab);
+                    }}
+                    onOpenTed={() => {
                       videoHubPreferredPlatform.set("ted");
                       activeTab.set("media");
                     }}
-                    onPreview={(input, title) => previewTarget.set({ kind: "media", input, title, isVideo: true })}
                   />
 
-                  {/* 乔木精选 · 栏目 (4 Equal Editorial Shelves) */}
+                  {/* 2. 编辑推荐书架（微信读书热榜默认 / Hacker Books / 古人下班以后 / 造物者的难题） */}
+                  <DiscoverBooksStrip
+                    onBrowseAll={(tab: BookShelfTab) => {
+                      discoverBookTab.set(tab);
+                      activeTab.set("books");
+                    }}
+                    onOpenBook={(tab: BookShelfTab, q: string) => {
+                      discoverBookTab.set(tab);
+                      pendingDiscoverBookQuery.set(q);
+                      activeTab.set("books");
+                    }}
+                  />
+
+                  {/* 3. 人物 · 群星闪耀时（访谈全集优先，无活跃/经典标签） */}
+                  <DiscoverLuminariesStrip
+                    onBrowseAll={() => activeTab.set("luminaries")}
+                  />
+
+                  {/* 4. 重点播客与视频（4 列封面艺术墙） */}
+                  <View class="flex-col gap-3.5">
+                    <View class="flex-row flex-wrap items-center justify-between gap-3">
+                      <View class="flex-row flex-wrap items-center gap-2.5 min-w-0">
+                        <Text class="text-[16px] font-semibold tracking-tight text-foreground">
+                          重点播客与视频
+                        </Text>
+                        <View class="flex-row items-center gap-1.5">
+                          <Each
+                            of={[
+                              { id: "all" as const, label: "全部" },
+                              { id: "indie" as const, label: "独立播客" },
+                              { id: "video" as const, label: "视频与访谈" },
+                            ]}
+                          >
+                            {(chip) => {
+                              const on = () => overviewMediaFilter() === chip().id;
+                              return (
+                                <View
+                                  role="button"
+                                  accessibilityLabel={chip().label}
+                                  accessibilityState={{ selected: on() }}
+                                  onPress={() => overviewMediaFilter.set(chip().id)}
+                                  style={{ cursor: "pointer", height: 26 }}
+                                  class={
+                                    on()
+                                      ? "rounded-full bg-foreground px-2.5 items-center justify-center active:opacity-75"
+                                      : "rounded-full border border-border bg-card px-2.5 hover:bg-accent items-center justify-center active:opacity-75"
+                                  }
+                                >
+                                  <Text
+                                    class={
+                                      on()
+                                        ? "text-[11.5px] font-semibold text-background"
+                                        : "text-[11.5px] font-medium text-muted-foreground"
+                                    }
+                                  >
+                                    {chip().label}
+                                  </Text>
+                                </View>
+                              );
+                            }}
+                          </Each>
+                        </View>
+                      </View>
+                      <View
+                        role="button"
+                        style={{ cursor: "pointer", flexShrink: 0 }}
+                        onPress={() => activeTab.set("media")}
+                        class="rounded-lg px-2 py-1 hover:bg-accent active:opacity-75"
+                      >
+                        <Text class="text-[12px] font-medium text-sip-accent">
+                          {mediaPicks().length ? `全部 ${mediaPicks().length} 档 →` : t("discover.catalogAllMedia")}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View class="flex-col gap-5">
+                      <DirectoryState id="discover-overview-media" name={t("discover.tabMedia")} loading={media.loading()}
+                        failed={media.failed()} empty={!mediaPicks().length} retry={media.retry}/>
+                      <Each of={chunkRows(overviewMediaItems(), 4)}>
+                        {(row) => (
+                          <View class="flex-row gap-4">
+                            <Each of={row()}>
+                              {(p) => (
+                                <MediaCoverTile
+                                  title={p().name}
+                                  subtitle={p().subtitle}
+                                  intro={p().description}
+                                  cover={p().cover}
+                                  feedUrl={p().url}
+                                  isVideo={p().isVideo}
+                                  hasDeep={p().hasDeep}
+                                />
+                              )}
+                            </Each>
+                            <If when={row().length < 4}>
+                              <Each of={Array.from({ length: 4 - row().length }, (_, i) => i)}>
+                                {() => <View class="flex-1" />}
+                              </Each>
+                            </If>
+                          </View>
+                        )}
+                      </Each>
+                    </View>
+                  </View>
+
+                  {/* 5. 专题策划与视觉灵感（TED / X Readwise / Pinterest 定制插画卡） */}
+                  <DiscoverTopicGallery
+                    tedOverview={tedOverview}
+                    onBrowseTed={() => {
+                      videoHubPreferredPlatform.set("ted");
+                      activeTab.set("media");
+                    }}
+                    onPreviewTed={(input, title) =>
+                      previewTarget.set({ kind: "media", input, title, isVideo: true })
+                    }
+                    showSocial={() => sipSettings().showSocial !== false}
+                    readwiseItems={readwiseOverview}
+                    readwiseTotal={readwiseCatalogTotal}
+                    isSubscribed={isSocialOrMediaSubscribed}
+                    isBusy={(url) => isBusyKey(url)}
+                    onSubscribeCreator={(it) =>
+                      void handleQuickSubscribe(it.inputUrl, "social", it.name)
+                    }
+                    onPreviewCreator={(it) =>
+                      previewTarget.set({
+                        kind: "social",
+                        input: it.inputUrl,
+                        title: it.name,
+                        platform: it.platform,
+                        handle: it.handle,
+                        avatar: it.avatar,
+                        bio: it.bio,
+                      })
+                    }
+                    onBrowseReadwise={() => {
+                      socialPlatform.set("readwise_x");
+                      activeTab.set("social");
+                      void loadReadwiseLeaderboard(readwiseMode(), socialBrowseQuery(), readwiseLimit());
+                    }}
+                    onOpenPinterest={(kw) => {
+                      if (kw) {
+                        selectScope("pinterest");
+                        query.set(kw);
+                        pinterestQuery.set(kw);
+                      } else {
+                        selectScope("pinterest");
+                      }
+                    }}
+                  />
+
+                  {/* 6. 乔木精选 · 栏目（4 张定制插画角标卡片） */}
                   <View class="flex-col gap-3">
                     <DiscoverSectionHeader
                       title="乔木精选 · 栏目"
+                      actionAccent
                       actionLabel="查看全部 →"
                       onAction={() => activeTab.set("qiaomu")}
                     />
@@ -1896,30 +2317,73 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                               }}
                               role="button"
                               style={{ cursor: "pointer" }}
-                              class="flex-1 min-w-0 rounded-xl border border-border bg-card p-3.5 flex-col gap-2.5 hover:bg-accent active:opacity-80"
+                              class="flex-1 min-w-0 rounded-2xl border border-border bg-card p-3.5 flex-row items-center gap-3 hover:bg-accent active:opacity-80"
                             >
-                              <View class="flex-row items-center justify-between gap-2">
-                                <View
-                                  class="items-center justify-center rounded-lg bg-sip-dot/10"
-                                  style={{ width: 28, height: 28 }}
-                                >
-                                  <Ico icon={dividerIcon(col().div)} size={14} class={SIP_ACCENT.text} />
-                                </View>
-                                <Text class="text-[11px] text-muted-foreground">
-                                  {totalCount() > 0 ? `已订 ${subCount()}/${totalCount()}` : "目录"}
-                                </Text>
-                              </View>
-                              <View class="flex-col gap-0.5">
+                              <DiscoverQiaomuBadge divider={col().div} size={46} />
+                              <View class="flex-1 min-w-0 flex-col gap-0.5">
                                 <Text class="line-clamp-1 text-[14px] font-semibold text-foreground">
                                   {col().div}
                                 </Text>
-                                <Text class="line-clamp-1 text-[12px] text-muted-foreground">
+                                <Text class="line-clamp-1 text-[11.5px] text-muted-foreground">
                                   {col().desc}
+                                </Text>
+                                <Text class="text-[11px] tabular-nums text-muted-foreground pt-0.5">
+                                  {totalCount() > 0 ? `已订 ${subCount()}/${totalCount()}` : "目录"}
                                 </Text>
                               </View>
                             </View>
                           );
                         }}
+                      </Each>
+                    </View>
+                  </View>
+
+                  {/* 7. 独立博客精选（网站 Favicon 缓存 + 换一批） */}
+                  <View class="flex-col gap-3">
+                    <View class="flex-row items-end justify-between gap-3">
+                      <View class="flex-1 min-w-0 flex-col gap-0.5">
+                        <Text class="text-[16px] font-semibold tracking-tight text-foreground">
+                          独立博客精选
+                        </Text>
+                        <Text class="text-[12px] text-muted-foreground">
+                          {blogTotal() ? `来自 ${blogTotal()} 份活跃独立博客目录` : "高质量中文独立博客与个人站"}
+                        </Text>
+                      </View>
+                      <View class="flex-row items-center gap-1.5" style={{ flexShrink: 0 }}>
+                        <If when={featuredRss().length > 6}>
+                          <SipButton
+                            size="xs"
+                            variant="ghost"
+                            icon={RefreshCw}
+                            label="换一批"
+                            onPress={() => featuredBlogPage.update((p) => p + 1)}
+                          />
+                        </If>
+                        <View
+                          role="button"
+                          style={{ cursor: "pointer" }}
+                          onPress={() => activeTab.set("blogs")}
+                          class="rounded-lg px-2 py-1 hover:bg-accent active:opacity-75"
+                        >
+                          <Text class="text-[12px] font-medium text-sip-accent">
+                            {blogTotal() ? `全部 ${blogTotal()} 博客 →` : t("discover.catalogAllBlogs")}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View class="flex-col gap-2.5">
+                      <DirectoryState id="discover-overview-featured" name={t("discover.tabBlogs")} loading={featured.loading()}
+                        failed={featured.failed()} empty={!featuredRss().length} retry={featured.retry}/>
+                      <Each of={chunkRows(overviewBlogSlice(), 2)}>
+                        {(row) => (
+                          <View class="flex-row gap-3">
+                            <Each of={row()}>{(item) => <RssRowCard item={item()} />}</Each>
+                            <If when={row().length < 2}>
+                              <View class="flex-1" />
+                            </If>
+                          </View>
+                        )}
                       </Each>
                     </View>
                   </View>
@@ -1974,105 +2438,43 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                     />
                   </If>
 
-                  {/* 视频与播客精选 (4-Column Artwork Grid) */}
-                  <View class="flex-col gap-3.5">
-                    <DiscoverSectionHeader
-                      title="视频与播客精选"
-                      actionLabel={mediaPicks().length ? `全部 ${mediaPicks().length} 档 →` : t("discover.catalogAllMedia")}
-                      onAction={() => activeTab.set("media")}
+                  {/* Quiet Footer Utilities (Connected Follows / Local Folder / Local Media / OPML) */}
+                  <If when={sipSettings().showSocial !== false}>
+                    <ConnectedPlatformsStrip
+                      socialConfig={socialConfig}
+                      youtubeSignedIn={() => Boolean(youtubeSignedIn())}
+                      bilibiliSignedIn={() => Boolean(bilibiliAuth()?.signedIn)}
+                      tedSignedIn={() => Boolean(tedAuth()?.signedIn)}
+                      onImportFollows={(plat) => {
+                        if (plat === "jike") jikeFollowsOpen.set(true);
+                        else if (plat === "weibo") weiboFollowsOpen.set(true);
+                        else if (plat === "zhihu") zhihuFollowsOpen.set(true);
+                        else if (plat === "ted") {
+                          videoHubPreferredPlatform.set("ted");
+                          activeTab.set("media");
+                          videoHubImportTrigger.set({
+                            platform: "ted",
+                            seq: ++videoHubImportSeq,
+                          });
+                        }
+                      }}
+                      onOpenSettings={() => openSettingsPage("social")}
                     />
-
-                    <View class="flex-col gap-5">
-                      <DirectoryState id="discover-overview-media" name={t("discover.tabMedia")} loading={media.loading()}
-                        failed={media.failed()} empty={!mediaPicks().length} retry={media.retry}/>
-                      <Each of={chunkRows(mediaPicks().slice(0, 8), 4)}>
-                        {(row) => (
-                          <View class="flex-row gap-4">
-                            <Each of={row()}>
-                              {(p) => (
-                                <MediaCoverTile
-                                  title={p().name}
-                                  subtitle={p().subtitle}
-                                  intro={p().description}
-                                  cover={p().cover}
-                                  feedUrl={p().url}
-                                  isVideo={p().isVideo}
-                                  hasDeep={p().hasDeep}
-                                />
-                              )}
-                            </Each>
-                            <If when={row().length < 4}>
-                              <Each of={Array.from({ length: 4 - row().length }, (_, i) => i)}>
-                                {() => <View class="flex-1" />}
-                              </Each>
-                            </If>
-                          </View>
-                        )}
-                      </Each>
-                    </View>
-                  </View>
-
-                  {/* X 高被引创作者（Readwise 热藏榜） */}
-                  <If when={sipSettings().showSocial !== false && readwiseOverview().length > 0}>
-                    <View class="flex-col gap-3">
-                      <DiscoverSectionHeader
-                        title="X 高被引创作者（Readwise 热藏榜）"
-                        subtitle="来自 Readwise 全球读者高频收藏与引用的 X 长推 / 单推榜单"
-                        actionTestID="discover-open-readwise-btn"
-                        actionAccent
-                        actionLabel={`浏览完整榜单${readwiseCatalogTotal() > 0 ? ` (${readwiseCatalogTotal()})` : ""} →`}
-                        onAction={() => {
-                          socialPlatform.set("readwise_x");
-                          activeTab.set("social");
-                          void loadReadwiseLeaderboard(readwiseMode(), socialBrowseQuery(), readwiseLimit());
-                        }}
-                      />
-
-                      <View class="flex-col gap-2.5">
-                        <Each of={chunkRows(readwiseOverview(), 2)}>
-                          {(row) => (
-                            <View class="flex-row gap-3">
-                              <Each of={row()}>{(p) => <SocialPersonCard p={p()} />}</Each>
-                              <If when={row().length < 2}>
-                                <View class="flex-1" />
-                              </If>
-                            </View>
-                          )}
-                        </Each>
-                      </View>
-                    </View>
                   </If>
 
-                  {/* 中文精选博客 */}
-                  <View class="flex-col gap-3">
-                    <DiscoverSectionHeader
-                      title="中文精选博客"
-                      actionLabel={blogTotal() ? `全部 ${blogTotal()} 博客 →` : t("discover.catalogAllBlogs")}
-                      onAction={() => activeTab.set("blogs")}
-                    />
-
-                    <View class="flex-col gap-2.5">
-                      <DirectoryState id="discover-overview-featured" name={t("discover.tabBlogs")} loading={featured.loading()}
-                        failed={featured.failed()} empty={!featuredRss().length} retry={featured.retry}/>
-                      <Each of={chunkRows(featuredRss().slice(0, 6), 2)}>
-                        {(row) => (
-                          <View class="flex-row gap-3">
-                            <Each of={row()}>{(item) => <RssRowCard item={item()} />}</Each>
-                            <If when={row().length < 2}>
-                              <View class="flex-1" />
-                            </If>
-                          </View>
-                        )}
-                      </Each>
-                    </View>
-                  </View>
-
-                  {/* Quiet Footer Utilities (Local Media / OPML) */}
                   <If when={activeTasks().find((t) => t.id === localJob() && !t.done)}>
                     {(task) => <TranscriptionProgress task={task} />}
                   </If>
                   <View class="pt-4 border-t border-border flex-col gap-3">
                     <View class="flex-row flex-wrap items-center gap-2">
+                      <SipButton
+                        testID="discover-folder"
+                        size="xs"
+                        variant="ghost"
+                        icon={FolderOpen}
+                        label={() => t("discover.folderShort")}
+                        onPress={() => showFolderDialog()}
+                      />
                       <SipButton
                         size="xs"
                         variant={localFileOpen() ? "secondary" : "ghost"}

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: bilibili::playback 续签已登记的播放流。book_source 读取在线书。transport 限制自定义书源的网络请求。book_fonts 核实受管路径。font_catalog 提供已校验的预览字节。depends on tokio::net::TcpListener, tokio::io, book_db::BookDb, system_fonts::resolve_system_font_path, hackerbooks::cover, assets/book-engine/, assets/fonts/ 和 Joka 离线脚本
- * [OUTPUT]: B 站播放流拒绝访问时用原请求头重试一次。 按令牌返回在线书清单和章节。自定义代理仅访问启用书源的原站。小红书两类图床共用来源标头。/fonts/catalog/ 只读本次预览，校验会话令牌。提供 /fonts/system/ 本机白名单字体直出、/vault-asset（含视频 MIME、HEAD 与 HTTP Range 206）、/img-proxy 防盗链图片代理（微博/X/公众号）与 /yt-embed（双栈 127.0.0.1+[::1] 绑定、strict-origin-when-cross-origin Referrer-Policy、无边框 yt-shield 交互层与 YT.Player 双向控制桥）。exports BookAssetServer serving embedded offline book engine, fonts, covers, and HTTP Range-streamed book files on localhost/127.0.0.1
+ * [OUTPUT]: B 站播放流拒绝访问时用原请求头重试一次。 按令牌返回在线书清单和章节。自定义代理仅访问启用书源的原站。小红书两类图床共用来源标头。/fonts/catalog/ 只读本次预览，校验会话令牌。提供 /fonts/system/ 本机白名单字体直出、/vault-asset（含视频 MIME、HEAD 与 HTTP Range 206）、/img-proxy 防盗链图片代理（微博/X/公众号）、/site-favicon 网站图标磁盘缓存代理与 /yt-embed（双栈 127.0.0.1+[::1] 绑定、strict-origin-when-cross-origin Referrer-Policy、无边框 yt-shield 交互层与 YT.Player 双向控制桥）。exports BookAssetServer serving embedded offline book engine, fonts, covers, and HTTP Range-streamed book files on localhost/127.0.0.1
  * [POS]: Zero-CORS local loopback HTTP server powering WKWebView book canvas and native Bookshelf cover images
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -183,6 +183,19 @@ impl BookAssetServer {
             self.port,
             file.trim_start_matches('/')
         )
+    }
+
+    pub fn site_favicon_url(&self, host: &str) -> Option<String> {
+        let h = host.trim().to_ascii_lowercase();
+        if !is_valid_favicon_host(&h) {
+            return None;
+        }
+        Some(format!(
+            "http://127.0.0.1:{}/site-favicon?host={}&token={}",
+            self.port,
+            urlencoding::encode(&h),
+            self.token
+        ))
     }
 
     pub fn proxy_media_url(&self, raw_url: &str, leaf: &str) -> String {
@@ -765,6 +778,177 @@ pub(crate) fn is_allowed_luminary_thumb_url(url: &str) -> bool {
     ]
     .iter()
     .any(|d| host_matches(&host, d))
+}
+
+const FAVICON_POS_TTL_SECS: u64 = 30 * 86_400;
+const FAVICON_NEG_TTL_SECS: u64 = 7 * 86_400;
+const FAVICON_MIN_BYTES: usize = 16;
+const FAVICON_MAX_BYTES: usize = 262_144;
+
+pub(crate) fn is_valid_favicon_host(host: &str) -> bool {
+    if host.len() < 3 || host.len() > 253 {
+        return false;
+    }
+    if !host.contains('.')
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.starts_with('-')
+        || host.ends_with('-')
+        || host.contains("..")
+    {
+        return false;
+    }
+    if !host
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+    {
+        return false;
+    }
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return false;
+    }
+    if matches!(
+        host,
+        "localhost" | "mp.weixin.qq.com" | "feedburner.com" | "feeds.feedburner.com"
+    ) || host.ends_with(".local")
+        || host.ends_with(".internal")
+        || host.ends_with(".localhost")
+    {
+        return false;
+    }
+    true
+}
+
+fn favicon_cache_dir() -> PathBuf {
+    let cache_dir = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Library/Caches/sip-favicons"))
+        .unwrap_or_else(|| std::env::temp_dir().join("sip-favicons"));
+    let _ = std::fs::create_dir_all(&cache_dir);
+    cache_dir
+}
+
+fn favicon_cache_key(host: &str) -> String {
+    let key = crate::book_db::sha256_bytes(host.as_bytes());
+    key[..24.min(key.len())].to_string()
+}
+
+fn is_file_fresh(path: &Path, max_age_secs: u64) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    let Ok(modified) = meta.modified() else {
+        return false;
+    };
+    std::time::SystemTime::now()
+        .duration_since(modified)
+        .map(|age| age.as_secs() < max_age_secs)
+        .unwrap_or(false)
+}
+
+enum FaviconCacheEntry {
+    Hit(Vec<u8>, String),
+    Miss,
+    Expired,
+}
+
+fn read_favicon_cache(cache_dir: &Path, host: &str) -> FaviconCacheEntry {
+    let short = favicon_cache_key(host);
+    let img_path = cache_dir.join(format!("{short}.img"));
+    let mime_path = cache_dir.join(format!("{short}.mime"));
+    if is_file_fresh(&img_path, FAVICON_POS_TTL_SECS) {
+        if let Ok(bytes) = std::fs::read(&img_path) {
+            if !bytes.is_empty() {
+                let ct = std::fs::read_to_string(&mime_path)
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| s.starts_with("image/"))
+                    .unwrap_or_else(|| "image/png".to_string());
+                return FaviconCacheEntry::Hit(bytes, ct);
+            }
+        }
+    }
+    let miss_path = cache_dir.join(format!("{short}.miss"));
+    if is_file_fresh(&miss_path, FAVICON_NEG_TTL_SECS) {
+        return FaviconCacheEntry::Miss;
+    }
+    FaviconCacheEntry::Expired
+}
+
+fn write_favicon_cache_hit(cache_dir: &Path, host: &str, bytes: &[u8], mime: &str) {
+    let short = favicon_cache_key(host);
+    let tmp = cache_dir.join(format!("{short}.tmp"));
+    let img_path = cache_dir.join(format!("{short}.img"));
+    let mime_path = cache_dir.join(format!("{short}.mime"));
+    let miss_path = cache_dir.join(format!("{short}.miss"));
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, &img_path);
+        let _ = std::fs::write(&mime_path, mime.as_bytes());
+        let _ = std::fs::remove_file(&miss_path);
+    }
+}
+
+fn write_favicon_cache_miss(cache_dir: &Path, host: &str) {
+    let short = favicon_cache_key(host);
+    let miss_path = cache_dir.join(format!("{short}.miss"));
+    let _ = std::fs::write(&miss_path, b"");
+}
+
+fn detect_favicon_mime(bytes: &[u8], content_type: &str) -> Option<String> {
+    if bytes.len() < FAVICON_MIN_BYTES || bytes.len() > FAVICON_MAX_BYTES {
+        return None;
+    }
+    if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        return Some("image/x-icon".to_string());
+    }
+    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
+        return Some("image/png".to_string());
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg".to_string());
+    }
+    if bytes.starts_with(b"GIF8") {
+        return Some("image/gif".to_string());
+    }
+    if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        return Some("image/webp".to_string());
+    }
+    let ct = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if ct == "image/svg+xml" || !ct.starts_with("image/") {
+        return None;
+    }
+    let first_non_ws = bytes.iter().copied().find(|b| !b.is_ascii_whitespace());
+    if first_non_ws == Some(b'<') {
+        return None;
+    }
+    Some(ct)
+}
+
+async fn fetch_favicon_candidate(url: &str, timeout_secs: u64) -> Option<(Vec<u8>, String)> {
+    let http = crate::http_client::client();
+    let resp = http
+        .get(url)
+        .header("User-Agent", MAC_SAFARI_UA)
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let ct = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let bytes = resp.bytes().await.ok()?;
+    let mime = detect_favicon_mime(&bytes, &ct)?;
+    Some((bytes.to_vec(), mime))
 }
 
 async fn write_bytes_response(
@@ -1654,6 +1838,79 @@ async fn handle_conn(
         }
     }
 
+    if path_only == "/site-favicon" {
+        let tok = parse_query_param(query, "token").unwrap_or_default();
+        if tok != expected_token {
+            return write_bytes_response(&mut stream, "403 Forbidden", "text/plain", b"Forbidden", "", allowed_origin).await;
+        }
+        let host = parse_query_param(query, "host")
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        if !is_valid_favicon_host(&host) {
+            return write_bytes_response(&mut stream, "400 Bad Request", "text/plain", b"Invalid host", "", allowed_origin).await;
+        }
+        let cache_dir = favicon_cache_dir();
+        match read_favicon_cache(&cache_dir, &host) {
+            FaviconCacheEntry::Hit(bytes, ct) => {
+                return write_bytes_response(
+                    &mut stream,
+                    "200 OK",
+                    &ct,
+                    &bytes,
+                    "Cache-Control: public, max-age=2592000\r\n",
+                    allowed_origin,
+                )
+                .await;
+            }
+            FaviconCacheEntry::Miss => {
+                return write_bytes_response(
+                    &mut stream,
+                    "404 Not Found",
+                    "text/plain",
+                    b"Favicon not found",
+                    "Cache-Control: public, max-age=86400\r\n",
+                    allowed_origin,
+                )
+                .await;
+            }
+            FaviconCacheEntry::Expired => {}
+        }
+        let direct_url = format!("https://{host}/favicon.ico");
+        let fetched = match fetch_favicon_candidate(&direct_url, 4).await {
+            Some(hit) => Some(hit),
+            None => {
+                let s2_url = format!(
+                    "https://www.google.com/s2/favicons?domain={}&sz=64",
+                    urlencoding::encode(&host)
+                );
+                fetch_favicon_candidate(&s2_url, 6).await
+            }
+        };
+        if let Some((bytes, mime)) = fetched {
+            write_favicon_cache_hit(&cache_dir, &host, &bytes, &mime);
+            return write_bytes_response(
+                &mut stream,
+                "200 OK",
+                &mime,
+                &bytes,
+                "Cache-Control: public, max-age=2592000\r\n",
+                allowed_origin,
+            )
+            .await;
+        }
+        write_favicon_cache_miss(&cache_dir, &host);
+        return write_bytes_response(
+            &mut stream,
+            "404 Not Found",
+            "text/plain",
+            b"Favicon not found",
+            "Cache-Control: public, max-age=86400\r\n",
+            allowed_origin,
+        )
+        .await;
+    }
+
     if path_only == "/luminary-avatar/duan-yongping.jpg" {
         return write_bytes_response(
             &mut stream,
@@ -2298,5 +2555,108 @@ mod tests {
         assert_eq!(next_accept_backoff_ms(4), 800);
         assert_eq!(next_accept_backoff_ms(5), 1000);
         assert_eq!(next_accept_backoff_ms(100), 1000);
+    }
+
+    #[test]
+    fn valid_favicon_host_accepts_public_dns_and_rejects_unsafe_inputs() {
+        assert!(is_valid_favicon_host("paulgraham.com"));
+        assert!(is_valid_favicon_host("blog.qiaomu.ai"));
+        assert!(is_valid_favicon_host("simonwillison.net"));
+        assert!(is_valid_favicon_host("a.b"));
+
+        for bad in [
+            "127.0.0.1",
+            "[::1]",
+            "::1",
+            "localhost",
+            "foo.local",
+            "svc.internal",
+            "sub.localhost",
+            "mp.weixin.qq.com",
+            "feedburner.com",
+            "feeds.feedburner.com",
+            "../etc",
+            "http://a.com",
+            "a..b.com",
+            ".example.com",
+            "example.com.",
+            "-example.com",
+            "example.com-",
+            "ab",
+            "Example.com",
+            " example.com",
+        ] {
+            assert!(!is_valid_favicon_host(bad), "expected reject for {bad}");
+        }
+    }
+
+    #[test]
+    fn detect_favicon_mime_validates_magic_bytes_and_rejects_html_or_tiny() {
+        let mut png = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        png.extend_from_slice(&[0u8; 16]);
+        assert_eq!(detect_favicon_mime(&png, "application/octet-stream").as_deref(), Some("image/png"));
+
+        let mut ico = vec![0x00, 0x00, 0x01, 0x00];
+        ico.extend_from_slice(&[0u8; 16]);
+        assert_eq!(detect_favicon_mime(&ico, "text/plain").as_deref(), Some("image/x-icon"));
+
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0];
+        jpeg.extend_from_slice(&[0u8; 16]);
+        assert_eq!(detect_favicon_mime(&jpeg, "").as_deref(), Some("image/jpeg"));
+
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend_from_slice(&[0u8; 16]);
+        assert_eq!(detect_favicon_mime(&gif, "").as_deref(), Some("image/gif"));
+
+        let mut webp = b"RIFF\x10\x00\x00\x00WEBP".to_vec();
+        webp.extend_from_slice(&[0u8; 16]);
+        assert_eq!(detect_favicon_mime(&webp, "").as_deref(), Some("image/webp"));
+
+        let html = b"<html><body>404 Not Found</body></html>";
+        assert_eq!(detect_favicon_mime(html, "text/html"), None);
+        assert_eq!(detect_favicon_mime(html, "image/png"), None);
+        assert_eq!(detect_favicon_mime(b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", "image/svg+xml"), None);
+        assert_eq!(detect_favicon_mime(&[0x89, 0x50, 0x4E, 0x47, 0x00], "image/png"), None);
+        let oversized = vec![0x89u8; FAVICON_MAX_BYTES + 1];
+        assert_eq!(detect_favicon_mime(&oversized, "image/png"), None);
+    }
+
+    #[test]
+    fn site_favicon_url_encodes_valid_host_and_rejects_invalid() {
+        let srv = BookAssetServer {
+            port: 12345,
+            token: "tok123".to_string(),
+            vault_roots: Arc::new(Mutex::new(Vec::new())),
+        };
+        assert_eq!(
+            srv.site_favicon_url("  PaulGraham.COM "),
+            Some("http://127.0.0.1:12345/site-favicon?host=paulgraham.com&token=tok123".to_string())
+        );
+        assert_eq!(srv.site_favicon_url("localhost"), None);
+        assert_eq!(srv.site_favicon_url("127.0.0.1"), None);
+        assert_eq!(srv.site_favicon_url("mp.weixin.qq.com"), None);
+    }
+
+    #[test]
+    fn favicon_cache_round_trip_in_temp_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = "blog.qiaomu.ai";
+        assert!(matches!(read_favicon_cache(dir.path(), host), FaviconCacheEntry::Expired));
+
+        write_favicon_cache_miss(dir.path(), host);
+        assert!(matches!(read_favicon_cache(dir.path(), host), FaviconCacheEntry::Miss));
+
+        let payload = vec![0x89u8, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6, 7, 8];
+        write_favicon_cache_hit(dir.path(), host, &payload, "image/png");
+        match read_favicon_cache(dir.path(), host) {
+            FaviconCacheEntry::Hit(bytes, mime) => {
+                assert_eq!(bytes, payload);
+                assert_eq!(mime, "image/png");
+            }
+            _ => panic!("expected cache hit"),
+        }
+        let short = favicon_cache_key(host);
+        assert!(!dir.path().join(format!("{short}.miss")).exists());
+        assert!(!dir.path().join(format!("{short}.tmp")).exists());
     }
 }

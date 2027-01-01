@@ -29,5 +29,6 @@
 - fonts/ — 默认字体和开源字体的离线字样。见 [fonts/AGENTS.md](fonts/AGENTS.md)。
 - platforms/ — 16 个平台的离线 PNG 图标，见 [platforms/AGENTS.md](platforms/AGENTS.md)。
 - assistant-avatars/ — 九张助理本地头像。由助理和侧栏共用。[头像地图](assistant-avatars/AGENTS.md)。
+- discover/ — 探索发现页编辑插画（11 张优化 JPEG）：3 张主视觉横幅（`hero-luminaries.jpg` / `hero-books.jpg` / `hero-podcasts.jpg`）、TED 橘底黑猫右卡（`hero-ted-cat.jpg`）、3 张专题卡头图（`topic-ted.jpg` / `topic-x.jpg` / `topic-pinterest.jpg`）与 4 张乔木推荐分类方标（`qiaomu-wechat.jpg` / `qiaomu-podcast.jpg` / `qiaomu-newsletter.jpg` / `qiaomu-blog.jpg`）。
 
 [PROTOCOL]: Update this header on change, then check AGENTS.md

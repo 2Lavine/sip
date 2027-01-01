@@ -1,6 +1,6 @@
 /**
  * [INPUT]: PinterestAccount 提供本机会话状态。DiscoverView 提供范围、目录、输入和链接动作。appStore 提供订阅计数和侧栏。
- * [OUTPUT]: 栏目区提供 Pinterest 图库直达入口。DiscoverHeader 固定跨平台搜索、已配置 EveryInfra 时的零前缀快捷入口和统一轻胶囊栏目入口。向 SipShell 注册查找与清空。
+ * [OUTPUT]: DiscoverHeader 固定跨平台搜索、已配置 EveryInfra 时的零前缀快捷入口和 8 项单行高对比胶囊栏目导航（移除顶部 Pinterest 与本地文件夹入口）。向 SipShell 注册查找与清空。
  * [POS]: 输入法组字只更新输入框。提交、预览和订阅是三个独立动作。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -8,7 +8,7 @@ import { cleanup, computed, signal, Text, View, type InputRef } from "nsh";
 import { Input } from "nsh/base";
 import {
   subscribedShows, obsidianSources, openSettingsPage, openSingleUrlInReader,
-  personalFeeds, qiaomuSources, selectChannel, sidebarVisible, sipSettings,
+  personalFeeds, selectChannel, sidebarVisible, sipSettings,
 } from "../store/appStore";
 import type { SocialConfigStatus } from "../types";
 import { classifyClipboardUrl } from "../utils/format";
@@ -17,8 +17,7 @@ import { SIP_ACCENT } from "../utils/tokens";
 import { bilibiliAuth } from "./BilibiliLoginDialog";
 import { pinterestSessionActive } from "./PinterestAccount";
 import { DiscoverScopeBar, isDiscoverLink, scopePlaceholder, type DiscoverSearchScope } from "./DiscoverScopeBar";
-import { ArrowLeft, Blocks, FolderOpen, Ico, Link2, PanelLeftOpen, Search, X } from "./Icons";
-import { showFolderDialog } from "./SettingsObsidianPanel";
+import { ArrowLeft, Blocks, Ico, Link2, PanelLeftOpen, Search, X } from "./Icons";
 import { SipButton } from "./SipButton";
 import { isMacPlatform, SipTooltip } from "./SipTooltip";
 import { tedAuth } from "./TedLoginDialog";
@@ -45,7 +44,7 @@ export interface DiscoverFinder {
 interface HeaderProps {
   tab: () => DiscoverTab;
   select: (tab: DiscoverTab) => void;
-  blogs: () => number;
+  blogs?: () => number;
   query: () => string;
   change: (value:string) => void;
   composing: (value:string) => void;
@@ -83,22 +82,16 @@ export function DiscoverHeader(props: HeaderProps) {
     field?.blur();
     props.select(tab);
   }
-  function Tab(propsTab: { id:DiscoverTab | "pinterest"; label:string; count?:number }) {
-    const active = () => props.scope() === "pinterest" ? propsTab.id === "pinterest" : props.tab() === propsTab.id;
-    function openTab() {
-      if (propsTab.id !== "pinterest") return select(propsTab.id);
-      clear();
-      props.setScope("pinterest");
-    }
+  function Tab(propsTab: { id:DiscoverTab; label:string }) {
+    const active = () => props.scope() !== "pinterest" && props.tab() === propsTab.id;
     return (
       <View testID={`discover-tab-${propsTab.id}`} role="button"
         accessibilityLabel={propsTab.label} accessibilityState={{selected:active()}}
-        onPress={openTab} style={{cursor:"pointer",height:28}}
+        onPress={()=>select(propsTab.id)} style={{cursor:"pointer",height:28}}
         class={active()
-          ? "flex-row items-center gap-1 rounded-md border border-border bg-card px-2.5 active:opacity-75"
-          : "flex-row items-center gap-1 rounded-md border border-transparent px-2.5 hover:bg-accent active:opacity-75"}>
-        <Text class={active()?"text-[12.5px] font-semibold text-foreground":"text-[12.5px] font-medium text-muted-foreground"}>{propsTab.label}</Text>
-        <If when={!!propsTab.count}><Text class="text-[11px] tabular-nums text-muted-foreground">{propsTab.count}</Text></If>
+          ? "flex-row items-center gap-1 rounded-full border border-transparent bg-foreground px-3 active:opacity-75"
+          : "flex-row items-center gap-1 rounded-full border border-transparent px-3 hover:bg-accent active:opacity-75"}>
+        <Text class={active()?"text-[12.5px] font-semibold text-background":"text-[12.5px] font-medium text-muted-foreground"}>{propsTab.label}</Text>
       </View>
     );
   }
@@ -133,8 +126,6 @@ export function DiscoverHeader(props: HeaderProps) {
             <SipButton testID="discover-open-plugins-btn" label={()=>t("plugins.title")} icon={Blocks}
               variant="ghost" size="sm"
               onPress={()=>void selectChannel({ mode: "plugins", tab: "browse", label: t("plugins.title") })}/>
-            <SipButton testID="discover-folder" label={()=>t("discover.folder")} icon={FolderOpen}
-              variant="secondary" size="sm" onPress={()=>showFolderDialog()}/>
           </View>
         </View>
         <View testID="discover-search-bar" class={`flex-row items-center gap-2 rounded-xl border bg-card pl-2 pr-2 ${focused()?"border-sip-accent":"border-border"}`}
@@ -232,11 +223,10 @@ export function DiscoverHeader(props: HeaderProps) {
             <Tab id="luminaries" label={t("discover.tabLuminaries")}/>
             <Tab id="books" label={t("discover.tabBooks")}/>
             <Tab id="media" label={t("discover.tabMedia")}/>
-            <If when={sipSettings().showSocial!==false}><Tab id="social" label={t("discover.tabSocial")}/></If>
-            <If when={sipSettings().showSocial!==false}><Tab id="pinterest" label={t("pinterest.shortcut")}/></If>
-            <Tab id="qiaomu" label={t("nav.featured")} count={qiaomuSources().length}/>
+            <Tab id="blogs" label={t("discover.tabBlogs")}/>
             <Tab id="wechat" label={t("discover.tabWechat")}/>
-            <Tab id="blogs" label={t("discover.tabBlogs")} count={props.blogs()}/>
+            <If when={sipSettings().showSocial!==false}><Tab id="social" label={t("discover.tabSocial")}/></If>
+            <Tab id="qiaomu" label={t("nav.featured")}/>
           </View>
         </If>
       </View>

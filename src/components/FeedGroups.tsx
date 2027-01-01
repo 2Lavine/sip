@@ -1,6 +1,6 @@
 /**
  * [INPUT]: appStore 提供分组顺序、跨模态订阅索引和修改操作。sipApi 把顺序写入书库。
- * [OUTPUT]: FeedGroups 编辑两级分组（父级选择器、`父/子` 语法糖、同级排序、删除自动提升子分组）。SubscriptionMark 用首字占位，原生头像加载完成后覆盖。SubscriptionActionDialog 提供全类型统一重命名、新建分组/子分组与新建分组并移入弹窗。导出 openSubscriptionManager 与预设状态供侧栏/命令面板直达订阅整理台。
+ * [OUTPUT]: FeedGroups 编辑两级分组（父级选择器、`父/子` 语法糖、同级排序、删除自动提升子分组）。导出 extractFaviconHost 与 resolveSiteFaviconUrl（经本机 bookServer /site-favicon 持久化磁盘缓存，无服务端时优雅返回 null）。SubscriptionMark 用首字占位，原生头像加载完成后覆盖。SubscriptionActionDialog 提供全类型统一重命名、新建分组/子分组与新建分组并移入弹窗。导出 openSubscriptionManager 与预设状态供侧栏/命令面板直达订阅整理台。
  * [POS]: 设置页和侧栏弹窗共用。排序不改变分组成员。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -21,6 +21,7 @@ import {
   updatePersonalFeedMeta,
   updateQiaomuSourceMeta,
 } from "../store/appStore";
+import { bookServer } from "../store/bookStore";
 import {
   flattenFoldersHierarchical,
   getChildFolders,
@@ -47,8 +48,10 @@ const FAVICON_SKIP_HOSTS = new Set([
   "feeds.feedburner.com",
 ]);
 
-/** Derives a crisp 64px site favicon URL from a channel's siteUrl or feed URL, skipping non-brand relays. */
-export function resolveSiteFaviconUrl(
+const IPV4_HOST_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+/** Extracts a valid public hostname suitable for favicon lookup, skipping relays, local domains, and IP literals. */
+export function extractFaviconHost(
   siteUrl?: string | null,
   fallbackUrl?: string | null
 ): string | null {
@@ -57,14 +60,36 @@ export function resolveSiteFaviconUrl(
     if (!clean) continue;
     try {
       const normalized = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
-      const host = new URL(normalized).hostname.toLowerCase();
-      if (!host || !host.includes(".") || FAVICON_SKIP_HOSTS.has(host)) continue;
-      return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+      const host = new URL(normalized).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      if (
+        !host ||
+        !host.includes(".") ||
+        FAVICON_SKIP_HOSTS.has(host) ||
+        IPV4_HOST_RE.test(host) ||
+        host.includes(":") ||
+        host.endsWith(".local") ||
+        host.endsWith(".internal")
+      ) {
+        continue;
+      }
+      return host;
     } catch {
       continue;
     }
   }
   return null;
+}
+
+/** Derives a local cached site favicon URL via the Rust bookServer disk cache, returning null when unavailable. */
+export function resolveSiteFaviconUrl(
+  siteUrl?: string | null,
+  fallbackUrl?: string | null
+): string | null {
+  const host = extractFaviconHost(siteUrl, fallbackUrl);
+  if (!host) return null;
+  const srv = bookServer();
+  if (!srv) return null;
+  return `${srv.baseUrl}/site-favicon?host=${encodeURIComponent(host)}&token=${encodeURIComponent(srv.token)}`;
 }
 
 export function SubscriptionMark(p:{id:string; title:string; cover?:string|null; size?:number}) {

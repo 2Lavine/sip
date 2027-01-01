@@ -1,6 +1,6 @@
 /**
  * [INPUT]: format 识别链接。i18n 提供 Pinterest 搜图提示。depends on nsh primitives (Scroll, signal, Text, View), SocialConfigStatus, SHOW_XHS_UI_ENTRY, Popup/SipPopoverCard, DiscoverPrimitives(chunkRows), Icons, and SIP_ACCENT
- * [OUTPUT]: 注册 Pinterest 图片搜索与 pin: 前缀。exports DiscoverSearchScope, SCOPE_PREFIX_MAP, parseScopePrefix, buildOrderedScopes (hides EveryInfra-only scopes when unconfigured), scopePlaceholder, scopeSupportsContent, and DiscoverScopeBar (compact search-input prefix dropdown separating connected, public, and unauthenticated platforms)
+ * [OUTPUT]: 注册 Pinterest 图片搜索与 pin: 前缀，新增「内容形态」搜索范围分组（人物 people:、图书 book:、播客 pod:、独立博客 blog:）。exports DiscoverSearchScope, SCOPE_PREFIX_MAP, parseScopePrefix, buildOrderedScopes (hides EveryInfra-only scopes when unconfigured), scopePlaceholder, scopeSupportsContent, and DiscoverScopeBar (compact search-input prefix dropdown separating connected, content-format, public, and unauthenticated platforms)
  * [POS]: Mounted inline inside the left side of the unified search bar in DiscoverView to scope live account & content search without adding extra pill rows or layout jitter
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -16,6 +16,8 @@ import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 
 export type DiscoverSearchScope =
   | "all"
+  | "people"
+  | "books"
   | "x"
   | "weibo"
   | "jike"
@@ -102,6 +104,11 @@ export const SCOPE_PREFIX_MAP: Record<string, DiscoverSearchScope> = {
   "blog:": "blogs",
   "blogs:": "blogs",
   "博客:": "blogs",
+  "people:": "people",
+  "人物:": "people",
+  "book:": "books",
+  "books:": "books",
+  "书:": "books",
 };
 
 /** Parse keyboard shortcut prefix such as `x: 宝玉` or `gh: claude` */
@@ -200,6 +207,10 @@ export function scopePlaceholder(scope: DiscoverSearchScope, showSocial: boolean
       return "搜 Substack 专栏或文章…";
     case "medium":
       return "搜 Medium 作者或文章…";
+    case "people":
+      return "搜人物姓名、英文名或主题标签…";
+    case "books":
+      return "搜书名、作者或精选书单…";
     case "blogs":
       return "搜独立博客…";
     default:
@@ -289,6 +300,24 @@ export function buildOrderedScopes(opts: {
       connected: opts.youtubeSignedIn,
       requiresAuth: false,
       supportsContent: true,
+      isSocialPlatform: false,
+    },
+    {
+      id: "people",
+      label: "人物",
+      shortPrefix: "people:",
+      connected: false,
+      requiresAuth: false,
+      supportsContent: false,
+      isSocialPlatform: false,
+    },
+    {
+      id: "books",
+      label: "图书",
+      shortPrefix: "book:",
+      connected: false,
+      requiresAuth: false,
+      supportsContent: false,
       isSocialPlatform: false,
     },
     {
@@ -452,6 +481,9 @@ export function buildOrderedScopes(opts: {
   };
 }
 
+const FORMAT_SCOPE_ORDER: DiscoverSearchScope[] = ["people", "books", "podcast", "blogs"];
+const FORMAT_SCOPE_IDS = new Set<DiscoverSearchScope>(FORMAT_SCOPE_ORDER);
+
 export function DiscoverScopeBar(props: {
   scope: () => DiscoverSearchScope;
   onSelectScope: (scope: DiscoverSearchScope) => void;
@@ -479,7 +511,12 @@ export function DiscoverScopeBar(props: {
     return {
       all,
       connected: all.filter((o) => o.connected),
-      publicList: all.filter((o) => !o.connected && !o.requiresAuth),
+      formatList: FORMAT_SCOPE_ORDER.map((id) => all.find((o) => o.id === id)).filter(
+        (o): o is DiscoverScopeOption => Boolean(o),
+      ),
+      publicList: all.filter(
+        (o) => !o.connected && !o.requiresAuth && !FORMAT_SCOPE_IDS.has(o.id),
+      ),
       unauthList: all.filter((o) => !o.connected && o.requiresAuth),
     };
   };
@@ -608,6 +645,28 @@ export function DiscoverScopeBar(props: {
                     </Text>
                     <View class="flex-col gap-0.5">
                       <Each of={chunkRows(grouped().connected, 2)}>
+                        {(row) => (
+                          <View class="flex-row gap-1">
+                            <Each of={row()}>
+                              {(opt) => <ScopeMenuItem opt={opt()} />}
+                            </Each>
+                            <If when={row().length < 2}>
+                              <View class="flex-1" />
+                            </If>
+                          </View>
+                        )}
+                      </Each>
+                    </View>
+                  </View>
+                </If>
+
+                <If when={grouped().formatList.length > 0}>
+                  <View class="flex-col gap-1 pt-1">
+                    <Text class="px-2 text-[10.5px] font-medium text-muted-foreground">
+                      内容形态
+                    </Text>
+                    <View class="flex-col gap-0.5">
+                      <Each of={chunkRows(grouped().formatList, 2)}>
                         {(row) => (
                           <View class="flex-row gap-1">
                             <Each of={row()}>

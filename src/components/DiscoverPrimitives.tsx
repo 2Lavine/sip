@@ -1,12 +1,13 @@
 /**
- * [INPUT]: depends on nsh primitives (Image, Text, View), Input from "nsh/base", Icons, SipButton, SipTooltip, and tokens (SIP_ACCENT)
- * [OUTPUT]: 筛选框清空后保留输入焦点。组字时不执行搜索。exports shared Discover UI primitives (DiscoverSectionHeader, DiscoverToolbar, DiscoverFilterInput, DiscoverMonogram, DiscoverSourceCard, DiscoverNoticeBar, cleanTemplateDescription, formatCleanHost, chunkRows)
+ * [INPUT]: depends on nsh primitives (Image, Text, View), Input from "nsh/base", resolveSiteFaviconUrl from "./FeedGroups", Icons, SipButton, SipTooltip, and tokens (SIP_ACCENT)
+ * [OUTPUT]: 筛选框清空后保留输入焦点。组字时不执行搜索。DiscoverSourceCard 支持可选 siteUrl 并通过本地缓存 favicon 零抖动渲染。exports shared Discover UI primitives (DiscoverSectionHeader, DiscoverToolbar, DiscoverFilterInput, DiscoverMonogram, DiscoverSourceCard, DiscoverNoticeBar, cleanTemplateDescription, formatCleanHost, chunkRows)
  * [POS]: Unified editorial directory design system shared across DiscoverView, WechatCatalogPanel, DiscoverBooksPanel, DiscoverSocialTab, and DiscoverManageTab
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import { Image, signal, Text, View, type InputRef } from "nsh";
 import { t } from "../utils/i18n";
 import { Input } from "nsh/base";
+import { resolveSiteFaviconUrl } from "./FeedGroups";
 import { Check, Ico, Search, X } from "./Icons";
 import { SipButton } from "./SipButton";
 
@@ -267,6 +268,7 @@ export function DiscoverSourceCard(props: {
   meta?: string;
   summary?: string;
   avatar?: string | null;
+  siteUrl?: string | null;
   icon?: string;
   monogramTone?: "auto" | "wechat" | "accent" | "neutral";
   avatarRounded?: "xl" | "full";
@@ -281,6 +283,8 @@ export function DiscoverSourceCard(props: {
 }) {
   const roundedClass = props.avatarRounded === "full" ? "rounded-full" : "rounded-xl";
   const hasSecondaryLine = () => Boolean(props.meta || props.summary);
+  const loadedFavicon = signal("");
+  const faviconUrl = () => (props.avatar ? null : resolveSiteFaviconUrl(props.siteUrl));
 
   return (
     <View class="flex-1 min-w-0 flex-row items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-3 hover:bg-accent">
@@ -293,13 +297,51 @@ export function DiscoverSourceCard(props: {
         <If
           when={Boolean(props.avatar)}
           else={
-            <DiscoverMonogram
-              name={props.title}
-              icon={props.icon}
-              size={36}
-              tone={props.monogramTone ?? "auto"}
-              rounded={props.avatarRounded ?? "xl"}
-            />
+            <If
+              when={Boolean(faviconUrl())}
+              else={
+                <DiscoverMonogram
+                  name={props.title}
+                  icon={props.icon}
+                  size={36}
+                  tone={props.monogramTone ?? "auto"}
+                  rounded={props.avatarRounded ?? "xl"}
+                />
+              }
+            >
+              <View
+                class={`relative items-center justify-center overflow-hidden ${roundedClass} bg-sidebar border border-border/60`}
+                style={{ width: 36, height: 36, flexShrink: 0 }}
+              >
+                <If when={loadedFavicon() !== faviconUrl()}>
+                  <View class="absolute inset-0 items-center justify-center">
+                    <DiscoverMonogram
+                      name={props.title}
+                      icon={props.icon}
+                      size={36}
+                      tone={props.monogramTone ?? "auto"}
+                      rounded={props.avatarRounded ?? "xl"}
+                    />
+                  </View>
+                </If>
+                <If when={faviconUrl()}>
+                  {(src) => (
+                    <Image
+                      src={src()}
+                      fadeDuration={0}
+                      onLoad={() => loadedFavicon.set(src())}
+                      onError={() => loadedFavicon.set("")}
+                      class="object-contain rounded-[4px]"
+                      style={{
+                        width: 22,
+                        height: 22,
+                        opacity: loadedFavicon() === src() ? 1 : 0,
+                      }}
+                    />
+                  )}
+                </If>
+              </View>
+            </If>
           }
         >
           <Image

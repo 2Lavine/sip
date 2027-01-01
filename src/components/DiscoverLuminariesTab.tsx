@@ -1,6 +1,6 @@
 /**
- * [INPUT]: depends on nsh primitives (signal, computed, effect, Text, View), DiscoverPrimitives (chunkRows, DiscoverFilterInput), SipButton, Icons, i18n, store/luminaries, LuminaryModals
- * [OUTPUT]: exports DiscoverLuminariesTab — 2-column editorial role-model wall with domain/follow filtering, instant search, follow toggle, cloud catalog sync, and custom person creation
+ * [INPUT]: depends on nsh primitives (signal, computed, effect, Text, View), DiscoverPrimitives (chunkRows, DiscoverFilterInput), DiscoverLuminariesStrip (sortLuminariesArchiveFirst), SipButton, Icons, i18n, store/luminaries, LuminaryModals
+ * [OUTPUT]: exports DiscoverLuminariesTab — 2-column editorial role-model wall sorted archive-first with domain/follow filtering, instant search, follow toggle, cloud catalog sync, and custom person creation
  * [POS]: 「群星」tab panel inside DiscoverView
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -22,6 +22,7 @@ import { t } from "../utils/i18n";
 import { Check, RefreshCw, UserPlus } from "./Icons";
 import { CreateLuminaryDialog, LuminaryAvatar } from "./LuminaryModals";
 import { chunkRows, DiscoverFilterInput } from "./DiscoverPrimitives";
+import { sortLuminariesArchiveFirst } from "./DiscoverLuminariesStrip";
 import { SipButton } from "./SipButton";
 
 type DomainFilter = "all" | "followed" | LuminaryDomain;
@@ -34,11 +35,6 @@ const DOMAIN_FILTERS: { id: DomainFilter; labelKey: "luminaries.domainAll" | "lu
   { id: "leadership-state", labelKey: "luminaries.domainLeadershipState" },
   { id: "followed", labelKey: "luminaries.domainFollowed" },
 ];
-
-function statusLabel(p: LuminarySummary): string {
-  if (p.origin === "custom") return t("luminaries.statusCustom");
-  return p.status === "classic" ? t("luminaries.statusClassic") : t("luminaries.statusActive");
-}
 
 function LuminaryCard(props: { person: LuminarySummary }) {
   const p = () => props.person;
@@ -74,33 +70,19 @@ function LuminaryCard(props: { person: LuminarySummary }) {
                 <Text class="text-[17.5px] leading-[22px] font-semibold text-foreground line-clamp-1">
                   {p().name}
                 </Text>
-                <View
-                  class={
-                    p().origin === "custom"
-                      ? "rounded-full bg-sip-dot/12 px-2 py-0.5"
-                      : p().status === "classic"
-                        ? "rounded-full bg-muted px-2 py-0.5"
-                        : "rounded-full bg-emerald-500/12 dark:bg-emerald-400/15 px-2 py-0.5"
-                  }
-                >
-                  <Text
-                    class={
-                      p().origin === "custom"
-                        ? "text-[10px] font-semibold text-sip-accent"
-                        : p().status === "classic"
-                          ? "text-[10px] font-semibold text-muted-foreground"
-                          : "text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
-                    }
-                  >
-                    {statusLabel(p())}
-                  </Text>
-                </View>
+                <If when={p().origin === "custom"}>
+                  <View class="rounded-full bg-sip-dot/12 px-2 py-0.5">
+                    <Text class="text-[10px] font-semibold text-sip-accent">
+                      {t("luminaries.statusCustom")}
+                    </Text>
+                  </View>
+                </If>
                 <If when={Boolean(p().hasArchive)}>
                   <View class="rounded-full bg-sip-dot/12 px-2 py-0.5">
                     <Text class="text-[10px] font-semibold tabular-nums text-sip-accent">
                       {p().archiveEpisodeCount && p().archiveEpisodeCount! > 0
-                        ? `${p().archiveEpisodeCount} 期`
-                        : t("luminaries.archiveBadge")}
+                        ? `访谈全集 · ${p().archiveEpisodeCount} 期`
+                        : "访谈全集"}
                     </Text>
                   </View>
                 </If>
@@ -198,7 +180,7 @@ export function DiscoverLuminariesTab() {
   const filtered = computed(() => {
     const dom = domainFilter();
     const q = filterQuery().trim().toLowerCase();
-    return luminariesList().filter((p) => {
+    const matches = luminariesList().filter((p) => {
       if (dom === "followed" && !p.followed) return false;
       if (dom !== "all" && dom !== "followed" && p.domain !== dom) return false;
       if (!q) return true;
@@ -207,6 +189,7 @@ export function DiscoverLuminariesTab() {
         .toLowerCase();
       return hay.includes(q);
     });
+    return sortLuminariesArchiveFirst(matches);
   });
 
   const rows = computed(() => chunkRows(filtered(), 2));
