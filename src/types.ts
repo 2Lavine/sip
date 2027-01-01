@@ -1353,6 +1353,7 @@ export interface SipSettings {
   globalShortcuts?: Partial<Record<GlobalShortcutActionId, GlobalShortcutBinding>>;
   readingFocusShortcut?: string | null;
   appShortcuts?: Partial<Record<string, string>>;
+  memoryIndex?: MemoryIndexSettings;
 }
 
 export type GlobalShortcutActionId =
