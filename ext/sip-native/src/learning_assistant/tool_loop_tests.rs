@@ -1013,3 +1013,89 @@ fn multi_round_tool_call_preserves_prior_stream_text_and_cancel_returns_partial(
     assert!(val["answer"].as_str().unwrap_or("").contains("工程边界"));
     Ok(())
 }
+
+#[test]
+fn highlight_search_and_ambient_tool_outputs_pack_whole_items_as_valid_json() {
+    let long_quote = "我们应该把时间花在不可替代的判断、审美与问题定义上，而不是重复性信息搬运。".repeat(12);
+    let highlights: Vec<Value> = (0..12)
+        .map(|i| {
+            json!({
+                "id": format!("hl-{i}"),
+                "sourceTitle": format!("0{i} | AI 时代的创业 #{i}"),
+                "sourceAuthor": "Jared Friedman",
+                "sourceKind": "article",
+                "chapter": "Core Thesis",
+                "quoteOrig": format!("Quote {i}: {long_quote}"),
+                "quoteZh": format!("译文 {i}: {long_quote}"),
+                "note": format!("个人批注 {i}: 值得反复看。"),
+                "sipLink": format!("sip://open/highlight/hl-{i}"),
+                "createdAt": 1_790_000_000_000i64 + i,
+            })
+        })
+        .collect();
+    let formatted_hl = format_tool_output_for_llm(
+        "sip_list_highlights",
+        &json!({ "highlights": highlights, "total": 12 }),
+    );
+    let parsed_hl: Value = serde_json::from_str(&formatted_hl)
+        .expect("sip_list_highlights output must always be valid complete JSON");
+    let emitted = parsed_hl["highlights"].as_array().expect("highlights array");
+    assert!(!emitted.is_empty());
+    assert!(formatted_hl.chars().count() <= 9_200);
+    for item in emitted {
+        assert!(item["sourceTitle"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(item["quoteOrig"].as_str().is_some_and(|s| s.contains("Quote ")));
+        assert!(item["quoteZh"].as_str().is_some_and(|s| s.contains("译文 ")));
+    }
+    if emitted.len() < 12 {
+        assert_eq!(parsed_hl["omittedCount"].as_u64(), Some((12 - emitted.len()) as u64));
+    }
+
+    let search_hits: Vec<Value> = (0..20)
+        .map(|i| {
+            json!({
+                "kind": "episode",
+                "sourceKind": "podcast",
+                "title": format!("Podcast #{i}"),
+                "subtitle": "Next Token",
+                "snippet": format!("[0{i}:12] {long_quote}"),
+                "sipLink": format!("sip://open/media/ep-{i}?t=72"),
+                "score": 0.85,
+            })
+        })
+        .collect();
+    let formatted_search = format_tool_output_for_llm(
+        "sip_search_knowledge",
+        &json!({ "hits": search_hits, "total": 20 }),
+    );
+    let parsed_search: Value = serde_json::from_str(&formatted_search)
+        .expect("sip_search_knowledge output must always be valid complete JSON");
+    for hit in parsed_search["hits"].as_array().expect("hits array") {
+        assert!(hit["title"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(hit["snippet"].as_str().is_some_and(|s| s.starts_with("[0")));
+    }
+
+    let ambient_hits: Vec<Value> = (0..15)
+        .map(|i| {
+            json!({
+                "sourceTitle": format!("旧书 #{i}"),
+                "sourceKind": "weread",
+                "relationType": "反差",
+                "connectionReason": "与当前文章观点相反",
+                "quoteOrig": format!("Ambient {i}: {long_quote}"),
+                "note": "当时记下的反思",
+                "sipLink": format!("sip://open/highlight/amb-{i}"),
+            })
+        })
+        .collect();
+    let formatted_ambient = format_tool_output_for_llm(
+        "sip_get_ambient_connections",
+        &json!({ "connections": ambient_hits, "total": 15 }),
+    );
+    let parsed_ambient: Value = serde_json::from_str(&formatted_ambient)
+        .expect("sip_get_ambient_connections output must always be valid complete JSON");
+    for conn in parsed_ambient["connections"].as_array().expect("connections array") {
+        assert!(conn["quoteOrig"].as_str().is_some_and(|s| s.contains("Ambient ")));
+        assert_eq!(conn["relationType"].as_str(), Some("反差"));
+    }
+}

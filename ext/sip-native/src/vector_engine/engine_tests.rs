@@ -826,6 +826,41 @@ async fn real_hardware_qwen3_embedding_cross_lingual_smoke() {
     let pid = runtime
         .running_pid()
         .expect("llama-server pid must be present while running");
+
+    // Verify 16-item batch succeeds within bounded ctx/batch flags and check RSS stays compact.
+    let batch_16: Vec<String> = (0..16)
+        .map(|i| {
+            format_embed_input(
+                MANAGED_MODEL_ID,
+                EmbedRole::Document,
+                &format!("Batch document {i}: spaced repetition improves retention over time."),
+            )
+        })
+        .collect();
+    let batch_vecs = runtime
+        .ensure_running_and_embed("Q8_0", effective_custom_dir, &batch_16, 512, Duration::from_secs(60))
+        .await
+        .expect("16-item batch embedding must succeed with bounded llama-server context");
+    assert_eq!(batch_vecs.len(), 16);
+    #[cfg(unix)]
+    {
+        if let Ok(out) = std::process::Command::new("ps")
+            .args(["-o", "rss=", "-p", &pid.to_string()])
+            .output()
+        {
+            let rss_kb: u64 = String::from_utf8_lossy(&out.stdout)
+                .trim()
+                .parse()
+                .unwrap_or(0);
+            let rss_mib = rss_kb as f64 / 1024.0;
+            eprintln!("[smoke] llama-server pid {pid} RSS after 16-item batch: {rss_mib:.1} MiB");
+            assert!(
+                rss_mib > 0.0 && rss_mib < 2560.0,
+                "expected bounded llama-server RSS < 2560 MiB, got {rss_mib:.1} MiB"
+            );
+        }
+    }
+
     runtime.shutdown();
 
     let poll_deadline = Instant::now() + Duration::from_millis(2500);

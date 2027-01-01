@@ -967,6 +967,136 @@ pub(super) fn format_tool_output_for_llm(tool: &str, val: &Value) -> String {
             let serialized = serde_json::to_string(&Value::Object(compact)).unwrap_or_default();
             truncate_chars(&serialized, 6_000)
         }
+        "sip_list_highlights" => {
+            let items = val
+                .get("highlights")
+                .or_else(|| val.get("items"))
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let total = val
+                .get("total")
+                .and_then(Value::as_u64)
+                .map(|n| n as usize)
+                .unwrap_or(items.len());
+            let mut packed: Vec<Value> = Vec::new();
+            let mut approx_len = 96usize;
+            const BUDGET: usize = 9_000;
+            for item in items {
+                let mut o = serde_json::Map::new();
+                for k in ["id", "sourceTitle", "sourceAuthor", "sourceKind", "chapter", "sipLink", "createdAt"] {
+                    if let Some(v) = item.get(k) {
+                        let non_empty = v.as_str().is_none_or(|s| !s.trim().is_empty());
+                        if non_empty {
+                            o.insert(k.to_string(), v.clone());
+                        }
+                    }
+                }
+                let q_orig = item.get("quoteOrig").and_then(Value::as_str).map(str::trim).unwrap_or("");
+                if !q_orig.is_empty() {
+                    o.insert("quoteOrig".to_string(), json!(truncate_chars(q_orig, 420)));
+                }
+                let q_zh = item.get("quoteZh").and_then(Value::as_str).map(str::trim).unwrap_or("");
+                if !q_zh.is_empty() && q_zh != q_orig {
+                    o.insert("quoteZh".to_string(), json!(truncate_chars(q_zh, 420)));
+                }
+                if let Some(n) = truncate_json_string(item.get("note"), 240) {
+                    o.insert("note".to_string(), n);
+                }
+                let entry = Value::Object(o);
+                let entry_len = serde_json::to_string(&entry).unwrap_or_default().chars().count() + 1;
+                if !packed.is_empty() && approx_len + entry_len > BUDGET {
+                    break;
+                }
+                approx_len += entry_len;
+                packed.push(entry);
+            }
+            let omitted = total.saturating_sub(packed.len()).max(items.len().saturating_sub(packed.len()));
+            let mut out = serde_json::Map::new();
+            out.insert("highlights".to_string(), Value::Array(packed));
+            out.insert("total".to_string(), json!(total));
+            if omitted > 0 {
+                out.insert("omittedCount".to_string(), json!(omitted));
+            }
+            serde_json::to_string(&Value::Object(out)).unwrap_or_default()
+        }
+        "sip_search_knowledge" | "sip_get_ambient_connections" => {
+            let list_key = if tool == "sip_search_knowledge" {
+                if val.get("hits").is_some() { "hits" } else { "results" }
+            } else if val.get("connections").is_some() {
+                "connections"
+            } else if val.get("items").is_some() {
+                "items"
+            } else {
+                "hits"
+            };
+            let items = val
+                .get(list_key)
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let total = val
+                .get("total")
+                .and_then(Value::as_u64)
+                .map(|n| n as usize)
+                .unwrap_or(items.len());
+            let mut packed: Vec<Value> = Vec::new();
+            let mut approx_len = 96usize;
+            const BUDGET: usize = 9_000;
+            for item in items {
+                let mut o = serde_json::Map::new();
+                for k in [
+                    "kind",
+                    "sourceKind",
+                    "title",
+                    "sourceTitle",
+                    "subtitle",
+                    "sourceAuthor",
+                    "relationType",
+                    "connectionReason",
+                    "timeLabel",
+                    "sipLink",
+                    "url",
+                    "score",
+                ] {
+                    if let Some(v) = item.get(k) {
+                        let non_empty = v.as_str().is_none_or(|s| !s.trim().is_empty());
+                        if non_empty {
+                            o.insert(k.to_string(), v.clone());
+                        }
+                    }
+                }
+                if let Some(sn) = truncate_json_string(item.get("snippet"), 320) {
+                    o.insert("snippet".to_string(), sn);
+                }
+                if let Some(qo) = truncate_json_string(item.get("quoteOrig"), 320) {
+                    o.insert("quoteOrig".to_string(), qo);
+                }
+                if let Some(qz) = truncate_json_string(item.get("quoteZh"), 320) {
+                    if item.get("quoteZh").and_then(Value::as_str) != item.get("quoteOrig").and_then(Value::as_str) {
+                        o.insert("quoteZh".to_string(), qz);
+                    }
+                }
+                if let Some(n) = truncate_json_string(item.get("note"), 200) {
+                    o.insert("note".to_string(), n);
+                }
+                let entry = Value::Object(o);
+                let entry_len = serde_json::to_string(&entry).unwrap_or_default().chars().count() + 1;
+                if !packed.is_empty() && approx_len + entry_len > BUDGET {
+                    break;
+                }
+                approx_len += entry_len;
+                packed.push(entry);
+            }
+            let omitted = total.saturating_sub(packed.len()).max(items.len().saturating_sub(packed.len()));
+            let mut out = serde_json::Map::new();
+            out.insert(list_key.to_string(), Value::Array(packed));
+            out.insert("total".to_string(), json!(total));
+            if omitted > 0 {
+                out.insert("omittedCount".to_string(), json!(omitted));
+            }
+            serde_json::to_string(&Value::Object(out)).unwrap_or_default()
+        }
         "sip_get_document"
         | "sip_fetch_content"
         | "sip_research"
