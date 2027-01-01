@@ -3790,6 +3790,7 @@ export const sipApi = {
   enrichLuminary: (id: string, refreshItems = false) =>
     rpc<{
       ok: boolean;
+      fromCloud?: boolean;
       aiGenerated: boolean;
       enrichedFromWikidata?: boolean;
       addedItems?: number;
@@ -3801,6 +3802,7 @@ export const sipApi = {
   generateLuminaryWiki: (id: string) =>
     rpc<{
       ok: boolean;
+      fromCloud?: boolean;
       aiGenerated: boolean;
       enrichedFromWikidata?: boolean;
       addedItems?: number;

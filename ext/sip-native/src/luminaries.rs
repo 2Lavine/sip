@@ -699,39 +699,119 @@ fn title_overlap_tokens(raw: &str) -> HashSet<String> {
     set
 }
 
-fn is_duplicate_book(
+fn is_cjk_text(raw: &str) -> bool {
+    raw.chars()
+        .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c) || ('\u{3400}'..='\u{4dbf}').contains(&c))
+}
+
+fn interleave_candidates(zh: Vec<Value>, en: Vec<Value>) -> Vec<Value> {
+    let mut out = Vec::with_capacity(zh.len() + en.len());
+    let mut zi = zh.into_iter();
+    let mut ei = en.into_iter();
+    loop {
+        match (zi.next(), ei.next()) {
+            (Some(z), Some(e)) => {
+                out.push(z);
+                out.push(e);
+            }
+            (Some(z), None) => out.push(z),
+            (None, Some(e)) => out.push(e),
+            (None, None) => break,
+        }
+    }
+    out
+}
+
+fn merge_book_fields(target: &mut LuminaryBook, incoming: &LuminaryBook) {
+    if target.title_zh.as_deref().unwrap_or("").trim().is_empty() {
+        if let Some(ref tz) = incoming.title_zh.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            target.title_zh = Some((*tz).to_string());
+        } else if !is_cjk_text(&target.title) && is_cjk_text(&incoming.title) {
+            target.title_zh = Some(incoming.title.trim().to_string());
+        }
+    }
+    if target.cover_url.as_deref().unwrap_or("").trim().is_empty() {
+        if let Some(ref cov) = incoming.cover_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            target.cover_url = Some((*cov).to_string());
+        }
+    }
+    if target.rating.is_none() || incoming.rating.unwrap_or(0.0) > target.rating.unwrap_or(0.0) {
+        if incoming.rating.filter(|r| *r > 0.0).is_some() {
+            target.rating = incoming.rating;
+        }
+    }
+    if target.blurb.trim().is_empty() && !incoming.blurb.trim().is_empty() {
+        target.blurb = incoming.blurb.clone();
+    }
+    if target.year.is_none() && incoming.year.is_some() {
+        target.year = incoming.year;
+    }
+    if target.source.as_deref().unwrap_or("").trim().is_empty() && incoming.source.is_some() {
+        target.source = incoming.source.clone();
+    }
+    if target.detail_url.as_deref().unwrap_or("").trim().is_empty() && incoming.detail_url.is_some() {
+        target.detail_url = incoming.detail_url.clone();
+    }
+}
+
+fn find_duplicate_book_index(
     existing: &[LuminaryBook],
     title: &str,
+    title_zh: Option<&str>,
     author: &str,
     year: Option<i64>,
-) -> bool {
+) -> Option<usize> {
     let new_key = normalize_book_title_key(title);
-    let new_full_norm = normalize_book_full_text(title).replace([' ', '.', '·', '・', '-', '_', '、', '，', ','], "");
+    let new_zh_key = title_zh
+        .map(normalize_book_title_key)
+        .filter(|s| !s.is_empty());
+    let new_full_norm =
+        normalize_book_full_text(title).replace([' ', '.', '·', '・', '-', '_', '、', '，', ','], "");
     let new_author_norm = normalize_book_full_text(author);
-    let new_kws = title_overlap_tokens(title);
+    let combined_new = format!("{title} {}", title_zh.unwrap_or(""));
+    let new_kws = title_overlap_tokens(&combined_new);
 
-    for b in existing {
+    for (idx, b) in existing.iter().enumerate() {
         let ex_title_key = normalize_book_title_key(&b.title);
         if !new_key.is_empty() && new_key == ex_title_key {
-            return true;
+            return Some(idx);
+        }
+        if let Some(ref nzk) = new_zh_key {
+            if !ex_title_key.is_empty() && nzk == &ex_title_key {
+                return Some(idx);
+            }
         }
         if let Some(tz) = &b.title_zh {
             let ex_zh_key = normalize_book_title_key(tz);
             if !new_key.is_empty() && new_key == ex_zh_key {
-                return true;
+                return Some(idx);
             }
-            if !ex_zh_key.is_empty() && new_full_norm.contains(&ex_zh_key) && ex_zh_key.chars().count() >= 4 {
-                return true;
+            if let Some(ref nzk) = new_zh_key {
+                if !ex_zh_key.is_empty() && nzk == &ex_zh_key {
+                    return Some(idx);
+                }
+            }
+            if !ex_zh_key.is_empty()
+                && new_full_norm.contains(&ex_zh_key)
+                && ex_zh_key.chars().count() >= 4
+            {
+                return Some(idx);
             }
         }
-        if !ex_title_key.is_empty() && new_full_norm.contains(&ex_title_key) && ex_title_key.chars().count() >= 4 {
-            return true;
+        if !ex_title_key.is_empty()
+            && new_full_norm.contains(&ex_title_key)
+            && ex_title_key.chars().count() >= 4
+        {
+            return Some(idx);
         }
         let ex_author_norm = normalize_book_full_text(&b.author);
         if year.is_some() && year == b.year {
             let author_last = ex_author_norm.split_whitespace().last().unwrap_or("");
-            if author_last.len() >= 4 && new_author_norm.contains(author_last) {
-                return true;
+            let full_author_match = ex_author_norm.len() >= 4
+                && (new_author_norm.contains(&ex_author_norm)
+                    || (new_author_norm.len() >= 4 && ex_author_norm.contains(&new_author_norm)));
+            if full_author_match || (author_last.len() >= 4 && new_author_norm.contains(author_last)) {
+                return Some(idx);
             }
             let combined_ex = format!("{} {}", b.title, b.title_zh.as_deref().unwrap_or(""));
             let ex_kws = title_overlap_tokens(&combined_ex);
@@ -739,21 +819,33 @@ fn is_duplicate_book(
             if common >= 2 {
                 // Distinguish genuinely distinct books on the same person/company in the same year
                 // (e.g. "Empire of AI" vs "The Optimist" both mention OpenAI in 2025).
-                let both_optimist_or_altman = (new_kws.contains("乐观主义者") || new_kws.contains("诞生") || new_kws.contains("奥特曼"))
+                let both_optimist_or_altman = (new_kws.contains("乐观主义者")
+                    || new_kws.contains("诞生")
+                    || new_kws.contains("奥特曼"))
                     && (ex_kws.contains("乐观主义者") || ex_kws.contains("奥特曼"))
                     && new_kws.contains("openai")
                     && ex_kws.contains("openai");
                 let same_sub_brand = new_kws.contains("帝国") && ex_kws.contains("帝国");
-                if both_optimist_or_altman && !new_kws.contains("帝国") && !ex_kws.contains("帝国") {
-                    return true;
+                if both_optimist_or_altman && !new_kws.contains("帝国") && !ex_kws.contains("帝国")
+                {
+                    return Some(idx);
                 }
                 if same_sub_brand {
-                    return true;
+                    return Some(idx);
                 }
             }
         }
     }
-    false
+    None
+}
+
+fn is_duplicate_book(
+    existing: &[LuminaryBook],
+    title: &str,
+    author: &str,
+    year: Option<i64>,
+) -> bool {
+    find_duplicate_book_index(existing, title, None, author, year).is_some()
 }
 
 fn format_duration_secs(secs: i64) -> Option<String> {
@@ -795,6 +887,38 @@ fn normalize_domain(raw: &str) -> &'static str {
         "leadership-state" => "leadership-state",
         _ => "builders-thinkers",
     }
+}
+
+async fn fetch_cloud_person_by_qid(
+    rss_origin: &str,
+    qid: &str,
+) -> Option<(LuminarySeedPerson, String)> {
+    let clean_qid = qid.trim();
+    if !luminary_wikidata::is_valid_qid(clean_qid) {
+        return None;
+    }
+    let url = format!("{rss_origin}/api/luminaries/people/{clean_qid}.json");
+    let resp = http_client::client()
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(4))
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let text = resp.text().await.ok()?;
+    let val: Value = serde_json::from_str(&text).ok()?;
+    let ver = val
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let p: LuminarySeedPerson = serde_json::from_value(val).ok()?;
+    if p.id.trim().is_empty() || p.name.trim().is_empty() {
+        return None;
+    }
+    Some((p, ver))
 }
 
 fn clean_rss_origin(state: &SipState) -> String {
@@ -2990,66 +3114,113 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         } else {
             b.title.clone()
         };
-        if b.cover_url.as_deref().unwrap_or("").is_empty() || b.rating.is_none() {
-            if let Ok(res) = tokio::time::timeout(
-                std::time::Duration::from_secs(7),
-                book_meta::search_book_metadata(&q, None),
-            )
-            .await
-            .unwrap_or(Ok(json!({})))
-            {
-                if let Some(cands) = res.get("candidates").and_then(Value::as_array) {
-                    if let Some(best) = cands
-                        .iter()
-                        .find(|c| {
-                            let cov = c["coverUrl"].as_str().unwrap_or("");
-                            let t = c["title"].as_str().unwrap_or("");
-                            !cov.is_empty()
-                                && (book_matches_person(&detail, t, c["author"].as_str().unwrap_or(""))
-                                    || normalize_book_title_key(t) == normalize_book_title_key(&b.title)
-                                    || b.title_zh
-                                        .as_deref()
-                                        .is_some_and(|tz| normalize_book_title_key(t) == normalize_book_title_key(tz)))
-                        })
-                        .or_else(|| cands.iter().find(|c| {
-                            let t = c["title"].as_str().unwrap_or("");
-                            normalize_book_title_key(t) == normalize_book_title_key(&b.title)
-                        }))
-                    {
-                        if b.cover_url.as_deref().unwrap_or("").is_empty() {
-                            let cov = best["coverUrl"].as_str().unwrap_or("").trim();
-                            if !cov.is_empty() {
-                                b.cover_url = Some(cov.to_string());
-                            }
-                        }
-                        if b.rating.is_none() {
-                            let r = best["rating"].as_f64().unwrap_or(0.0);
-                            if r > 0.0 {
-                                b.rating = Some(r);
-                            }
-                        }
-                        if b.blurb.trim().is_empty() {
-                            let desc = best["description"].as_str().unwrap_or("").trim();
-                            if !desc.is_empty() {
-                                b.blurb = desc.chars().take(160).collect();
-                            }
-                        }
-                        if b.source.is_none() {
-                            b.source = best["sourceLabel"].as_str().map(String::from);
-                        }
-                        if b.detail_url.is_none() {
-                            b.detail_url = best["detailUrl"].as_str().filter(|s| !s.is_empty()).map(String::from);
-                        }
-                    }
+        if b.cover_url.as_deref().unwrap_or("").is_empty()
+            || b.rating.is_none()
+            || b.blurb.trim().is_empty()
+        {
+            let alt_q = b
+                .title_zh
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(q.trim()))
+                .or_else(|| {
+                    (!b.title.trim().is_empty() && !b.title.trim().eq_ignore_ascii_case(q.trim()))
+                        .then_some(b.title.trim())
+                })
+                .map(String::from);
+            let (res_primary, res_alt) = tokio::join!(
+                async {
+                    tokio::time::timeout(
+                        std::time::Duration::from_secs(7),
+                        book_meta::search_book_metadata(&q, None),
+                    )
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                },
+                async {
+                    let Some(aq) = alt_q else { return None };
+                    tokio::time::timeout(
+                        std::time::Duration::from_secs(7),
+                        book_meta::search_book_metadata(&aq, None),
+                    )
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
                 }
+            );
+            let mut all_cands: Vec<Value> = Vec::new();
+            for res in [res_primary, res_alt].into_iter().flatten() {
+                if let Some(arr) = res.get("candidates").and_then(Value::as_array) {
+                    all_cands.extend(arr.iter().cloned());
+                }
+            }
+            for cand in all_cands {
+                let t = cand["title"].as_str().unwrap_or("");
+                let matched = book_matches_person(&detail, t, cand["author"].as_str().unwrap_or(""))
+                    || normalize_book_title_key(t) == normalize_book_title_key(&b.title)
+                    || b.title_zh
+                        .as_deref()
+                        .is_some_and(|tz| normalize_book_title_key(t) == normalize_book_title_key(tz));
+                if !matched {
+                    continue;
+                }
+                let incoming = LuminaryBook {
+                    title: t.trim().to_string(),
+                    title_zh: None,
+                    author: cand["author"].as_str().unwrap_or("").trim().to_string(),
+                    year: cand["year"]
+                        .as_str()
+                        .and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok()),
+                    relation: b.relation.clone(),
+                    blurb: cand["description"].as_str().unwrap_or("").trim().chars().take(160).collect(),
+                    cover_url: cand["coverUrl"]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from),
+                    rating: cand["rating"].as_f64().filter(|r| *r > 0.0),
+                    search_query: t.trim().to_string(),
+                    source: cand["sourceLabel"].as_str().map(String::from),
+                    detail_url: cand["detailUrl"]
+                        .as_str()
+                        .filter(|s| !s.is_empty())
+                        .map(String::from),
+                };
+                merge_book_fields(&mut b, &incoming);
             }
         }
         enriched.push(b);
     }
 
-    // Discover strictly relevant books via Douban + OpenLibrary + Google Books
-    let zh_q = detail.name.trim().to_string();
-    let en_q = detail.name_en.trim().to_string();
+    // Discover strictly relevant books via bilingual Douban + OpenLibrary + Google Books
+    let mut zh_q = if is_cjk_text(&detail.name) {
+        detail.name.trim().to_string()
+    } else {
+        detail
+            .aliases
+            .iter()
+            .find(|a| is_cjk_text(a))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_else(|| detail.name.trim().to_string())
+    };
+    let mut en_q = if !detail.name_en.trim().is_empty() && !is_cjk_text(&detail.name_en) {
+        detail.name_en.trim().to_string()
+    } else {
+        detail
+            .aliases
+            .iter()
+            .find(|a| !a.trim().is_empty() && !is_cjk_text(a))
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    };
+    if zh_q.eq_ignore_ascii_case(&en_q) {
+        if is_cjk_text(&zh_q) {
+            en_q.clear();
+        } else {
+            zh_q.clear();
+        }
+    }
     let (res_zh, res_en) = tokio::join!(
         async {
             if zh_q.is_empty() {
@@ -3064,7 +3235,7 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
             .and_then(Result::ok)
         },
         async {
-            if en_q.is_empty() || en_q.eq_ignore_ascii_case(&zh_q) {
+            if en_q.is_empty() {
                 return None;
             }
             tokio::time::timeout(
@@ -3077,17 +3248,15 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         }
     );
 
-    let mut discovered_cands: Vec<Value> = Vec::new();
-    for res in [res_zh, res_en].into_iter().flatten() {
-        if let Some(arr) = res.get("candidates").and_then(Value::as_array) {
-            discovered_cands.extend(arr.iter().cloned());
-        }
-    }
+    let zh_cands = res_zh
+        .and_then(|v| v.get("candidates").and_then(Value::as_array).cloned())
+        .unwrap_or_default();
+    let en_cands = res_en
+        .and_then(|v| v.get("candidates").and_then(Value::as_array).cloned())
+        .unwrap_or_default();
+    let discovered_cands = interleave_candidates(zh_cands, en_cands);
 
     for c in discovered_cands {
-        if enriched.len() >= 12 {
-            break;
-        }
         let title = c["title"].as_str().unwrap_or("").trim();
         let author = c["author"].as_str().unwrap_or("").trim();
         if title.is_empty() {
@@ -3099,13 +3268,10 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
         let year = c["year"]
             .as_str()
             .and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok());
-        if is_duplicate_book(&enriched, title, author, year) {
-            continue;
-        }
         let cov = c["coverUrl"].as_str().unwrap_or("");
         let desc = c["description"].as_str().unwrap_or("").trim();
         let rating = c["rating"].as_f64().filter(|r| *r > 0.0);
-        enriched.push(LuminaryBook {
+        let candidate_book = LuminaryBook {
             title: title.to_string(),
             title_zh: None,
             author: author.to_string(),
@@ -3117,7 +3283,17 @@ pub async fn books(state: &SipState, payload: &Value) -> Result<Value> {
             search_query: title.to_string(),
             source: c["sourceLabel"].as_str().map(String::from),
             detail_url: c["detailUrl"].as_str().filter(|s| !s.is_empty()).map(String::from),
-        });
+        };
+        if let Some(dup_idx) =
+            find_duplicate_book_index(&enriched, title, None, author, year)
+        {
+            merge_book_fields(&mut enriched[dup_idx], &candidate_book);
+            continue;
+        }
+        if enriched.len() >= 16 {
+            continue;
+        }
+        enriched.push(candidate_book);
     }
 
     enriched.sort_by(|a, b| {
@@ -3239,6 +3415,55 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
         }
     }
 
+    // Cloud fast-path: once QID is known for a non-local profile, pull the pre-compiled R2 editorial dossier directly (1–2s, 0 local LLM tokens)
+    if !detail.local_only {
+        if let Some(qid_str) = detail
+            .qid
+            .as_deref()
+            .map(str::trim)
+            .filter(|q| luminary_wikidata::is_valid_qid(q))
+            .map(String::from)
+        {
+            let rss_origin = clean_rss_origin(state);
+            if let Some((cloud_person, cloud_ver)) =
+                fetch_cloud_person_by_qid(&rss_origin, &qid_str).await
+            {
+                let merged_id = {
+                    let db = state.rss_db.lock();
+                    let conn = db.conn();
+                    // Persist newly resolved QID first so merge_single_cloud_person upgrades the currently open row in-place
+                    let _ = conn.execute(
+                        "UPDATE luminary_profiles SET qid = ?2 WHERE id = ?1 AND (qid = '' OR qid IS NULL)",
+                        params![id, qid_str],
+                    );
+                    let target = merge_single_cloud_person(conn, &cloud_person, &cloud_ver, true)?;
+                    let _ = conn.execute(
+                        "DELETE FROM luminary_meta WHERE key = ?1",
+                        params![format!("books:v4:{target}")],
+                    );
+                    target
+                };
+                let db = state.rss_db.lock();
+                let mut updated_detail = read_detail(db.conn(), &merged_id)?;
+                let book_count = updated_detail.books.len();
+                let item_count = updated_detail.items.len();
+                hydrate_detail_thumbnails(&mut updated_detail, &state.book_server);
+                let mut people = read_summaries(db.conn())?;
+                hydrate_summaries_avatars(&mut people, &state.book_server);
+                return Ok(json!({
+                    "ok": true,
+                    "fromCloud": true,
+                    "aiGenerated": false,
+                    "enrichedFromWikidata": enriched_from_wikidata,
+                    "addedItems": item_count.saturating_sub(initial_item_count),
+                    "validatedBooks": book_count,
+                    "person": updated_detail,
+                    "people": people,
+                }));
+            }
+        }
+    }
+
     let wiki_bundle = if detail.local_only {
         None
     } else {
@@ -3303,7 +3528,7 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
         } else {
             wiki_image_list.join("\n")
         };
-        let system = "你是《经济学人》和《纽约客》水准的中文人物特写编辑。严格基于用户提供的维基百科正文与 Wikidata 事实输出合法 JSON，不要输出任何解释或 markdown 代码围栏。\n禁用空洞 AI 套话（如：传奇一生、颠覆性、深刻影响、赋能、划时代、无可比拟）。语言克制、具体、有事实密度，并包含一章平衡讨论其争议、张力或时代局限。\nJSON 结构：\n{\n  \"metrics\": [{\"label\":\"4字内\",\"value\":\"10字内\"}],\n  \"summary\": [\"中文导读段1\", \"中文导读段2\"],\n  \"mentalModels\": [{\"title\":\"核心思维标题\",\"desc\":\"一句具体解释\"}],\n  \"mermaidTitle\": \"图解标题\",\n  \"mermaidCode\": \"flowchart LR\\n  A[\\\"节点1\\\"] --> B[\\\"节点2\\\"]\",\n  \"featureLead\": \"一句克制有力的人物导语\",\n  \"featureChapters\": [{\"heading\":\"章节标题\",\"paragraphs\":[\"段落\"],\"pullQuote\":\"可为null\",\"imageUrl\":\"必须严格来自提供的图片列表或null\",\"imageCaption\":\"图注或null\"}],\n  \"recommendedBooks\": [{\"title\":\"书名\",\"author\":\"作者\",\"year\":2020,\"relation\":\"authored或about\",\"blurb\":\"一句具体说明\"}]\n}\n要求：\n- metrics 恰好 4 项，summary 2-3 段，mentalModels 3-4 项，featureChapters 3-4 章。\n- mermaidCode 使用 flowchart LR，节点标签用双引号包裹、不超过 14 字、共 5-7 个节点，禁止 HTML 标签。\n- imageUrl 只能逐字使用给定图片列表中的 URL 或为 null，严禁编造。\n- recommendedBooks 最多 6 本真实出版书籍，不确定的不要写。";
+        let system = "你是《经济学人》和《纽约客》水准的中文人物特写编辑。严格基于用户提供的维基百科正文与 Wikidata 事实输出合法 JSON，不要输出任何解释或 markdown 代码围栏。\n禁用空洞 AI 套话（如：传奇一生、颠覆性、深刻影响、赋能、划时代、无可比拟）。语言克制、具体、有事实密度，并包含一章平衡讨论其争议、张力或时代局限。\nJSON 结构：\n{\n  \"tagline\": \"一句克制的人物定位（20字内）\",\n  \"signatureQuote\": \"有据可查的一手代表言论或null\",\n  \"themes\": [\"主题1\", \"主题2\", \"主题3\"],\n  \"timeline\": [{\"year\":\"1971\",\"event\":\"简洁事实节点\"}],\n  \"metrics\": [{\"label\":\"4字内\",\"value\":\"10字内\"}],\n  \"summary\": [\"中文导读段1\", \"中文导读段2\"],\n  \"mentalModels\": [{\"title\":\"核心思维标题\",\"desc\":\"一句具体解释\"}],\n  \"mermaidTitle\": \"图解标题\",\n  \"mermaidCode\": \"flowchart LR\\n  A[\\\"节点1\\\"] --> B[\\\"节点2\\\"]\",\n  \"featureLead\": \"一句克制有力的人物导语\",\n  \"featureChapters\": [{\"heading\":\"章节标题\",\"paragraphs\":[\"段落\"],\"pullQuote\":\"可为null\",\"imageUrl\":\"必须严格来自提供的图片列表或null\",\"imageCaption\":\"图注或null\"}],\n  \"recommendedBooks\": [{\"title\":\"英文原名或原版书名\",\"titleZh\":\"中文译名（如有，无则null）\",\"author\":\"作者\",\"year\":2020,\"relation\":\"authored或about\",\"blurb\":\"一句中文说明\"}]\n}\n要求：\n- themes 3-5 项，timeline 6-8 项，metrics 恰好 4 项，summary 2-3 段，mentalModels 3-4 项，featureChapters 3-4 章。\n- mermaidCode 使用 flowchart LR，节点标签用双引号包裹、不超过 14 字、共 5-7 个节点，禁止 HTML 标签。\n- imageUrl 只能逐字使用给定图片列表中的 URL 或为 null，严禁编造。\n- recommendedBooks 最多 6 本真实出版书籍，尽量同时给出原名 title 与中文译名 titleZh，不确定的不要写。";
         let user_msg = format!(
             "人物：{} ({})\n状态：{}\n定位：{}\n可用 Wikimedia 图片列表：\n{}\n资料正文：\n{}",
             detail.name,
@@ -3336,6 +3561,49 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
         .unwrap_or_else(|_| Err(anyhow!("timeout")))
         {
             if let Ok(parsed) = serde_json::from_str::<Value>(strip_json_fence(&raw)) {
+                if let Some(tg) = parsed["tagline"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    if detail.tagline.trim().is_empty()
+                        || detail.tagline.trim() == "自定义追踪人物"
+                    {
+                        detail.tagline = tg.to_string();
+                    }
+                }
+                if let Some(sq) = parsed["signatureQuote"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    if detail.signature_quote.as_deref().unwrap_or("").trim().is_empty() {
+                        detail.signature_quote = Some(sq.to_string());
+                    }
+                }
+                if let Ok(themes) =
+                    serde_json::from_value::<Vec<String>>(parsed["themes"].clone())
+                {
+                    let clean_themes: Vec<String> = themes
+                        .into_iter()
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if !clean_themes.is_empty() {
+                        detail.themes = clean_themes;
+                    }
+                }
+                if let Ok(tl) =
+                    serde_json::from_value::<Vec<LuminaryTimelineNode>>(parsed["timeline"].clone())
+                {
+                    let clean_tl: Vec<LuminaryTimelineNode> = tl
+                        .into_iter()
+                        .filter(|n| !n.year.trim().is_empty() && !n.event.trim().is_empty())
+                        .collect();
+                    if !clean_tl.is_empty() {
+                        detail.timeline = clean_tl;
+                    }
+                }
                 if let Ok(metrics) =
                     serde_json::from_value::<Vec<LuminaryMetric>>(parsed["metrics"].clone())
                 {
@@ -3387,14 +3655,27 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
                 dossier.ai_generated = true;
                 enrichment_level = "ai".to_string();
 
-                // Verify recommendedBooks concurrently against real book metadata APIs
+                // Verify recommendedBooks concurrently across BOTH original and Chinese titles
                 if let Some(rec_arr) = parsed.get("recommendedBooks").and_then(Value::as_array) {
                     let mut set = tokio::task::JoinSet::new();
                     for item in rec_arr.iter().take(6) {
                         let title = item["title"].as_str().unwrap_or("").trim().to_string();
-                        if title.is_empty() {
+                        let title_zh = item["titleZh"]
+                            .as_str()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(String::from);
+                        if title.is_empty() && title_zh.is_none() {
                             continue;
                         }
+                        let primary_q = if !title.is_empty() {
+                            title.clone()
+                        } else {
+                            title_zh.clone().unwrap_or_default()
+                        };
+                        let alt_q = title_zh
+                            .clone()
+                            .filter(|z| !z.eq_ignore_ascii_case(&primary_q));
                         let author = item["author"].as_str().unwrap_or("").trim().to_string();
                         let blurb = item["blurb"].as_str().unwrap_or("").trim().to_string();
                         let relation = if item["relation"].as_str() == Some("authored") {
@@ -3405,65 +3686,99 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
                         let year_hint = item["year"].as_i64();
                         let detail_snap = detail.clone();
                         set.spawn(async move {
-                            let res = tokio::time::timeout(
-                                std::time::Duration::from_secs(7),
-                                book_meta::search_book_metadata(&title, None),
-                            )
-                            .await
-                            .ok()?
-                            .ok()?;
-                            let cands = res.get("candidates").and_then(Value::as_array)?;
-                            let title_key = normalize_book_title_key(&title);
-                            let best = cands.iter().find(|c| {
-                                let ct = c["title"].as_str().unwrap_or("");
-                                let ca = c["author"].as_str().unwrap_or("");
-                                !ct.trim().is_empty()
-                                    && (book_matches_person(&detail_snap, ct, ca)
-                                        || (!title_key.is_empty()
-                                            && normalize_book_title_key(ct) == title_key))
-                            })?;
-                            let real_title = best["title"].as_str().unwrap_or("").trim();
-                            let real_author = best["author"].as_str().unwrap_or(&author).trim();
-                            if !book_matches_person(&detail_snap, real_title, real_author)
-                                && !book_matches_person(&detail_snap, &title, real_author)
-                            {
-                                return None;
-                            }
-                            let real_year = best["year"]
-                                .as_str()
-                                .and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok())
-                                .or(year_hint);
-                            let cov = best["coverUrl"]
-                                .as_str()
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                                .map(String::from);
-                            let rating = best["rating"].as_f64().filter(|r| *r > 0.0);
-                            Some(LuminaryBook {
-                                title: real_title.to_string(),
-                                title_zh: None,
-                                author: real_author.to_string(),
-                                year: real_year,
-                                relation,
-                                blurb: if blurb.is_empty() {
-                                    best["description"]
-                                        .as_str()
-                                        .unwrap_or("")
-                                        .chars()
-                                        .take(140)
-                                        .collect()
-                                } else {
-                                    blurb
+                            let (res_a, res_b) = tokio::join!(
+                                async {
+                                    tokio::time::timeout(
+                                        std::time::Duration::from_secs(7),
+                                        book_meta::search_book_metadata(&primary_q, None),
+                                    )
+                                    .await
+                                    .ok()
+                                    .and_then(Result::ok)
                                 },
-                                cover_url: cov,
-                                rating,
-                                search_query: real_title.to_string(),
-                                source: best["sourceLabel"].as_str().map(String::from),
-                                detail_url: best["detailUrl"]
-                                    .as_str()
-                                    .filter(|s| !s.is_empty())
-                                    .map(String::from),
-                            })
+                                async {
+                                    let Some(aq) = alt_q else { return None };
+                                    tokio::time::timeout(
+                                        std::time::Duration::from_secs(7),
+                                        book_meta::search_book_metadata(&aq, None),
+                                    )
+                                    .await
+                                    .ok()
+                                    .and_then(Result::ok)
+                                }
+                            );
+                            let mut all_cands: Vec<Value> = Vec::new();
+                            for res in [res_a, res_b].into_iter().flatten() {
+                                if let Some(arr) = res.get("candidates").and_then(Value::as_array) {
+                                    all_cands.extend(arr.iter().cloned());
+                                }
+                            }
+                            let key_en = normalize_book_title_key(&primary_q);
+                            let key_zh = title_zh
+                                .as_deref()
+                                .map(normalize_book_title_key)
+                                .filter(|s| !s.is_empty());
+
+                            let mut verified: Option<LuminaryBook> = None;
+                            for c in all_cands {
+                                let ct = c["title"].as_str().unwrap_or("").trim();
+                                let ca = c["author"].as_str().unwrap_or(&author).trim();
+                                if ct.is_empty() {
+                                    continue;
+                                }
+                                let ck = normalize_book_title_key(ct);
+                                let title_hit = (!key_en.is_empty() && ck == key_en)
+                                    || key_zh.as_deref().is_some_and(|kz| ck == kz);
+                                let person_hit = book_matches_person(&detail_snap, ct, ca)
+                                    || book_matches_person(&detail_snap, &primary_q, ca)
+                                    || title_zh
+                                        .as_deref()
+                                        .is_some_and(|tz| book_matches_person(&detail_snap, tz, ca));
+                                if !person_hit && !title_hit {
+                                    continue;
+                                }
+                                if !person_hit {
+                                    continue;
+                                }
+                                let incoming = LuminaryBook {
+                                    title: ct.to_string(),
+                                    title_zh: title_zh.clone(),
+                                    author: ca.to_string(),
+                                    year: c["year"]
+                                        .as_str()
+                                        .and_then(|y| y.chars().take(4).collect::<String>().parse::<i64>().ok())
+                                        .or(year_hint),
+                                    relation: relation.clone(),
+                                    blurb: if blurb.is_empty() {
+                                        c["description"]
+                                            .as_str()
+                                            .unwrap_or("")
+                                            .chars()
+                                            .take(140)
+                                            .collect()
+                                    } else {
+                                        blurb.clone()
+                                    },
+                                    cover_url: c["coverUrl"]
+                                        .as_str()
+                                        .map(str::trim)
+                                        .filter(|s| !s.is_empty())
+                                        .map(String::from),
+                                    rating: c["rating"].as_f64().filter(|r| *r > 0.0),
+                                    search_query: primary_q.clone(),
+                                    source: c["sourceLabel"].as_str().map(String::from),
+                                    detail_url: c["detailUrl"]
+                                        .as_str()
+                                        .filter(|s| !s.is_empty())
+                                        .map(String::from),
+                                };
+                                if let Some(ref mut cur) = verified {
+                                    merge_book_fields(cur, &incoming);
+                                } else {
+                                    verified = Some(incoming);
+                                }
+                            }
+                            verified
                         });
                     }
                     while let Some(res) = set.join_next().await {
@@ -3499,7 +3814,16 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
 
         let mut merged_books = detail.books.clone();
         for b in verified_new_books {
-            if !is_duplicate_book(&merged_books, &b.title, &b.author, b.year) {
+            if let Some(dup_idx) = find_duplicate_book_index(
+                &merged_books,
+                &b.title,
+                b.title_zh.as_deref(),
+                &b.author,
+                b.year,
+            ) {
+                merge_book_fields(&mut merged_books[dup_idx], &b);
+                validated_books_count += 1;
+            } else {
                 merged_books.push(b);
                 validated_books_count += 1;
             }
@@ -3520,6 +3844,21 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
             if !detail.bio.is_empty() {
                 obj.insert("bio".to_string(), Value::String(detail.bio.clone()));
             }
+            if let Some(ref sq) = detail.signature_quote {
+                obj.insert("signatureQuote".to_string(), Value::String(sq.clone()));
+            }
+            if !detail.themes.is_empty() {
+                obj.insert(
+                    "themes".to_string(),
+                    serde_json::to_value(&detail.themes).unwrap_or(json!([])),
+                );
+            }
+            if !detail.timeline.is_empty() {
+                obj.insert(
+                    "timeline".to_string(),
+                    serde_json::to_value(&detail.timeline).unwrap_or(json!([])),
+                );
+            }
             if !detail.official_sources.is_empty() {
                 obj.insert(
                     "officialSources".to_string(),
@@ -3537,16 +3876,18 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
             "UPDATE luminary_profiles SET
                 name_en = ?2,
                 aliases_json = ?3,
-                domain = ?4,
-                status = ?5,
-                qid = ?6,
-                profile_json = ?7,
-                updated_at = ?8
+                tagline = ?4,
+                domain = ?5,
+                status = ?6,
+                qid = ?7,
+                profile_json = ?8,
+                updated_at = ?9
              WHERE id = ?1",
             params![
                 id,
                 detail.name_en,
                 serde_json::to_string(&detail.aliases).unwrap_or_else(|_| "[]".into()),
+                detail.tagline,
                 detail.domain,
                 detail.status,
                 detail.qid.as_deref().unwrap_or(""),
@@ -3565,10 +3906,15 @@ pub async fn generate_wiki(state: &SipState, payload: &Value) -> Result<Value> {
     let added_items = if refresh_items
         || (!detail.local_only && (initial_item_count < 4 || newly_discovered_name_en))
     {
-        discover_items_for_person(state, id)
-            .await
-            .map(|(n, _)| n)
-            .unwrap_or(0)
+        tokio::time::timeout(
+            std::time::Duration::from_secs(12),
+            discover_items_for_person(state, id),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .map(|(n, _)| n)
+        .unwrap_or(0)
     } else {
         0
     };
@@ -4107,5 +4453,56 @@ mod tests {
         assert_eq!(detail.qid.as_deref(), Some("Q16397"));
         assert!(detail.items.iter().any(|i| i.id == "user-bruce-1"));
         assert!(detail.items.iter().any(|i| i.id == "ed-bruce-1"));
+    }
+
+    #[test]
+    fn bilingual_book_interleave_and_cross_lang_merge() {
+        let zh = vec![json!({"title": "截拳道之道"}), json!({"title": "李小龙传"})];
+        let en = vec![json!({"title": "Tao of Jeet Kune Do"}), json!({"title": "Bruce Lee: A Life"})];
+        let merged = interleave_candidates(zh, en);
+        assert_eq!(merged.len(), 4);
+        assert_eq!(merged[0]["title"], "截拳道之道");
+        assert_eq!(merged[1]["title"], "Tao of Jeet Kune Do");
+
+        let mut books = vec![LuminaryBook {
+            title: "Tao of Jeet Kune Do".into(),
+            title_zh: None,
+            author: "Bruce Lee".into(),
+            year: Some(1975),
+            relation: "authored".into(),
+            blurb: String::new(),
+            cover_url: None,
+            rating: Some(8.2),
+            search_query: "Tao of Jeet Kune Do".into(),
+            source: Some("Open Library".into()),
+            detail_url: None,
+        }];
+        let incoming_zh = LuminaryBook {
+            title: "截拳道之道".into(),
+            title_zh: Some("截拳道之道".into()),
+            author: "李小龙 / Bruce Lee".into(),
+            year: Some(1975),
+            relation: "discovered".into(),
+            blurb: "李小龙手稿辑录。".into(),
+            cover_url: Some("https://img.example.com/jkd.jpg".into()),
+            rating: Some(9.1),
+            search_query: "截拳道之道".into(),
+            source: Some("豆瓣读书".into()),
+            detail_url: Some("https://book.douban.com/subject/123456/".into()),
+        };
+        let dup_idx = find_duplicate_book_index(
+            &books,
+            &incoming_zh.title,
+            incoming_zh.title_zh.as_deref(),
+            &incoming_zh.author,
+            incoming_zh.year,
+        );
+        assert_eq!(dup_idx, Some(0));
+        merge_book_fields(&mut books[0], &incoming_zh);
+        assert_eq!(books[0].title_zh.as_deref(), Some("截拳道之道"));
+        assert_eq!(books[0].cover_url.as_deref(), Some("https://img.example.com/jkd.jpg"));
+        assert_eq!(books[0].rating, Some(9.1));
+        assert_eq!(books[0].blurb, "李小龙手稿辑录。");
+        assert_eq!(books[0].detail_url.as_deref(), Some("https://book.douban.com/subject/123456/"));
     }
 }

@@ -338,7 +338,12 @@ export async function enrichCustomLuminary(
     const bookCount = res.validatedBooks ?? res.person?.books?.length ?? 0;
     const addedCount = res.addedItems ?? 0;
     let notice = "已完成档案检查";
-    if (res.aiGenerated) {
+    if (res.fromCloud) {
+      notice =
+        bookCount > 0
+          ? `已匹配云端精编档案与 ${bookCount} 本书籍`
+          : "已匹配云端精编档案，补全完成";
+    } else if (res.aiGenerated) {
       if (bookCount > 0) {
         notice = `已补全图文档案与 ${bookCount} 本书籍`;
       } else if (addedCount > 0) {
@@ -350,6 +355,7 @@ export async function enrichCustomLuminary(
       notice = "已从维基补全基础档案";
     }
     luminaryRefreshNotice.set({ id: personId, text: notice });
+    void loadLuminaryBooks(personId, true);
     if (!opts?.silent) {
       notify(notice);
     }

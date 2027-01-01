@@ -283,6 +283,17 @@ function TakeawayBulletList(props: { items: string[] }) {
   );
 }
 
+function isCjkString(raw: string): boolean {
+  return /[\u3400-\u9fff]/.test(raw);
+}
+
+function hasDistinctBilingualTitles(title: string, titleZh?: string | null): boolean {
+  const a = (title || "").trim();
+  const b = (titleZh || "").trim();
+  if (!a || !b) return false;
+  return a.toLowerCase() !== b.toLowerCase() && isCjkString(a) !== isCjkString(b);
+}
+
 function BookJacketCard(props: { book: LuminaryBook; index: number }) {
   const b = () => props.book;
   const brokenUrl = signal<string | null>(null);
@@ -294,6 +305,12 @@ function BookJacketCard(props: { book: LuminaryBook; index: number }) {
     }
   };
   const displayTitle = () => b().titleZh || b().title;
+  const primaryQuery = () => b().searchQuery || b().titleZh || b().title;
+  const showAltSearch = () => hasDistinctBilingualTitles(b().title, b().titleZh);
+  const altSearchIsZh = () => !isCjkString(primaryQuery()) && Boolean(b().titleZh && isCjkString(b().titleZh!));
+  const altSearchQuery = () => (altSearchIsZh() ? b().titleZh! : b().title);
+  const altSearchLabel = () =>
+    altSearchIsZh() ? t("luminaries.bookSearchZh") : t("luminaries.bookSearchEn");
 
   return (
     <View
@@ -378,15 +395,24 @@ function BookJacketCard(props: { book: LuminaryBook; index: number }) {
             </Text>
           </If>
         </View>
-        <View class="flex-row items-center gap-2 pt-0.5">
+        <View class="flex-row items-center gap-2 pt-0.5 flex-wrap">
           <SipButton
             testID={`luminary-book-search-${props.index}`}
             size="xs"
             variant="secondary"
             icon={Search}
             label={() => t("luminaries.bookSearchInSip")}
-            onPress={() => searchBookInSip(b().searchQuery || b().titleZh || b().title)}
+            onPress={() => searchBookInSip(primaryQuery())}
           />
+          <If when={showAltSearch()}>
+            <SipButton
+              testID={`luminary-book-search-alt-${props.index}`}
+              size="xs"
+              variant="ghost"
+              label={altSearchLabel}
+              onPress={() => searchBookInSip(altSearchQuery())}
+            />
+          </If>
           <If when={Boolean(b().detailUrl)}>
             <View
               role="button"
@@ -947,6 +973,8 @@ export function LuminaryProfileView() {
                         : t("luminaries.reEnrichBtn")
                     }
                     loadingLabel={t("luminaries.enrichingBtn")}
+                    safetyTimeoutMs={120_000}
+                    stalledLabel={t("luminaries.enrichStalled")}
                     loading={enrichBusy}
                     onPress={() => void enrichCustomLuminary(d().id, { refreshItems: true })}
                   />
@@ -1133,6 +1161,8 @@ export function LuminaryProfileView() {
                           icon={Feather}
                           label={() => t("luminaries.enrichBtn")}
                           loadingLabel={t("luminaries.enrichingBtn")}
+                          safetyTimeoutMs={120_000}
+                          stalledLabel={t("luminaries.enrichStalled")}
                           loading={enrichBusy}
                           onPress={() => void enrichCustomLuminary(d().id, { refreshItems: true })}
                         />

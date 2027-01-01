@@ -74,6 +74,8 @@ test("人物 V2：筛选领域、关注切换、四栏真 Tab（百科/动态/�
   await app.waitFor("text:乐观主义者：山姆·奥特曼与 OpenAI");
   expect(app.shows("text:我看见的世界")).toBe(false);
   await app.waitFor("id:luminary-book-search-0");
+  await app.waitFor("id:luminary-book-search-alt-0");
+  await app.waitFor("text:搜中文版");
   await app.waitFor("text:访谈中亲口推荐的书");
   await app.waitFor("text:拿破仑思想录");
   await app.waitFor("text:访谈中聊过的电影与剧");
