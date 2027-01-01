@@ -1,6 +1,6 @@
 /**
  * [INPUT]: Popup 在根层显示菜单。SIP_ACCENT 提供品牌橙。depends on nsh primitives (Animated, AnimatedValue, cleanup, effect, signal, Text, View), appStore (escapeDismissTick), Icons, SipPixelFriend, aiArtifacts, quickPrompts (readQuickPrompts, QuickPromptItem)
- * [OUTPUT]: exports PromptStarter, ARTICLE_PROMPTS, MEDIA_PROMPTS, BOOK_PROMPTS, AiStreamCaret, AiChatEmptyIntro (4-pill default + custom quick-prompt page + ↻ 换一批 rotation across article/media/book with native video generation trigger), and AiQuickPromptMenu
+ * [OUTPUT]: exports PromptStarter, ARTICLE_PROMPTS, MEDIA_PROMPTS, BOOK_PROMPTS, AiStreamCaret, AiChatEmptyIntro (4-pill default + custom quick-prompts first when present + ↻ 换一批 rotation across article/media/book with native video generation trigger), and AiQuickPromptMenu
  * [POS]: Shared Q&A visual design layer used by ArticleReader, MediaCompanionPanel, and BookReaderInspector
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -259,9 +259,9 @@ export function getPromptStarters(
   if (!allowVideo) base = base.filter((item) => item.action !== "video");
   const custom = customPromptStarters(kind, customPrompts);
   if (custom.length === 0) return base;
-  // Keep the 4 core built-ins on page 1, put user-defined prompts on their own
-  // page(s) right after, then continue with the remaining built-ins.
-  return [...base.slice(0, 4), ...custom, ...base.slice(4)];
+  // Custom prompts keep the user's order from quick-prompt settings and take
+  // priority on the first page; the built-in templates follow.
+  return [...custom, ...base];
 }
 
 /**
