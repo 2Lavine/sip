@@ -8,9 +8,10 @@ import { signal, Text, View } from "nsh";
 import type { SocialConfigStatus, SocialSearchPerson, StarterPack } from "../types";
 import { platformBadgeMeta } from "../utils/socialMeta";
 import { SIP_ACCENT } from "../utils/tokens";
+import { DiscoverPackBadge } from "./DiscoverArtwork";
 import { chunkRows, DiscoverSectionHeader } from "./DiscoverPrimitives";
 import type { DiscoverSearchScope } from "./DiscoverScopeBar";
-import { Check, ChevronDown, ChevronUp, Ico, Layers, Plus, Settings } from "./Icons";
+import { Check, ChevronDown, ChevronUp, Ico, Plus, Settings } from "./Icons";
 import { SipButton } from "./SipButton";
 
 export interface ConnectedPlatformEntry {
@@ -189,39 +190,36 @@ export function DiscoverStarterPacks(props: {
                         testID={`discover-pack-${pack().id}`}
                         class="flex-1 min-w-0 rounded-xl border border-border bg-card p-3.5 flex-col gap-2.5"
                       >
-                        <View class="flex-row items-start justify-between gap-2">
-                          <View class="flex-1 min-w-0 flex-col gap-0.5">
-                            <View class="flex-row flex-wrap items-center gap-2">
-                              <View
-                                class="items-center justify-center rounded-lg bg-sip-dot/10"
-                                style={{ width: 24, height: 24 }}
-                              >
-                                <Ico icon={Layers} size={13} class={SIP_ACCENT.text} />
-                              </View>
-                              <Text testID={`discover-pack-title-${pack().id}`} class="text-[13.5px] font-semibold text-foreground line-clamp-1">
-                                {pack().title}
-                              </Text>
-                              <View
-                                class={
-                                  needsConnection()
-                                    ? "rounded-full bg-amber-500/12 px-2 py-0.5 shrink-0"
-                                    : "rounded-full bg-muted px-2 py-0.5 shrink-0"
-                                }
-                              >
-                                <Text
+                        <View class="flex-row items-start justify-between gap-2.5">
+                          <View class="flex-1 min-w-0 flex-row items-start gap-3">
+                            <DiscoverPackBadge packId={pack().id} size={40} />
+                            <View class="flex-1 min-w-0 flex-col gap-0.5">
+                              <View class="flex-row flex-wrap items-center gap-2">
+                                <Text testID={`discover-pack-title-${pack().id}`} class="text-[13.5px] font-semibold text-foreground line-clamp-1">
+                                  {pack().title}
+                                </Text>
+                                <View
                                   class={
                                     needsConnection()
-                                      ? "text-[10px] font-medium text-amber-700 dark:text-amber-300"
-                                      : "text-[10px] text-muted-foreground"
+                                      ? "rounded-full bg-amber-500/12 px-2 py-0.5 shrink-0"
+                                      : "rounded-full bg-muted px-2 py-0.5 shrink-0"
                                   }
                                 >
-                                  {pack().tag}
-                                </Text>
+                                  <Text
+                                    class={
+                                      needsConnection()
+                                        ? "text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                                        : "text-[10px] text-muted-foreground"
+                                    }
+                                  >
+                                    {pack().tag}
+                                  </Text>
+                                </View>
                               </View>
+                              <Text class="text-[11.5px] text-muted-foreground line-clamp-2 pt-0.5">
+                                {pack().subtitle}
+                              </Text>
                             </View>
-                            <Text class="text-[11.5px] text-muted-foreground line-clamp-2 pt-0.5">
-                              {pack().subtitle}
-                            </Text>
                           </View>
 
                           <If

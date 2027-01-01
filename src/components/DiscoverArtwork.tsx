@@ -13,6 +13,12 @@ import qiaomuBlog from "../../assets/discover/qiaomu-blog.jpg";
 import qiaomuNewsletter from "../../assets/discover/qiaomu-newsletter.jpg";
 import qiaomuPodcast from "../../assets/discover/qiaomu-podcast.jpg";
 import qiaomuWechat from "../../assets/discover/qiaomu-wechat.jpg";
+import packAiFrontier from "../../assets/discover/pack-ai-frontier.jpg";
+import packCnReading from "../../assets/discover/pack-cn-reading.jpg";
+import packCnSocial from "../../assets/discover/pack-cn-social.jpg";
+import packHardcoreVideo from "../../assets/discover/pack-hardcore-video.jpg";
+import packOpenSource from "../../assets/discover/pack-open-source.jpg";
+import packXBuilders from "../../assets/discover/pack-x-builders.jpg";
 import topicPinterest from "../../assets/discover/topic-pinterest.jpg";
 import topicTed from "../../assets/discover/topic-ted.jpg";
 import topicX from "../../assets/discover/topic-x.jpg";
@@ -41,6 +47,39 @@ export function DiscoverQiaomuBadge(props: { divider: string; size?: number }) {
   const size = props.size ?? 48;
   const radius = Math.round(size * 0.25);
   const src = () => QIAOMU_BADGE_MAP[props.divider] ?? qiaomuBlog;
+
+  return (
+    <View
+      class="shrink-0 overflow-hidden bg-muted border border-black/5 dark:border-white/10"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        borderCurve: "continuous",
+      }}
+    >
+      <Image
+        src={src()}
+        fadeDuration={0}
+        style={{ width: size, height: size, objectFit: "cover" }}
+      />
+    </View>
+  );
+}
+
+const PACK_BADGE_MAP: Record<string, typeof packAiFrontier> = {
+  "ai-frontier": packAiFrontier,
+  "open-source-radar": packOpenSource,
+  "cn-deep-reading": packCnReading,
+  "hardcore-video": packHardcoreVideo,
+  "x-ai-builders": packXBuilders,
+  "cn-social-thinkers": packCnSocial,
+};
+
+export function DiscoverPackBadge(props: { packId: string; size?: number }) {
+  const size = props.size ?? 40;
+  const radius = Math.round(size * 0.25);
+  const src = () => PACK_BADGE_MAP[props.packId] ?? packAiFrontier;
 
   return (
     <View
