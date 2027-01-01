@@ -2181,7 +2181,17 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .get("id")
                 .and_then(Value::as_str)
                 .ok_or_else(|| anyhow!("缺少 id"))?;
-            knowledge::delete_highlight(&state, id)?
+            knowledge::delete_highlight(&state, id).map(|v| {
+                state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteSource {
+                    source_kind: crate::vector_engine::SourceKind::Highlight,
+                    source_id: id.to_string(),
+                });
+                state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteSource {
+                    source_kind: crate::vector_engine::SourceKind::WeReadHighlight,
+                    source_id: id.to_string(),
+                });
+                v
+            })?
         }
         "/knowledge/highlights/export" => knowledge::export_highlights_markdown(&state)?,
         "/knowledge/poster" => crate::quote_poster::preview(&payload)?,

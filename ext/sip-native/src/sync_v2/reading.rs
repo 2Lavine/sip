@@ -889,6 +889,14 @@ pub(super) async fn sync_v2_highlights(
             if !h.deleted_hlc.is_zero() && h.deleted_hlc >= h.updated_hlc {
                 let _ = db.record_sync_tombstone("highlight", &h.id, h.deleted_hlc.as_ms());
                 let _ = db.delete_highlight_raw(&h.id);
+                state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteSource {
+                    source_kind: crate::vector_engine::SourceKind::Highlight,
+                    source_id: h.id.clone(),
+                });
+                state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteSource {
+                    source_kind: crate::vector_engine::SourceKind::WeReadHighlight,
+                    source_id: h.id.clone(),
+                });
                 applied += 1;
                 continue;
             }

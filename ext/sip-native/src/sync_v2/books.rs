@@ -720,6 +720,10 @@ fn apply_book_notes_locally(state: &SipState, book: &BookItem, known: &BookNotes
                 h.deleted_hlc.as_ms(),
             );
             let _ = rss.delete_highlight_raw(&h.id);
+            state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteSource {
+                source_kind: crate::vector_engine::SourceKind::Highlight,
+                source_id: h.id.clone(),
+            });
             continue;
         }
         let _ = save_synced_highlight(&rss, h, "book", &book.id);

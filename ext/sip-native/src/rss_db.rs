@@ -500,6 +500,8 @@ pub struct SipSettings {
     pub reading_focus_shortcut: Option<String>,
     #[serde(default)]
     pub app_shortcuts: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub memory_index: crate::vector_engine::contract::MemoryIndexSettings,
 }
 
 fn default_global_clip_shortcut() -> String {
@@ -618,6 +620,7 @@ impl Default for SipSettings {
             global_shortcuts: std::collections::BTreeMap::new(),
             reading_focus_shortcut: None,
             app_shortcuts: std::collections::BTreeMap::new(),
+            memory_index: crate::vector_engine::contract::MemoryIndexSettings::default(),
         }
     }
 }

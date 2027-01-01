@@ -1034,6 +1034,14 @@ pub async fn episode(
             return Ok(t);
         }
     }
+    struct AsrActiveGuard<'a>(&'a SipState);
+    impl Drop for AsrActiveGuard<'_> {
+        fn drop(&mut self) {
+            self.0.vectors.notify_asr_active(false);
+        }
+    }
+    state.vectors.notify_asr_active(true);
+    let _asr_guard = AsrActiveGuard(state);
     recognize(state, &ep, None, lang, sink).await
 }
 

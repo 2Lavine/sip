@@ -341,9 +341,14 @@ fn conversation(
         memory_sources.push(Source::material("learning", &history));
     }
     let related = if history_enabled && config.cross_session_enabled && picks.is_empty() {
-        recall::context(&state.data_dir, question, &mut memory_sources)
+        recall::context_with_state(state, question, &mut memory_sources)
     } else {
         String::new()
+    };
+    let reading_memory = if history_enabled && picks.is_empty() && !continuity::refuses(question) && !dialogue::skip_recall(question) {
+        recall::reading_memory_context(state, question, false, 6)
+    } else {
+        None
     };
     request.require_active()?;
     if !teach_active && history_enabled && picks.is_empty() && continuity::reflection(question) {
@@ -427,6 +432,14 @@ fn conversation(
     if !brain_ctx.is_empty() {
         memory_sources.push(Source::material("library", &brain_ctx));
         sys_parts.push(format!("【本机知识库相关命中】\n{brain_ctx}"));
+    }
+    if let Some((block, links)) = reading_memory {
+        if !block.trim().is_empty() {
+            let mut src = Source::section("reading_memory");
+            src.links = links;
+            memory_sources.push(src);
+            sys_parts.push(block);
+        }
     }
     if !picks.is_empty() {
         let pick_lines = picks

@@ -1649,6 +1649,10 @@ pub fn apply_pending_restore_if_any(data_dir: &Path, media_dir: &Path) -> Result
     let _ = fs::remove_file(&pending_path);
     match res {
         Ok(paused_cloud_sync) => {
+            // 向量索引为可再生本机缓存；恢复快照后清理旧库以待重建。
+            for suffix in ["", "-wal", "-shm"] {
+                let _ = fs::remove_file(data_dir.join(format!("sip-vectors.db{suffix}")));
+            }
             let label = if pending.backup_detail.trim().is_empty() {
                 reason_label(&pending.backup_reason).to_string()
             } else {

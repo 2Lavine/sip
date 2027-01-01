@@ -1580,6 +1580,19 @@ async fn sync_highlights(
             let _ = db.insert_highlight(h);
         }
     }
+    for id in &to_delete {
+        state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteSource {
+            source_kind: crate::vector_engine::SourceKind::Highlight,
+            source_id: id.clone(),
+        });
+        state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteSource {
+            source_kind: crate::vector_engine::SourceKind::WeReadHighlight,
+            source_id: id.clone(),
+        });
+    }
+    if local_changes > 0 {
+        state.vectors.notify_event(crate::vector_engine::IndexEvent::SyncReconcile);
+    }
 
     let merged = HighlightsPayload {
         version: 1,

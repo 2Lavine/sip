@@ -524,6 +524,7 @@ pub async fn sync_weread_all(state: &SipState, max_books: usize) -> Result<Value
         .lock()
         .set_kv("weread_last_sync", &now_ms.to_string());
 
+    state.vectors.notify_event(crate::vector_engine::IndexEvent::SyncReconcile);
     let status = get_weread_status(state)?;
     Ok(json!({
         "ok": true,

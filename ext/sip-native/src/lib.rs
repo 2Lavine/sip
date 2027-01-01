@@ -175,6 +175,7 @@ mod windows_webview;
 mod windows_reader;
 mod wk_cookies;
 mod word_atlas;
+pub mod vector_engine;
 pub mod x_bookmarks;
 mod x_client;
 mod x_sync_sources;
@@ -219,6 +220,8 @@ impl SipEngine {
                 app_icons::dispatch(&route, &body)
             } else if route.starts_with("/voice/") {
                 voice_rpc::dispatch(&route, &body)
+            } else if route.starts_with("/memory-index/") {
+                vector_engine::rpc::dispatch(&route, &body)
             } else {
                 router::dispatch(&route, &body)
             }

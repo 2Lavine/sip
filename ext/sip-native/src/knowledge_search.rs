@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 使用固定字面量预筛字幕和导读。使用 media_titles 的只读快照。从 SipState 读取划线、文章、单集和图书。复用 ambient_brain 分词和相似度计算。
- * [OUTPUT]: hybrid_search_knowledge 和带排序的入口返回正文或字幕命中片段。
- * [POS]: 供全局搜索与 MCP 共用。先筛候选，再合并精确匹配和语义匹配。
+ * [INPUT]: 使用固定字面量预筛字幕和导读。使用 media_titles 的只读快照。从 SipState 读取划线、文章、单集和图书。复用 ambient_brain 分词和相似度计算。可选叠加 vector_engine::retrieval 向量召回腿（排除 AssistantQa）。
+ * [OUTPUT]: hybrid_search_knowledge 和带排序的入口返回正文或字幕命中片段（EpisodeSub 含 [MM:SS] 时间戳前缀）。
+ * [POS]: 供全局搜索与 MCP 共用。先筛候选，再合并精确匹配、词法余弦与可选向量 RRF 排名。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 use super::{
@@ -476,6 +476,218 @@ pub fn hybrid_search_knowledge_sorted(
         }
     }
 
+    // 可选：双轨向量引擎稠密召回腿（DesktopSearch 默认排除 AssistantQa，遵循 source_types 过滤）
+    let mut dense_ranked: Vec<usize> = Vec::new();
+    let vec_enabled = state
+        .rss_read()
+        .get_sip_settings()
+        .memory_index
+        .backend
+        .is_enabled();
+    if vec_enabled {
+        use crate::vector_engine::SourceKind;
+        let mut allowed_kinds = Vec::new();
+        if allow("highlight") || allow("weread") {
+            allowed_kinds.push(SourceKind::Highlight);
+            allowed_kinds.push(SourceKind::WeReadHighlight);
+        }
+        if allow("book") || allow("weread") {
+            allowed_kinds.push(SourceKind::WeReadBook);
+        }
+        if allow("book") {
+            allowed_kinds.push(SourceKind::BookPassage);
+        }
+        if allow("article") || allow("rss") {
+            allowed_kinds.push(SourceKind::Article);
+        }
+        if allow("article") || allow("obsidian") {
+            allowed_kinds.push(SourceKind::Obsidian);
+        }
+        if allow("article") || allow("rss") || allow("highlight") {
+            allowed_kinds.push(SourceKind::DocNote);
+        }
+        if allow("episode") || allow("media") {
+            allowed_kinds.push(SourceKind::EpisodeSub);
+        }
+        if !allowed_kinds.is_empty() {
+            let mut mq = crate::vector_engine::MemoryQuery::new(
+                clean_q,
+                crate::vector_engine::MemoryPurpose::DesktopSearch,
+                crate::vector_engine::QueryIntent::KnowledgeSearch,
+            );
+            mq.allowed_kinds = allowed_kinds;
+            mq.limit = limit.clamp(8, 32);
+            mq.policy_epoch = state.vectors.current_policy_epoch();
+
+            let vec_hits = crate::vector_engine::retrieval::retrieve_hybrid(state, mq);
+            if !vec_hits.is_empty() {
+                let mut doc_index: HashMap<(String, String), usize> = raw_docs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (h, _))| ((h.kind.clone(), h.id.clone()), i))
+                    .collect();
+                let mut seen_dense_idx = HashSet::new();
+                for vh in vec_hits {
+                    let (kind, id, source_kind, default_url, subtitle) = match vh.source_kind {
+                        SourceKind::Highlight => (
+                            "highlight".to_string(),
+                            vh.source_id.clone(),
+                            "highlight".to_string(),
+                            crate::vector_engine::retrieval::format_hit_sip_link(&vh),
+                            vh.anchor.author.clone().unwrap_or_else(|| "划线".to_string()),
+                        ),
+                        SourceKind::WeReadHighlight => (
+                            "highlight".to_string(),
+                            vh.source_id.clone(),
+                            "weread".to_string(),
+                            crate::vector_engine::retrieval::format_hit_sip_link(&vh),
+                            vh.anchor
+                                .author
+                                .clone()
+                                .unwrap_or_else(|| "微信读书".to_string()),
+                        ),
+                        SourceKind::WeReadBook => {
+                            let bid = vh
+                                .anchor
+                                .local_book_id
+                                .clone()
+                                .filter(|s| !s.trim().is_empty())
+                                .unwrap_or_else(|| {
+                                    crate::vector_engine::normalize_weread_book_id(&vh.source_id)
+                                        .to_string()
+                                });
+                            (
+                                "book".to_string(),
+                                bid,
+                                "weread".to_string(),
+                                crate::vector_engine::retrieval::format_hit_sip_link(&vh),
+                                vh.anchor
+                                    .author
+                                    .clone()
+                                    .unwrap_or_else(|| "微信读书".to_string()),
+                            )
+                        }
+                        SourceKind::BookPassage => (
+                            "book".to_string(),
+                            vh.source_id.clone(),
+                            "book".to_string(),
+                            format!("sip://book/{}", vh.source_id),
+                            vh.anchor
+                                .author
+                                .clone()
+                                .or_else(|| vh.anchor.chapter.clone())
+                                .unwrap_or_else(|| "电子书".to_string()),
+                        ),
+                        SourceKind::Obsidian => (
+                            "obsidian".to_string(),
+                            vh.source_id.clone(),
+                            "obsidian".to_string(),
+                            vh.anchor
+                                .url
+                                .clone()
+                                .filter(|s| !s.trim().is_empty())
+                                .unwrap_or_else(|| {
+                                    crate::vector_engine::retrieval::format_hit_sip_link(&vh)
+                                }),
+                            vh.anchor
+                                .source_name
+                                .clone()
+                                .unwrap_or_else(|| "Obsidian".to_string()),
+                        ),
+                        SourceKind::Article | SourceKind::DocNote => {
+                            let aid = vh
+                                .source_id
+                                .strip_prefix("docnote:")
+                                .unwrap_or(&vh.source_id)
+                                .to_string();
+                            (
+                                "article".to_string(),
+                                aid,
+                                "article".to_string(),
+                                vh.anchor
+                                    .url
+                                    .clone()
+                                    .filter(|s| !s.trim().is_empty())
+                                    .unwrap_or_else(|| {
+                                        crate::vector_engine::retrieval::format_hit_sip_link(&vh)
+                                    }),
+                                vh.anchor
+                                    .source_name
+                                    .clone()
+                                    .unwrap_or_else(|| "文章".to_string()),
+                            )
+                        }
+                        SourceKind::EpisodeSub => (
+                            "episode".to_string(),
+                            vh.source_id.clone(),
+                            "podcast".to_string(),
+                            crate::vector_engine::retrieval::format_hit_sip_link(&vh),
+                            vh.anchor
+                                .source_name
+                                .clone()
+                                .unwrap_or_else(|| "音视频单集".to_string()),
+                        ),
+                        SourceKind::AssistantQa => continue,
+                    };
+
+                    let formatted_snippet = if vh.source_kind == SourceKind::EpisodeSub {
+                        if let Some(sec) =
+                            vh.anchor.start_sec.filter(|v| v.is_finite() && *v >= 0.0)
+                        {
+                            let ts = format!(
+                                "[{}] ",
+                                crate::vector_engine::retrieval::format_timestamp_mmss(sec)
+                            );
+                            if vh.snippet.starts_with('[') {
+                                vh.snippet.clone()
+                            } else {
+                                format!("{ts}{}", vh.snippet)
+                            }
+                        } else {
+                            vh.snippet.clone()
+                        }
+                    } else {
+                        vh.snippet.clone()
+                    };
+
+                    let key = (kind.clone(), id.clone());
+                    let idx = if let Some(&existing_idx) = doc_index.get(&key) {
+                        if vh.source_kind == SourceKind::EpisodeSub
+                            && vh.anchor.start_sec.is_some()
+                            && !raw_docs[existing_idx].0.snippet.starts_with('[')
+                        {
+                            raw_docs[existing_idx].0.snippet = formatted_snippet;
+                        }
+                        existing_idx
+                    } else {
+                        let new_idx = raw_docs.len();
+                        let combined = format!("{} {}", vh.title, formatted_snippet);
+                        raw_docs.push((
+                            BrainSearchHit {
+                                kind,
+                                id,
+                                title: vh.title,
+                                subtitle,
+                                snippet: formatted_snippet,
+                                url: default_url,
+                                source_kind,
+                                score: 0.0,
+                                matched_terms: Vec::new(),
+                                published_at: normalize_epoch_ms(vh.created_at),
+                            },
+                            combined,
+                        ));
+                        doc_index.insert(key, new_idx);
+                        new_idx
+                    };
+                    if seen_dense_idx.insert(idx) {
+                        dense_ranked.push(idx);
+                    }
+                }
+            }
+        }
+    }
+
     // Compute IDF + exact substring rank + cosine rank, then fuse with Reciprocal Rank Fusion (RRF)
     let mut tfs = Vec::with_capacity(raw_docs.len());
     let mut df: HashMap<String, usize> = HashMap::new();
@@ -533,6 +745,9 @@ pub fn hybrid_search_knowledge_sorted(
     for (rank, (idx, _, terms)) in sem_ranked.into_iter().enumerate() {
         *rrf_scores.entry(idx).or_insert(0.0) += 1.0 / (k_rrf + rank as f64 + 1.0);
         matched_map.insert(idx, terms);
+    }
+    for (rank, idx) in dense_ranked.into_iter().enumerate() {
+        *rrf_scores.entry(idx).or_insert(0.0) += 1.0 / (k_rrf + rank as f64 + 1.0);
     }
 
     let mut ranked: Vec<(usize, f64)> = rrf_scores.into_iter().collect();

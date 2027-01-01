@@ -90,6 +90,22 @@ pub fn record_event(
         meta_text.trim(),
     )?;
     state.invalidate_stream_profile_cache();
+    if matches!(event_type.trim(), "complete" | "highlight" | "tts" | "more_like")
+        || (event_type.trim() == "dwell" && value >= 15.0)
+    {
+        let sk = match item_kind.trim() {
+            "media" | "episode" => Some(crate::vector_engine::SourceKind::EpisodeSub),
+            "book" => Some(crate::vector_engine::SourceKind::BookPassage),
+            "article" => Some(crate::vector_engine::SourceKind::Article),
+            _ => None,
+        };
+        if let Some(source_kind) = sk {
+            state.vectors.notify_event(crate::vector_engine::IndexEvent::UpsertSource {
+                source_kind,
+                source_id: item_id.trim().to_string(),
+            });
+        }
+    }
     Ok(json!({ "ok": true }))
 }
 

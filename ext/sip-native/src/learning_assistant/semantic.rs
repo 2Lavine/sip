@@ -1,5 +1,5 @@
-//! [INPUT]: continuity 去除虚词。recommend_terms 对齐中英文。macOS 提供本机句向量。
-//! [OUTPUT]: 对问答按短语、主题覆盖和余弦相似度排序。自动引用要求更强证据。
+//! [INPUT]: continuity 去除虚词。recommend_terms 对齐中英文。macOS 提供本机句向量。可选叠加 vector_engine RRF 分数。
+//! [OUTPUT]: 对问答按短语、主题覆盖、本机句向量和可选向量 RRF 分数排序。自动引用要求更强证据。
 //! [POS]: 不访问文件或模型服务。向量缓存只保留限量指纹和浮点数。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::continuity;
@@ -212,4 +212,14 @@ impl Query {
             + 0.35 * crossed.min(3) as f32
             + 3. * (sim - 0.59).max(0.)
     }
+}
+
+/// 将双轨向量引擎的 RRF 分数柔和融合进现有问答候选分；向量未启用或无命中时保持原分不变。
+pub(super) fn blend_vector_score(base_score: f32, rrf_score: f64) -> f32 {
+    if !rrf_score.is_finite() || rrf_score <= 0.0 {
+        return base_score;
+    }
+    // 单路 RRF rank=1 约为 1/31 ≈ 0.032，双路约为 0.061；映射到可与词法分协同的区间
+    let boost = (rrf_score as f32 * 38.0).clamp(0.15, 2.6);
+    base_score + boost
 }

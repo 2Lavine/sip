@@ -3060,6 +3060,45 @@ export const sipApi = {
     rpc<{ text: string }>("/voice/finish", { token, language: "auto" }),
   voiceCancel: (token: string) => rpc<{ ok: boolean }>("/voice/cancel", { token }),
 
+  // ── Semantic Memory & Vector Index (Desktop-only) ─────────────────────────
+  memoryIndexGet: () =>
+    rpc<import("../types").MemoryIndexPayload>("/memory-index/get"),
+  memoryIndexConfigure: (req: {
+    expectedRevision: number;
+    config: import("../types").MemoryIndexSettings;
+    apiKey?: string;
+  }) => rpc<import("../types").MemoryIndexPayload>("/memory-index/configure", req),
+  memoryIndexProbe: (req: {
+    config: import("../types").MemoryIndexSettings;
+    apiKey?: string;
+  }) => rpc<import("../types").MemoryProbeResult>("/memory-index/probe", req),
+  memoryIndexDownloadModel: (quantization: string) =>
+    rpc<{ taskId: string; status: import("../types").MemoryIndexStatus }>(
+      "/memory-index/model/download",
+      { quantization },
+    ),
+  memoryIndexRemoveModel: (quantization: string) =>
+    rpc<{ status: import("../types").MemoryIndexStatus }>(
+      "/memory-index/model/remove",
+      { quantization },
+    ),
+  memoryIndexStatus: () =>
+    rpc<import("../types").MemoryIndexStatus>("/memory-index/status"),
+  memoryIndexRebuild: (expectedRevision: number) =>
+    rpc<{ status: import("../types").MemoryIndexStatus }>(
+      "/memory-index/rebuild",
+      { expectedRevision },
+    ),
+  memoryIndexPause: () =>
+    rpc<{ status: import("../types").MemoryIndexStatus }>("/memory-index/pause"),
+  memoryIndexResume: () =>
+    rpc<{ status: import("../types").MemoryIndexStatus }>("/memory-index/resume"),
+  memoryIndexClear: (expectedRevision: number, disable = false) =>
+    rpc<{ status: import("../types").MemoryIndexStatus; removedChunks: number }>(
+      "/memory-index/clear",
+      { expectedRevision, disable },
+    ),
+
   shadowStatus: (model?: string) =>
     rpc<import("../types").ShadowStatus>("/media/shadow/status", { model: model ?? "" }),
 

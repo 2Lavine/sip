@@ -24,6 +24,7 @@ pub fn is_syncable_key_account(account: &str) -> bool {
     if a.starts_with("sync.")
         || a.starts_with("cloud.")
         || a.starts_with("oauth.")
+        || a.starts_with("embed.")
         || a.starts_with("webdav")
         || a.starts_with("chatgpt")
         || a.starts_with("social_")
@@ -111,4 +112,17 @@ pub fn unseal_key_bundle(bytes: &[u8], passphrase: &str) -> Result<KeyBundlePayl
         serde_json::from_slice(&plain).map_err(|_| anyhow!("不支持此密钥备份格式"))?;
     validate_key_bundle(&bundle)?;
     Ok(bundle)
+}
+
+#[cfg(test)]
+mod embed_key_tests {
+    use super::is_syncable_key_account;
+
+    #[test]
+    fn excludes_device_local_embedding_keys_from_cloud_sync() {
+        assert!(!is_syncable_key_account("embed.siliconflow"));
+        assert!(!is_syncable_key_account("embed.custom"));
+        assert!(!is_syncable_key_account("embed.openai"));
+        assert!(is_syncable_key_account("siliconflow"));
+    }
 }

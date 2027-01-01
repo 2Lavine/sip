@@ -489,6 +489,9 @@ pub fn clear_chat(state: &SipState) -> Result<Value> {
     let mut cfg = load_config(&state.data_dir);
     cfg.unread_proactive_streak = 0;
     save_config(&state.data_dir, &cfg)?;
+    state.vectors.notify_event(crate::vector_engine::IndexEvent::DeleteScope(
+        crate::vector_engine::SourceKind::AssistantQa,
+    ));
     Ok(json!({ "ok": true, "messages": [] }))
 }
 
@@ -500,6 +503,8 @@ pub fn rewind_chat(state: &SipState, keep_count: usize) -> Result<Value> {
     save_messages(&state.data_dir, &messages)?;
     activity.stop_chat();
     activity.stop_heartbeat();
+    state.vectors.bump_policy_epoch();
+    state.vectors.notify_event(crate::vector_engine::IndexEvent::SyncReconcile);
     let hydrated_msgs = super::refs::hydrate_messages_for_client(state, &messages);
     Ok(json!({ "ok": true, "messages": hydrated_msgs }))
 }

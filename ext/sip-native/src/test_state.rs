@@ -46,6 +46,7 @@ pub(crate) fn make_test_state(dir: &Path) -> SipState {
         stream_profile_cache: Mutex::new(None),
         media_titles: Default::default(),
         rearview: Arc::new(crate::rearview::RearviewLedger::new(dir)),
+        vectors: Arc::new(crate::vector_engine::VectorEngine::open(dir)),
         data_dir: dir.to_path_buf(),
     }
 }

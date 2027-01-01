@@ -1,6 +1,6 @@
 /**
- * [INPUT]: reading_preferences 归并用户操作。recommend_terms 提供中英分词。三个本机库提供阅读记录。
- * [OUTPUT]: 仅打开文章不增加兴趣权重。ReadingProfile 计算内容偏好、临时来源降权、主题匹配和理由依据。
+ * [INPUT]: reading_preferences 归并用户操作。recommend_terms 提供中英分词。三个本机库（含微信读书 weread_books 与 weread_policy）提供阅读记录。
+ * [OUTPUT]: 仅打开文章不增加兴趣权重。ReadingProfile 计算内容偏好（含已读/划线微信读书数值权重）、临时来源降权、主题匹配和理由依据。
  * [POS]: 订阅流和跨媒体推荐共享同一份偏好解释。每个入口独立决定候选、时效与多样性。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -76,7 +76,7 @@ pub(crate) fn parse_memory_vectors(markdown: &str) -> (Terms, Terms) {
 impl ReadingProfile {
     pub fn load(state: &SipState, books: &[BookItem], now: i64) -> Self {
         // 先取得有界快照。分词与排序期间释放数据库锁。
-        let (highlights, events, memory, bookmarks, context) = {
+        let (highlights, events, memory, bookmarks, context, weread_rows) = {
             let db = state.rss_read();
             let highlights = db.list_highlights_limit(300).unwrap_or_default();
             let events = db.list_recent_behavior_events(90, 1000).unwrap_or_default();
@@ -96,7 +96,38 @@ impl ReadingProfile {
                 )
                 .collect();
             let context = db.recommendation_articles(&ids).unwrap_or_default();
-            (highlights, events, memory, bookmarks, context)
+            let conn = db.conn();
+            let mut wr = Vec::new();
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT book_id, title, author, category, note_count, review_count, reading_progress, finish_reading, read_update_time, COALESCE(local_book_id, '')
+                 FROM weread_books
+                 WHERE finish_reading != 0 OR reading_progress >= 15 OR (note_count + review_count) > 0
+                 ORDER BY read_update_time DESC
+                 LIMIT 120",
+            ) {
+                if let Ok(rows) = stmt.query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, i64>(6)?,
+                        r.get::<_, i64>(7)?,
+                        r.get::<_, i64>(8)?,
+                        r.get::<_, String>(9)?,
+                    ))
+                }) {
+                    for row in rows.flatten() {
+                        if crate::weread_policy::blocked(conn, &row.0).unwrap_or(false) {
+                            continue;
+                        }
+                        wr.push(row);
+                    }
+                }
+            }
+            (highlights, events, memory, bookmarks, context, wr)
         };
         let mut profile = Self {
             kind_counts: HashMap::from([
@@ -214,6 +245,7 @@ impl ReadingProfile {
             }
             profile.signal_count += 1;
         }
+        let local_book_ids: HashSet<&str> = books.iter().map(|b| b.id.as_str()).collect();
         for bk in books
             .iter()
             .filter(|b| b.status == "reading" || b.reading_seconds > 120)
@@ -229,6 +261,55 @@ impl ReadingProfile {
             add_terms(&mut profile.user_profile, &terms, 1.5);
             if bk.status != "finished" {
                 profile.reading_book_titles.push((bk.title.clone(), terms));
+            }
+            profile.signal_count += 1;
+        }
+        // 微信读书已读/有笔记书目数值加权，按 local_book_id 去重并排除被隐藏/暂停书籍
+        for (
+            book_id,
+            title,
+            author,
+            category,
+            note_count,
+            review_count,
+            reading_progress,
+            finish_reading,
+            read_update_time,
+            local_book_id,
+        ) in weread_rows
+        {
+            if !local_book_id.is_empty() && local_book_ids.contains(local_book_id.as_str()) {
+                continue;
+            }
+            if profile.excludes("weread", &book_id) || profile.excludes("book", &book_id) {
+                continue;
+            }
+            let base = if finish_reading != 0 {
+                2.6
+            } else if reading_progress >= 15 {
+                1.0 + (reading_progress.clamp(0, 100) as f64 / 100.0)
+            } else {
+                0.8
+            };
+            let notes_bonus = ((note_count.max(0) + review_count.max(0)) as f64).ln_1p() * 1.1;
+            let ts_ms = if read_update_time <= 0 {
+                now
+            } else if read_update_time < 10_000_000_000 {
+                read_update_time.saturating_mul(1000)
+            } else {
+                read_update_time
+            };
+            let weight = (base + notes_bonus) * (-0.025 * days(ts_ms)).exp();
+            if weight <= 0.0 {
+                continue;
+            }
+            let terms = tokenize_with_concepts(&format!("{title} {author} {category}"));
+            if terms.is_empty() {
+                continue;
+            }
+            add_terms(&mut profile.user_profile, &terms, weight);
+            if let Some(count) = profile.kind_counts.get_mut("book") {
+                *count += weight * 0.4;
             }
             profile.signal_count += 1;
         }

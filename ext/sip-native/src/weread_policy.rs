@@ -43,13 +43,22 @@ fn update(db: &Connection, id: &str, mode: &str) -> Result<()> {
 }
 pub fn set(state: &SipState, p: &Value) -> Result<Value> {
     crate::weread_sync::ensure_weread_tables(state)?;
-    let db = state.rss_db.lock();
-    update(
-        db.conn(),
-        p["bookId"].as_str().unwrap_or(""),
-        p["mode"].as_str().unwrap_or(""),
-    )?;
-    Ok(serde_json::json!({"bookModes":list(db.conn())?}))
+    let book_id = p["bookId"].as_str().unwrap_or("");
+    let mode = p["mode"].as_str().unwrap_or("");
+    let modes = {
+        let db = state.rss_db.lock();
+        update(db.conn(), book_id, mode)?;
+        list(db.conn())?
+    };
+    if matches!(mode, "paused" | "hidden") {
+        state.vectors.notify_event(
+            crate::vector_engine::IndexEvent::WeReadPolicyChanged(book_id.to_string()),
+        );
+    } else if mode == "active" {
+        state.vectors.bump_policy_epoch();
+        state.vectors.notify_event(crate::vector_engine::IndexEvent::SyncReconcile);
+    }
+    Ok(serde_json::json!({"bookModes": modes}))
 }
 
 #[cfg(test)]

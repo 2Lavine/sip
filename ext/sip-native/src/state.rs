@@ -159,6 +159,7 @@ pub struct SipState {
     pub stream_rank_order: Mutex<VecDeque<String>>,
     pub stream_profile_cache: Mutex<Option<(i64, Arc<crate::stream_ranker::StreamProfile>)>>,
     pub rearview: Arc<crate::rearview::RearviewLedger>,
+    pub vectors: Arc<crate::vector_engine::VectorEngine>,
     pub data_dir: PathBuf,
 }
 
@@ -444,6 +445,7 @@ impl SipState {
                     stream_profile_cache: Mutex::new(None),
                     media_titles: Default::default(),
                     rearview: Arc::new(crate::rearview::RearviewLedger::new(&data_dir)),
+                    vectors: Arc::new(crate::vector_engine::VectorEngine::open(&data_dir)),
                     data_dir,
                 });
                 let hook_state = Arc::clone(&arc);
@@ -489,6 +491,7 @@ impl SipState {
                     crate::obsidian_source::start_or_refresh_watcher(Arc::clone(&arc));
                     crate::mcp_server::start_mcp_server(Arc::clone(&arc));
                     crate::watchdog::ensure_started(arc.data_dir.clone());
+                    crate::vector_engine::ingest::spawn_worker(Arc::clone(&arc));
                 }
                 Ok(arc)
             })

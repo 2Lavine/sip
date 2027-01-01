@@ -33,6 +33,7 @@ import {
   Ico,
   Info,
   Keyboard,
+  Layers,
   Link2,
   MessageCircle,
   Mic,
@@ -50,6 +51,7 @@ import { SettingsAppearanceSection } from "./SettingsAppearancePanel";
 import { SettingsBooksSection } from "./SettingsBooksPanel";
 import { SettingsFeedsSection } from "./SettingsFeedsPanel";
 import { SettingsIntegrationsPanel } from "./SettingsIntegrationsPanel";
+import { SettingsMemoryPanel } from "./SettingsMemoryPanel";
 import { SettingsObsidianSection } from "./SettingsObsidianPanel";
 import { SettingsPluginsPanel } from "./SettingsPluginsPanel";
 import { PluginSettingsForm } from "./PluginSettingsForm";
@@ -75,6 +77,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: "books", label: () => t("settings.nav.books"), icon: BookOpen },
   { id: "ai", label: () => t("settings.nav.ai"), icon: Cpu, groupTitle: () => t("settings.group.aiConnections") },
   { id: "voice", label: () => t("settings.nav.voice"), icon: Mic },
+  { id: "memory", label: () => t("settings.nav.memory"), icon: Layers },
   { id: "integrations", label: () => t("settings.nav.integrations"), icon: Link2 },
   { id: "plugins", label: () => t("settings.nav.plugins"), icon: Blocks },
   { id: "general", label: () => t("settings.nav.general"), icon: Globe, groupTitle: () => t("settings.group.system") },
@@ -371,6 +374,21 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
     title: "朗读与音色（TTS）",
     desc: "DeepSeek、豆包、系统语音等引擎的音色、语速与试听",
     keywords: "tts voice deepseek stella tide edge doubao openai read aloud 朗读 音色 语速 试听",
+  },
+  {
+    section: "memory",
+    subTab: "engine",
+    title: "记忆与索引 · 向量引擎",
+    desc: "选择本地 Qwen3-Embedding、Ollama / LM Studio 或云端向量服务",
+    keywords: "memory vector embedding 记忆 索引 向量 语义 微信读书 qwen ollama lmstudio siliconflow 硅基流动",
+  },
+  {
+    section: "memory",
+    subTab: "index",
+    target: "memory-index",
+    title: "记忆与索引 · 索引与记忆",
+    desc: "查看索引数量、重建/暂停/清空、选择索引范围与长期记忆档案",
+    keywords: "memory vector embedding 记忆 索引 向量 语义 微信读书 qwen ollama siliconflow 重建 清空 范围",
   },
   {
     section: "social",
@@ -855,6 +873,9 @@ export function SettingsView(props: {
             </If>
             <If when={settingsSection() === "voice"}>
               <SettingsVoicePanel />
+            </If>
+            <If when={settingsSection() === "memory"}>
+              <SettingsMemoryPanel />
             </If>
             <If when={settingsSection() === "integrations"}>
               <SettingsIntegrationsPanel />

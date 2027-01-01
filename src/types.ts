@@ -1587,11 +1587,110 @@ export type SettingsPrimarySectionId =
   | "books"
   | "ai"
   | "voice"
+  | "memory"
   | "integrations"
   | "plugins"
   | "general"
   | "shortcuts"
   | "about";
+
+export type EmbeddingBackend =
+  | "disabled"
+  | "managed_local"
+  | "local_server"
+  | "cloud";
+
+export interface MemoryScopeFlags {
+  highlights: boolean;
+  weread: boolean;
+  assistant: boolean;
+  docNotes: boolean;
+  obsidian: boolean;
+  articles: boolean;
+  episodes: boolean;
+  books: boolean;
+}
+
+export interface MemoryIndexSettings {
+  backend: EmbeddingBackend;
+  localQuantization: string;
+  localModelDir?: string | null;
+  localServerKind: string;
+  localServerUrl: string;
+  localServerModel: string;
+  cloudProviderId: string;
+  cloudModel: string;
+  cloudBaseUrl?: string | null;
+  dimensions: number;
+  scopes: MemoryScopeFlags;
+  allowCloudDocuments: boolean;
+  allowCloudQueries: boolean;
+  paused: boolean;
+}
+
+export interface EmbeddingPreset {
+  id: string;
+  name: string;
+  group: "cloud" | "local_server" | string;
+  baseUrl: string;
+  defaultModel: string;
+  models: string[];
+  maxBatch: number;
+  supportsDimensions: boolean;
+  defaultDimensions: number;
+  keySource: "dedicated" | "ai" | "env" | "none" | string;
+  hasSharedKey: boolean;
+  hasDedicatedKey: boolean;
+}
+
+export interface MemoryIndexErrorInfo {
+  code: string;
+  message: string;
+}
+
+export interface MemoryIndexStatus {
+  revision: number;
+  phase:
+    | "disabled"
+    | "idle"
+    | "downloading"
+    | "indexing"
+    | "paused"
+    | "ready"
+    | "error"
+    | string;
+  indexedByKind: Record<string, number>;
+  totalIndexed: number;
+  pending: number;
+  failed: number;
+  databaseBytes: number;
+  fingerprint?: string | null;
+  dimensions?: number | null;
+  keySource: "dedicated" | "ai" | "env" | "none" | string;
+  managedModelReady: boolean;
+  managedRuntimeReady: boolean;
+  managedModelBytes?: number | null;
+  managedModelPath?: string | null;
+  lastIndexedAt?: number | null;
+  lastError?: MemoryIndexErrorInfo | null;
+  activeMessage?: string | null;
+}
+
+export interface MemoryProbeResult {
+  ok: boolean;
+  dimensions?: number | null;
+  batchSupported: boolean;
+  latencyMs: number;
+  model?: string | null;
+  error?: string | null;
+}
+
+export interface MemoryIndexPayload {
+  config: MemoryIndexSettings;
+  status: MemoryIndexStatus;
+  presets: EmbeddingPreset[];
+  localServerModels?: string[];
+}
 
 export type SettingsSectionId =
   | SettingsPrimarySectionId

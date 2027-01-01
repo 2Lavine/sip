@@ -1,6 +1,6 @@
 /**
- * [INPUT]: media_titles 按需查译名。knowledge_search 读取候选、证据并融合排序。依赖 serde, serde_json, state::SipState, rss_db::{HighlightItem, RssArticle, AmbientArticleCandidate}, stream_ranker::tokenize_with_concepts, media::resolve_scenario_provider, subcast_core::{ctx::NoopSink, db, llm, model::{Segment, short_hash}, ops, settings}
- * [OUTPUT]: 浏览器扩展按文本直接关联本地内容，不访问 AI 凭据。strip_markup_and_urls 同时为简报去除脚本、图片和链接地址。 关联检索只读取候选节目的译名、导读和识别状态。exports cross-modal bilingual hybrid search across highlights, full-history articles, books, Obsidian notes, and ALL SubCast media episodes (including `tr_cache`/`title-zh` translated Chinese titles and transcript/guide/deep-read content, with exact + multi-token + CJK/EN bigram IDF cosine + RRF fusion) and multi-source precision-gated Ambient Recall ("记忆闪电") recommender (L1 highlights/doc_notes/clippings/bookmarks + L2 genuinely read articles/episodes/books + L3 extension fallback, persistent cache & dismiss, async Chat-LLM bilingual concept expansion & strict editor reranker with one-sentence connection reasons)
+ * [INPUT]: media_titles 按需查译名。knowledge_search 读取候选、证据并融合排序。可选融合 vector_engine::retrieval 语义召回并按 policy_epoch 与 weread_policy 校验缓存。依赖 serde, serde_json, state::SipState, rss_db::{HighlightItem, RssArticle, AmbientArticleCandidate}, stream_ranker::tokenize_with_concepts, media::resolve_scenario_provider, subcast_core::{ctx::NoopSink, db, llm, model::{Segment, short_hash}, ops, settings}
+ * [OUTPUT]: 浏览器扩展按文本直接关联本地内容，不访问 AI 凭据。strip_markup_and_urls 同时为简报去除脚本、图片和链接地址。 关联检索只读取候选节目的译名、导读和识别状态。exports cross-modal bilingual hybrid search across highlights, full-history articles, books, Obsidian notes, and ALL SubCast media episodes (including `tr_cache`/`title-zh` translated Chinese titles and transcript/guide/deep-read content, with exact + multi-token + CJK/EN bigram IDF cosine + RRF fusion) and multi-source precision-gated Ambient Recall ("记忆闪电") recommender (L1 highlights/doc_notes/clippings/bookmarks + L2 genuinely read articles/episodes/books + L3 extension fallback, optional vector fusion, policy-epoch-aware persistent cache & dismiss, async Chat-LLM bilingual concept expansion & strict editor reranker with one-sentence connection reasons)
  * [POS]: Local privacy-first personal knowledge brain powering Ambient Recall ("记忆闪电") while reading, Cmd+K Spotlight, and sip-mcp retrieval
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
@@ -1736,6 +1736,62 @@ fn collect_and_score_ambient_candidates(
         scored.push(item);
     }
 
+    // 5. 可选：融合双轨向量引擎语义召回（启用且未禁用时）
+    let vec_enabled = state
+        .rss_read()
+        .get_sip_settings()
+        .memory_index
+        .backend
+        .is_enabled();
+    if vec_enabled {
+        let query_str = if !ctx.raw_clean_query.trim().is_empty() {
+            ctx.raw_clean_query.clone()
+        } else {
+            format!(
+                "{} {} {}",
+                ctx.article_title,
+                ctx.article_summary,
+                ctx.article_body_snippet.chars().take(600).collect::<String>()
+            )
+        };
+        let mut mq = crate::vector_engine::MemoryQuery::new(
+            query_str,
+            crate::vector_engine::MemoryPurpose::AmbientRecall,
+            crate::vector_engine::QueryIntent::AmbientConnect,
+        );
+        mq.use_symmetric_embed = true;
+        mq.exclude_source_id = ctx.exclude_source_id.clone();
+        mq.policy_epoch = state.vectors.current_policy_epoch();
+        mq.limit = if relaxed_for_ai { 20 } else { limit.clamp(4, 16) };
+
+        let vec_hits = crate::vector_engine::retrieval::retrieve_hybrid(state, mq);
+        if !vec_hits.is_empty() {
+            let mut by_target: HashMap<String, usize> = scored
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (c.target_key.clone(), i))
+                .collect();
+            for vh in vec_hits {
+                let Some(mut conn) = memory_hit_to_ambient(vh, ctx, dismissed) else {
+                    continue;
+                };
+                if let Some(&idx) = by_target.get(&conn.target_key) {
+                    let boost = (conn.score * 0.28).min(18.0);
+                    scored[idx].score = (scored[idx].score + boost).min(99.0);
+                } else {
+                    let key = conn.target_key.clone();
+                    // 仅保留达到合理语义门槛的向量候选，避免无意义噪声
+                    if conn.score >= 28.0 || relaxed_for_ai {
+                        let idx = scored.len();
+                        conn.score = (conn.score * 10.0).round() / 10.0;
+                        scored.push(conn);
+                        by_target.insert(key, idx);
+                    }
+                }
+            }
+        }
+    }
+
     scored.sort_by(|a, b| {
         let tier_cmp = if !relaxed_for_ai {
             let a_m = a.memory_tier == "memory";
@@ -1934,6 +1990,231 @@ pub(crate) fn find_local_text_connections(
     collect_and_score_ambient_candidates(state, &ctx, limit, false, &HashSet::new())
 }
 
+fn cache_engine_epoch_matches(cached_eng: &str, policy_epoch: u64) -> bool {
+    match cached_eng.split_once(":ep") {
+        Some((_, ep_str)) => ep_str.parse::<u64>().ok() == Some(policy_epoch),
+        None => true,
+    }
+}
+
+fn filter_cached_ambient_items(
+    state: &SipState,
+    items: Vec<AmbientConnection>,
+    dismissed: &HashSet<String>,
+) -> Vec<AmbientConnection> {
+    if items.is_empty() {
+        return items;
+    }
+    let db = state.rss_read();
+    let conn = db.conn();
+    let has_policy = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='weread_policy')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false);
+    let has_highlights = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='highlights')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false);
+    items
+        .into_iter()
+        .filter(|c| {
+            if dismissed.contains(&c.target_key) {
+                return false;
+            }
+            if has_policy && c.source_kind == "weread" {
+                let norm = crate::vector_engine::normalize_weread_book_id(&c.source_id);
+                if crate::weread_policy::blocked(conn, norm).unwrap_or(false) {
+                    return false;
+                }
+            }
+            if has_highlights
+                && !c.highlight_id.is_empty()
+                && !c.highlight_id.starts_with("docnote:")
+            {
+                let alive = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM highlights WHERE id = ?1 AND deleted_at IS NULL)",
+                        [&c.highlight_id],
+                        |r| r.get::<_, bool>(0),
+                    )
+                    .unwrap_or(false);
+                if !alive {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect()
+}
+
+fn memory_hit_to_ambient(
+    hit: crate::vector_engine::MemoryHit,
+    ctx: &QueryContext,
+    dismissed: &HashSet<String>,
+) -> Option<AmbientConnection> {
+    use crate::vector_engine::SourceKind;
+    let target_key = match hit.source_kind {
+        SourceKind::Highlight | SourceKind::WeReadHighlight => format!("hl:{}", hit.source_id),
+        SourceKind::WeReadBook | SourceKind::BookPassage => {
+            let bid = hit
+                .anchor
+                .local_book_id
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| crate::vector_engine::normalize_weread_book_id(&hit.source_id));
+            format!("book:{bid}")
+        }
+        SourceKind::DocNote => {
+            let aid = hit
+                .source_id
+                .strip_prefix("docnote:")
+                .unwrap_or(&hit.source_id);
+            format!("hl:docnote:{aid}")
+        }
+        SourceKind::Article | SourceKind::Obsidian => format!("art:{}", hit.source_id),
+        SourceKind::EpisodeSub => format!("ep:{}", hit.source_id),
+        SourceKind::AssistantQa => return None,
+    };
+    if dismissed.contains(&target_key) {
+        return None;
+    }
+    if ctx.exclude_source_id.as_deref() == Some(hit.source_id.as_str()) {
+        return None;
+    }
+    if matches!(hit.source_kind, SourceKind::Article | SourceKind::Obsidian) {
+        if let Some(ref u) = hit.anchor.url {
+            let ukey = normalize_url_key(u);
+            if !ctx.exclude_url_key.is_empty() && !ukey.is_empty() && ukey == ctx.exclude_url_key {
+                return None;
+            }
+        }
+        let tk = normalize_title_key(&hit.title);
+        if tk.chars().count() >= 6 && ctx.exclude_title_keys.contains(&tk) {
+            return None;
+        }
+    }
+
+    let (source_kind, memory_kind, highlight_id, time_label, source_url) = match hit.source_kind {
+        SourceKind::WeReadHighlight => (
+            "weread".to_string(),
+            "highlight".to_string(),
+            hit.source_id.clone(),
+            String::new(),
+            crate::vector_engine::retrieval::format_hit_sip_link(&hit),
+        ),
+        SourceKind::Highlight => (
+            "highlight".to_string(),
+            "highlight".to_string(),
+            hit.source_id.clone(),
+            String::new(),
+            crate::vector_engine::retrieval::format_hit_sip_link(&hit),
+        ),
+        SourceKind::WeReadBook => (
+            "weread".to_string(),
+            "book".to_string(),
+            String::new(),
+            String::new(),
+            crate::vector_engine::retrieval::format_hit_sip_link(&hit),
+        ),
+        SourceKind::BookPassage => (
+            "book".to_string(),
+            "book".to_string(),
+            String::new(),
+            hit.anchor.chapter.clone().unwrap_or_default(),
+            crate::vector_engine::retrieval::format_hit_sip_link(&hit),
+        ),
+        SourceKind::DocNote => {
+            let aid = hit
+                .source_id
+                .strip_prefix("docnote:")
+                .unwrap_or(&hit.source_id);
+            (
+                "article".to_string(),
+                "doc_note".to_string(),
+                format!("docnote:{aid}"),
+                String::new(),
+                crate::vector_engine::retrieval::format_hit_sip_link(&hit),
+            )
+        }
+        SourceKind::Obsidian => (
+            "obsidian".to_string(),
+            "clip".to_string(),
+            String::new(),
+            String::new(),
+            hit.anchor
+                .url
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| crate::vector_engine::retrieval::format_hit_sip_link(&hit)),
+        ),
+        SourceKind::Article => (
+            "article".to_string(),
+            "read_article".to_string(),
+            String::new(),
+            String::new(),
+            hit.anchor
+                .url
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| crate::vector_engine::retrieval::format_hit_sip_link(&hit)),
+        ),
+        SourceKind::EpisodeSub => {
+            let ts = hit
+                .anchor
+                .start_sec
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .map(|v| format!("[{}]", crate::vector_engine::retrieval::format_timestamp_mmss(v)))
+                .unwrap_or_default();
+            (
+                "podcast".to_string(),
+                "episode".to_string(),
+                String::new(),
+                ts,
+                crate::vector_engine::retrieval::format_hit_sip_link(&hit),
+            )
+        }
+        SourceKind::AssistantQa => return None,
+    };
+
+    let dense_scaled = hit
+        .dense_score
+        .map(|s| (s.clamp(0.0, 1.0) * 95.0) as f64)
+        .unwrap_or(0.0);
+    let rrf_scaled = (hit.rrf_score * 1600.0).clamp(0.0, 95.0);
+    let score = dense_scaled.max(rrf_scaled).min(95.0);
+
+    Some(AmbientConnection {
+        highlight_id,
+        source_kind,
+        source_id: hit.source_id,
+        source_title: hit.title,
+        source_author: hit
+            .anchor
+            .author
+            .or(hit.anchor.source_name)
+            .unwrap_or_default(),
+        source_url,
+        quote_orig: hit.snippet,
+        quote_zh: String::new(),
+        note: String::new(),
+        time_label,
+        score,
+        matched_terms: Vec::new(),
+        created_at: hit.created_at,
+        memory_tier: "memory".to_string(),
+        memory_kind,
+        connection_reason: String::new(),
+        relation_type: String::new(),
+        target_key,
+    })
+}
+
 /// Surfaces semantically related past memories (and high-signal library extensions when personal
 /// memories < 2) while reading an article/note. Reads cached AI refinements immediately when fresh;
 /// otherwise runs the fast local multi-source hybrid pipeline without network latency.
@@ -1944,6 +2225,7 @@ pub fn find_ambient_connections(
     limit: usize,
 ) -> Result<Value> {
     let ai_ready = resolve_ambient_provider(state).is_some();
+    let policy_epoch = state.vectors.current_policy_epoch();
     let aid_clean = article_id.map(str::trim).filter(|s| !s.is_empty());
     let dismissed = if let Some(aid) = aid_clean {
         state
@@ -1966,19 +2248,17 @@ pub fn find_ambient_connections(
     if let Some(aid) = aid_clean {
         if query_text.is_none_or(|s| s.trim().is_empty()) {
             let now = chrono::Utc::now().timestamp_millis();
-            if let Ok(Some((cached_hydrated, _eng, payload_json, updated_at))) =
+            if let Ok(Some((cached_hydrated, cached_eng, payload_json, updated_at))) =
                 state.rss_read().get_ambient_cache(aid)
             {
                 if cached_hydrated == ctx.hydrated
+                    && cache_engine_epoch_matches(&cached_eng, policy_epoch)
                     && now.saturating_sub(updated_at) <= AMBIENT_CACHE_TTL_MS
                 {
                     if let Ok(cached_items) =
                         serde_json::from_str::<Vec<AmbientConnection>>(&payload_json)
                     {
-                        let filtered: Vec<AmbientConnection> = cached_items
-                            .into_iter()
-                            .filter(|c| !dismissed.contains(&c.target_key))
-                            .collect();
+                        let filtered = filter_cached_ambient_items(state, cached_items, &dismissed);
                         let final_items = enforce_extension_fallback(filtered, limit);
                         return Ok(json!({
                             "connections": final_items,
@@ -2016,6 +2296,7 @@ pub async fn refine_ambient_connections_ai(
     if aid.is_empty() {
         return Ok(json!({ "connections": [], "engine": "local", "cached": false }));
     }
+    let policy_epoch = state.vectors.current_policy_epoch();
     let dismissed = state
         .rss_read()
         .list_dismissed_ambient_keys(aid)
@@ -2026,19 +2307,17 @@ pub async fn refine_ambient_connections_ai(
 
     if !force {
         let now = chrono::Utc::now().timestamp_millis();
-        if let Ok(Some((cached_hydrated, _eng, payload_json, updated_at))) =
+        if let Ok(Some((cached_hydrated, cached_eng, payload_json, updated_at))) =
             state.rss_read().get_ambient_cache(aid)
         {
             if cached_hydrated == base_ctx.hydrated
+                && cache_engine_epoch_matches(&cached_eng, policy_epoch)
                 && now.saturating_sub(updated_at) <= AMBIENT_CACHE_TTL_MS
             {
                 if let Ok(cached_items) =
                     serde_json::from_str::<Vec<AmbientConnection>>(&payload_json)
                 {
-                    let filtered: Vec<AmbientConnection> = cached_items
-                        .into_iter()
-                        .filter(|c| !dismissed.contains(&c.target_key))
-                        .collect();
+                    let filtered = filter_cached_ambient_items(state, cached_items, &dismissed);
                     let final_items = enforce_extension_fallback(filtered, limit);
                     return Ok(json!({
                         "connections": final_items,
@@ -2120,10 +2399,11 @@ pub async fn refine_ambient_connections_ai(
     };
 
     if pool.is_empty() {
+        let eng = format!("ai:ep{}", state.vectors.current_policy_epoch());
         let _ = state
             .rss_db
             .lock()
-            .put_ambient_cache(aid, base_ctx.hydrated, "ai", "[]");
+            .put_ambient_cache(aid, base_ctx.hydrated, &eng, "[]");
         return Ok(json!({ "connections": [], "engine": "ai", "cached": false }));
     }
 
@@ -2207,10 +2487,11 @@ pub async fn refine_ambient_connections_ai(
                 }
                 let final_items = enforce_extension_fallback(curated, limit);
                 if let Ok(serialized) = serde_json::to_string(&final_items) {
+                    let eng = format!("ai:ep{}", state.vectors.current_policy_epoch());
                     let _ = state
                         .rss_db
                         .lock()
-                        .put_ambient_cache(aid, base_ctx.hydrated, "ai", &serialized);
+                        .put_ambient_cache(aid, base_ctx.hydrated, &eng, &serialized);
                 }
                 Ok(json!({
                     "connections": final_items,
