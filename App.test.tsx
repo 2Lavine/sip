@@ -64,12 +64,12 @@ test("Sip (细品) E2E 1: Icon-Only Sidebar Chrome, WeChat Channel & Full-Page D
   await app.waitUntil(() => app.texts().some((s) => /\d+\s*篇/.test(s)), { timeout: 10000 }).catch(() => {});
   expect(app.shows("text:当前频道暂无内容")).toBe(false);
 
-  // 3. Open full-page 发现页, verify 乔木精选推荐栏目 + 视频与播客精选 + 中文精选 RSS
+  // 3. Open full-page 发现页, verify 乔木精选推荐栏目 + 重点播客与视频 + 中文精选 RSS
   await app.press("text:探索发现");
   await app.waitFor("id:discover-view");
   await app.waitFor("id:discover-folder");
   await app.waitFor("text:乔木精选 · 栏目");
-  await app.waitFor("text:视频与播客精选");
+  await app.waitFor("text:重点播客与视频");
   await app.waitFor("text:潮流周刊 · Tw93 >> nth=0");
 
   // 4. Search "lex" -> MUST run SubCast live+curated search (NEVER fail with tls handshake eof!)

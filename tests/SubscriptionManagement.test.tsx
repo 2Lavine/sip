@@ -18,7 +18,7 @@ test("目录与侧栏订阅分离，探索发现和设置页支持统一管理�
   await app.press("text:探索发现");
   await app.waitFor("text:乔木精选 · 栏目");
   // 验证 Readwise X 高被引榜卡片展示与预览
-  await app.waitFor("text:X 高被引创作者（Readwise 热藏榜）");
+  await app.waitFor("text:X 最值得关注");
   await app.waitFor("text:Sahil Bloom");
 
   // 验证点击「乔木精选推荐栏目」卡片保留在探索发现内部并可返回「精选推荐」
