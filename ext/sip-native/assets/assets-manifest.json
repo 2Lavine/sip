@@ -58,8 +58,8 @@
     },
     {
       "path": "book-engine/book-engine.js.gz",
-      "sha256": "dc5057a6b4d9b53873f9aa905eb82118482f51ae625f9f24c7fdeea13b0d0a9f",
-      "bytes": 1627105
+      "sha256": "17a38804bb6088f26afa452a160f59bb1762b4e1417744e4d1d782fc3b3389f2",
+      "bytes": 1627264
     },
     {
       "path": "book-engine/kindle-converter.cjs.gz",
