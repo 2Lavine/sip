@@ -35,6 +35,7 @@
 		8D10282174094245A6003738 /* reading-licenses.txt in Resources */ = {isa = PBXBuildFile; fileRef = 716177DB25304ED1A312F5F4 /* reading-licenses.txt */; };
 		F0E31599FF9F4773996BF0BE /* wenkai-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = C8E9E5D05FE9498A83769112 /* wenkai-OFL.txt */; };
 		70E5460A2D1349909E69A876 /* wenkai.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 82F662F95BE946D083216FBF /* wenkai.woff2 */; };
+		B2F5A8D102394C8E7F4B2201 /* tinyasr.wasm in Resources */ = {isa = PBXBuildFile; fileRef = B2F5A8D102394C8E7F4B2202 /* tinyasr.wasm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -91,6 +92,7 @@
 		716177DB25304ED1A312F5F4 /* reading-licenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "reading-licenses.txt"; path = "../../../.output/safari-mv2/reading-licenses.txt"; sourceTree = "<group>"; };
 		C8E9E5D05FE9498A83769112 /* wenkai-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "wenkai-OFL.txt"; path = "../../../.output/safari-mv2/wenkai-OFL.txt"; sourceTree = "<group>"; };
 		82F662F95BE946D083216FBF /* wenkai.woff2 */ = {isa = PBXFileReference; lastKnownFileType = file; name = "wenkai.woff2"; path = "../../../.output/safari-mv2/wenkai.woff2"; sourceTree = "<group>"; };
+		B2F5A8D102394C8E7F4B2202 /* tinyasr.wasm */ = {isa = PBXFileReference; lastKnownFileType = file; name = "tinyasr.wasm"; path = "../../../.output/safari-mv2/tinyasr.wasm"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,6 +182,7 @@
 				716177DB25304ED1A312F5F4 /* reading-licenses.txt */,
 				C8E9E5D05FE9498A83769112 /* wenkai-OFL.txt */,
 				82F662F95BE946D083216FBF /* wenkai.woff2 */,
+				B2F5A8D102394C8E7F4B2202 /* tinyasr.wasm */,
 			);
 			name = Resources;
 			path = "Sip Extension Extension";
@@ -288,6 +291,7 @@
 				8D10282174094245A6003738 /* reading-licenses.txt in Resources */,
 				F0E31599FF9F4773996BF0BE /* wenkai-OFL.txt in Resources */,
 				70E5460A2D1349909E69A876 /* wenkai.woff2 in Resources */,
+				B2F5A8D102394C8E7F4B2201 /* tinyasr.wasm in Resources */,
 				D81C463530DAF96600F4B97E /* popup.html in Resources */,
 				D81C463930DAF96600F4B97E /* manifest.json in Resources */,
 				D81C463B30DAF96600F4B97E /* icon in Resources */,
