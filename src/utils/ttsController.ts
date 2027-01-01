@@ -16,6 +16,7 @@ import {
   prependRecentChoice,
   resolveActiveTtsProfile,
   systemVoices,
+  ttsPreviewKey,
   type TtsProfile,
 } from "./ttsCatalog";
 import {
@@ -1504,7 +1505,7 @@ export class SipTtsController {
    * and restores the previous session in paused state when finished or stopped.
    */
   startPreview(profile: TtsProfile, sampleText = "细品慢读，不离开书页，留下一条真正有用的笔记。"): void {
-    const previewKey = `${profile.engine}:${profile.voice}`;
+    const previewKey = ttsPreviewKey(profile);
     if (this.ownerId() === PREVIEW_OWNER_ID && this.previewingVoice() === previewKey && this.state() !== "ended") {
       this.stopPreview();
       return;
@@ -1538,6 +1539,39 @@ export class SipTtsController {
       rate: 1.0,
       profile,
     });
+  }
+
+  /**
+   * Unified whole-row interaction:
+   * - Clicking the currently previewing voice stops the preview (retaining the selected profile).
+   * - While actively reading aloud (or previewing over a running session), seamlessly switches live playback.
+   * - While paused/idle/ended/error, selects the profile and immediately starts a lossless sample preview.
+   */
+  selectAndAudition(profile: TtsProfile, sampleText: string): void {
+    const previewKey = ttsPreviewKey(profile);
+    if (this.ownerId() === PREVIEW_OWNER_ID && this.previewingVoice() === previewKey && this.state() !== "ended") {
+      this.stopPreview();
+      return;
+    }
+    const curOwner = this.ownerId();
+    const curState = this.state();
+    const liveReading =
+      (curOwner !== null && curOwner !== PREVIEW_OWNER_ID && (curState === "playing" || curState === "loading")) ||
+      (curOwner === PREVIEW_OWNER_ID && Boolean(this.savedForPreview?.wasRunning));
+    if (liveReading && curOwner !== PREVIEW_OWNER_ID) {
+      const cur = this.profile();
+      if (cur.engine === profile.engine && cur.voice === profile.voice && (cur.model ?? "") === (profile.model ?? "")) {
+        return;
+      }
+      this.applyProfile(profile);
+      return;
+    }
+    if (liveReading) {
+      this.applyProfile(profile);
+      return;
+    }
+    this.applyProfile(profile);
+    this.startPreview(profile, sampleText);
   }
 
   stopPreview(): void {

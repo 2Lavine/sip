@@ -512,10 +512,24 @@ export function engineDisplayName(engine: string): string {
   return TTS_ENGINE_LABELS[engine] || engine;
 }
 
+export function savedLocalModelVoice(modelId: string): string {
+  const prevServices = (unifiedSettings()?.subcast.ttsServices as Record<string, Record<string, unknown>> | undefined) ?? {};
+  const modelVoices = (prevServices.local?.modelVoices as Record<string, string> | undefined) ?? {};
+  const saved = typeof modelVoices[modelId] === "string" ? modelVoices[modelId].trim() : "";
+  return localVoiceFor(modelId, saved || undefined);
+}
+
+export function ttsPreviewKey(profile: Pick<TtsProfile, "engine" | "voice" | "model">): string {
+  return profile.engine === "local" && profile.model
+    ? `${profile.engine}:${profile.model}:${profile.voice}`
+    : `${profile.engine}:${profile.voice}`;
+}
+
 export function formatTtsVoiceLabel(
   engine: string,
   voice: string,
-  macVoices: MacOsVoiceItem[] = []
+  macVoices: MacOsVoiceItem[] = [],
+  modelId?: string
 ): string {
   const engLabel = engineDisplayName(engine);
   if (!voice) return `${engLabel} · 默认`;
@@ -528,9 +542,10 @@ export function formatTtsVoiceLabel(
     return `${engLabel} · ${short.slice(0, 14)}`;
   }
   if (engine === "local") {
-    const model = TTS_VOICE_CATALOG.local.models?.find(m => localVoices(m.id).some(v => v.id === voice));
+    const explicit = modelId ? TTS_VOICE_CATALOG.local.models?.find((m) => m.id === modelId) : undefined;
+    const model = explicit ?? TTS_VOICE_CATALOG.local.models?.find((m) => localVoices(m.id).some((v) => v.id === voice));
     if (model) {
-      const rawLabel = localVoices(model.id).find(v => v.id === voice)?.label ?? "";
+      const rawLabel = localVoices(model.id).find((v) => v.id === voice)?.label ?? "";
       const short = rawLabel.split("（")[0].split("(")[0].trim();
       return model.label + (model.id === "melo" || !short ? "" : " · " + short);
     }
