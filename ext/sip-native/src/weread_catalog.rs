@@ -70,7 +70,9 @@ fn normalize_cover(raw: &str) -> String {
         || host.ends_with(".weread.qq.com")
         || host.ends_with(".myqcloud.com")
     {
-        url.into()
+        // Upgrade WeRead search low-res thumbnails (/s_, 70x101) to HD (/t9_, ~428x616)
+        let upgraded_url = url.as_str().replace("/s_", "/t9_");
+        upgraded_url
     } else {
         String::new()
     }
@@ -208,6 +210,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn upgrades_weread_search_thumbnail_to_hd() {
+        assert_eq!(
+            normalize_cover("https://cdn.weread.qq.com/weread/cover/93/foo/s_foo123.jpg"),
+            "https://cdn.weread.qq.com/weread/cover/93/foo/t9_foo123.jpg"
+        );
+        assert_eq!(
+            normalize_cover("http://cdn.weread.qq.com/weread/cover/93/foo/t6_foo123.jpg"),
+            "https://cdn.weread.qq.com/weread/cover/93/foo/t6_foo123.jpg"
+        );
+        assert_eq!(normalize_cover("https://evil.example/s_a.jpg"), "");
+    }
+
+    #[test]
     fn rejects_invalid_category_and_query() {
         assert!(build_request_spec(&json!({"action":"list","category":"../evil"})).is_err());
         assert!(build_request_spec(&json!({"action":"search","query":""})).is_err());
@@ -237,7 +252,7 @@ mod tests {
                         "bookId": "330001",
                         "title": "三体全集（全三册）",
                         "author": "刘慈欣",
-                        "cover": "http://cdn.weread.qq.com/cover/a.jpg",
+                        "cover": "http://cdn.weread.qq.com/cover/s_a.jpg",
                         "intro": "科幻巨著",
                         "category": "文学-科幻",
                         "newRating": 930,
@@ -268,7 +283,7 @@ mod tests {
         assert_eq!(parsed["total"], 40);
         let items = parsed["items"].as_array().unwrap();
         assert_eq!(items.len(), 3);
-        assert_eq!(items[0]["cover"], "https://cdn.weread.qq.com/cover/a.jpg");
+        assert_eq!(items[0]["cover"], "https://cdn.weread.qq.com/cover/t9_a.jpg");
         assert_eq!(items[0]["rating"], 930);
         assert_eq!(items[0]["readingCount"], 1234);
         assert_eq!(items[1]["cover"], "");

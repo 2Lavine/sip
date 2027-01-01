@@ -214,3 +214,19 @@ test("订阅源退订失败保留确认框，成功后只移除目标", async ()
   expect(app.shows("id:discover-remove-feed-soc-x-noisy")).toBe(true);
   expect(app.shows(confirm)).toBe(false);
 });
+
+test("精选书架点击图书打开详情弹窗并跳转全库搜索", async () => {
+  using app = await discover();
+  await app.press("id:discover-books-pill-ancient");
+  const card = "id:discover-books-card-pg-25192";
+  await app.waitFor(card);
+  await app.press(card);
+  await app.waitFor("id:discover-books-detail-dialog");
+  await app.waitFor("id:discover-books-detail-intro");
+  expect(app.shows("id:discover-books-detail-search")).toBe(true);
+  await app.press("id:discover-books-detail-search");
+  await app.waitFor("text:全部结果");
+  await app.waitFor("text:浮生六記 (Chinese)");
+  expect(app.shows("id:discover-books-detail-dialog")).toBe(false);
+  expect(app.shows("text:未找到匹配的图书")).toBe(false);
+});

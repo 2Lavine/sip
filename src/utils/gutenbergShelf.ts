@@ -5,8 +5,15 @@
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import data from "./gutenbergPicks.json";
+import covers from "./gutenbergCovers.json";
 import { bookKey, bookMatcher } from "./bookSearch";
 import type { BookItem } from "../types";
+
+const coverMap = covers as Record<string, string>;
+export function gutenbergCoverUrl(id: string): string | undefined {
+  const url = coverMap[id];
+  return url && /^https:\/\//i.test(url) ? url : undefined;
+}
 
 export const genres = ["fiction", "adventure", "mystery", "fantasy", "children",
   "poetry", "thought", "history", "essays", "science"] as const;

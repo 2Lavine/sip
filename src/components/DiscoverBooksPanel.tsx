@@ -715,7 +715,18 @@ export function DiscoverBooksPanel(p:{origin?:Volume}={}) {
     if (!netSourcesVisible() || netBootstrapped) return;
     netBootstrapped = true;
     if (!bookSourcesLoaded()) {
-      void reloadBookSources();
+      void reloadBookSources().then(() => {
+        if (
+          netSourcesVisible() &&
+          searchSubmitted() &&
+          sharedQuery().trim() &&
+          (searchScope() === "all" || searchScope() === "net" || searchScope() === "gutenberg") &&
+          bookSourceSummary().total > 0 &&
+          netPhase() === "idle"
+        ) {
+          void runNetSearch();
+        }
+      });
     }
     void detectClipboardSource();
   });

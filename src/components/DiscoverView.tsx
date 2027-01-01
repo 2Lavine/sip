@@ -63,7 +63,7 @@ import {
   normalizePastedUrl,
 } from "../utils/format";
 import { platformBadgeMeta, SHOW_XHS_UI_ENTRY } from "../utils/socialMeta";
-import { matchingPicks } from "../utils/gutenbergShelf";
+import { gutenbergCoverUrl, matchingPicks } from "../utils/gutenbergShelf";
 import { resolvedUiLocale, t } from "../utils/i18n";
 import { SIP_ACCENT } from "../utils/tokens";
 import { bilibiliAuth, refreshBilibiliAuthStatus } from "./BilibiliLoginDialog";
@@ -315,6 +315,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
   const qiaomuDivider = signal<string>("全部");
   const qiaomuLocalQuery = signal("");
   const busyKeys = signal<Record<string, boolean>>({});
+  const failedBookCovers = signal<Record<string, boolean>>({});
   const isBusyKey = (k: string) => Boolean(busyKeys()[k]);
   const setBusyKey = (k: string, val: boolean) => {
     busyKeys.update((prev) => {
@@ -1837,8 +1838,7 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                               onAction={() => {
                                 const q = trimmedQuery();
                                 changeQuery("");
-                                discoverBookTab.set("gutenberg");
-                                pendingDiscoverBookQuery.set(q);
+                                pendingDiscoverBookQuery.set({ title: q });
                                 activeTab.set("books");
                               }}
                             />
@@ -1865,19 +1865,30 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                                               onPress={() => {
                                                 const q = title();
                                                 changeQuery("");
-                                                discoverBookTab.set("gutenberg");
-                                                pendingDiscoverBookQuery.set(q);
+                                                pendingDiscoverBookQuery.set({ title: q });
                                                 activeTab.set("books");
                                               }}
                                               class="flex-1 min-w-0 flex-col gap-1.5 active:opacity-80"
                                             >
-                                              <View class="rounded-lg overflow-hidden border border-border bg-muted">
-                                                <ShelfJacket
-                                                  id={`gutenberg-${bk().id}`}
-                                                  title={title()}
-                                                  author={bk().author}
-                                                  width={128}
-                                                />
+                                              <View class="rounded-lg overflow-hidden border border-border bg-muted" style={{ width: 128, height: 180 }}>
+                                                <If
+                                                  when={Boolean(gutenbergCoverUrl(bk().id)) && !failedBookCovers()[bk().id]}
+                                                  else={
+                                                    <ShelfJacket
+                                                      id={`gutenberg-${bk().id}`}
+                                                      title={title()}
+                                                      author={bk().author}
+                                                      width={128}
+                                                    />
+                                                  }
+                                                >
+                                                  <Image
+                                                    src={gutenbergCoverUrl(bk().id)!}
+                                                    fadeDuration={0}
+                                                    onError={() => failedBookCovers.update((prev) => ({ ...prev, [bk().id]: true }))}
+                                                    style={{ width: 128, height: 180, objectFit: "cover" }}
+                                                  />
+                                                </If>
                                               </View>
                                               <Text class="line-clamp-1 text-[12.5px] font-semibold text-foreground">
                                                 {title()}
@@ -2142,9 +2153,8 @@ export function DiscoverView(props: { register:(finder:DiscoverFinder|null)=>voi
                       discoverBookTab.set(tab);
                       activeTab.set("books");
                     }}
-                    onOpenBook={(tab: BookShelfTab, q: string) => {
-                      discoverBookTab.set(tab);
-                      pendingDiscoverBookQuery.set(q);
+                    onSearchBook={(title: string) => {
+                      pendingDiscoverBookQuery.set({ title });
                       activeTab.set("books");
                     }}
                   />

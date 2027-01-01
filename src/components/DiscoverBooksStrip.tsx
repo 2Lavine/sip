@@ -1,19 +1,21 @@
 /**
- * [INPUT]: depends on nsh primitives (computed, effect, Image, signal, Text, View), sipApi.wereadCatalog, cleanWeReadTitle (WeReadChartsPanel), loadCatalog (hackerBooks), collections/collectionBooks (gutenbergShelf), ShelfJacket, resolvedUiLocale (i18n), Icons
- * [OUTPUT]: exports BookShelfTab, DiscoverBooksStripProps, and DiscoverBooksStrip — compact 5-column (3-col narrow) editorial bookshelf strip with 4 instant/lazy sources (WeRead hot chart default, Hacker Books top 5, two offline Gutenberg collections)
+ * [INPUT]: depends on nsh primitives (computed, effect, Image, openUrl, signal, Text, View), sipApi.wereadCatalog, cleanWeReadTitle (WeReadChartsPanel), loadCatalog (hackerBooks), collections/collectionBooks/gutenbergCoverUrl (gutenbergShelf), ShelfJacket, SipDialog, SipButton, resolveFontFamily, resolvedUiLocale (i18n), Icons
+ * [OUTPUT]: exports BookShelfTab, DiscoverBooksStripProps, and DiscoverBooksStrip — compact 5-column (3-col narrow) editorial bookshelf strip with 4 instant/lazy sources and an in-place book detail dialog that launches cross-library unified search
  * [POS]: Editorial bookshelf showcase strip rendered inside Discover overview
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, effect, Image, signal, Text, View } from "nsh";
+import { computed, effect, Image, openUrl, signal, Text, View } from "nsh";
 import { sipApi } from "../api/client";
 import { bookServer } from "../store/bookStore";
 import type { HackerBookEntry, WeReadCatalogBook } from "../types";
-import { collectionBooks, collections, type GutenbergPick } from "../utils/gutenbergShelf";
+import { resolveFontFamily } from "../utils/fonts";
+import { collectionBooks, collections, gutenbergCoverUrl, type GutenbergPick } from "../utils/gutenbergShelf";
 import { resolvedUiLocale } from "../utils/i18n";
-import { RefreshCw } from "./Icons";
+import { ExternalLink, RefreshCw, Search } from "./Icons";
 import { loadCatalog } from "./hackerBooks";
 import { ShelfJacket } from "./ShelfJacket";
 import { SipButton } from "./SipButton";
+import { SipDialog } from "./SipDialog";
 import { cleanWeReadTitle } from "./WeReadChartsPanel";
 
 export type BookShelfTab = "weread" | "hackerbooks" | "gutenberg";
@@ -21,7 +23,7 @@ type ShelfPillId = "weread" | "hacker" | "ancient" | "maker";
 
 export interface DiscoverBooksStripProps {
   onBrowseAll: (tab: BookShelfTab) => void;
-  onOpenBook: (tab: BookShelfTab, query: string) => void;
+  onSearchBook: (title: string) => void;
 }
 
 const SHELF_PILLS: readonly { id: ShelfPillId; label: string; tab: BookShelfTab }[] = [
@@ -42,68 +44,9 @@ const hackerCache = signal<HackerBookEntry[]>([]);
 const hackerState = signal<LoadState>("idle");
 const hackerError = signal("");
 
-// Module-level cover cache for offline Gutenberg collections (resolved once per session)
-const gutenbergCoverCache = signal<Record<string, string>>({});
-const gutenbergCoverInflight = new Set<string>();
-const gutenbergCoverResolved = new Set<string>();
-
-function pickBestWeReadCover(
-  items: WeReadCatalogBook[],
-  displayTitle: string,
-  origTitle: string,
-): string | undefined {
-  const norm = (s: string) => cleanWeReadTitle(s).replace(/[\s·，。：:()（）《》]/g, "").toLowerCase();
-  const targets = [norm(displayTitle), norm(origTitle)].filter(Boolean);
-  const withCover = items.filter((it) => it.cover && /^https?:/i.test(it.cover));
-  if (withCover.length === 0) return undefined;
-  const exact = withCover.find((it) => targets.includes(norm(it.title)));
-  if (exact) return exact.cover;
-  const partial = withCover.find((it) => {
-    const t = norm(it.title);
-    return targets.some((q) => t.includes(q) || q.includes(t));
-  });
-  return (partial ?? withCover[0]).cover;
-}
-
-async function ensureGutenbergCovers(collectionName: string): Promise<void> {
-  const list = collections.find((c) => c.name === collectionName);
-  if (!list) return;
-  const zh = resolvedUiLocale().startsWith("zh");
-  const pending = collectionBooks(list)
-    .slice(0, 5)
-    .filter((b) => !gutenbergCoverResolved.has(b.id) && !gutenbergCoverInflight.has(b.id));
-  if (pending.length === 0) return;
-
-  for (const b of pending) gutenbergCoverInflight.add(b.id);
-  const updates: Record<string, string> = {};
-  await Promise.allSettled(
-    pending.map(async (book) => {
-      const displayTitle = book.alias && zh ? book.alias : book.title;
-      try {
-        const res = await sipApi.wereadCatalog({
-          action: "search",
-          query: displayTitle,
-          offset: 0,
-        });
-        const hit = pickBestWeReadCover(res.items ?? [], displayTitle, book.title);
-        if (hit) {
-          updates[book.id] = hit;
-        } else if (book.language === "en") {
-          updates[book.id] = `https://www.gutenberg.org/cache/epub/${book.id}/pg${book.id}.cover.medium.jpg`;
-        }
-      } catch {
-        if (book.language === "en") {
-          updates[book.id] = `https://www.gutenberg.org/cache/epub/${book.id}/pg${book.id}.cover.medium.jpg`;
-        }
-      } finally {
-        gutenbergCoverInflight.delete(book.id);
-        gutenbergCoverResolved.add(book.id);
-      }
-    }),
-  );
-  if (Object.keys(updates).length > 0) {
-    gutenbergCoverCache.update((prev) => ({ ...prev, ...updates }));
-  }
+function upgradeWeReadCover(url?: string | null): string | undefined {
+  if (!url || !/^https?:/i.test(url)) return undefined;
+  return url.replace(/^http:\/\//i, "https://").replace(/\/s_/g, "/t9_");
 }
 
 async function ensureWeReadLoaded(force = false): Promise<void> {
@@ -115,11 +58,6 @@ async function ensureWeReadLoaded(force = false): Promise<void> {
     const list = Array.isArray(res?.items) ? res.items.slice(0, 5) : [];
     wereadCache.set(list);
     wereadState.set("ready");
-    // Silently warm real covers for Gutenberg collections so tab switching feels instant
-    queueMicrotask(() => {
-      void ensureGutenbergCovers("古人下班以后");
-      void ensureGutenbergCovers("造物者的难题");
-    });
   } catch (e) {
     wereadError.set(
       String(e instanceof Error ? e.message : e).replace(/^Error:\s*/i, "") ||
@@ -146,41 +84,60 @@ async function ensureHackerLoaded(force = false): Promise<void> {
   }
 }
 
+function formatKib(kib: number): string {
+  return kib < 1024 ? `${kib} KB` : `${(kib / 1024).toFixed(1)} MB`;
+}
+
 interface StripBookItem {
   key: string;
   jacketId: string;
   title: string;
+  subtitle?: string;
+  rawTitle: string;
   jacketTitle: string;
   author: string;
   meta: string;
+  detailMeta: string;
+  intro?: string;
   coverUrl?: string;
   query: string;
   tab: BookShelfTab;
+  gutenbergId?: string;
 }
 
 function gutenbergItems(collectionName: string): StripBookItem[] {
   const list = collections.find((c) => c.name === collectionName);
   if (!list) return [];
   const zh = resolvedUiLocale().startsWith("zh");
-  const covers = gutenbergCoverCache();
   return collectionBooks(list)
     .slice(0, 5)
     .map((book: GutenbergPick) => {
       const displayTitle = book.alias && zh ? book.alias : book.title;
-      const fallbackEn =
-        book.language === "en"
-          ? `https://www.gutenberg.org/cache/epub/${book.id}/pg${book.id}.cover.medium.jpg`
-          : undefined;
+      const langLabel = book.language === "zh" ? "中文" : "英文";
+      const detailMeta = [
+        book.author,
+        langLabel,
+        `Project Gutenberg #${book.id}`,
+        "EPUB",
+        formatKib(book.kib),
+      ]
+        .filter(Boolean)
+        .join(" · ");
       return {
         key: `pg-${book.id}`,
         jacketId: `pg-${book.id}`,
         title: displayTitle,
+        subtitle: displayTitle !== book.title ? book.title : undefined,
+        rawTitle: book.title,
         jacketTitle: book.title,
         author: book.language === "zh" || book.title.length < 14 ? book.author : "",
         meta: book.author,
-        coverUrl: covers[book.id] ?? fallbackEn,
+        detailMeta,
+        intro: book.intro,
+        coverUrl: gutenbergCoverUrl(book.id),
         query: displayTitle,
         tab: "gutenberg",
+        gutenbergId: book.id,
       };
     });
 }
@@ -200,6 +157,7 @@ export function DiscoverBooksStrip(props: DiscoverBooksStripProps) {
   const activePill = signal<ShelfPillId>("weread");
   const width = signal(0);
   const failedCovers = signal<Record<string, boolean>>({});
+  const selectedBook = signal<StripBookItem | null>(null);
 
   const cols = computed(() => (width() > 0 && width() < 720 ? 3 : 5));
   const coverWidth = computed(() => {
@@ -221,10 +179,6 @@ export function DiscoverBooksStrip(props: DiscoverBooksStripProps) {
       queueMicrotask(() => void ensureWeReadLoaded());
     } else if (pill === "hacker" && hackerState() === "idle") {
       queueMicrotask(() => void ensureHackerLoaded());
-    } else if (pill === "ancient") {
-      queueMicrotask(() => void ensureGutenbergCovers("古人下班以后"));
-    } else if (pill === "maker") {
-      queueMicrotask(() => void ensureGutenbergCovers("造物者的难题"));
     }
   });
 
@@ -235,14 +189,26 @@ export function DiscoverBooksStrip(props: DiscoverBooksStripProps) {
         const cleaned = cleanWeReadTitle(book.title);
         const rating = book.rating > 0 ? `推荐 ${(book.rating / 10).toFixed(1)}%` : "";
         const meta = [book.author, rating].filter(Boolean).join(" · ");
+        const detailMeta = [
+          book.author,
+          rating,
+          book.category,
+          book.publisher,
+          book.readingCount > 0 ? `${book.readingCount} 人在读` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return {
           key: `wr-${book.id}`,
           jacketId: `wr-${book.id}`,
           title: cleaned,
+          rawTitle: book.title,
           jacketTitle: cleaned,
           author: book.author,
           meta,
-          coverUrl: book.cover && /^https?:/i.test(book.cover) ? book.cover : undefined,
+          detailMeta,
+          intro: book.intro,
+          coverUrl: upgradeWeReadCover(book.cover),
           query: cleaned,
           tab: "weread",
         };
@@ -254,6 +220,10 @@ export function DiscoverBooksStrip(props: DiscoverBooksStripProps) {
         const title = entry.tz || entry.t;
         const authors = (entry.a ?? []).slice(0, 2).join(" · ");
         const meta = [authors, entry.y ? String(entry.y) : ""].filter(Boolean).join(" · ");
+        const topics = (entry.tp ?? []).slice(0, 3).join(" · ");
+        const detailMeta = [authors, entry.y ? String(entry.y) : "", topics]
+          .filter(Boolean)
+          .join(" · ");
         const coverUrl =
           srv && (entry.c ?? 0) > 0
             ? `${srv.baseUrl}/hackerbooks/${entry.c}`
@@ -262,9 +232,13 @@ export function DiscoverBooksStrip(props: DiscoverBooksStripProps) {
           key: `hb-${entry.id}`,
           jacketId: `hb-${entry.id}`,
           title,
+          subtitle: entry.tz && entry.tz !== entry.t ? entry.t : undefined,
+          rawTitle: entry.t,
           jacketTitle: title,
           author: authors,
           meta: meta || `#${idx + 1}`,
+          detailMeta,
+          intro: entry.w,
           coverUrl,
           query: title,
           tab: "hackerbooks",
@@ -431,7 +405,7 @@ export function DiscoverBooksStrip(props: DiscoverBooksStripProps) {
                           testID={`discover-books-card-${item().key}`}
                           role="button"
                           accessibilityLabel={item().title}
-                          onPress={() => props.onOpenBook(item().tab, item().query)}
+                          onPress={() => selectedBook.set(item())}
                           style={{ cursor: "pointer" }}
                           class="flex-1 min-w-0 gap-2 hover:opacity-90 active:opacity-75"
                         >
@@ -486,6 +460,154 @@ export function DiscoverBooksStrip(props: DiscoverBooksStripProps) {
           </View>
         </If>
       </View>
+      <If when={selectedBook()}>
+        {(book) => {
+          const showDetailImage = () =>
+            Boolean(book().coverUrl) && !failedCovers()[book().key];
+          return (
+            <SipDialog
+              testID="discover-books-detail-dialog"
+              closeTestID="discover-books-detail-close"
+              title="书籍详情"
+              size="md"
+              onClose={() => selectedBook.set(null)}
+              footerLeft={
+                <If
+                  when={book().tab === "weread"}
+                  else={
+                    <If
+                      when={book().tab === "gutenberg" && Boolean(book().gutenbergId)}
+                      else={
+                        <SipButton
+                          size="sm"
+                          variant="ghost"
+                          label="浏览精选书单"
+                          onPress={() => {
+                            selectedBook.set(null);
+                            props.onBrowseAll("hackerbooks");
+                          }}
+                        />
+                      }
+                    >
+                      <SipButton
+                        size="sm"
+                        variant="ghost"
+                        icon={ExternalLink}
+                        label="Project Gutenberg"
+                        onPress={() =>
+                          void openUrl(
+                            `https://www.gutenberg.org/ebooks/${book().gutenbergId}`,
+                          )
+                        }
+                      />
+                    </If>
+                  }
+                >
+                  <View class="flex-row flex-wrap items-center gap-1">
+                    <SipButton
+                      size="sm"
+                      variant="ghost"
+                      icon={ExternalLink}
+                      label="去微信读书"
+                      onPress={() =>
+                        void openUrl(
+                          `https://weread.qq.com/web/search/books?keyword=${encodeURIComponent(book().rawTitle)}`,
+                        )
+                      }
+                    />
+                    <SipButton
+                      size="sm"
+                      variant="ghost"
+                      icon={ExternalLink}
+                      label="豆瓣读书"
+                      onPress={() =>
+                        void openUrl(
+                          `https://www.douban.com/search?cat=1001&q=${encodeURIComponent(book().query)}`,
+                        )
+                      }
+                    />
+                  </View>
+                </If>
+              }
+              footerRight={
+                <View class="flex-row items-center gap-2">
+                  <SipButton
+                    size="sm"
+                    variant="ghost"
+                    label="关闭"
+                    onPress={() => selectedBook.set(null)}
+                  />
+                  <SipButton
+                    testID="discover-books-detail-search"
+                    size="sm"
+                    variant="primary"
+                    icon={Search}
+                    label="在书库中找"
+                    onPress={() => {
+                      const q = book().query;
+                      selectedBook.set(null);
+                      props.onSearchBook(q);
+                    }}
+                  />
+                </View>
+              }
+            >
+              <View class="flex-row gap-4 items-start">
+                <View
+                  class="rounded-lg overflow-hidden border border-border/80 bg-muted shadow-sm"
+                  style={{ width: 104, height: 146, flexShrink: 0 }}
+                >
+                  <If
+                    when={showDetailImage()}
+                    else={
+                      <ShelfJacket
+                        id={book().jacketId}
+                        width={104}
+                        title={book().jacketTitle}
+                        author={book().author}
+                      />
+                    }
+                  >
+                    <Image
+                      src={book().coverUrl!}
+                      fadeDuration={0}
+                      style={{ width: 104, height: 146 }}
+                      class="object-cover"
+                      onError={() =>
+                        failedCovers.update((m) => ({ ...m, [book().key]: true }))
+                      }
+                    />
+                  </If>
+                </View>
+                <View class="flex-1 min-w-0 gap-1.5">
+                  <Text
+                    class="text-[18px] leading-[24px] font-semibold text-foreground"
+                    style={{ fontFamily: resolveFontFamily("Noto Serif SC") }}
+                  >
+                    {book().title}
+                  </Text>
+                  <If when={Boolean(book().subtitle)}>
+                    <Text class="text-[13px] text-muted-foreground">
+                      {book().subtitle}
+                    </Text>
+                  </If>
+                  <If when={Boolean(book().detailMeta)}>
+                    <Text class="text-[12.5px] leading-[18px] text-muted-foreground">
+                      {book().detailMeta}
+                    </Text>
+                  </If>
+                </View>
+              </View>
+              <Text
+                testID="discover-books-detail-intro"
+                class="text-[13.5px] leading-[22px] text-foreground/90"
+              >
+                {book().intro || "暂无简介，点击下方按钮可在已接入的书源与书库中搜索这本书。"}
+              </Text>
+            </SipDialog>
+          );
+        }}
+      </If>
     </View>
   );
 }

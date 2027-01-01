@@ -4,10 +4,10 @@
  * [POS]: 公版书库浏览页。每页显示十二本，点书预览，明确下载才入架。索引更新由父级控制。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { computed, linkedSignal, openUrl, signal, Text, View } from "nsh";
+import { computed, Image, linkedSignal, openUrl, signal, Text, View } from "nsh";
 import { resolveFontFamily } from "../utils/fonts";
 import { resolvedUiLocale, t } from "../utils/i18n";
-import { collectionBooks, type Collection, genreOf, genres, matchingPicks, pageSize, type Genre, type PickLanguage, type GutenbergPick } from "../utils/gutenbergShelf";
+import { collectionBooks, type Collection, genreOf, genres, gutenbergCoverUrl, matchingPicks, pageSize, type Genre, type PickLanguage, type GutenbergPick } from "../utils/gutenbergShelf";
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, Ico } from "./Icons";
 import { GutenbergCollections } from "./GutenbergCollections";
 import { SipDialog } from "./SipDialog";
@@ -43,6 +43,7 @@ export function GutenbergShelf(p: Props) {
     return null;
   });
   const preview = signal<GutenbergPick | null>(null);
+  const failedCovers = signal<Record<string, boolean>>({});
   const width = signal(0);
   const columns = () => width() >= 620 ? 2 : 1;
   const cellWidth = () => Math.floor((width() + 16) / columns()) - 16;
@@ -186,10 +187,22 @@ export function GutenbergShelf(p: Props) {
                 style={{ width: width() ? cellWidth() : 272 }}>
                 <View testID={"pick-preview-" + row().id} role="button"
                   accessibilityLabel={t("gutenbergShelf.preview", { title: title() })}
-                  class="rounded-md overflow-hidden active:opacity-75" onPress={show}
+                  class="rounded-md overflow-hidden border border-border/60 bg-muted active:opacity-75" onPress={show}
                   style={{ width: 100, height: 140, flexShrink: 0, cursor: "pointer" }}>
-                  <ShelfJacket id={"pg-" + row().id} width={100} title={row().title}
-                    author={row().language === "zh" || row().title.length < 14 ? row().author : ""} />
+                  <If
+                    when={Boolean(gutenbergCoverUrl(row().id)) && !failedCovers()[row().id]}
+                    else={
+                      <ShelfJacket id={"pg-" + row().id} width={100} title={row().title}
+                        author={row().language === "zh" || row().title.length < 14 ? row().author : ""} />
+                    }
+                  >
+                    <Image
+                      src={gutenbergCoverUrl(row().id)!}
+                      fadeDuration={0}
+                      onError={() => failedCovers.update((prev) => ({ ...prev, [row().id]: true }))}
+                      style={{ width: 100, height: 140, objectFit: "cover" }}
+                    />
+                  </If>
                 </View>
                 <View class="flex-1 min-w-0 justify-between gap-2">
                   <View class="gap-1" role="button" style={{ cursor: "pointer" }} onPress={show}
