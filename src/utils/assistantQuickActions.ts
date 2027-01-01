@@ -1,7 +1,7 @@
 /**
  * [INPUT]: Static definitions of Learning Assistant quick explore actions with hidden prompts, plus `UnifiedSettings` and local agent info for image-generation readiness checks.
- * [OUTPUT]: `AssistantExploreActionId`, `AssistantExploreAction`, `ExploreActionPromptContext`, `ASSISTANT_EXPLORE_ACTIONS`, `MASTER_CONCEPT_START_PROMPT`, `hasConfiguredImageGen`, `buildLetterToMePrompt`, `resolveExploreActionPrompt`.
- * [POS]: Single registry powering the collapsible quick actions bar above the Learning Assistant composer; adding new actions only requires appending here.
+ * [OUTPUT]: `AssistantExploreActionId`, `AssistantExploreAction`, `ExploreActionPromptContext`, `ASSISTANT_EXPLORE_ACTIONS`, `PRIMARY_EXPLORE_ACTIONS`, `OVERFLOW_EXPLORE_ACTIONS`, `MASTER_CONCEPT_START_PROMPT`, `hasConfiguredImageGen`, `buildLetterToMePrompt`, `resolveExploreActionPrompt`.
+ * [POS]: Single registry powering the quick actions bar and upward overflow menu above the Learning Assistant composer; adding new actions only requires appending here.
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
 import type { UnifiedSettings } from "../types";
@@ -22,6 +22,7 @@ export interface ExploreActionPromptContext {
 export interface AssistantExploreAction {
   id: AssistantExploreActionId;
   label: string;
+  subtitle: string;
   tooltip: string;
   /** Internal prompt sent to the model — never displayed in the chat bubble. */
   prompt: string;
@@ -126,6 +127,7 @@ export const ASSISTANT_EXPLORE_ACTIONS: ReadonlyArray<AssistantExploreAction> = 
   {
     id: "daily-surprise",
     label: "每日新知",
+    subtitle: "每天一篇 600 字以内的意外新知",
     tooltip: "基于你的阅读偏好与记录，每次挖一篇 600 字以内的意外新知",
     icon: "sun",
     prompt: buildDailySurprisePrompt(),
@@ -134,30 +136,34 @@ export const ASSISTANT_EXPLORE_ACTIONS: ReadonlyArray<AssistantExploreAction> = 
   {
     id: "serendipity-link",
     label: "脑洞连线",
+    subtitle: "从不同来源和时期的划线里挖出跨界关联",
     tooltip: "从不同来源与时期的划线和收藏里，挖出意想不到的跨界关联",
     icon: "git-branch",
     prompt:
       "先检索我不同时间、不同来源（文章、电子书、播客或视频）的真实划线、收藏与阅读记录，从中挑出 2～3 条表面看似毫不相干、背后却有深层共同规律的真实内容，讲清它们之间意想不到的跨界关联；可用一个精炼的关系图或 sip-ui compare / digest 卡片呈现连接脉络，并附上可点击回跳的原出处。控制在 450 字以内，每次都换全新组合，带给我「原来如此」的惊喜感。",
   },
   {
-    id: "devils-advocate",
-    label: "唱个反调",
-    tooltip: "站在聪明犀利的反方立场，帮你找最近关注主题里的盲区与反例",
-    icon: "columns",
-    prompt:
-      "先回顾我近期高频阅读、划线、收藏和偏好中的核心关注主题，挑 1 个我最容易默认认同的观点，扮演一位聪明、讲证据但不抬杠的反方思考者，给出 2 个有据可查的反例、隐性代价或认知盲区（适合时可用 sip-ui compare 正反对照卡呈现）。语气克制真诚不说教，500 字以内，每次换一个不同切入点，帮我打破信息茧房。",
-  },
-  {
     id: "pop-quiz",
     label: "随堂抽考",
+    subtitle: "从近 30 天划线与收藏出 3 道场景选择题",
     tooltip: "从你近 30 天真实划线与收藏里出 3 道生活场景趣味选择题",
     icon: "highlighter",
     prompt:
       "先检索我最近 30 天真实的划线、收藏文章、电子书或播客学习记录，精选 3 个最值得记住的知识点，使用原生 sip-ui recall 互动选择题卡片出 3 道结合具体工作或生活场景的趣味选择题（每题带简短解析和真实原出处，避免死记硬背）。每次抽不同内容，帮我用 1 分钟唤醒吃灰收藏。",
   },
   {
+    id: "devils-advocate",
+    label: "唱个反调",
+    subtitle: "针对最近关注的观点给反例与盲区",
+    tooltip: "站在聪明犀利的反方立场，帮你找最近关注主题里的盲区与反例",
+    icon: "columns",
+    prompt:
+      "先回顾我近期高频阅读、划线、收藏和偏好中的核心关注主题，挑 1 个我最容易默认认同的观点，扮演一位聪明、讲证据但不抬杠的反方思考者，给出 2 个有据可查的反例、隐性代价或认知盲区（适合时可用 sip-ui compare 正反对照卡呈现）。语气克制真诚不说教，500 字以内，每次换一个不同切入点，帮我打破信息茧房。",
+  },
+  {
     id: "mind-slice",
     label: "思想切片",
+    subtitle: "汇总近 7 天阅读足迹生成本周关键词",
     tooltip: "用你近 7 天的真实读/听/划足迹，生成一份轻松幽默的本周脑内切片",
     icon: "compass",
     prompt: buildMindSlicePrompt(),
@@ -166,9 +172,16 @@ export const ASSISTANT_EXPLORE_ACTIONS: ReadonlyArray<AssistantExploreAction> = 
   {
     id: "letter-to-me",
     label: "一封来信",
+    subtitle: "结合长期阅读轨迹给你写一封信",
     tooltip: "结合你在 Sip 里的真实阅读与思考足迹，写一封不讨好、只属于你的信",
     icon: "mail",
     prompt: buildLetterToMePrompt(),
     buildPrompt: buildLetterToMePrompt,
   },
 ];
+
+export const PRIMARY_EXPLORE_ACTIONS: ReadonlyArray<AssistantExploreAction> =
+  ASSISTANT_EXPLORE_ACTIONS.slice(0, 2);
+
+export const OVERFLOW_EXPLORE_ACTIONS: ReadonlyArray<AssistantExploreAction> =
+  ASSISTANT_EXPLORE_ACTIONS.slice(2);

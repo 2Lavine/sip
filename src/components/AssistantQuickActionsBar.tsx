@@ -1,10 +1,10 @@
 /**
- * [INPUT]: `ASSISTANT_EXPLORE_ACTIONS`, `MASTER_CONCEPT_ENTRY`, `enabledAssistantToolPlugins`, `sipApi` (pluginAssistantTools, pluginAssistantCall), `Storage`, `Clipboard`, `draft`, `busy`, callbacks for triggering master-concept and explore actions.
- * [OUTPUT]: `AssistantQuickActionsBar` collapsible lightweight pill strip above the Learning Assistant composer with persisted expand/collapse state and conditional `插件工具` popover when assistant_tool plugins are enabled.
+ * [INPUT]: `PRIMARY_EXPLORE_ACTIONS`, `OVERFLOW_EXPLORE_ACTIONS`, `MASTER_CONCEPT_ENTRY`, `enabledAssistantToolPlugins`, `sipApi` (pluginAssistantTools, pluginAssistantCall), `Clipboard`, `busy`, `Popup`/`popupAnchor`/`SipPopoverCard`, callbacks for triggering master-concept and explore actions.
+ * [OUTPUT]: `AssistantQuickActionsBar` compact 3-pill strip (`带我学透`, `每日新知`, `脑洞连线`) + upward overflow menu (`Ellipsis`) showing the remaining 4 explore actions with subtitles, plus conditional `插件工具` popover when assistant_tool plugins are enabled.
  * [POS]: Mounted above `AiUnifiedComposer` in `LearningAssistantView` so future explore actions scale without crowding the input area.
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { Clipboard, Scroll, signal, Storage, Text, View } from "nsh";
+import { Clipboard, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { sipApi } from "../api/client";
 import { notify } from "../store/appStore";
@@ -12,40 +12,30 @@ import { enabledAssistantToolPlugins } from "../store/pluginStore";
 import type { PluginAssistantTool } from "../types";
 import { t } from "../utils/i18n";
 import {
-  ASSISTANT_EXPLORE_ACTIONS,
+  OVERFLOW_EXPLORE_ACTIONS,
+  PRIMARY_EXPLORE_ACTIONS,
   type AssistantExploreAction,
 } from "../utils/assistantQuickActions";
 import { MASTER_CONCEPT_ENTRY } from "../utils/quickPrompts";
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
   Columns2,
   Compass,
   Copy,
+  Ellipsis,
   GitBranch,
   GraduationCap,
   Highlighter,
   Ico,
-  Layers,
   Mail,
   Sun,
   Terminal,
   X,
 } from "./Icons";
+import { Popup, popupAnchor, SipPopoverCard } from "./Popup";
 import { SipButton } from "./SipButton";
 import { SipSpinner } from "./SipArt";
 import { SipTooltip } from "./SipTooltip";
-
-const COLLAPSED_STORAGE_KEY = "sip.assistant.quickActionsCollapsed.v1";
-
-function writeCollapsed(collapsed: boolean) {
-  try {
-    void Storage.setItem(COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
-  } catch {
-    // ignore storage errors
-  }
-}
 
 function iconForAction(icon: AssistantExploreAction["icon"]) {
   switch (icon) {
@@ -71,7 +61,8 @@ export interface AssistantQuickActionsBarProps {
 }
 
 export function AssistantQuickActionsBar(props: AssistantQuickActionsBarProps) {
-  const collapsed = signal(false);
+  const moreOpen = signal(false);
+  const moreAnchor = popupAnchor();
   const toolsOpen = signal(false);
   const toolsLoading = signal(false);
   const toolsList = signal<PluginAssistantTool[]>([]);
@@ -80,8 +71,6 @@ export function AssistantQuickActionsBar(props: AssistantQuickActionsBarProps) {
   const runningToolKey = signal<string | null>(null);
   const toolResult = signal<{ key: string; ok: boolean; text: string } | null>(null);
   const copiedToolResult = signal(false);
-  const totalCount = 1 + ASSISTANT_EXPLORE_ACTIONS.length;
-  let userToggled = false;
 
   async function loadTools() {
     if (toolsLoading()) return;
@@ -100,7 +89,16 @@ export function AssistantQuickActionsBar(props: AssistantQuickActionsBarProps) {
   function toggleToolsPopover() {
     const next = !toolsOpen();
     toolsOpen.set(next);
-    if (next) void loadTools();
+    if (next) {
+      moreOpen.set(false);
+      void loadTools();
+    }
+  }
+
+  function toggleMoreMenu() {
+    const next = !moreOpen();
+    moreOpen.set(next);
+    if (next) toolsOpen.set(false);
   }
 
   async function runTool(tool: PluginAssistantTool) {
@@ -144,124 +142,127 @@ export function AssistantQuickActionsBar(props: AssistantQuickActionsBarProps) {
     setTimeout(() => copiedToolResult.set(false), 1600);
   }
 
-  void Storage.getItem(COLLAPSED_STORAGE_KEY)
-    .then((val) => {
-      if (!userToggled && val === "1") {
-        collapsed.set(true);
-      }
-    })
-    .catch(() => {});
-
-  function toggleCollapsed() {
-    userToggled = true;
-    const next = !collapsed();
-    collapsed.set(next);
-    writeCollapsed(next);
-  }
-
   return (
-    <If
-      when={!collapsed()}
-      else={
-        <View class="flex-row items-center px-3 pb-1">
-          <View
-            role="button"
-            testID="assistant-actions-expand-btn"
-            accessibilityLabel={`展开探索按钮，共 ${totalCount} 项`}
-            tooltip={<SipTooltip label={`展开全部 ${totalCount} 个探索按钮`} />}
-            style={{ cursor: "pointer" }}
-            onPress={toggleCollapsed}
-            class="flex-row items-center gap-1 rounded-full bg-transparent px-1.5 py-0.5 hover:bg-secondary/45 active:opacity-75"
-          >
-            <Ico icon={Layers} size={11.5} class="text-muted-foreground" />
-            <Text class="text-[11px] font-medium text-muted-foreground">
-              {`探索 · ${totalCount}`}
-            </Text>
-            <Ico icon={ChevronDown} size={11.5} class="text-muted-foreground" />
-          </View>
-        </View>
-      }
-    >
-      <View testID="assistant-quick-actions-bar" class="flex-row flex-wrap items-center gap-1.5 px-3 pb-1.5">
+    <View testID="assistant-quick-actions-bar" class="flex-row flex-wrap items-center gap-1.5 px-3 pb-1.5">
+      <View
+        role="button"
+        testID="assistant-master-concept-btn"
+        accessibilityLabel={MASTER_CONCEPT_ENTRY.title}
+        tooltip={
+          <SipTooltip label="一步步摸底、预测、讲解与检验，彻底吃透一个概念（也支持 /学透）" />
+        }
+        style={{
+          cursor: props.busy() ? "default" : "pointer",
+          opacity: props.busy() ? 0.55 : 1,
+        }}
+        onPress={() => {
+          if (!props.busy()) props.onTriggerMasterConcept();
+        }}
+        class="flex-row items-center gap-1.5 rounded-full border border-border/75 bg-transparent hover:bg-secondary/45 px-2.5 py-1 active:opacity-75"
+      >
+        <Ico icon={GraduationCap} size={12.5} class="text-muted-foreground" />
+        <Text class="text-[11.5px] font-medium text-muted-foreground">
+          {MASTER_CONCEPT_ENTRY.title}
+        </Text>
+      </View>
+
+      {PRIMARY_EXPLORE_ACTIONS.map((action) => (
         <View
           role="button"
-          testID="assistant-master-concept-btn"
-          accessibilityLabel={MASTER_CONCEPT_ENTRY.title}
-          tooltip={
-            <SipTooltip label="一步步摸底、预测、讲解与检验，彻底吃透一个概念（也支持 /学透）" />
-          }
+          testID={`assistant-action-${action.id}`}
+          accessibilityLabel={action.label}
+          tooltip={<SipTooltip label={action.tooltip} />}
           style={{
             cursor: props.busy() ? "default" : "pointer",
             opacity: props.busy() ? 0.55 : 1,
           }}
           onPress={() => {
-            if (!props.busy()) props.onTriggerMasterConcept();
+            if (!props.busy()) props.onRunExploreAction(action);
           }}
           class="flex-row items-center gap-1.5 rounded-full border border-border/75 bg-transparent hover:bg-secondary/45 px-2.5 py-1 active:opacity-75"
         >
-          <Ico icon={GraduationCap} size={12.5} class="text-muted-foreground" />
+          <Ico icon={iconForAction(action.icon)} size={12.5} class="text-muted-foreground" />
           <Text class="text-[11.5px] font-medium text-muted-foreground">
-            {MASTER_CONCEPT_ENTRY.title}
+            {action.label}
           </Text>
         </View>
+      ))}
 
-        {ASSISTANT_EXPLORE_ACTIONS.map((action) => (
-          <View
-            role="button"
-            testID={`assistant-action-${action.id}`}
-            accessibilityLabel={action.label}
-            tooltip={<SipTooltip label={action.tooltip} />}
-            style={{
-              cursor: props.busy() ? "default" : "pointer",
-              opacity: props.busy() ? 0.55 : 1,
-            }}
-            onPress={() => {
-              if (!props.busy()) props.onRunExploreAction(action);
-            }}
-            class="flex-row items-center gap-1.5 rounded-full border border-border/75 bg-transparent hover:bg-secondary/45 px-2.5 py-1 active:opacity-75"
-          >
-            <Ico icon={iconForAction(action.icon)} size={12.5} class="text-muted-foreground" />
-            <Text class="text-[11.5px] font-medium text-muted-foreground">
-              {action.label}
-            </Text>
-          </View>
-        ))}
+      <View
+        ref={moreAnchor.ref}
+        role="button"
+        testID="assistant-actions-more-btn"
+        accessibilityLabel="更多探索"
+        tooltip={<SipTooltip label="更多探索" />}
+        style={{ cursor: "pointer" }}
+        onPress={toggleMoreMenu}
+        class={`flex-row items-center justify-center rounded-full border px-2 py-1 active:opacity-75 ${
+          moreOpen()
+            ? "border-foreground/25 bg-accent"
+            : "border-border/75 bg-transparent hover:bg-secondary/45"
+        }`}
+      >
+        <Ico
+          icon={Ellipsis}
+          size={13.5}
+          class={moreOpen() ? "text-foreground" : "text-muted-foreground"}
+        />
+      </View>
 
-        <If when={enabledAssistantToolPlugins().length > 0}>
-          <View
-            role="button"
-            testID="assistant-plugin-tools-btn"
-            accessibilityLabel={t("plugins.assistantTools.button")}
-            tooltip={<SipTooltip label={t("plugins.assistantTools.tooltip")} />}
-            style={{ cursor: "pointer" }}
-            onPress={toggleToolsPopover}
-            class={`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1 active:opacity-75 ${
-              toolsOpen()
-                ? "border-foreground/25 bg-accent"
-                : "border-border/75 bg-transparent hover:bg-secondary/45"
-            }`}
-          >
-            <Ico icon={Terminal} size={12.5} class={toolsOpen() ? "text-foreground" : "text-muted-foreground"} />
-            <Text class={`text-[11.5px] font-medium ${toolsOpen() ? "text-foreground" : "text-muted-foreground"}`}>
-              {t("plugins.assistantTools.button")}
-            </Text>
-          </View>
-        </If>
+      <If when={moreOpen()}>
+        <Popup anchor={moreAnchor} close={() => moreOpen.set(false)} above align="end">
+          <SipPopoverCard testID="assistant-actions-more-menu" class="p-1.5 gap-0.5" style={{ width: 292 }}>
+            {OVERFLOW_EXPLORE_ACTIONS.map((action) => (
+              <View
+                role="button"
+                testID={`assistant-action-${action.id}`}
+                accessibilityLabel={action.label}
+                style={{
+                  cursor: props.busy() ? "default" : "pointer",
+                  opacity: props.busy() ? 0.55 : 1,
+                }}
+                onPress={() => {
+                  if (props.busy()) return;
+                  moreOpen.set(false);
+                  props.onRunExploreAction(action);
+                }}
+                class="flex-row items-start gap-2.5 rounded-lg px-2.5 py-2 hover:bg-accent active:opacity-75"
+              >
+                <View class="pt-0.5" style={{ flexShrink: 0 }}>
+                  <Ico icon={iconForAction(action.icon)} size={13.5} class="text-muted-foreground" />
+                </View>
+                <View class="flex-1 min-w-0 gap-0.5">
+                  <Text class="text-[12.5px] font-medium text-foreground">{action.label}</Text>
+                  <Text class="text-[11px] leading-[15px] text-muted-foreground">{action.subtitle}</Text>
+                </View>
+              </View>
+            ))}
+          </SipPopoverCard>
+        </Popup>
+      </If>
 
+      <If when={enabledAssistantToolPlugins().length > 0}>
         <View
           role="button"
-          testID="assistant-actions-collapse-btn"
-          accessibilityLabel="收起探索按钮"
-          tooltip={<SipTooltip label="收起快捷探索按钮" />}
+          testID="assistant-plugin-tools-btn"
+          accessibilityLabel={t("plugins.assistantTools.button")}
+          tooltip={<SipTooltip label={t("plugins.assistantTools.tooltip")} />}
           style={{ cursor: "pointer" }}
-          onPress={toggleCollapsed}
-          class="flex-row items-center gap-0.5 rounded-full bg-transparent px-1.5 py-1 hover:bg-secondary/45 active:opacity-75"
+          onPress={toggleToolsPopover}
+          class={`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1 active:opacity-75 ${
+            toolsOpen()
+              ? "border-foreground/25 bg-accent"
+              : "border-border/75 bg-transparent hover:bg-secondary/45"
+          }`}
         >
-          <Text class="text-[11px] text-muted-foreground/85">收起</Text>
-          <Ico icon={ChevronUp} size={11.5} class="text-muted-foreground/85" />
+          <Ico icon={Terminal} size={12.5} class={toolsOpen() ? "text-foreground" : "text-muted-foreground"} />
+          <Text class={`text-[11.5px] font-medium ${toolsOpen() ? "text-foreground" : "text-muted-foreground"}`}>
+            {t("plugins.assistantTools.button")}
+          </Text>
         </View>
+      </If>
 
-        <If when={enabledAssistantToolPlugins().length > 0 && toolsOpen()}>
+      <If when={enabledAssistantToolPlugins().length > 0 && toolsOpen()}>
           <View
             testID="assistant-plugin-tools-popover"
             class="w-full mt-1 rounded-2xl border border-border bg-card p-3.5 gap-2.5 shadow-lg"
@@ -389,6 +390,5 @@ export function AssistantQuickActionsBar(props: AssistantQuickActionsBarProps) {
           </View>
         </If>
       </View>
-    </If>
   );
 }

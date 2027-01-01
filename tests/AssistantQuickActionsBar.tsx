@@ -9,7 +9,7 @@ const masterCount = signal(0);
 
 mount(() => (
   <Window id="test-quick-actions-bar" title="Quick Actions Bar Test">
-    <View class="w-[620px] p-4 gap-3 bg-background">
+    <View class="w-[620px] h-[360px] justify-end p-4 gap-3 bg-background">
       <AssistantQuickActionsBar
         busy={() => false}
         onTriggerMasterConcept={() => masterCount.set(masterCount() + 1)}
