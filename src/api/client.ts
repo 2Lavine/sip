@@ -3077,6 +3077,10 @@ export const sipApi = {
       "/memory-index/model/download",
       { quantization },
     ),
+  memoryIndexCancelModelDownload: () =>
+    rpc<{ status: import("../types").MemoryIndexStatus }>(
+      "/memory-index/model/cancel",
+    ),
   memoryIndexRemoveModel: (quantization: string) =>
     rpc<{ status: import("../types").MemoryIndexStatus }>(
       "/memory-index/model/remove",

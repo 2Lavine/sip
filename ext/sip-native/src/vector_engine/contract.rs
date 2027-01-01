@@ -442,6 +442,20 @@ pub struct IndexStatusSnapshot {
     pub last_error: Option<IndexErrorInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_message: Option<String>,
+    #[serde(default)]
+    pub download_active: bool,
+    #[serde(default)]
+    pub download_done_bytes: u64,
+    #[serde(default)]
+    pub download_total_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_speed_bps: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_stage: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

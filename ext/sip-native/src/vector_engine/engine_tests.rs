@@ -7,9 +7,11 @@ use super::contract::{
     MemoryCandidate, QueryIntent, SourceKind,
 };
 use super::llama_runtime::{
-    LocalMlCoordinator, ManagedLlamaRuntime, download_model, extract_tar_gz_safe_symlinks,
-    is_safe_same_dir_symlink, managed_embedding_dir, sha256_file_hex,
+    DOWNLOAD_CANCELLED_ERR, LocalMlCoordinator, ManagedLlamaRuntime, download_model,
+    download_model_from_urls, extract_tar_gz_safe_symlinks, is_safe_same_dir_symlink,
+    managed_embedding_dir, sha256_file_hex,
 };
+use std::sync::atomic::AtomicBool;
 use super::providers::{
     embed_ollama, embed_openai_compatible, format_embed_input, resolve_key,
 };
@@ -861,4 +863,154 @@ async fn real_hardware_qwen3_embedding_cross_lingual_smoke() {
         "runtime.running_pid() must return None after shutdown()"
     );
     eprintln!("[smoke] llama-server pid {pid} cleanly terminated");
+}
+
+async fn spawn_raw_byte_server(
+    handler: impl Fn(Option<String>, usize) -> (StatusCode, Vec<(&'static str, String)>, Vec<u8>)
+        + Send
+        + Sync
+        + 'static,
+) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handler = Arc::new(handler);
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let handle = tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else {
+                break;
+            };
+            let h = handler.clone();
+            let hits = hits.clone();
+            tokio::spawn(async move {
+                let io = TokioIo::new(stream);
+                let _ = http1::Builder::new()
+                    .serve_connection(
+                        io,
+                        service_fn(move |req: Request<hyper::body::Incoming>| {
+                            let h = h.clone();
+                            let hit = hits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            let range = req
+                                .headers()
+                                .get(hyper::header::RANGE)
+                                .and_then(|v| v.to_str().ok())
+                                .map(str::to_string);
+                            async move {
+                                let (status, headers, body) = h(range, hit);
+                                let mut builder = Response::builder().status(status);
+                                for (k, v) in headers {
+                                    builder = builder.header(k, v);
+                                }
+                                Ok::<_, hyper::Error>(builder.body(Full::new(Bytes::from(body))).unwrap())
+                            }
+                        }),
+                    )
+                    .await;
+            });
+        }
+    });
+    (format!("http://{addr}/model.gguf"), handle)
+}
+
+#[tokio::test]
+async fn resumable_download_preserves_part_on_truncation_and_resumes_with_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let payload: Vec<u8> = (0u32..4096).map(|i| (i % 251) as u8).collect();
+    let total = payload.len() as u64;
+    let half = payload.len() / 2;
+    let expected_sha_file = dir.path().join("expected.bin");
+    std::fs::write(&expected_sha_file, &payload).unwrap();
+    let expected_sha = sha256_file_hex(&expected_sha_file).unwrap();
+    let saw_range = Arc::new(Mutex::new(None::<String>));
+    let saw_range_srv = saw_range.clone();
+    let payload_srv = payload.clone();
+
+    let (url, srv) = spawn_raw_byte_server(move |range, hit| {
+        if hit == 0 {
+            (
+                StatusCode::OK,
+                vec![("content-type", "application/octet-stream".to_string())],
+                payload_srv[..half].to_vec(),
+            )
+        } else {
+            *saw_range_srv.lock() = range.clone();
+            let start = range
+                .as_deref()
+                .and_then(|r| r.strip_prefix("bytes="))
+                .and_then(|r| r.strip_suffix('-'))
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let slice = payload_srv[start..].to_vec();
+            (
+                StatusCode::PARTIAL_CONTENT,
+                vec![
+                    ("content-type", "application/octet-stream".to_string()),
+                    (
+                        "content-range",
+                        format!("bytes {start}-{}/{total}", total - 1),
+                    ),
+                ],
+                slice,
+            )
+        }
+    })
+    .await;
+
+    let cancel = AtomicBool::new(false);
+    let first = download_model_from_urls(
+        dir.path(),
+        "test-model.gguf",
+        total,
+        &expected_sha,
+        &[("Mock", url.as_str())],
+        &cancel,
+        &|_| {},
+    )
+    .await;
+    assert!(first.is_err(), "truncated download must fail");
+    let part_path = dir.path().join("test-model.gguf.part");
+    assert!(part_path.is_file(), ".part must be preserved on premature EOF");
+    assert_eq!(std::fs::metadata(&part_path).unwrap().len(), half as u64);
+
+    let second = download_model_from_urls(
+        dir.path(),
+        "test-model.gguf",
+        total,
+        &expected_sha,
+        &[("Mock", url.as_str())],
+        &cancel,
+        &|_| {},
+    )
+    .await
+    .expect("resume should succeed");
+    srv.abort();
+
+    assert_eq!(saw_range.lock().as_deref(), Some(format!("bytes={half}-").as_str()));
+    assert!(second.is_file());
+    assert!(!part_path.exists());
+    assert_eq!(std::fs::read(&second).unwrap(), payload);
+}
+
+#[tokio::test]
+async fn resumable_download_cancel_preserves_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let payload: Vec<u8> = vec![42u8; 2048];
+    let total = payload.len() as u64;
+    let part_path = dir.path().join("cancel-model.gguf.part");
+    std::fs::write(&part_path, &payload[..512]).unwrap();
+    let cancel = AtomicBool::new(true);
+
+    let res = download_model_from_urls(
+        dir.path(),
+        "cancel-model.gguf",
+        total,
+        "deadbeef",
+        &[("Mock", "http://127.0.0.1:1/never.gguf")],
+        &cancel,
+        &|_| {},
+    )
+    .await;
+    assert!(res.is_err());
+    assert!(res.unwrap_err().to_string().contains(DOWNLOAD_CANCELLED_ERR));
+    assert_eq!(std::fs::metadata(&part_path).unwrap().len(), 512);
 }

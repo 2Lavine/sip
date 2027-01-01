@@ -116,3 +116,40 @@ test("SettingsMemoryPanel 双轨切换、复用密钥标记、连接探测与两
   }
   expect(cleared).toBe(true);
 });
+
+test("SettingsMemoryPanel 未启用向量引擎时下载显示真实进度、支持暂停与断点续传", async () => {
+  using app = await open("./MemorySettingsFixture.tsx", { locale: "zh-CN" });
+  await app.setViewport(1080, 820);
+
+  await app.waitFor("id:settings-memory-panel");
+  await app.press("id:memory-mode-local");
+  await app.waitFor("id:memory-model-download-btn");
+
+  // 启动下载（此时 backend 仍为 disabled）
+  await app.press("id:memory-model-download-btn");
+  await app.waitFor("id:memory-model-download-progress");
+  const progText = app.texts("id:memory-model-download-progress").join(" ");
+  expect(progText).toContain("20%");
+  expect(progText).toContain("128 MB");
+  expect(progText).toContain("支持断点续传");
+
+  // 暂停保留断点并切换按钮为“继续下载”
+  await app.press("id:memory-model-pause-btn");
+  await app.waitFor("id:memory-model-resume-hint");
+  expect(app.texts("id:memory-model-resume-hint").join(" ")).toContain("128 MB");
+  expect(app.texts("id:memory-model-download-btn").join(" ")).toContain("继续下载");
+
+  // 再次继续直到完成
+  await app.press("id:memory-model-download-btn");
+  await app.waitFor("id:memory-model-download-progress");
+  let ready = false;
+  for (let i = 0; i < 40; i++) {
+    const body = app.texts("id:settings-memory-panel").join(" ");
+    if (body.includes("已就绪")) {
+      ready = true;
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  expect(ready).toBe(true);
+});

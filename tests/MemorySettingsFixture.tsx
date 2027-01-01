@@ -118,8 +118,54 @@ function snapshot(): MemoryIndexPayload {
   };
 }
 
+let dlPollStep = 0;
+sipApi.memoryIndexDownloadModel = async () => {
+  dlPollStep = 0;
+  mockStatus = {
+    ...mockStatus,
+    phase: "downloading",
+    downloadActive: true,
+    downloadDoneBytes: 128 * 1024 * 1024,
+    downloadTotalBytes: 640 * 1024 * 1024,
+    downloadSpeedBps: 8 * 1024 * 1024,
+    downloadStage: "downloading",
+    downloadError: null,
+    activeMessage: "正在从 Hugging Face 下载模型…",
+  };
+  return { taskId: "memory:model-download", status: { ...mockStatus } };
+};
+sipApi.memoryIndexCancelModelDownload = async () => {
+  mockStatus = {
+    ...mockStatus,
+    phase: mockConfig.backend === "disabled" ? "disabled" : "idle",
+    downloadActive: false,
+    downloadSpeedBps: null,
+    downloadStage: "paused",
+    activeMessage: null,
+  };
+  return { status: { ...mockStatus } };
+};
+sipApi.memoryIndexStatus = async () => {
+  if (mockStatus.downloadActive) {
+    dlPollStep += 1;
+    if (dlPollStep >= 2) {
+      mockStatus = {
+        ...mockStatus,
+        phase: mockConfig.backend === "disabled" ? "disabled" : "idle",
+        downloadActive: false,
+        downloadDoneBytes: 640 * 1024 * 1024,
+        downloadTotalBytes: 640 * 1024 * 1024,
+        downloadSpeedBps: null,
+        downloadStage: "done",
+        managedModelReady: true,
+        managedModelBytes: 640 * 1024 * 1024,
+        activeMessage: null,
+      };
+    }
+  }
+  return { ...mockStatus, indexedByKind: { ...mockStatus.indexedByKind } };
+};
 sipApi.memoryIndexGet = async () => snapshot();
-sipApi.memoryIndexStatus = async () => ({ ...mockStatus, indexedByKind: { ...mockStatus.indexedByKind } });
 sipApi.memoryIndexConfigure = async (req) => {
   mockConfig = { ...req.config, scopes: { ...req.config.scopes } };
   mockStatus = { ...mockStatus, revision: mockStatus.revision + 1 };

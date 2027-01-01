@@ -3,12 +3,22 @@
 //! [POS]: 仅在 lib.rs 桌面通道挂载，不对通用 router / MCP / 浏览器扩展暴露。
 //! [PROTOCOL]: Update this header on change, then check AGENTS.md
 use super::contract::{
-    EmbeddingBackend, IndexErrorInfo, IndexEvent, IndexStatusSnapshot, MemoryIndexSettings,
+    EmbeddingBackend, IndexErrorInfo, IndexEvent, IndexStatusSnapshot, MANAGED_MODEL_BYTES_Q8,
+    MemoryIndexSettings,
 };
 use super::{llama_runtime, providers};
 use crate::state::SipState;
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+struct DownloadActiveGuard(Arc<AtomicBool>);
+impl Drop for DownloadActiveGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
 
 fn build_status(state: &SipState, settings: &MemoryIndexSettings) -> IndexStatusSnapshot {
     let mut snap = state.vectors.status.lock().clone();
@@ -26,13 +36,45 @@ fn build_status(state: &SipState, settings: &MemoryIndexSettings) -> IndexStatus
         .vectors
         .runtime
         .runtime_ready(settings.local_model_dir.as_deref());
-    if !settings.backend.is_enabled() {
+
+    let dl_active = state.vectors.download_active.load(Ordering::SeqCst);
+    snap.download_active = dl_active;
+    if snap.managed_model_ready {
+        let dir = llama_runtime::managed_embedding_dir(&state.data_dir);
+        let path = dir.join(llama_runtime::model_filename_for_quant(&settings.local_quantization));
+        let disk_len = std::fs::metadata(&path).map(|m| m.len()).ok();
+        let ready_bytes = snap
+            .managed_model_bytes
+            .or(disk_len)
+            .unwrap_or(MANAGED_MODEL_BYTES_Q8);
+        snap.managed_model_bytes = Some(ready_bytes);
+        if snap.managed_model_path.is_none() && path.is_file() {
+            snap.managed_model_path = Some(path.display().to_string());
+        }
+        snap.download_done_bytes = ready_bytes;
+        snap.download_total_bytes = ready_bytes;
+        snap.download_speed_bps = None;
+        snap.download_error = None;
+    } else if !dl_active {
+        let partial =
+            llama_runtime::partial_model_bytes(&state.data_dir, &settings.local_quantization);
+        snap.download_done_bytes = partial;
+        snap.download_total_bytes = MANAGED_MODEL_BYTES_Q8;
+        snap.download_speed_bps = None;
+        if partial > 0 && snap.download_stage.is_none() {
+            snap.download_stage = Some("paused".to_string());
+        }
+    }
+
+    if dl_active {
+        snap.phase = "downloading".to_string();
+    } else if !settings.backend.is_enabled() {
         snap.phase = "disabled".to_string();
         snap.pending = 0;
         snap.active_message = None;
     } else if settings.paused {
         snap.phase = "paused".to_string();
-    } else if snap.phase == "disabled" {
+    } else if snap.phase == "disabled" || snap.phase == "downloading" {
         snap.phase = if snap.total_indexed > 0 {
             "ready".to_string()
         } else {
@@ -189,66 +231,191 @@ pub fn dispatch(route: &str, body: &str) -> Result<String> {
                 .unwrap_or("Q8_0")
                 .to_string();
             let task_id = "memory:model-download".to_string();
+            let settings_now = state.rss_read().get_sip_settings().memory_index;
+            if state
+                .vectors
+                .download_active
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+            {
+                return Ok(serde_json::to_string(&json!({
+                    "taskId": task_id,
+                    "status": build_status(&state, &settings_now),
+                }))?);
+            }
+            state.vectors.download_cancel.store(false, Ordering::SeqCst);
             let q = quant.clone();
             let tid = task_id.clone();
+            let partial = llama_runtime::partial_model_bytes(&state.data_dir, &q);
             {
                 let mut s = state.vectors.status.lock();
                 s.phase = "downloading".to_string();
-                s.active_message = Some(format!("正在下载 Qwen3-Embedding-0.6B ({q})…"));
+                s.download_active = true;
+                s.download_done_bytes = partial;
+                s.download_total_bytes = MANAGED_MODEL_BYTES_Q8;
+                s.download_speed_bps = None;
+                s.download_stage = Some("connecting".to_string());
+                s.download_source = None;
+                s.download_error = None;
+                s.active_message = Some(if partial > 0 {
+                    format!("正在继续下载 Qwen3-Embedding-0.6B ({q})…")
+                } else {
+                    format!("正在连接下载 Qwen3-Embedding-0.6B ({q})…")
+                });
                 s.last_error = None;
             }
             let st_task = state.clone();
+            let active_flag = state.vectors.download_active.clone();
+            let cancel_flag = state.vectors.download_cancel.clone();
             state.rt.spawn(async move {
-                let res = llama_runtime::download_model(&st_task.data_dir, &q, {
-                    let st_prog = st_task.clone();
-                    let q_prog = q.clone();
-                    move |done, total| {
-                        let pct = if total > 0 {
-                            (done as f64 / total as f64 * 100.0).round() as u32
-                        } else {
-                            0
-                        };
-                        let mut s = st_prog.vectors.status.lock();
-                        s.phase = "downloading".to_string();
-                        s.active_message = Some(format!(
-                            "正在下载 Qwen3-Embedding-0.6B ({q_prog}) · {pct}%"
-                        ));
-                    }
-                })
+                let _guard = DownloadActiveGuard(active_flag);
+                let res = llama_runtime::download_model_resumable(
+                    &st_task.data_dir,
+                    &q,
+                    &cancel_flag,
+                    {
+                        let st_prog = st_task.clone();
+                        let tid_prog = tid.clone();
+                        move |prog| {
+                            let frac = if prog.total_bytes > 0 {
+                                (prog.done_bytes as f64 / prog.total_bytes as f64).clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            };
+                            {
+                                let mut s = st_prog.vectors.status.lock();
+                                s.phase = "downloading".to_string();
+                                s.download_active = true;
+                                s.download_done_bytes = prog.done_bytes;
+                                s.download_total_bytes = prog.total_bytes;
+                                s.download_speed_bps = prog.speed_bps;
+                                s.download_stage = Some(prog.stage.clone());
+                                s.download_source = prog.source.clone();
+                                s.active_message = Some(prog.message.clone());
+                            }
+                            st_prog.update_task(
+                                &tid_prog,
+                                "memory_model",
+                                &prog.stage,
+                                frac,
+                                &prog.message,
+                                false,
+                                None,
+                            );
+                        }
+                    },
+                )
                 .await;
+                let backend_enabled = st_task.rss_read().get_sip_settings().memory_index.backend.is_enabled();
+                st_task.vectors.download_active.store(false, Ordering::SeqCst);
                 let mut s = st_task.vectors.status.lock();
+                s.download_active = false;
+                s.download_speed_bps = None;
                 match res {
-                    Ok(_) => {
-                        s.phase = "idle".to_string();
+                    Ok(path) => {
+                        let size = std::fs::metadata(&path)
+                            .map(|m| m.len())
+                            .unwrap_or(MANAGED_MODEL_BYTES_Q8);
+                        s.phase = if backend_enabled {
+                            "idle".to_string()
+                        } else {
+                            "disabled".to_string()
+                        };
+                        s.download_done_bytes = size;
+                        s.download_total_bytes = size;
+                        s.download_stage = Some("done".to_string());
+                        s.download_error = None;
+                        s.managed_model_bytes = Some(size);
+                        s.managed_model_path = Some(path.display().to_string());
                         s.active_message = None;
                         s.last_error = None;
-                        st_task.update_task(&tid, "memory_model", "done", 1.0, "模型下载完成", true, None);
+                        st_task.update_task(
+                            &tid,
+                            "memory_model",
+                            "done",
+                            1.0,
+                            "模型下载完成",
+                            true,
+                            None,
+                        );
                     }
                     Err(e) => {
                         let msg = format!("{e:#}");
-                        s.phase = "error".to_string();
+                        let kept = llama_runtime::partial_model_bytes(&st_task.data_dir, &q);
+                        s.download_done_bytes = kept;
+                        s.download_total_bytes = MANAGED_MODEL_BYTES_Q8;
                         s.active_message = None;
-                        s.last_error = Some(IndexErrorInfo {
-                            code: "download_failed".to_string(),
-                            message: msg.clone(),
-                        });
-                        st_task.update_task(&tid, "memory_model", "error", 0.0, "模型下载失败", true, Some(msg));
+                        if msg.contains(llama_runtime::DOWNLOAD_CANCELLED_ERR) {
+                            s.phase = if backend_enabled {
+                                "idle".to_string()
+                            } else {
+                                "disabled".to_string()
+                            };
+                            s.download_stage = Some("paused".to_string());
+                            s.download_error = None;
+                            st_task.update_task(
+                                &tid,
+                                "memory_model",
+                                "paused",
+                                (kept as f64 / MANAGED_MODEL_BYTES_Q8 as f64).clamp(0.0, 1.0),
+                                "已暂停，可继续断点续传",
+                                true,
+                                None,
+                            );
+                        } else {
+                            s.phase = if backend_enabled {
+                                "error".to_string()
+                            } else {
+                                "disabled".to_string()
+                            };
+                            s.download_stage = Some("error".to_string());
+                            s.download_error = Some(msg.clone());
+                            s.last_error = Some(IndexErrorInfo {
+                                code: "download_failed".to_string(),
+                                message: msg.clone(),
+                            });
+                            st_task.update_task(
+                                &tid,
+                                "memory_model",
+                                "error",
+                                (kept as f64 / MANAGED_MODEL_BYTES_Q8 as f64).clamp(0.0, 1.0),
+                                "模型下载失败",
+                                true,
+                                Some(msg),
+                            );
+                        }
                     }
                 }
             });
-            let settings = state.rss_read().get_sip_settings().memory_index;
             json!({
                 "taskId": task_id,
-                "status": build_status(&state, &settings),
+                "status": build_status(&state, &settings_now),
             })
+        }
+        "/memory-index/model/cancel" => {
+            state.vectors.download_cancel.store(true, Ordering::SeqCst);
+            let settings = state.rss_read().get_sip_settings().memory_index;
+            json!({ "status": build_status(&state, &settings) })
         }
         "/memory-index/model/remove" => {
             let quant = payload
                 .get("quantization")
                 .and_then(Value::as_str)
                 .unwrap_or("Q8_0");
+            state.vectors.download_cancel.store(true, Ordering::SeqCst);
             state.vectors.runtime.unload_if_running();
             llama_runtime::remove_model(&state.data_dir, quant)?;
+            {
+                let mut s = state.vectors.status.lock();
+                s.download_done_bytes = 0;
+                s.download_speed_bps = None;
+                s.download_stage = None;
+                s.download_source = None;
+                s.download_error = None;
+                s.managed_model_bytes = None;
+                s.managed_model_path = None;
+                s.active_message = None;
+            }
             state.vectors.bump_revision();
             let settings = state.rss_read().get_sip_settings().memory_index;
             json!({ "status": build_status(&state, &settings) })

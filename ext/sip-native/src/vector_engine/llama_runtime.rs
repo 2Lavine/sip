@@ -204,6 +204,29 @@ pub fn sha256_file_hex(path: &Path) -> Result<String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
+pub const DOWNLOAD_CANCELLED_ERR: &str = "DOWNLOAD_CANCELLED";
+
+#[derive(Clone, Debug)]
+pub struct DownloadProgress {
+    pub done_bytes: u64,
+    pub total_bytes: u64,
+    pub speed_bps: Option<u64>,
+    pub stage: String, // "connecting" | "downloading" | "verifying" | "done"
+    pub source: Option<String>,
+    pub message: String,
+}
+
+/// Returns the byte length of any existing `.part` file when the final model file is not yet ready.
+pub fn partial_model_bytes(data_dir: &Path, quant: &str) -> u64 {
+    let dir = managed_embedding_dir(data_dir);
+    let filename = model_filename_for_quant(quant);
+    if dir.join(filename).is_file() {
+        return 0;
+    }
+    let part_path = dir.join(format!("{filename}.part"));
+    std::fs::metadata(part_path).map(|m| m.len()).unwrap_or(0)
+}
+
 /// Downloads the managed `Qwen3-Embedding-0.6B-Q8_0.gguf` model with `.part` HTTP Range resume,
 /// HF mirror fallback, SHA-256 verification, and atomic rename.
 pub async fn download_model(
@@ -223,16 +246,63 @@ pub async fn download_model_with_stage(
     quant: &str,
     progress_cb: impl Fn(u64, Option<u64>, &str) + Send + Sync,
 ) -> Result<PathBuf> {
+    let cancel = AtomicBool::new(false);
+    download_model_resumable(data_dir, quant, &cancel, move |p| {
+        progress_cb(p.done_bytes, Some(p.total_bytes), &p.message);
+    })
+    .await
+}
+
+/// Downloads the managed model with structured progress, cooperative pause/cancel (`.part` kept),
+/// premature-EOF `.part` preservation, HTTP Range validation, mirror fallback, and SHA-256 verification.
+pub async fn download_model_resumable(
+    data_dir: &Path,
+    quant: &str,
+    cancel: &AtomicBool,
+    progress_cb: impl Fn(DownloadProgress) + Send + Sync,
+) -> Result<PathBuf> {
     let dir = managed_embedding_dir(data_dir);
-    std::fs::create_dir_all(&dir)?;
     let filename = model_filename_for_quant(quant);
+    let urls = [
+        ("Hugging Face", MANAGED_MODEL_URL_HF),
+        ("HF 镜像", MANAGED_MODEL_URL_MIRROR),
+    ];
+    download_model_from_urls(
+        &dir,
+        filename,
+        MANAGED_MODEL_BYTES_Q8,
+        MANAGED_MODEL_SHA256_Q8,
+        &urls,
+        cancel,
+        &progress_cb,
+    )
+    .await
+}
+
+pub(crate) async fn download_model_from_urls(
+    dir: &Path,
+    filename: &str,
+    expected_bytes: u64,
+    expected_sha256: &str,
+    urls: &[(&str, &str)],
+    cancel: &AtomicBool,
+    progress_cb: &(impl Fn(DownloadProgress) + Send + Sync),
+) -> Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
     let final_path = dir.join(filename);
     if final_path.is_file() {
         let len = std::fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
         if len > 0 {
             let hash = sha256_file_hex(&final_path)?;
-            if hash.eq_ignore_ascii_case(MANAGED_MODEL_SHA256_Q8) {
-                progress_cb(len, Some(len), "模型已就绪");
+            if hash.eq_ignore_ascii_case(expected_sha256) {
+                progress_cb(DownloadProgress {
+                    done_bytes: len,
+                    total_bytes: len,
+                    speed_bps: None,
+                    stage: "done".to_string(),
+                    source: None,
+                    message: "模型已就绪".to_string(),
+                });
                 return Ok(final_path);
             }
             let _ = std::fs::remove_file(&final_path);
@@ -240,14 +310,58 @@ pub async fn download_model_with_stage(
     }
 
     let part_path = dir.join(format!("{filename}.part"));
-    let urls = [MANAGED_MODEL_URL_HF, MANAGED_MODEL_URL_MIRROR];
-    let mut last_err = anyhow!("model download failed");
+    if expected_bytes > 0 {
+        let existing_len = std::fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0);
+        if existing_len > expected_bytes {
+            let _ = std::fs::remove_file(&part_path);
+        } else if existing_len == expected_bytes {
+            progress_cb(DownloadProgress {
+                done_bytes: existing_len,
+                total_bytes: expected_bytes,
+                speed_bps: None,
+                stage: "verifying".to_string(),
+                source: None,
+                message: "正在校验模型 SHA-256…".to_string(),
+            });
+            let digest = sha256_file_hex(&part_path)?;
+            if digest.eq_ignore_ascii_case(expected_sha256) {
+                std::fs::rename(&part_path, &final_path)?;
+                progress_cb(DownloadProgress {
+                    done_bytes: existing_len,
+                    total_bytes: expected_bytes,
+                    speed_bps: None,
+                    stage: "done".to_string(),
+                    source: None,
+                    message: "模型校验完成".to_string(),
+                });
+                return Ok(final_path);
+            }
+            let _ = std::fs::remove_file(&part_path);
+        }
+    }
 
-    for (idx, url) in urls.iter().enumerate() {
-        let source_label = if idx == 0 { "Hugging Face" } else { "HF 镜像" };
-        match download_single_url(url, &part_path, &final_path, source_label, &progress_cb).await {
+    let mut last_err = anyhow!("model download failed");
+    for (source_label, url) in urls {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(anyhow!(DOWNLOAD_CANCELLED_ERR));
+        }
+        match download_single_url(
+            url,
+            &part_path,
+            &final_path,
+            source_label,
+            expected_bytes,
+            expected_sha256,
+            cancel,
+            progress_cb,
+        )
+        .await
+        {
             Ok(()) => return Ok(final_path),
             Err(err) => {
+                if err.to_string().contains(DOWNLOAD_CANCELLED_ERR) {
+                    return Err(err);
+                }
                 last_err = err;
             }
         }
@@ -255,15 +369,36 @@ pub async fn download_model_with_stage(
     Err(last_err)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn download_single_url(
     url: &str,
     part_path: &Path,
     final_path: &Path,
     source_label: &str,
-    progress_cb: &(impl Fn(u64, Option<u64>, &str) + Send + Sync),
+    expected_bytes: u64,
+    expected_sha256: &str,
+    cancel: &AtomicBool,
+    progress_cb: &(impl Fn(DownloadProgress) + Send + Sync),
 ) -> Result<()> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err(anyhow!(DOWNLOAD_CANCELLED_ERR));
+    }
     let client = crate::http_client::stream_client();
     let existing_len = std::fs::metadata(part_path).map(|m| m.len()).unwrap_or(0);
+    let fallback_total = if expected_bytes > 0 {
+        expected_bytes
+    } else {
+        MANAGED_MODEL_BYTES_Q8
+    };
+
+    progress_cb(DownloadProgress {
+        done_bytes: existing_len,
+        total_bytes: fallback_total.max(existing_len),
+        speed_bps: None,
+        stage: "connecting".to_string(),
+        source: Some(source_label.to_string()),
+        message: format!("正在连接 {source_label}…"),
+    });
 
     let mut req = client.get(url);
     if existing_len > 0 {
@@ -275,52 +410,123 @@ async fn download_single_url(
         .with_context(|| format!("failed connecting to {source_label}"))?;
 
     let status = resp.status();
+    let mut expected_total = expected_bytes;
     if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
-        // Possibly already fully downloaded in .part; fall through to verify hash.
+        if expected_bytes > 0 && existing_len >= expected_bytes {
+            // Possibly already fully downloaded in .part; fall through to verify hash.
+        } else {
+            let _ = std::fs::remove_file(part_path);
+            return Err(anyhow!(
+                "{source_label} returned HTTP 416 before reaching expected size"
+            ));
+        }
     } else if !status.is_success() {
         return Err(anyhow!("{source_label} returned HTTP {status}"));
     } else {
-        let resume = status == reqwest::StatusCode::PARTIAL_CONTENT && existing_len > 0;
-        let total = resp
+        let range_matches = if status == reqwest::StatusCode::PARTIAL_CONTENT && existing_len > 0 {
+            match resp
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+            {
+                Some(cr) => cr
+                    .trim()
+                    .starts_with(&format!("bytes {existing_len}-")),
+                None => true,
+            }
+        } else {
+            false
+        };
+        let resume = range_matches;
+        let total_from_header = resp
             .content_length()
-            .map(|c| if resume { existing_len + c } else { c })
-            .or(Some(MANAGED_MODEL_BYTES_Q8));
+            .map(|c| if resume { existing_len + c } else { c });
+        let total = total_from_header.unwrap_or(fallback_total);
+        if total_from_header.is_some() && expected_total == 0 {
+            expected_total = total;
+        }
         let mut downloaded = if resume { existing_len } else { 0 };
         let mut file = if resume {
             std::fs::OpenOptions::new().append(true).open(part_path)?
         } else {
             File::create(part_path)?
         };
-        progress_cb(downloaded, total, &format!("正在从 {source_label} 下载模型…"));
+        progress_cb(DownloadProgress {
+            done_bytes: downloaded,
+            total_bytes: total.max(downloaded),
+            speed_bps: None,
+            stage: "downloading".to_string(),
+            source: Some(source_label.to_string()),
+            message: format!("正在从 {source_label} 下载模型…"),
+        });
 
         let mut last_emit = Instant::now();
+        let mut last_bytes = downloaded;
+        let mut smoothed_speed: Option<f64> = None;
         while let Some(chunk) = resp.chunk().await? {
+            if cancel.load(Ordering::SeqCst) {
+                file.flush()?;
+                return Err(anyhow!(DOWNLOAD_CANCELLED_ERR));
+            }
             file.write_all(&chunk)?;
             downloaded = downloaded.saturating_add(chunk.len() as u64);
-            if last_emit.elapsed() >= Duration::from_millis(200) {
+            let elapsed = last_emit.elapsed();
+            if elapsed >= Duration::from_millis(250) {
+                let delta_bytes = downloaded.saturating_sub(last_bytes);
+                let inst = delta_bytes as f64 / elapsed.as_secs_f64().max(0.001);
+                smoothed_speed = Some(match smoothed_speed {
+                    Some(prev) => prev * 0.65 + inst * 0.35,
+                    None => inst,
+                });
                 last_emit = Instant::now();
-                progress_cb(downloaded, total, &format!("正在从 {source_label} 下载模型…"));
+                last_bytes = downloaded;
+                progress_cb(DownloadProgress {
+                    done_bytes: downloaded,
+                    total_bytes: total.max(downloaded),
+                    speed_bps: smoothed_speed.map(|v| v.max(0.0).round() as u64),
+                    stage: "downloading".to_string(),
+                    source: Some(source_label.to_string()),
+                    message: format!("正在从 {source_label} 下载模型…"),
+                });
             }
         }
         file.flush()?;
     }
 
-    progress_cb(
-        std::fs::metadata(part_path).map(|m| m.len()).unwrap_or(0),
-        Some(MANAGED_MODEL_BYTES_Q8),
-        "正在校验模型 SHA-256…",
-    );
+    let actual_len = std::fs::metadata(part_path).map(|m| m.len()).unwrap_or(0);
+    if expected_total > 0 && actual_len < expected_total {
+        // Keep .part intact on premature EOF so mirror fallback or user retry resumes via Range.
+        return Err(anyhow!(
+            "下载中断（已保留 {actual_len} / {expected_total} 字节），可继续断点续传"
+        ));
+    }
+
+    progress_cb(DownloadProgress {
+        done_bytes: actual_len,
+        total_bytes: expected_total.max(actual_len),
+        speed_bps: None,
+        stage: "verifying".to_string(),
+        source: Some(source_label.to_string()),
+        message: "正在校验模型 SHA-256…".to_string(),
+    });
     let digest = sha256_file_hex(part_path)?;
-    if !digest.eq_ignore_ascii_case(MANAGED_MODEL_SHA256_Q8) {
+    if !digest.eq_ignore_ascii_case(expected_sha256) {
         let _ = std::fs::remove_file(part_path);
         return Err(anyhow!(
-            "model SHA-256 mismatch (got {digest}, expected {MANAGED_MODEL_SHA256_Q8})"
+            "model SHA-256 mismatch (got {digest}, expected {expected_sha256})"
         ));
     }
 
     std::fs::rename(part_path, final_path)?;
     let size = std::fs::metadata(final_path).map(|m| m.len()).unwrap_or(0);
-    progress_cb(size, Some(size), "模型校验完成");
+    progress_cb(DownloadProgress {
+        done_bytes: size,
+        total_bytes: size,
+        speed_bps: None,
+        stage: "done".to_string(),
+        source: Some(source_label.to_string()),
+        message: "模型校验完成".to_string(),
+    });
     Ok(())
 }
 

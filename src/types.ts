@@ -1674,6 +1674,13 @@ export interface MemoryIndexStatus {
   lastIndexedAt?: number | null;
   lastError?: MemoryIndexErrorInfo | null;
   activeMessage?: string | null;
+  downloadActive?: boolean;
+  downloadDoneBytes?: number;
+  downloadTotalBytes?: number;
+  downloadSpeedBps?: number | null;
+  downloadStage?: string | null;
+  downloadSource?: string | null;
+  downloadError?: string | null;
 }
 
 export interface MemoryProbeResult {

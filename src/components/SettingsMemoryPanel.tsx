@@ -210,8 +210,10 @@ export function SettingsMemoryPanel() {
   const cloudProbe = signal<MemoryProbeResult | null>(null);
 
   const downloadingModel = signal(false);
+  const cancellingDownload = signal(false);
   const removingModel = signal(false);
   const confirmRemoveModel = signal(false);
+  let sawDownloading = false;
 
   const rebuilding = signal(false);
   const togglingPause = signal(false);
@@ -283,8 +285,18 @@ export function SettingsMemoryPanel() {
         ...current,
         status: nextStatus,
       });
-      if (nextStatus.phase !== "downloading") {
+      const stillDownloading = Boolean(nextStatus.downloadActive) || nextStatus.phase === "downloading";
+      if (stillDownloading) {
+        sawDownloading = true;
+      } else {
         downloadingModel.set(false);
+        cancellingDownload.set(false);
+        if (sawDownloading && nextStatus.managedModelReady) {
+          sawDownloading = false;
+          notify(t("memoryIndex.downloadReadyToast"));
+        } else if (sawDownloading) {
+          sawDownloading = false;
+        }
       }
       schedulePollIfActive(nextStatus);
     } catch {
@@ -297,7 +309,12 @@ export function SettingsMemoryPanel() {
       clearTimeout(pollTimer);
       pollTimer = null;
     }
-    if (status.phase === "downloading" || status.phase === "indexing") {
+    if (status.downloadActive || status.phase === "downloading") {
+      pollTimer = setTimeout(() => {
+        pollTimer = null;
+        void refreshStatusOnly();
+      }, 600);
+    } else if (status.phase === "indexing") {
       pollTimer = setTimeout(() => {
         pollTimer = null;
         void refreshStatusOnly();
@@ -479,18 +496,50 @@ export function SettingsMemoryPanel() {
   }
 
   async function handleDownloadModel() {
-    if (downloadingModel()) return;
+    if (downloadingModel() || status()?.downloadActive) return;
     downloadingModel.set(true);
+    cancellingDownload.set(false);
+    sawDownloading = true;
     try {
       const res = await sipApi.memoryIndexDownloadModel(localQuant() || DEFAULT_QUANT);
       const current = payload();
       if (current) {
         payload.set({ ...current, status: res.status });
       }
+      if (!res.status.downloadActive && res.status.phase !== "downloading") {
+        downloadingModel.set(false);
+        if (res.status.managedModelReady) {
+          sawDownloading = false;
+          notify(t("memoryIndex.downloadReadyToast"));
+        }
+      }
       schedulePollIfActive(res.status);
     } catch (e) {
       downloadingModel.set(false);
+      sawDownloading = false;
       notify(t("memoryIndex.downloadFailed", { error: String(e) }), "error");
+    }
+  }
+
+  async function handleCancelDownload() {
+    if (cancellingDownload()) return;
+    cancellingDownload.set(true);
+    try {
+      const res = await sipApi.memoryIndexCancelModelDownload();
+      const current = payload();
+      if (current) {
+        payload.set({ ...current, status: res.status });
+      }
+      if (!res.status.downloadActive && res.status.phase !== "downloading") {
+        downloadingModel.set(false);
+        cancellingDownload.set(false);
+        sawDownloading = false;
+      } else {
+        schedulePollIfActive(res.status);
+      }
+    } catch (e) {
+      cancellingDownload.set(false);
+      notify(String(e), "error");
     }
   }
 
@@ -623,7 +672,17 @@ export function SettingsMemoryPanel() {
   const localServerActive = () => savedConfig().backend === "local_server";
   const cloudActive = () => savedConfig().backend === "cloud";
   const disabledActive = () => savedConfig().backend === "disabled";
-  const isDownloading = () => downloadingModel() || status()?.phase === "downloading";
+  const isDownloading = () =>
+    downloadingModel() || Boolean(status()?.downloadActive) || status()?.phase === "downloading";
+  const downloadDoneBytes = () => Math.max(0, status()?.downloadDoneBytes ?? 0);
+  const downloadTotalBytes = () => Math.max(0, status()?.downloadTotalBytes ?? 639_446_688);
+  const downloadPercent = () => {
+    const total = downloadTotalBytes();
+    if (total <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.floor((downloadDoneBytes() / total) * 100)));
+  };
+  const hasPartialDownload = () =>
+    !status()?.managedModelReady && !isDownloading() && downloadDoneBytes() > 0;
 
   return (
     <View class="gap-4" testID="settings-memory-panel">
@@ -844,26 +903,117 @@ export function SettingsMemoryPanel() {
 
                       <Text class="text-[12px] text-muted-foreground">{t("memoryIndex.managedDesc")}</Text>
 
-                      <If when={isDownloading() && Boolean(status()?.activeMessage)}>
-                        <View class="flex-row items-center gap-2 rounded-lg bg-muted/70 px-3 py-2">
-                          <SipSpinner size={12} />
-                          <Text class="text-[12px] text-foreground">{status()?.activeMessage}</Text>
+                      <If when={isDownloading()}>
+                        <View testID="memory-model-download-progress" class="gap-2 rounded-xl bg-muted/65 px-3.5 py-2.5">
+                          <View class="flex-row items-center justify-between gap-2">
+                            <View class="flex-row items-center gap-2 flex-1 min-w-0">
+                              <SipSpinner size={12} />
+                              <Text class="text-[12px] font-medium text-foreground line-clamp-1">
+                                {() =>
+                                  status()?.downloadStage === "verifying"
+                                    ? t("memoryIndex.verifyingModel")
+                                    : status()?.activeMessage || t("memoryIndex.downloadingModel")
+                                }
+                              </Text>
+                            </View>
+                            <Text
+                              class="text-[12px] font-semibold text-foreground shrink-0"
+                              style={{ fontVariant: ["tabular-nums"] }}
+                            >
+                              {() => `${downloadPercent()}%`}
+                            </Text>
+                          </View>
+                          <View class="w-full h-[6px] rounded-full bg-background/80 overflow-hidden">
+                            <View
+                              class="h-full rounded-full bg-sip-dot"
+                              style={{ width: `${downloadPercent()}%` }}
+                            />
+                          </View>
+                          <View class="flex-row flex-wrap items-center justify-between gap-2">
+                            <Text
+                              class="text-[11px] text-muted-foreground"
+                              style={{ fontVariant: ["tabular-nums"] }}
+                            >
+                              {() => {
+                                const sizeText = `${formatBytes(downloadDoneBytes())} / ${formatBytes(downloadTotalBytes())}`;
+                                const speed = status()?.downloadSpeedBps ?? 0;
+                                return speed > 0
+                                  ? `${sizeText} · ${formatBytes(speed)}/s · ${t("memoryIndex.downloadResumeSupported")}`
+                                  : `${sizeText} · ${t("memoryIndex.downloadResumeSupported")}`;
+                              }}
+                            </Text>
+                          </View>
+                        </View>
+                      </If>
+
+                      <If when={hasPartialDownload()}>
+                        <View testID="memory-model-resume-hint" class="gap-1.5 rounded-xl bg-muted/55 px-3.5 py-2.5">
+                          <Text
+                            class="text-[11.5px] text-foreground/85"
+                            style={{ fontVariant: ["tabular-nums"] }}
+                          >
+                            {() =>
+                              t("memoryIndex.downloadPausedHint", {
+                                done: formatBytes(downloadDoneBytes()),
+                                total: formatBytes(downloadTotalBytes()),
+                                pct: String(downloadPercent()),
+                              })
+                            }
+                          </Text>
+                          <View class="w-full h-[4px] rounded-full bg-background/80 overflow-hidden">
+                            <View
+                              class="h-full rounded-full bg-sip-dot/70"
+                              style={{ width: `${downloadPercent()}%` }}
+                            />
+                          </View>
+                        </View>
+                      </If>
+
+                      <If when={!isDownloading() && !status()?.managedModelReady && Boolean(status()?.downloadError)}>
+                        <View testID="memory-model-download-error" class="flex-row items-center gap-2 rounded-lg bg-red-50/80 dark:bg-red-950/35 px-3 py-2">
+                          <Ico icon={AlertCircle} size={13} class="text-red-600 dark:text-red-400 shrink-0" />
+                          <Text class="text-[11.5px] text-red-700 dark:text-red-300 flex-1 min-w-0">
+                            {() => t("memoryIndex.downloadFailedInline", { error: status()?.downloadError || "" })}
+                          </Text>
                         </View>
                       </If>
 
                       <View class="flex-row flex-wrap items-center justify-between gap-2 pt-1">
                         <View class="flex-row flex-wrap items-center gap-2">
                           <If when={!status()?.managedModelReady}>
-                            <SipButton
-                              testID="memory-model-download-btn"
-                              label={t("memoryIndex.downloadModel")}
-                              loadingLabel={t("memoryIndex.downloadingModel")}
-                              icon={Download}
-                              size="sm"
-                              variant="secondary"
-                              loading={isDownloading}
-                              onPress={() => void handleDownloadModel()}
-                            />
+                            <If
+                              when={isDownloading()}
+                              else={
+                                <SipButton
+                                  testID="memory-model-download-btn"
+                                  label={() =>
+                                    hasPartialDownload()
+                                      ? t("memoryIndex.resumeDownload")
+                                      : t("memoryIndex.downloadModel")
+                                  }
+                                  icon={Download}
+                                  size="sm"
+                                  variant="secondary"
+                                  slowThresholdMs={0}
+                                  safetyTimeoutMs={0}
+                                  onPress={() => void handleDownloadModel()}
+                                />
+                              }
+                            >
+                              <SipButton
+                                testID="memory-model-pause-btn"
+                                label={t("memoryIndex.pauseDownload")}
+                                loadingLabel={t("memoryIndex.pausingDownload")}
+                                icon={Pause}
+                                size="sm"
+                                variant="secondary"
+                                loading={cancellingDownload}
+                                disabled={() => status()?.downloadStage === "verifying"}
+                                slowThresholdMs={0}
+                                safetyTimeoutMs={0}
+                                onPress={() => void handleCancelDownload()}
+                              />
+                            </If>
                           </If>
                           <SipButton
                             testID="memory-model-pick-folder-btn"
