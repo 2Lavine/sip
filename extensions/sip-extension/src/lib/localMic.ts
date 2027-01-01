@@ -4,11 +4,14 @@
  * [POS]: 仅 companionVoice 的本机模式调用。不调用浏览器识别服务。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
  */
-import { decode, recognize, voiceOptions } from "./voiceClient.ts";
+import { decode, pcm16, recognize, voiceOptions } from "./voiceClient.ts";
+import { loadSettings, sendBgMessage } from "./storage.ts";
+import type { CaptionCue } from "./types.ts";
 
 export interface LocalMicHooks {
   skipOptionsCheck?: boolean;
   preloadedModel?: string;
+  backend?: "local" | "wasm";
   onLevel?: (bars: number[]) => void;
   onDomError?: (err: DOMException) => void;
 }
@@ -94,11 +97,48 @@ export function localMic(
     );
   };
 
+  async function recognizeWasmAudio(audio: Float32Array, model: string): Promise<CaptionCue[]> {
+    const reply = await sendBgMessage<{ ok?: boolean; error?: string; segments?: CaptionCue[] }>({
+      type: "SIP_WASM_VOICE",
+      action: "recognize",
+      data: { model, pcm: pcm16(audio) },
+    });
+    if (!reply?.ok) throw new Error(reply?.error || "浏览器离线识别失败");
+    return reply.segments ?? [];
+  }
+
   async function begin() {
-    const model =
-      hooks?.skipOptionsCheck && hooks.preloadedModel
-        ? hooks.preloadedModel
-        : (await voiceOptions("asr")).model;
+    let useWasm = hooks?.backend === "wasm";
+    let model = hooks?.preloadedModel || "";
+    if (!hooks?.skipOptionsCheck || !model) {
+      if (useWasm) {
+        const s = await loadSettings();
+        model = s.wasmAsrModel || "tinyasr-zh";
+      } else {
+        try {
+          model = (await voiceOptions("asr")).model;
+        } catch (localErr) {
+          // 桌面端未连接时，若浏览器已安装 TinyASR 离线模型则自动无缝使用（绝不回退到联网识别）
+          const wasmInfo = await sendBgMessage<{
+            ok?: boolean;
+            models?: Array<{ id: string; installed: boolean }>;
+          }>({ type: "SIP_WASM_VOICE", action: "models" }).catch(() => null);
+          const s = await loadSettings();
+          const preferred = s.wasmAsrModel || "tinyasr-zh";
+          const installed =
+            wasmInfo?.ok && wasmInfo.models
+              ? wasmInfo.models.find((m) => m.id === preferred && m.installed) ??
+                wasmInfo.models.find((m) => m.installed)
+              : undefined;
+          if (installed) {
+            useWasm = true;
+            model = installed.id;
+          } else {
+            throw localErr;
+          }
+        }
+      }
+    }
     if (aborted) return;
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (aborted) return release();
@@ -118,12 +158,14 @@ export function localMic(
       if (aborted) return;
       void decode(new Blob(parts, { type: recorder.mimeType }))
         .then((audio) =>
-          recognize(
-            audio,
-            model,
-            () => !aborted,
-            () => {},
-          ),
+          useWasm
+            ? recognizeWasmAudio(audio, model)
+            : recognize(
+                audio,
+                model,
+                () => !aborted,
+                () => {},
+              ),
         )
         .then((rows) => {
           if (!aborted)

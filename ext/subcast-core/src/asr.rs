@@ -32,6 +32,8 @@ pub const MODELS: &[ModelSpec] = &[
     ModelSpec { id: "qwen3-asr-q4", name: "Qwen3-ASR 0.6B 极速版 (Q4)", engine: "qwen3", repo: "cstr/qwen3-asr-0.6b-GGUF", file: "qwen3-asr-0.6b-q4_k.gguf", size_mb: 500, note: "体积减半、比 Q8 快约 30–50%，中英文与专有名词依然准确，支持简介热词" },
     ModelSpec { id: "sensevoice", name: "SenseVoice Small（超快中英）", engine: "sensevoice", repo: "cstr/sensevoice-small-GGUF", file: "sensevoice-small-q4_k.gguf", size_mb: 129, note: "非自回归极速模型，Apple 芯片 2 小时约 1–3 分钟，自带中英标点" },
     ModelSpec { id: "paraformer", name: "Paraformer 中文极速版", engine: "paraformer", repo: "cstr/paraformer-zh-GGUF", file: "paraformer-zh-q4_k.gguf", size_mb: 123, note: "中文播客与访谈超快识别，Apple 芯片 2 小时约 1–3 分钟" },
+    ModelSpec { id: "tinyasr-zh", name: "TinyASR 中文极速（轻量化）", engine: "tinyasr", repo: "TelegramMessenger/TinyASR", file: "tinyasr-zh.tzf", size_mb: 36, note: "36 MB 零依赖内置引擎，纯 CPU 极速，中英混读与简介热词表现好，自带逐词时间轴" },
+    ModelSpec { id: "tinyasr-en", name: "TinyASR 英文极速（轻量化）", engine: "tinyasr", repo: "TelegramMessenger/TinyASR", file: "tinyasr-en.tzf", size_mb: 32, note: "32 MB 零依赖内置引擎，纯 CPU 60–100× 实时，适合英文播客转写与口语跟读" },
     ModelSpec { id: "large-v3-turbo", name: "Whisper large-v3-turbo", engine: "whisper", repo: "ggerganov/whisper.cpp", file: "ggml-large-v3-turbo-q5_0.bin", size_mb: 547, note: "支持语言最多，Apple 芯片上 1 小时音频约 3–5 分钟" },
     ModelSpec { id: "small", name: "Whisper small", engine: "whisper", repo: "ggerganov/whisper.cpp", file: "ggml-small-q5_1.bin", size_mb: 181, note: "体积小、速度快，准确率稍低" },
     ModelSpec { id: "base", name: "Whisper base", engine: "whisper", repo: "ggerganov/whisper.cpp", file: "ggml-base-q5_1.bin", size_mb: 57, note: "最快，适合试用或老电脑" },
@@ -76,6 +78,7 @@ pub fn list_models(data: &Path) -> Vec<ModelInfo> {
             "qwen3" => format!("Qwen3-ASR（{label}）"),
             "sensevoice" => format!("SenseVoice（{label}）"),
             "paraformer" => format!("Paraformer（{label}）"),
+            "tinyasr" => format!("TinyASR（{label}）"),
             _ => format!("Whisper {label}"),
         };
         let note = if is_legacy_sensevoice_file(&name) {
@@ -121,6 +124,7 @@ fn engine_of(name: &str) -> Option<&'static str> {
     else if n.starts_with("qwen3-asr") && n.ends_with(".gguf") { Some("qwen3") }
     else if n.starts_with("sensevoice") && n.ends_with(".gguf") { Some("sensevoice") }
     else if n.starts_with("paraformer") && n.ends_with(".gguf") { Some("paraformer") }
+    else if n.ends_with(".tzf") { Some("tinyasr") }
     else { None }
 }
 
@@ -165,8 +169,11 @@ fn extra_files(data: &Path) -> Vec<(String, &'static str)> {
     v
 }
 
-/// Whether a file really is a model of that kind: whisper.cpp files start with "lmgg", GGUF with "GGUF".
+/// Whether a file really is a model of that kind: whisper.cpp files start with "lmgg", GGUF with "GGUF", TinyASR with "TZF1".."TZF7".
 fn looks_like_model(path: &Path, engine: &str) -> bool {
+    if engine == "tinyasr" {
+        return crate::tinyasr_engine::looks_like_tzf(path);
+    }
     use std::io::Read;
     let Ok(meta) = std::fs::metadata(path) else { return false };
     let min = match engine {
@@ -318,18 +325,64 @@ pub async fn download(url: &str, dest: &Path, cancel: &AtomicBool, progress: imp
     crate::download::download_file(url, dest, cancel, crate::download::DownloadOptions::default(), progress).await
 }
 
+fn remote_file(m: &ModelSpec) -> &'static str {
+    match m.id {
+        "tinyasr-zh" => "models/zh.tzf.gz",
+        "tinyasr-en" => "models/en-ru-uk.tzf.gz",
+        _ => m.file,
+    }
+}
+
 pub async fn download_model(data: &Path, id: &str, cancel: &AtomicBool, mirror_first: bool, mut progress: impl FnMut(u64, Option<u64>)) -> Result<()> {
     let m = spec(id).ok_or_else(|| anyhow!("未知模型"))?;
     let dest = models_dir(data).join(m.file);
+    let remote = remote_file(m);
+    let is_gz_tzf = m.engine == "tinyasr" && remote.ends_with(".gz");
     // Hugging Face is often unreachable from mainland China; hf-mirror.com serves the same files.
     let hosts = if mirror_first { ["hf-mirror.com", "huggingface.co"] } else { ["huggingface.co", "hf-mirror.com"] };
     let mut err = anyhow!("下载失败");
     for host in hosts {
-        let url = format!("https://{host}/{}/resolve/main/{}", m.repo, m.file);
-        match download(&url, &dest, cancel, &mut progress).await {
-            Ok(()) => return Ok(()),
-            Err(e) if cancel.load(Ordering::Relaxed) => return Err(e),
-            Err(e) => err = e,
+        let url = format!("https://{host}/{}/resolve/main/{remote}", m.repo);
+        if is_gz_tzf {
+            let gz_part = dest.with_extension("tzf.gz.part");
+            match download(&url, &gz_part, cancel, &mut progress).await {
+                Ok(()) => {
+                    let gz_src = gz_part.clone();
+                    let tzf_part = dest.with_extension("tzf.part");
+                    let tzf_dest = dest.clone();
+                    let unpack = tokio::task::spawn_blocking(move || -> Result<()> {
+                        let f = std::fs::File::open(&gz_src)?;
+                        let mut dec = flate2::read::GzDecoder::new(f);
+                        let mut out = std::fs::File::create(&tzf_part)?;
+                        std::io::copy(&mut dec, &mut out)?;
+                        out.sync_all()?;
+                        drop(out);
+                        let _ = std::fs::remove_file(&gz_src);
+                        if !crate::tinyasr_engine::looks_like_tzf(&tzf_part) {
+                            let _ = std::fs::remove_file(&tzf_part);
+                            return Err(anyhow!("TinyASR 模型文件校验失败"));
+                        }
+                        std::fs::rename(&tzf_part, &tzf_dest)?;
+                        Ok(())
+                    })
+                    .await?;
+                    match unpack {
+                        Ok(()) => return Ok(()),
+                        Err(e) => {
+                            let _ = std::fs::remove_file(&gz_part);
+                            err = e;
+                        }
+                    }
+                }
+                Err(e) if cancel.load(Ordering::Relaxed) => return Err(e),
+                Err(e) => err = e,
+            }
+        } else {
+            match download(&url, &dest, cancel, &mut progress).await {
+                Ok(()) => return Ok(()),
+                Err(e) if cancel.load(Ordering::Relaxed) => return Err(e),
+                Err(e) => err = e,
+            }
         }
     }
     Err(err)
@@ -4216,10 +4269,15 @@ mod crisp_stream_tests {
         assert_eq!(super::engine_of("qwen3-asr-0.6b-q4_k.gguf"), Some("qwen3"));
         assert_eq!(super::engine_of("sensevoice-small-q4_k.gguf"), Some("sensevoice"));
         assert_eq!(super::engine_of("paraformer-zh-q4_k.gguf"), Some("paraformer"));
+        assert_eq!(super::engine_of("tinyasr-zh.tzf"), Some("tinyasr"));
         let data = std::path::Path::new("/tmp/sip-model-resolve-test");
         assert_eq!(super::resolve(data, "qwen3-asr-q4").unwrap().engine, "qwen3");
         assert_eq!(super::resolve(data, "sensevoice").unwrap().engine, "sensevoice");
         assert_eq!(super::resolve(data, "paraformer").unwrap().engine, "paraformer");
+        assert_eq!(super::resolve(data, "tinyasr-zh").unwrap().engine, "tinyasr");
+        assert_eq!(super::resolve(data, "tinyasr-en").unwrap().engine, "tinyasr");
+        assert_eq!(super::remote_file(super::spec("tinyasr-zh").unwrap()), "models/zh.tzf.gz");
+        assert_eq!(super::remote_file(super::spec("tinyasr-en").unwrap()), "models/en-ru-uk.tzf.gz");
     }
 
     #[tokio::test]

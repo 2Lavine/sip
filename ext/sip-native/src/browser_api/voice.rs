@@ -37,10 +37,10 @@ fn catalog(state: &SipState) -> Value {
         .into_iter()
         .filter_map(|m| {
             let spec = asr::spec(&m.id)?;
-            if spec.engine != "whisper" && !asr::crispasr_supported() {
+            if !matches!(spec.engine, "whisper" | "tinyasr") && !asr::crispasr_supported() {
                 return None;
             }
-            let installed = m.installed && (spec.engine == "whisper" || runtime);
+            let installed = m.installed && (matches!(spec.engine, "whisper" | "tinyasr") || runtime);
             Some(json!({"id":m.id, "name":m.name, "size":m.size_mb, "installed":installed}))
         })
         .collect();
@@ -119,7 +119,7 @@ fn installed(state: &SipState, id: &str) -> Result<asr::Resolved> {
     );
     let spec = asr::resolve(data, id).context("识别模型不可用")?;
     ensure!(
-        spec.engine == "whisper" || asr::find_crispasr(data).is_some(),
+        matches!(spec.engine, "whisper" | "tinyasr") || asr::find_crispasr(data).is_some(),
         "请先安装本机识别程序"
     );
     Ok(spec)
@@ -143,7 +143,24 @@ async fn recognize(state: &SipState, id: &str, encoded: &str) -> Result<Value> {
     let audio = samples(encoded)?;
     let work = tempfile::tempdir()?;
     let cancel = Arc::new(AtomicBool::new(false));
-    let segments = if model.engine == "whisper" {
+    let segments = if model.engine == "tinyasr" {
+        let data_dir = state.subcast.data.clone();
+        let model_path = model.path.clone();
+        tokio::task::spawn_blocking(move || {
+            subcast_core::tinyasr_engine::transcribe(
+                &data_dir,
+                &model_path,
+                &audio,
+                "auto",
+                &Default::default(),
+                cancel,
+                |_| {},
+                |_| {},
+            )
+        })
+        .await??
+        .segments
+    } else if model.engine == "whisper" {
         let path = work.path().join("voice.wav");
         asr::write_wav(&path, &audio)?;
         asr::run_worker(&path, &model.path, "auto", "", cancel, |_| {})

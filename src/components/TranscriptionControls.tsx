@@ -30,6 +30,8 @@ function localModelBadgeNote(m: { id: string; installed: boolean; sizeMb: number
   if (m.id === "cohere-transcribe-2.0-nano") return "极速 · 逐词时间轴";
   if (m.id === "sensevoice") return "超快中英";
   if (m.id === "paraformer") return "超快中文";
+  if (m.id === "tinyasr-zh") return "极轻 36 MB · 逐词时间轴";
+  if (m.id === "tinyasr-en") return "极轻 32 MB · 英语跟读";
   return "";
 }
 

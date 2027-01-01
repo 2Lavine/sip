@@ -6,6 +6,14 @@
  */
 import { activeSource, createCompanionWindows, safariExtension } from "../lib/companionWindow.ts";
 import { cloudSpeechMessage } from "../lib/cloudTtsStore.ts";
+import {
+  hasInstalledWasmModel,
+  installWasmModel,
+  isWasmModelId,
+  listWasmModels,
+  recognizeWithWasm,
+  removeWasmModel,
+} from "../lib/tinyasrWasm.ts";
 import { registerPinGuide, recordPinMilestone } from "../lib/toolbarPin.ts";
 import {
   localVoice,
@@ -142,6 +150,7 @@ function invalidateBgWordLookup(word?: string): void {
 }
 let micPermWindowId: number | null = null;
 let micPermTabId: number | null = null;
+let wasmInstallState: { model: string; busy: boolean; progress: number; message: string; error: string } | null = null;
 let micPermOpenerWindowId: number | null = null;
 
 function getChromeExtApi() {
@@ -794,6 +803,83 @@ async function handleMessage(
         }
       }
       return await localVoice(String(msg.action), msg.data, allowed);
+    }
+    case "SIP_WASM_VOICE": {
+      const origin = new URL(location.href).origin;
+      let isExtOptions = false;
+      if (sender?.url) {
+        try {
+          const su = new URL(sender.url);
+          isExtOptions =
+            su.origin === origin &&
+            (su.pathname === "/options.html" || su.pathname === "/popup.html" || su.pathname === "/sidepanel.html");
+        } catch {
+          isExtOptions = false;
+        }
+      }
+      const action = String(msg.action ?? "");
+      const payload = (msg.data && typeof msg.data === "object" ? msg.data : {}) as Record<string, unknown>;
+      if (action === "models") {
+        const models = await listWasmModels();
+        return { ok: true, models, progress: wasmInstallState };
+      }
+      if (action === "install") {
+        if (!isExtOptions) return { ok: false, error: "请在扩展设置页下载离线语音模型" };
+        const modelId = String(payload.model ?? "");
+        if (!isWasmModelId(modelId)) return { ok: false, error: "未知离线模型" };
+        if (wasmInstallState?.busy) return { ok: false, error: "已有模型正在下载，请稍候" };
+        wasmInstallState = { model: modelId, busy: true, progress: 0.01, message: "准备下载…", error: "" };
+        void installWasmModel(modelId, (fraction, message) => {
+          wasmInstallState = { model: modelId, busy: true, progress: fraction, message, error: "" };
+        })
+          .then(() => {
+            wasmInstallState = { model: modelId, busy: false, progress: 1, message: "已完成", error: "" };
+          })
+          .catch((err) => {
+            wasmInstallState = {
+              model: modelId,
+              busy: false,
+              progress: 0,
+              message: "",
+              error: err instanceof Error ? err.message : "下载失败",
+            };
+          });
+        return { ok: true, progress: wasmInstallState };
+      }
+      if (action === "remove") {
+        if (!isExtOptions) return { ok: false, error: "请在扩展设置页管理离线语音模型" };
+        const modelId = String(payload.model ?? "");
+        if (!isWasmModelId(modelId)) return { ok: false, error: "未知离线模型" };
+        await removeWasmModel(modelId);
+        return { ok: true, models: await listWasmModels() };
+      }
+      if (action === "recognize") {
+        const b64 = String(payload.pcm ?? "");
+        if (!b64) return { ok: false, error: "缺少音频数据" };
+        const raw = atob(b64);
+        if (raw.length < 2 || raw.length > 120 * 32000 || raw.length % 2 !== 0) {
+          return { ok: false, error: "单次录音时长须在 120 秒以内" };
+        }
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+        const view = new DataView(bytes.buffer);
+        const pcm = new Float32Array(bytes.length / 2);
+        for (let i = 0; i < pcm.length; i += 1) {
+          pcm[i] = view.getInt16(i * 2, true) / 32768;
+        }
+        const preferred = String(payload.model ?? "");
+        const modelId = await hasInstalledWasmModel(preferred);
+        if (!modelId) {
+          return { ok: false, error: "请先在扩展「视频字幕与语音」下载浏览器离线语音模型" };
+        }
+        try {
+          const segments = await recognizeWithWasm(pcm, modelId);
+          return { ok: true, model: modelId, segments };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : "浏览器离线识别失败" };
+        }
+      }
+      return { ok: false, error: "未知离线语音操作" };
     }
     case "SIP_REQUEST_MIC_PERMISSION":
       if (safariExtension()) return { ok: false, error: "请在当前 Safari 网页或伴读窗口允许麦克风访问" };

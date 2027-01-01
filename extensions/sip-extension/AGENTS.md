@@ -10,6 +10,8 @@ src/entrypoints/: [浏览器入口](src/entrypoints/AGENTS.md)。连接网页、
 src/lib/: [扩展业务模块](src/lib/AGENTS.md)。负责正文、学习交互和本机桥接。
 public/about/: 随包分发与 Sip 桌面端一致的公众号与赞赏二维码（供关于页双卡片展示）。
 public/wenkai.woff2: 伴读按需加载桌面同款霞鹜文楷。
+public/tinyasr.wasm: 单线程 SIMD128 TinyASR 离线语音识别引擎（约 859 KB），不依赖桌面端与 SharedArrayBuffer。
+scripts/build-tinyasr-wasm.sh: 从 `ext/subcast-core/vendor/tinyasr-wasm` 编译并输出 `public/tinyasr.wasm`。
 public/wenkai-OFL.txt: 声明文楷版权与再分发许可。
 public/reading-licenses.txt: 随包分发 Markdown 渲染与语法高亮依赖许可。
 public/icon/: 为浏览器提供 16 到 128 像素的橙底歪头猫。

@@ -1150,7 +1150,7 @@ pub async fn retranscribe_clip(
 ) -> Result<Vec<Segment>> {
     let spec = if cloud.is_none() {
         let resolved_id = if model.trim().is_empty() || model == "auto" {
-            ["qwen3-asr", "large-v3-turbo", "small", "base"]
+            ["qwen3-asr", "tinyasr-zh", "tinyasr-en", "large-v3-turbo", "small", "base"]
                 .into_iter()
                 .find(|id| asr::resolve(&ctx.data, id).is_some_and(|s| s.path.is_file()))
                 .ok_or_else(|| anyhow!("请先在「设置 › 语音识别」下载一个本机模型"))?
@@ -1206,7 +1206,33 @@ pub async fn retranscribe_clip(
             .await?
         } else {
             let spec = spec.expect("local spec");
-            if spec.engine == "qwen3" {
+            if spec.engine == "tinyasr" {
+                report(0.16, "正在解码片段音频…");
+                let wav_src = wav.clone();
+                let samples = tokio::task::spawn_blocking(move || asr::decode_16k_mono(&wav_src)).await??;
+                let data_dir = ctx.data.clone();
+                let model_path = spec.path.clone();
+                let lang = language.to_string();
+                let asr_ctx = asr_ctx.clone();
+                let c = cancel.clone();
+                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<f64>();
+                let worker = tokio::task::spawn_blocking(move || {
+                    crate::tinyasr_engine::transcribe(
+                        &data_dir,
+                        &model_path,
+                        &samples,
+                        &lang,
+                        &asr_ctx,
+                        c,
+                        |p| { let _ = tx.send(p); },
+                        |_| {},
+                    )
+                });
+                while let Some(p) = rx.recv().await {
+                    report(0.2 + p * 0.78, "TinyASR 极速识别中…");
+                }
+                worker.await??.segments
+            } else if spec.engine == "qwen3" {
                 let bin = match asr::find_crispasr(&ctx.data) {
                     Some(p) => p,
                     None => {
@@ -1697,7 +1723,7 @@ fn pick_installed_asr_model(data: &Path, preferred: Option<&str>) -> Option<Stri
     if let Some(p) = preferred.filter(|id| is_model_ready(data, id)) {
         return Some(p.to_string());
     }
-    for cand in ["small", "base", "large-v3-turbo", "qwen3-asr"] {
+    for cand in ["small", "base", "tinyasr-zh", "tinyasr-en", "large-v3-turbo", "qwen3-asr"] {
         if is_model_ready(data, cand) {
             return Some(cand.to_string());
         }
@@ -1736,9 +1762,35 @@ async fn run_probe_from_pcms(
         all.resize(len_before + slot, 0.0);
     }
     let w2 = wav.clone();
-    let wrote = tokio::task::spawn_blocking(move || asr::write_wav(&w2, &all)).await?;
+    let wrote = if spec.engine == "tinyasr" {
+        Ok(())
+    } else {
+        let wav_pcm = all.clone();
+        tokio::task::spawn_blocking(move || asr::write_wav(&w2, &wav_pcm)).await?
+    };
     let heard = match wrote {
         Err(err) => Err(err),
+        Ok(()) if spec.engine == "tinyasr" => {
+            let data_dir = ctx.data.clone();
+            let model_path = spec.path.clone();
+            let lang = t.language.clone();
+            tokio::task::spawn_blocking(move || {
+                crate::tinyasr_engine::transcribe(
+                    &data_dir,
+                    &model_path,
+                    &all,
+                    &lang,
+                    &asr::AsrContext::default(),
+                    cancel,
+                    |_| {},
+                    |_| {},
+                )
+            })
+            .await
+            .map_err(|e| anyhow!("{e}"))
+            .and_then(|r| r)
+            .map(|r| r.segments)
+        }
         Ok(()) if spec.engine == "qwen3" => match asr::find_crispasr(&ctx.data) {
             Some(bin) => asr::run_crispasr(&bin, &spec.path, &wav, &t.language, &asr::AsrContext::default(), cancel, |_| {}).await,
             None => Err(anyhow!("Qwen3-ASR 识别程序还没准备好，先转写一集就会自动安装")),
@@ -2511,6 +2563,38 @@ async fn run_asr_pipeline(
         .await?;
         let lang = detect_transcript_language(&segments, language);
         asr::WorkerResult { language: lang, segments }
+    } else if spec.engine == "tinyasr" {
+        emit_asr(sink, &ep.id, "extract", 0.01, Some("正在解码音频…"), None);
+        let samples = decode_16k_fast(ctx, audio, work, cancel).await?;
+        let data_dir = ctx.data.clone();
+        let mp = model_path.clone();
+        let lang = language.to_string();
+        let ctx_clone = asr_ctx.clone();
+        let cancel_clone = cancel.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(Option<f64>, Option<Segment>)>();
+        let worker = tokio::task::spawn_blocking(move || {
+            let tx_p = tx.clone();
+            let tx_s = tx;
+            crate::tinyasr_engine::transcribe(
+                &data_dir,
+                &mp,
+                &samples,
+                &lang,
+                &ctx_clone,
+                cancel_clone,
+                |p| { let _ = tx_p.send((Some(p), None)); },
+                |seg| { let _ = tx_s.send((None, Some(seg))); },
+            )
+        });
+        while let Some((p, seg)) = rx.recv().await {
+            if let Some(p) = p {
+                emit_asr(sink, &ep.id, "transcribe", p, None, None);
+            }
+            if let Some(seg) = seg {
+                emit_asr(sink, &ep.id, "segment", 0.0, None, Some(seg));
+            }
+        }
+        worker.await??
     } else if matches!(spec.engine, "qwen3" | "sensevoice" | "paraformer") {
         let bin = match asr::find_crispasr(&ctx.data) {
             Some(p) => p,
@@ -2587,7 +2671,7 @@ fn finalize_asr_transcript(
     let source_kind = if cloud.is_some() { "cloud" } else { "whisper" };
     let engine_label = if cloud.is_some() {
         "cloud"
-    } else if matches!(spec.engine, "qwen3" | "sensevoice" | "paraformer") {
+    } else if matches!(spec.engine, "qwen3" | "sensevoice" | "paraformer" | "tinyasr") {
         spec.engine
     } else {
         "whisper"

@@ -51,6 +51,7 @@ pub mod speech;
 pub mod subexport;
 pub mod sync;
 pub mod transcript;
+pub mod tinyasr_engine;
 pub mod translate;
 pub mod tts_prosody;
 pub mod vad;

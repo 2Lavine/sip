@@ -54,7 +54,7 @@ static CRISPASR_LOCK: once_cell::sync::Lazy<tokio::sync::Mutex<()>> =
 /// The installed local model to hear with: the one picked in settings, else any other installed one.
 fn pick_local(data: &Path, wanted: &str) -> Option<crate::asr::Resolved> {
     let usable = |r: &crate::asr::Resolved| {
-        r.path.is_file() && (r.engine == "whisper" || crate::asr::crispasr_supported())
+        r.path.is_file() && (matches!(r.engine, "whisper" | "tinyasr") || crate::asr::crispasr_supported())
     };
     std::iter::once(wanted.to_string())
         .chain(crate::asr::MODELS.iter().map(|m| m.id.to_string()))
@@ -190,7 +190,25 @@ pub async fn recognize(
             }
             let work = Workspace(ctx.data.join("work").join(format!("shadow-{}", uuid::Uuid::new_v4().simple())));
             std::fs::create_dir_all(&work.0)?;
-            if model.engine == "whisper" {
+            if model.engine == "tinyasr" {
+                let data_dir = ctx.data.clone();
+                let model_path = model.path.clone();
+                let lang = language.to_string();
+                let res = tokio::task::spawn_blocking(move || {
+                    crate::tinyasr_engine::transcribe(
+                        &data_dir,
+                        &model_path,
+                        &pcm,
+                        &lang,
+                        &context,
+                        cancel,
+                        |_| {},
+                        |_| {},
+                    )
+                })
+                .await??;
+                res.segments
+            } else if model.engine == "whisper" {
                 let wav = work.0.join("said.wav");
                 crate::asr::write_wav(&wav, &pcm)?;
                 crate::asr::run_worker(&wav, &model.path, language, "", cancel, |_| {}).await?.segments

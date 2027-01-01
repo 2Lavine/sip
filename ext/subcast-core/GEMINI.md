@@ -18,6 +18,9 @@ examples/: 离线复用精读页解析规则，按音频摘要输出静态 JSON�
 src/m5.rs: Mac 专用子进程串行生成 WAV。空闲两分钟后回收。
 Cargo.toml: Pokka CPU 引擎固定到 1.0.8 的完整提交。通过 libloading 绑定 NeuTTS，reqwest 支持后台阻塞下载。 Independent core crate (`subcast-core` 0.3.3) vendored from SubCast commit `0622138` so Sip compiles standalone without external sibling repositories. 本机助手依赖内嵌 OAR 的 `local` 与 `text`。
 vendor/oar/: 向 Codex、Claude 与声明支持图片的 ACP 发送附件。内嵌本机客户端。Windows 把隐藏窗口与作业挂起标志一起传给 process-wrap。
+vendor/tinyasr/: 内嵌 Telegram TinyASR 纯 Rust 零依赖极速离线语音识别引擎（Apache 2.0）与 `tinylid` 语种识别。
+vendor/tinyasr-wasm/: 浏览器扩展单线程 SIMD128 WASM 封装 crate（`tinyasr-web`）。
+assets/tinyasr/: 内置压缩版 `silero_vad.onnx.gz` 与 `tinylid.bin.gz`（合计 ~5.5 MB），语言权重 `.tzf.gz` 按需下载。
 assets/logo.png: Bundled PNG watermark used by `src/render.rs` when rendering media cards.
 src/feeds.rs: 解析公开频道和节目。仅在解析失败后移除完整订阅尾部的网页。为文章源提供同一规则。
 src/picks.rs: 为探索发现、推荐与命令行提供内置音视频目录。按主题或标题定位订阅。
@@ -26,7 +29,8 @@ src/speech.rs: Pokka 各版本与 NeuTTS 使用独立缓存版本，在阻塞线
 src/lib.rs: 向桌面宿主公开 NeuTTS 下载和合成。 向宿主暴露录音、模型和转写能力。
 src/microphone.rs: CPAL 独占默认输入设备。跟读保留最近 30 秒。语音输入保留前 120 秒，失焦或心跳停顿后关麦。
 src/shadow.rs: 跟读和语音输入共用引擎。分段拼接保留中日文间距。语音输入禁止自行切换云服务。临时音频随任务销毁。
-src/asr.rs: SenseVoice 缺少必要张量时停止分片重试并提示切换模型。macOS 启动扫描避开受保护目录与指向应用容器的软链接。首次播放优先复用近 180 天发布的系统 `yt-dlp`，版本探测共用 5 秒预算。后台预热受管副本。提供下载器环境、音频下载与本地语音识别。
+src/asr.rs: SenseVoice 缺少必要张量时停止分片重试并提示切换模型。macOS 启动扫描避开受保护目录与指向应用容器的软链接。首次播放优先复用近 180 天发布的系统 `yt-dlp`，版本探测共用 5 秒预算。后台预热受管副本。提供下载器环境、音频下载与本地语音识别（含 `tinyasr-zh`/`tinyasr-en` `.tzf.gz` 下载解压与魔数校验）。
+src/tinyasr_engine.rs: 封装内置 TinyASR 离线引擎、`tinylid` 语种识别、热词偏置与首端 120ms 去静音裁剪（规避 >=300ms 静音吞首句）。
 src/hlsproxy.rs: 本机回环 HLS/音视频代理。解码 YouTube base64 `YT-EXT-XTAGS` 与 `dubbed-auto` 过滤，按 `GROUP-ID` 提升 `DEFAULT=YES`。没有可用视频变体时保留原清单。裁剪跨容器/超清变体以稳定 macOS AVPlayer 与 Linux GStreamer `hlsdemux2`。
 src/video_download.rs: 选择有上限的 MP4。合计分轨实收字节。区分传输、合并和保存。
 src/agents.rs: Claude 进程只接收一轮请求。调用方负责提供历史。将 JPEG 交给本次原生会话。调试版支持 SUBCAST_TEST_AGENT_DIR 限定测试工具目录。分离安装路径枚举与主动版本探测。用 OAR 的安装和登录信息补全 Sip 的代理目录。保留用户路径、系统代理、并发设置和中文提示。桌面端和命令行通过 OAR 探测登录状态、查询模型、复用进程、流式问答和退出清理。Codex 生图使用独立进程。

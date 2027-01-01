@@ -121,7 +121,8 @@ export interface ExtSettings {
   voiceNeuSpeaker?: string;
   voicePokkaSpeaker?: string;
   voiceRate?: number;
-  voiceInput?: "local" | "browser";
+  voiceInput?: "local" | "wasm" | "browser";
+  wasmAsrModel?: "tinyasr-zh" | "tinyasr-en";
   enabled: boolean;
   bridgeUrl: string;
   token: string;
@@ -235,6 +236,7 @@ export const DEFAULT_EXT_SETTINGS: ExtSettings = {
   cloudAsrUseContext: true,
   aiScenarios: {},
   asrDefault: "local:auto",
+  wasmAsrModel: "tinyasr-zh",
   tripleKeyEnabled: false,
   tripleKeyMap: { bilingual: "t", companion: "b", clip: "s", vocab: "h" },
   tripleKeyDisabledDomains: [],

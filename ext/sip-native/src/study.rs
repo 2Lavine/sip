@@ -445,12 +445,12 @@ pub async fn action(state: &SipState, p: &Value) -> Result<Value> {
             };
             ensure!(b > a && b - a <= 120., "请选择两分钟内的字幕");
             // 先检查本机模型，避免用户等待整集下载后才发现无法试转。
-            let model = ["qwen3-asr", "large-v3-turbo", "small", "base"]
+            let model = ["qwen3-asr", "tinyasr-zh", "tinyasr-en", "large-v3-turbo", "small", "base"]
                 .into_iter()
                 .find(|name| {
                     subcast_core::asr::resolve(&ctx.data, name).is_some_and(|m| m.path.is_file())
                 })
-                .context("请先在设置中下载 Qwen3-ASR 或 Whisper 模型")?;
+                .context("请先在设置中下载 Qwen3-ASR、TinyASR 或 Whisper 模型")?;
             let path = if ep.show_id == "single" && ep.guid.starts_with("local:") {
                 ep.guid[6..].to_owned()
             } else if let Some(saved) =

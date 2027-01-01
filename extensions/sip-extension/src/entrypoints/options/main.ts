@@ -183,6 +183,7 @@ type ModalState =
       confirmRemove: boolean;
     }
   | { kind: "asr-local"; confirmInstallId: string }
+  | { kind: "asr-wasm" }
   | {
       kind: "prompt-edit";
       id: string | null;
@@ -290,6 +291,10 @@ let showMoreTts = false;
 let previewTts = "";
 let enableAfterDownload = "";
 let localVoiceCatalog: LocalVoiceCatalog | null = null;
+let wasmVoiceModels: Array<{ id: string; name: string; lang: string; sizeMb: number; note: string; installed: boolean; bytes: number }> = [];
+let wasmVoiceProgress: { model: string; busy: boolean; progress: number; message: string; error: string } | null = null;
+let wasmVoiceError = "";
+let wasmVoicePoll: number | undefined;
 let localVoiceBusy = false;
 let localVoicePoll: number | undefined;
 let localVoiceError = "";
@@ -600,6 +605,35 @@ async function loadLocalVoiceCatalog(silent = false): Promise<void> {
   }
 }
 
+async function loadWasmVoiceCatalog(silent = false): Promise<void> {
+  if (!silent) wasmVoiceError = "";
+  try {
+    const res = await sendBgMessage<{
+      ok?: boolean;
+      error?: string;
+      models?: typeof wasmVoiceModels;
+      progress?: typeof wasmVoiceProgress;
+    }>({ type: "SIP_WASM_VOICE", action: "models" });
+    if (res?.ok && Array.isArray(res.models)) {
+      wasmVoiceModels = res.models;
+      wasmVoiceProgress = res.progress ?? null;
+      wasmVoiceError = wasmVoiceProgress?.error || "";
+      clearTimeout(wasmVoicePoll);
+      if (wasmVoiceProgress?.busy) {
+        wasmVoicePoll = window.setTimeout(() => {
+          void loadWasmVoiceCatalog(true).then(() => render());
+        }, 800);
+      }
+    } else if (res?.error) {
+      wasmVoiceError = res.error;
+    }
+  } catch (e) {
+    wasmVoiceError = e instanceof Error ? e.message : "未能读取浏览器离线模型";
+  } finally {
+    if (section === "media" || modal?.kind === "asr-wasm") render();
+  }
+}
+
 async function loadStandaloneState(): Promise<void> {
   try {
     const [sa, asr] = await Promise.all([
@@ -696,6 +730,7 @@ async function loadAll(): Promise<void> {
   void loadQuickPrompts(false);
   void refreshMicPermission();
   if (status.connected) void loadLocalVoiceCatalog();
+  void loadWasmVoiceCatalog(true);
 }
 
 function shortAsrName(presetId: string): string {
@@ -1611,10 +1646,12 @@ function renderLearning(): string {
 
 function renderMedia(): string {
   const scale = settings.youtubeFontScale ?? 1;
-  const voiceMode = settings.voiceInput === "browser" ? "browser" : "local";
+  const voiceMode =
+    settings.voiceInput === "browser" ? "browser" : settings.voiceInput === "wasm" ? "wasm" : "local";
   const curAsrDefault = settings.asrDefault || "local:auto";
   const localModels = localVoiceCatalog?.asr ?? [];
   const installedLocal = localModels.filter((m) => m.installed);
+  const installedWasm = wasmVoiceModels.filter((m) => m.installed);
   const cloudProfiles = cloudAsrState?.profiles ?? [];
   const activeLocalDl = localVoiceCatalog?.downloads.find((d) => !d.done && d.id.startsWith("model:"));
 
@@ -1623,12 +1660,16 @@ function renderMedia(): string {
     ...localModels.map(
       (m) => [`local:${m.id}`, `本机 Sip · ${m.name}${m.installed ? "" : "（未安装）"}`] as [string, string],
     ),
+    ...wasmVoiceModels.map(
+      (m) => [`wasm:${m.id}`, `浏览器离线 · ${m.name}${m.installed ? "" : "（未下载）"}`] as [string, string],
+    ),
     ...cloudProfiles.map(
       (p) => [`cloud:${p.id}`, `云端 · ${cloudProfileLabel(p)}${p.hasApiKey ? "" : "（未填 Key）"}`] as [string, string],
     ),
   ];
 
   const isCloudDefault = curAsrDefault.startsWith("cloud:");
+  const isWasmDefault = curAsrDefault.startsWith("wasm:");
   const recCloud: Array<[string, string]> = [
     ["siliconflow", "Qwen3-ASR，中文与术语准确"],
     ["doubao", "极速版，逐句时间轴最准"],
@@ -1667,7 +1708,13 @@ function renderMedia(): string {
         <div class="item">
           <div class="item-info">
             <span class="item-label">默认识别方式</span>
-            <span class="item-desc">${isCloudDefault ? "云端模型：音频会上传至所选服务，按量计费。" : "本机模型：免费，音频不离开这台电脑。"}</span>
+            <span class="item-desc">${
+              isCloudDefault
+                ? "云端模型：音频会上传至所选服务，按量计费。"
+                : isWasmDefault
+                  ? "浏览器离线模型：无需桌面端，音频不离开浏览器。"
+                  : "本机模型：免费，音频不离开这台电脑。"
+            }</span>
           </div>
           <select class="select" id="asrDefaultSelect" style="min-width:220px;">
             ${asrOptions
@@ -1706,6 +1753,20 @@ function renderMedia(): string {
                 : `<button type="button" class="btn" id="btnGoConnectAsr">去连接</button>`
             }
           </div>
+          <div class="asr-rec-item" style="margin-top:8px;">
+            <span class="cfg-icon">${cbIcon("cpu", 14)}</span>
+            <div class="asr-rec-item-info">
+              <b>浏览器离线（TinyASR）</b>
+              <span>${
+                wasmVoiceProgress?.busy
+                  ? `${escapeHtml(wasmVoiceProgress.message || "下载中")} ${Math.round(wasmVoiceProgress.progress * 100)}%`
+                  : installedWasm.length
+                    ? `已缓存 ${installedWasm.length} 个模型 · 无需桌面端`
+                    : "32–36 MB 缓存于浏览器，零桌面端离线听写"
+              }</span>
+            </div>
+            <button type="button" class="btn ${installedWasm.length ? "" : "btn-pri"}" id="btnOpenWasmAsr">${installedWasm.length ? "管理" : "下载"}</button>
+          </div>
         </div>
         <div class="asr-rec-card">
           <div class="asr-rec-head"><span>云端服务</span><span class="badge-soft accent">更快</span></div>
@@ -1738,8 +1799,8 @@ function renderMedia(): string {
       </div>
       <div class="items">
         ${
-          installedLocal.length === 0 && cloudProfiles.length === 0
-            ? `<div class="cfg-empty"><span>还没有添加任何识别服务。连接 Sip 使用本机模型，或从上方推荐中选择一个云端服务。</span></div>`
+          installedLocal.length === 0 && installedWasm.length === 0 && cloudProfiles.length === 0
+            ? `<div class="cfg-empty"><span>还没有添加任何识别服务。连接 Sip 使用本机模型，下载浏览器离线 TinyASR，或从上方推荐中选择一个云端服务。</span></div>`
             : `${installedLocal
                 .map((m) => {
                   const isDef = curAsrDefault === `local:${m.id}`;
@@ -1748,6 +1809,19 @@ function renderMedia(): string {
                     <div class="cfg-info">
                       <span class="cfg-name">${escapeHtml(m.name)} <span class="badge-soft">本机</span> ${isDef ? '<span class="badge-soft ok">默认</span>' : ""}</span>
                       <span class="cfg-sub">已安装 · 免费 · 音频不上传</span>
+                    </div>
+                    <div class="cfg-actions"><span class="status-dot ok"></span><span style="color:var(--muted);">›</span></div>
+                  </div>`;
+                })
+                .join("")}
+              ${installedWasm
+                .map((m) => {
+                  const isDef = curAsrDefault === `wasm:${m.id}`;
+                  return `<div class="cfg-row" data-open-wasm-asr="1" role="button" tabindex="0">
+                    <span class="cfg-icon">${cbIcon("cpu", 14)}</span>
+                    <div class="cfg-info">
+                      <span class="cfg-name">${escapeHtml(m.name)} <span class="badge-soft">浏览器离线</span> ${isDef ? '<span class="badge-soft ok">默认</span>' : ""}</span>
+                      <span class="cfg-sub">已缓存 · 约 ${Math.round(m.bytes / 1048576) || m.sizeMb} MB · 无需桌面端</span>
                     </div>
                     <div class="cfg-actions"><span class="status-dot ok"></span><span style="color:var(--muted);">›</span></div>
                   </div>`;
@@ -1776,10 +1850,11 @@ function renderMedia(): string {
         <div class="item">
           <div class="item-info">
             <span class="item-label">伴读语音输入</span>
-            <span class="item-desc">默认使用本机 Sip 听写，录音不离开电脑；浏览器语音可能联网。</span>
+            <span class="item-desc">默认本机 Sip；无桌面端可选「浏览器离线」TinyASR（音频不离开浏览器）；浏览器识别可能联网。</span>
           </div>
           <div class="seg">
             <button type="button" class="seg-btn ${voiceMode === "local" ? "active" : ""}" data-voice-mode="local">本机 Sip</button>
+            <button type="button" class="seg-btn ${voiceMode === "wasm" ? "active" : ""}" data-voice-mode="wasm">浏览器离线</button>
             <button type="button" class="seg-btn ${voiceMode === "browser" ? "active" : ""}" data-voice-mode="browser">浏览器识别</button>
           </div>
         </div>
@@ -2460,6 +2535,63 @@ function renderModal(): string {
     </div>`;
   }
 
+  if (modal.kind === "asr-wasm") {
+    const curDef = settings.asrDefault || "local:auto";
+    return `<div class="opt-modal-backdrop" data-modal-bg>
+      <div class="opt-modal" role="dialog" aria-modal="true" aria-label="浏览器离线语音模型">
+        <div class="opt-modal-head">
+          <span class="opt-modal-title">浏览器离线（TinyASR）</span>
+          <button type="button" class="btn" style="height:28px;padding:0 9px;" data-modal-close>关闭</button>
+        </div>
+        <div class="opt-modal-body">
+          <div class="opt-hint">无需连接桌面端，模型缓存在浏览器本地，录音全程不离开设备。</div>
+          ${wasmVoiceError ? `<div class="opt-status err">${escapeHtml(wasmVoiceError)}</div>` : ""}
+          ${wasmVoiceModels
+            .map((m) => {
+              const busy = wasmVoiceProgress?.busy && wasmVoiceProgress.model === m.id;
+              const isDef = curDef === `wasm:${m.id}`;
+              return `<div class="asr-rec-item" style="flex-direction:column;align-items:stretch;gap:8px;">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span class="cfg-icon">${cbIcon("cpu", 14)}</span>
+                  <div class="asr-rec-item-info">
+                    <b>${escapeHtml(m.name)}</b>
+                    <span>${escapeHtml(
+                      m.installed
+                        ? `已缓存 · 约 ${Math.round(m.bytes / 1048576) || m.sizeMb} MB`
+                        : busy
+                          ? `${wasmVoiceProgress?.message || "下载中"} ${Math.round((wasmVoiceProgress?.progress || 0) * 100)}%`
+                          : `约 ${m.sizeMb} MB · ${m.note}`,
+                    )}</span>
+                  </div>
+                  ${
+                    m.installed
+                      ? `<div style="display:flex;gap:6px;align-items:center;">
+                          ${
+                            isDef
+                              ? `<span class="badge-soft ok">默认</span>`
+                              : `<button type="button" class="btn" data-set-wasm-default="${escapeHtml(m.id)}">设为默认</button>`
+                          }
+                          <button type="button" class="btn btn-danger" data-remove-wasm="${escapeHtml(m.id)}">删除</button>
+                        </div>`
+                      : busy
+                        ? `<span class="badge-soft">下载中</span>`
+                        : `<button type="button" class="btn btn-pri" data-install-wasm="${escapeHtml(m.id)}">下载</button>`
+                  }
+                </div>
+                ${busy ? `<div class="opt-progress"><i style="width:${Math.max(4, Math.round((wasmVoiceProgress?.progress || 0) * 100))}%"></i></div>` : ""}
+              </div>`;
+            })
+            .join("")}
+        </div>
+        <div class="opt-modal-foot">
+          <button type="button" class="btn" id="btnRefreshWasmAsr">刷新状态</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn" data-modal-close>关闭</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   if (modal.kind === "asr-local") {
     const models = localVoiceCatalog?.asr ?? [];
     const downloads = localVoiceCatalog?.downloads ?? [];
@@ -2772,6 +2904,7 @@ function bind(): void {
       }
       render();
       if (section === "media" && status.connected) void loadLocalVoiceCatalog();
+      if (section === "media") void loadWasmVoiceCatalog(true);
       if (section === "prompts") void loadQuickPrompts(false);
     }),
   );
@@ -3288,6 +3421,12 @@ function bind(): void {
     const patch: Partial<ExtSettings> = { asrDefault: val };
     if (val.startsWith("local:") && val !== "local:auto") {
       patch.voiceAsr = val.slice("local:".length);
+    } else if (val.startsWith("wasm:")) {
+      const wid = val.slice("wasm:".length);
+      if (wid === "tinyasr-zh" || wid === "tinyasr-en") {
+        patch.wasmAsrModel = wid;
+        patch.voiceInput = "wasm";
+      }
     }
     void savePatch(patch);
   });
@@ -3350,6 +3489,18 @@ function bind(): void {
     modal = { kind: "asr-local", confirmInstallId: "" };
     render();
     void loadLocalVoiceCatalog();
+  });
+  app.querySelector("#btnOpenWasmAsr")?.addEventListener("click", () => {
+    modal = { kind: "asr-wasm" };
+    render();
+    void loadWasmVoiceCatalog();
+  });
+  app.querySelectorAll<HTMLElement>("[data-open-wasm-asr]").forEach((el) => {
+    el.addEventListener("click", () => {
+      modal = { kind: "asr-wasm" };
+      render();
+      void loadWasmVoiceCatalog();
+    });
   });
   app.querySelectorAll<HTMLElement>("[data-open-local-asr]").forEach((el) => {
     const open = () => {
@@ -3449,7 +3600,7 @@ function bind(): void {
     void savePatch({ youtubeFontScale: Number((e.target as HTMLInputElement).value) });
   });
   app.querySelectorAll<HTMLButtonElement>("[data-voice-mode]").forEach((btn) =>
-    btn.addEventListener("click", () => void savePatch({ voiceInput: btn.dataset.voiceMode as "local" | "browser" })),
+    btn.addEventListener("click", () => void savePatch({ voiceInput: btn.dataset.voiceMode as "local" | "wasm" | "browser" })),
   );
   app.querySelector<HTMLButtonElement>("#btnOpenMicSettings")?.addEventListener("click", () => {
     void sendBgMessage({ type: "SIP_OPEN_MIC_SETTINGS" }).catch(() => {});
@@ -3761,6 +3912,56 @@ function bind(): void {
       modal = null;
       render();
     });
+  }
+
+  // WASM Offline ASR 弹窗
+  if (modal?.kind === "asr-wasm") {
+    app.querySelector("#btnRefreshWasmAsr")?.addEventListener("click", () => void loadWasmVoiceCatalog());
+    app.querySelectorAll<HTMLButtonElement>("[data-set-wasm-default]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.setWasmDefault as "tinyasr-zh" | "tinyasr-en";
+        void savePatch(
+          { asrDefault: `wasm:${id}`, wasmAsrModel: id, voiceInput: "wasm" },
+          "已设为浏览器离线默认识别模型",
+        );
+      }),
+    );
+    app.querySelectorAll<HTMLButtonElement>("[data-install-wasm]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.installWasm || "";
+        wasmVoiceError = "";
+        render();
+        try {
+          const res = await sendBgMessage<{ ok?: boolean; error?: string }>({
+            type: "SIP_WASM_VOICE",
+            action: "install",
+            data: { model: id },
+          });
+          if (!res?.ok) wasmVoiceError = res?.error || "启动下载失败";
+          await loadWasmVoiceCatalog(true);
+        } catch (e) {
+          wasmVoiceError = e instanceof Error ? e.message : "启动下载失败";
+          render();
+        }
+      }),
+    );
+    app.querySelectorAll<HTMLButtonElement>("[data-remove-wasm]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.removeWasm || "";
+        try {
+          await sendBgMessage({ type: "SIP_WASM_VOICE", action: "remove", data: { model: id } });
+          if (settings.asrDefault === `wasm:${id}`) {
+            await savePatch({ asrDefault: "local:auto", voiceInput: "local" }, "已删除离线模型缓存");
+          } else {
+            showSaved("已删除离线模型缓存");
+          }
+          await loadWasmVoiceCatalog(true);
+        } catch (e) {
+          wasmVoiceError = e instanceof Error ? e.message : "删除失败";
+          render();
+        }
+      }),
+    );
   }
 
   // Local ASR 弹窗

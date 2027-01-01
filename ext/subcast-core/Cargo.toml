@@ -14,6 +14,7 @@ edition = "2024"
 pokka-core = { git = "https://github.com/bgub/pokka.git", rev = "8d1840109ff64c155fb13db591c2fbba710257be" }
 libloading = "0.8.9"
 oar = { path = "vendor/oar", default-features = false, features = ["local"] }
+tinyasr = { path = "vendor/tinyasr" }
 parking_lot = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

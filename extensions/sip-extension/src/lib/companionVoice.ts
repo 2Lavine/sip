@@ -91,7 +91,7 @@ export function createCompanionVoice(root: HTMLElement) {
   const doc = root.ownerDocument;
   const view = doc.defaultView!;
   let approved = "";
-  let mode: "local" | "browser" = "local";
+  let mode: "local" | "wasm" | "browser" = "local";
   let epoch = 0;
   let confirming = false;
   let awaitingPermission = false;
@@ -136,7 +136,7 @@ export function createCompanionVoice(root: HTMLElement) {
   function paintWave() {
     const wave = root.querySelector<HTMLElement>(".cb-voice-wave");
     if (!wave) return;
-    const show = !!current && mode === "local" && !!startedAt && !finishing;
+    const show = !!current && mode !== "browser" && !!startedAt && !finishing;
     wave.hidden = !show;
     if (!show) return;
     const bars = wave.querySelectorAll<HTMLElement>("i");
@@ -247,7 +247,7 @@ export function createCompanionVoice(root: HTMLElement) {
     actionLabel = "";
     paint();
     clearTimeout(timer);
-    timer = view.setTimeout(() => clear("转写超时。" + fallback()), mode === "local" ? 120_000 : 10_000);
+    timer = view.setTimeout(() => clear("转写超时。" + fallback()), mode !== "browser" ? 120_000 : 10_000);
     try {
       current.stop();
     } catch {
@@ -418,6 +418,7 @@ export function createCompanionVoice(root: HTMLElement) {
         });
       },
       {
+        backend: mode === "wasm" ? "wasm" : "local",
         skipOptionsCheck: Boolean(preloadedModel),
         preloadedModel: preloadedModel || undefined,
         onLevel: (bars) => {
@@ -447,17 +448,66 @@ export function createCompanionVoice(root: HTMLElement) {
     pendingSession = session;
     setNotice("正在检查语音与权限…");
     let model = "";
-    try {
-      const opts = await voiceOptions("asr");
-      model = opts.model;
-    } catch (e) {
-      if (requestEpoch !== epoch) return;
-      clear(e instanceof Error ? e.message : "请先连接本机 Sip 并安装语音模型", {
-        error: true,
-        action: "open-voice-settings",
-        label: "打开语音设置",
-      });
-      return;
+    if (mode === "wasm") {
+      try {
+        const [s, wasmInfo] = await Promise.all([
+          loadSettings(),
+          sendBgMessage<{ ok?: boolean; models?: Array<{ id: string; installed: boolean }> }>({
+            type: "SIP_WASM_VOICE",
+            action: "models",
+          }),
+        ]);
+        const preferred = s.wasmAsrModel || "tinyasr-zh";
+        const found =
+          wasmInfo?.ok && wasmInfo.models
+            ? wasmInfo.models.find((m) => m.id === preferred && m.installed) ??
+              wasmInfo.models.find((m) => m.installed)
+            : undefined;
+        if (!found) {
+          throw new Error("请先在扩展「视频字幕与语音」下载浏览器离线语音模型");
+        }
+        model = found.id;
+      } catch (e) {
+        if (requestEpoch !== epoch) return;
+        clear(e instanceof Error ? e.message : "请先下载浏览器离线语音模型", {
+          error: true,
+          action: "open-voice-settings",
+          label: "打开语音设置",
+        });
+        return;
+      }
+    } else {
+      try {
+        const opts = await voiceOptions("asr");
+        model = opts.model;
+      } catch (localErr) {
+        // 桌面端未连接时尝试复用已安装的浏览器离线 TinyASR 模型
+        const [s, wasmInfo] = await Promise.all([
+          loadSettings(),
+          sendBgMessage<{ ok?: boolean; models?: Array<{ id: string; installed: boolean }> }>({
+            type: "SIP_WASM_VOICE",
+            action: "models",
+          }).catch(() => null),
+        ]);
+        const preferred = s.wasmAsrModel || "tinyasr-zh";
+        const found =
+          wasmInfo?.ok && wasmInfo.models
+            ? wasmInfo.models.find((m) => m.id === preferred && m.installed) ??
+              wasmInfo.models.find((m) => m.installed)
+            : undefined;
+        if (found) {
+          mode = "wasm";
+          model = found.id;
+        } else {
+          if (requestEpoch !== epoch) return;
+          clear(localErr instanceof Error ? localErr.message : "请先连接本机 Sip 或下载浏览器离线语音模型", {
+            error: true,
+            action: "open-voice-settings",
+            label: "打开语音设置",
+          });
+          return;
+        }
+      }
     }
     if (requestEpoch !== epoch || !fieldOf()?.isConnected || doc.hidden) return;
     const { state, status } = await queryMicPermission(navOf());
@@ -485,7 +535,7 @@ export function createCompanionVoice(root: HTMLElement) {
     const Recognition = api.SpeechRecognition ?? api.webkitSpeechRecognition;
     const input = fieldOf()!;
     input.focus({ preventScroll: true });
-    const local = mode === "local";
+    const local = mode !== "browser";
     if (
       !view.isSecureContext ||
       (local
@@ -497,7 +547,7 @@ export function createCompanionVoice(root: HTMLElement) {
       return;
     }
 
-    // Chrome 侧栏本机模式无需每次重复确认，自动检测并引导一次性授权
+    // Chrome 侧栏本机/离线模式无需每次重复确认，自动检测并引导一次性授权
     if (local && isExtensionSidePanel(view)) {
       const req = ++epoch;
       void beginLocalSidePanel(session, req);
@@ -507,7 +557,11 @@ export function createCompanionVoice(root: HTMLElement) {
     if (approved !== mode) {
       confirming = true;
       setNotice(
-        (local ? "用本机 Sip 听写，录音不入库。" : "浏览器可能将语音发给其识别服务。") +
+        (mode === "wasm"
+          ? "用浏览器离线 TinyASR 听写，无需桌面端，音频不离开浏览器。"
+          : local
+            ? "用本机 Sip 听写，录音不入库。"
+            : "浏览器可能将语音发给其识别服务。") +
           (!isDrawer() ? "文字可编辑，需手动提问。" : "只在信任此网站时允许麦克风访问。"),
       );
       button("confirm").focus();
@@ -656,7 +710,12 @@ export function createCompanionVoice(root: HTMLElement) {
       const request = ++epoch;
       void loadSettings().then((settings) => {
         if (request !== epoch || !input.isConnected) return;
-        mode = settings.voiceInput === "browser" ? "browser" : "local";
+        mode =
+          settings.voiceInput === "browser"
+            ? "browser"
+            : settings.voiceInput === "wasm"
+              ? "wasm"
+              : "local";
         start(session);
       });
     };

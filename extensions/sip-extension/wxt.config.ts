@@ -60,6 +60,11 @@ export default defineConfig({
       permissions: isSafari
         ? ["storage", "activeTab", "contextMenus"]
         : ["storage", "activeTab", "contextMenus", "sidePanel", "scripting", "offscreen", "declarativeNetRequestWithHostAccess"],
+      content_security_policy: isSafari
+        ? "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+        : {
+            extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+          },
       ...(isSafari
         ? {}
         : {

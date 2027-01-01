@@ -48,6 +48,7 @@ if (browser === "chrome") {
     manifest.side_panel.default_path,
     "mic-permission.html",
     "offscreen.html",
+    "tinyasr.wasm",
   );
   files.push("welcome.html");
   files.push(...manifest.web_accessible_resources.flatMap((entry) => entry.resources));
@@ -58,7 +59,7 @@ if (browser === "chrome") {
   for (const file of scripts) {
     assert.equal(readFileSync(join(root, file)).subarray(0, 3).toString("hex"), "efbbbf", file + " 缺少 UTF-8 BOM");
   }
-  files.push("sidepanel.html", manifest.browser_action.default_popup, ...manifest.background.scripts, ...manifest.web_accessible_resources);
+  files.push("sidepanel.html", "tinyasr.wasm", manifest.browser_action.default_popup, ...manifest.background.scripts, ...manifest.web_accessible_resources);
 }
 assert.ok(files.includes("yt-hook.js"));
 assert.ok(files.includes("x-hook.js"), "缺少 X 浏览量钩子");

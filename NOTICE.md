@@ -19,6 +19,7 @@ Copyright © 2026 向阳乔木。Sip 自有代码按 [AGPL-3.0-only](LICENSE) �
 - PDF 精读交互设计（公式保护、跨页续段归并、文档术语表、智能批注候选、批判剖析与受管 Markdown 区块）参考了 [PaperRead](https://github.com/YuriyLin/PaperRead)（MIT 许可）的开源思路，未直接拷贝其代码。
 - [Joka 197c1fc](https://github.com/joeseesun/joka/tree/197c1fc65b9122d73fca1409db4b3b77f7887150) 的画布与主题用于金句海报。保留 [Joka](licenses/joka-MIT.txt) 和 [uqr](licenses/uqr-MIT.txt) 的 MIT 许可。Sip 调整了文字、标志和模板组合。
 - 本地转写动态库来自 transcribe.cpp 0.6.0（macOS arm64 与 Windows x64 cpu-vulkan 运行时均按需下载）。见 [transcribe.cpp、ggml、Silero VAD 和 miniz 声明](ext/sip-native/assets/transcribe-macos-arm64/NOTICES.txt)。模型权重另行下载，适用各自的模型条款。
+- [TinyASR](https://github.com/dkaraush/tinyasr)（Copyright Telegram / dkaraush，[Apache 2.0 许可](ext/subcast-core/vendor/tinyasr/LICENSE)）提供纯 Rust 零依赖极速离线语音识别引擎、浏览器 WASM 引擎与 `tinylid` 语种识别；语音活动检测使用 [Silero VAD](https://github.com/snakers4/silero-vad)（MIT 许可）。语言权重文件（`.tzf.gz`）按需从 Hugging Face 下载。
 
 ## 浏览器扩展
 

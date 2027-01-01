@@ -5235,6 +5235,7 @@ dependencies = [
  "tar",
  "tiny-skia",
  "tiny_http",
+ "tinyasr",
  "tokio",
  "tokio-rustls",
  "urlencoding",
@@ -5688,6 +5689,10 @@ dependencies = [
  "httpdate",
  "log",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

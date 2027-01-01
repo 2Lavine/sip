@@ -115,6 +115,10 @@ export async function loadSettings(): Promise<ExtSettings> {
         typeof saved.asrDefault === "string" && saved.asrDefault.trim()
           ? saved.asrDefault.trim()
           : "local:auto",
+      wasmAsrModel:
+        saved.wasmAsrModel === "tinyasr-en" ? "tinyasr-en" : "tinyasr-zh",
+      voiceInput:
+        saved.voiceInput === "wasm" || saved.voiceInput === "browser" ? saved.voiceInput : "local",
       tripleKeyEnabled: saved.tripleKeyEnabled === true,
       tripleKeyMap:
         saved.tripleKeyMap && typeof saved.tripleKeyMap === "object"
